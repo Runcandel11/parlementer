@@ -14,7 +14,7 @@
 //       Koran, Discord);
 //   (6) klik item Ekonomi di drawer → route #/market terbuka, judul
 //       halaman "EKONOMI"; halaman #/global tetap berjudul "PASAR GLOBAL";
-//   (7) VERSI: /api/world melaporkan 6.0.6.
+//   (7) VERSI: /api/world melaporkan 6.0.7.
 // Jalankan: node test/economy-tabs-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3478;
 const DB_PATH = '/tmp/parlementer-economy-tabs-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.6';
+const EXPECTED_VERSION = '6.0.7';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -110,7 +110,7 @@ async function main() {
 
     // (7) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.6', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.7', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domEco@test.local', password: 'rahasia123', username: 'warga_eco' });

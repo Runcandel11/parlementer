@@ -69,14 +69,22 @@ export function createApp() {
   // https:), unit VPAID jalan di iframe lintas-origin (frame-src https:),
   // dan piksel pelacak iklan memakai img https:. Ini pelonggaran yang
   // disengaja untuk iklan; skrip tetap hanya dari 'self' + AdinPlay.
+  // DITAMBAH Monetag (v6.0.7, banner In-Page Push): tag site-wide dimuat
+  // dari nap5k.com (zona 12375708), quge5.com (MultiTag 317348),
+  // al5sm.com (OnClick 12375605) dan 5gvci.com (Push 12375573) — TANPA
+  // keempat host ini di script-src, CSP menolak tag dan iklan TIDAK PERNAH
+  // tampil di browser sungguhan (temuan 29 Nov 2026 — kemungkinan penyebab
+  // cek visual 03:25 tidak melihat iklan). connect-src ikut ditambah
+  // (tag boleh beacon/fetch ke host-nya sendiri); img-src/media-src/
+  // frame-src sudah 'https:' sehingga konten iklan tidak perlu ditambah.
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' https://api.adinplay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-      "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://api.adinplay.com; frame-src https:; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+      "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com; frame-src https:; frame-ancestors 'none'",
     );
     if (process.env.NODE_ENV === 'production') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
