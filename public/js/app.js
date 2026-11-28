@@ -606,14 +606,16 @@ const NAV = [
     ['country', 'Negara', '🏛'], ['stats', 'Statistik', '📊'],
   ]},
   { group: 'EKONOMI', items: [
-    ['market', 'Pasar', '🏪'], ['global', 'Pasar Global', '🌐'], ['fx', 'Valas', '⇄'],
+    ['market', 'Ekonomi', '🏪'], ['global', 'Pasar Global', '🌐'], ['fx', 'Valas', '⇄'],
     ['jobs', 'Pekerjaan', '💼'], ['companies', 'Perusahaan', '🏭'], ['contracts', 'Kontrak', '📜'],
     ['ads', 'Nonton Iklan', '🎬'], ['share', 'Bagikan Link', '🔗'],
   ]},
   { group: 'KOMUNITAS', items: [
     ['press', 'Pers', '📰'], ['newspaper', 'Dirikan Koran', '✏️'],
-    ['messages', 'Pesan', '✉️'], ['chat', 'Obrolan', '💬'],
     ['discord', 'Discord', '🎮', DISCORD_URL],
+  ]},
+  { group: 'SOSIAL', items: [
+    ['messages', 'Pesan', '✉️'], ['chat', 'Obrolan', '💬'],
   ]},
   { group: 'POLITIK', items: [
     ['parties', 'Partai', '🚩'], ['parliament', 'Parlemen', '🏛'],
@@ -635,7 +637,7 @@ const NAV = [
 const BOTTOM_NAV = [
   ['dashboard', 'Dashboard', '▦'],
   ['jobs', 'Pekerjaan', '💼'],
-  ['market', 'Pasar', '🏪'],
+  ['market', 'Ekonomi', '🏪'],
   ['chat', 'Obrolan', '💬'],
   ['profile', 'Profil', '👤'],
 ];
@@ -1102,7 +1104,7 @@ const TASK_HINTS = {
   train: 'Latih satu atribut di bawah ini — biayanya beberapa emas.',
   eat: 'Ketuk salah satu kartu MAKANAN di bawah untuk mengisi energi.',
   map: 'Buka Peta Dunia dari menu dan lihat wilayah-wilayah yang ada.',
-  market: 'Buka Pasar Lokal dari menu dan lihat-lihat barang yang dijual.',
+  market: 'Buka Ekonomi dari menu dan lihat-lihat barang yang dijual.',
   country: 'Buka halaman Negara dari menu.',
 };
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
@@ -1158,7 +1160,7 @@ ROUTES.dashboard = async () => {
     <p class="muted small" style="margin:6px 0 4px"><span id="starter-progress-label">${starterDoneCount} dari 3 langkah selesai</span></p>
     <div class="bar gold starter-progress" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${starterDoneCount}" aria-label="Progres langkah awal"><i id="starter-progress-fill" style="width:${starterPct}%"></i></div>
     <div class="kv"><span class="k">${stepWorkDone ? '✅' : '⬜'} <b>1. Kerja</b> — lamar pekerjaan ADMIN di menu Pekerjaan, lalu tekan KERJAKAN SATU GILIRAN</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/jobs">Buka Pekerjaan ›</button></span></div>
-    <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> <b>2. Beli roti &amp; makan</b> — beli Makanan di Pasar Global, makan biar energi penuh</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/market">Buka Pasar ›</button></span></div>
+    <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> <b>2. Beli roti &amp; makan</b> — beli Makanan di Pasar Global, makan biar energi penuh</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/market">Buka Ekonomi ›</button></span></div>
     <div class="kv"><span class="k">${stepPartyDone ? '✅' : '⬜'} <b>3. Gabung partai</b> — atau pindah wilayah lewat Peta</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parties">Buka Partai ›</button></span></div>`}
     ${ME.parliamentOpen
       ? '<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen sudah dibuka — buka halaman Parlemen untuk ikut memilih UU.</p>'
@@ -2421,7 +2423,7 @@ function marketPage(scope) {
     const money = (v) => scope === 'global' ? fmt(v, 2) + ' emas' : fmtRp(v);
     const curLabel = scope === 'global' ? 'emas' : 'Rp';
     const priceInputUsd = (input) => scope === 'global' ? Number(input.value) : rpToUsd(Number(input.value));
-    $('#page').innerHTML = page(scope === 'global' ? 'PASAR GLOBAL' : 'PASAR',
+    $('#page').innerHTML = page(scope === 'global' ? 'PASAR GLOBAL' : 'EKONOMI',
       scope === 'global' ? 'Perdagangan antarnegara dalam EMAS · pajak impor 2%' : 'Pasar lokal — barang diperdagangkan dalam Rupiah', `
     <div class="stat-grid">
       <div class="stat-cell"><div class="stat-label">📋 Penawaran Terbuka</div><div class="stat-num">${fmt(data.stats.offers)}</div><div class="stat-sub">di ${data.commodities.length} komoditas</div></div>

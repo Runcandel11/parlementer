@@ -48,6 +48,7 @@ async function main() {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
+  let dom = null;
 
   try {
     let up = false;
@@ -97,7 +98,7 @@ async function main() {
     const html = await (await fetch(BASE + '/')).text();
     const htmlNoFonts = html.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/g, '')
       .replace(/<link[^>]*fonts\.gstatic\.com[^>]*>\s*/g, '');
-    const dom = new JSDOM(htmlNoFonts, {
+    dom = new JSDOM(htmlNoFonts, {
       url: BASE + '/',
  // agar fetch relatif & script/style lokal dimuat dari server
       resources: 'usable',
@@ -214,6 +215,7 @@ async function main() {
     check('skeleton: teks "Memuat…" hilang setelah data tiba', !(document.querySelector('#dash-missions')?.textContent || '').includes('Memuat'));
   } finally {
     stop();
+    if (dom) dom.window.close();
   }
 
   console.log(`[skeleton-dom] ${passed} lolos, ${failed} gagal`);

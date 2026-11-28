@@ -54,6 +54,7 @@
     "test:motion": "node test/motion-dom.js",
     "test:backgrounds": "node test/backgrounds-dom.js",
     "test:skeleton": "node test/skeleton-dom.js",
+    "test:economy-tabs": "node test/economy-tabs-dom.js",
     "test:compression": "node test/compression.js",
     "test:load": "node scripts/loadtest.mjs",
     "test:recovery": "node scripts/recovery-test.mjs"

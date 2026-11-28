@@ -2,7 +2,7 @@
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) SARAN PEMAIN ricky.s888 via Threads (27 Nov 2026): menu utama ada
 //       di BAWAH layar HP ala Rival Regions — bar ter-render dengan 5 tab
-//       utama (Dashboard, Pekerjaan, Pasar, Obrolan, Profil) + tombol Menu;
+//       utama (Dashboard, Pekerjaan, Ekonomi, Obrolan, Profil) + tombol Menu;
 //   (2) tiap tab mengarah ke route yang benar (klik tab → hash berubah +
 //       halaman termuat);
 //   (3) tab aktif mengikuti route saat ini (cermin penanda aktif drawer);
@@ -133,7 +133,7 @@ async function main() {
       routes.join(',') === 'dashboard,jobs,market,chat,profile,menu', `urutan=${routes.join(',')}`);
     const labels = tabs.map((b) => (b.getAttribute('aria-label') || '').trim());
     check('Tiap tab punya aria-label yang jelas',
-      labels.join(',') === 'Dashboard,Pekerjaan,Pasar,Obrolan,Profil,Menu', `label=${labels.join(',')}`);
+      labels.join(',') === 'Dashboard,Pekerjaan,Ekonomi,Obrolan,Profil,Menu', `label=${labels.join(',')}`);
     check('Tiap tab punya ikon + label singkat',
       tabs.every((b) => b.querySelector('.bn-ico') && b.querySelector('.bn-label')?.textContent.trim().length > 0));
 
@@ -147,11 +147,11 @@ async function main() {
     check('Klik tab Pekerjaan: tab Pekerjaan jadi aktif', activeTab(dom) === 'jobs', `aktif=${activeTab(dom)}`);
     check('Klik tab Pekerjaan: halaman Pekerjaan termuat', pageText(dom).includes('KANTOR KETENAGAKERJAAN'));
 
-    // (2) Klik tab Pasar → pindah route + tab aktif ikut.
+    // (2) Klik tab Ekonomi → pindah route + tab aktif ikut.
     document.querySelector('#bottom-nav .bottom-nav-item[data-route="market"]')?.click();
     await sleep(1500);
-    check('Klik tab Pasar: hash jadi #/market', dom.window.location.hash === '#/market', `hash=${dom.window.location.hash}`);
-    check('Klik tab Pasar: tab Pasar jadi aktif', activeTab(dom) === 'market', `aktif=${activeTab(dom)}`);
+    check('Klik tab Ekonomi: hash jadi #/market', dom.window.location.hash === '#/market', `hash=${dom.window.location.hash}`);
+    check('Klik tab Ekonomi: tab Ekonomi jadi aktif', activeTab(dom) === 'market', `aktif=${activeTab(dom)}`);
 
     // (2) Klik tab Obrolan → pindah route + tab aktif ikut.
     document.querySelector('#bottom-nav .bottom-nav-item[data-route="chat"]')?.click();
