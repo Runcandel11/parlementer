@@ -468,6 +468,48 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
+- **Partai bercabang per wilayah v5.7.7 (28 Nov 2026, perintah pemilik
+  19:20 WIB, PRIORITAS):** "kita cuma bisa gabung partai di wilayah kita
+  berada" + "kalau di daerah lain namanya jadi cabang" (contoh: PDI
+  didirikan di Jakarta, di Riau tampil "PDI cabang Riau"). **Interpretasi
+  yang diimplementasikan (dicatat di brief, parent yang memutuskan bila
+  bos mengoreksi):** partai punya **wilayah asal** = wilayah ketua saat
+  mendirikan (`parties.region_id`); di wilayah lain tampil sebagai
+  **"{nama} cabang {wilayah pemain}"** — display dihitung server-side
+  dari wilayah PEMBACA (`region_id` lalu `home_region_id`), nama mentah
+  `name` tetap dikirim apa adanya. **Gabung selalu ke cabang wilayah
+  pemain saat itu** — `party_members.region_id` dicatat saat gabung /
+  melamar (bukan saat approve); **TIDAK ada blokir gabung lintas
+  wilayah** (alternatif blokir keras ditolak: cabang jadi tak berguna
+  untuk gabung). **Pindah wilayah tidak mengubah cabang** keanggotaan.
+  **Keputusan yang TIDAK diambil (di luar brief):** nama partai di
+  kandidat pemilu + statistik (api-civic.js:1275, partyRows) masih nama
+  mentah; `party_seats` tetap per negara, bukan per cabang. **Skema
+  31→32** (`migratePartyBranches`, penanda `party_branches_2026_11_28`,
+  idempotent): `ADD COLUMN region_id` di `parties` + `party_members`
+  (FK ke `regions(id)`); **backfill** partai lama ← wilayah ketua saat
+  ini, anggota lama ← wilayahnya saat ini (riwayat gabung tidak ada,
+  jadi anggota lama yang sudah pindah tercatat di wilayahnya sekarang,
+  bukan wilayah asal gabung — caveat ini didokumentasikan di kode).
+  **API:** `GET /api/parties` + `GET /api/parties/:id` mengembalikan
+  `display_name` / `home_region_id` / `home_region_name` /
+  `branch_region_id` / `branch_region_name` + per member/pending
+  `region_id` / `region_name` / `is_home`; `POST /api/parties` mencatat
+  wilayah asal ketua; `POST /api/parties/:id/join` mencatat cabang +
+  mengembalikan `display_name` + **notifikasi gabung baru** ("Kamu
+  bergabung dengan partai {display_name}.", sebelumnya gabung open
+  tanpa notifikasi); `approve` memakai cabang pelamar (tidak berubah);
+  `GET /api/chat/:room` mengganti `party_name` kartu undangan partai
+  dengan display name pembaca. **Client:** daftar partai + PARTAIMU +
+  judul detail memakai `display_name`; detail menampilkan baris
+  "Wilayah asal" + label member "· Markas" / "· cabang {wilayah}";
+  toast gabung memakai `display_name`. Dicek e2e [44] (wilayah asal
+  saat dirikan, gabung dari Riau → cabang Riau di DB + API + notifikasi,
+  daftar/detail dilihat dari 2 wilayah, kartu chat per pembaca, lamaran
+  → approve cabang tetap, pindah wilayah cabang tetap, backfill +
+  idempotent 2× restart server), pg-verify [33] (migrasi 31→32, 2 kolom,
+  backfill + penanda + idempotent), party-branch-dom.js (kartu + PARTAIMU
+  + detail dari Riau vs Jakarta).
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
