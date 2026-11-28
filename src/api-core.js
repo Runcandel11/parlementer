@@ -447,6 +447,27 @@ export function registerCore(app) {
     const votingLaws = country
       ? await sql("SELECT l.*, u.username AS proposer FROM laws l JOIN citizens c ON c.id = l.proposer_id JOIN users u ON u.id = c.user_id WHERE l.country_id = ? AND l.status = 'voting' AND l.ends_at > ? ORDER BY l.ends_at ASC", [country.id, Date.now()])
       : [];
+    // Mosi perang + mosi nama yang sedang divoting, HANYA dari negaraku.
+    // v5.7.15 (Lane 5, inovasi dari eRepublik — di sana kongres mengusulkan
+    // + memvoting UU, deklarasi perang (Natural Enemy), dsb.): sebelumnya
+    // dashboard HANYA menampilkan UU, padahal mosi perang (penentu perang!)
+    // dan mosi nama (penentu nama negara) sama pentingnya — pemain yang
+    // tidak membuka halaman Parlemen tidak pernah tahu ada voting berjalan.
+    // Bentuk: { kind: 'war'|'name', id, yes, no, endsAt, target, region, proposer }.
+    // target = nama negara target (perang) atau nama yang diusulkan (nama).
+    const votingMotions = country
+      ? await sql(
+        `SELECT 'war' AS kind, m.id, m.yes, m.no, m.ends_at, COALESCE(c2.name, 'Belum Dinamai') AS target, r.name AS region, u.username AS proposer
+         FROM war_motions m JOIN citizens cc ON cc.id = m.proposer_id JOIN users u ON u.id = cc.user_id
+         JOIN regions r ON r.id = m.region_id LEFT JOIN country c2 ON c2.id = m.target_country_id
+         WHERE m.country_id = ? AND m.status = 'voting' AND m.ends_at > ?
+         UNION ALL
+         SELECT 'name' AS kind, m.id, m.yes, m.no, m.ends_at, m.name AS target, NULL AS region, u.username AS proposer
+         FROM name_motions m JOIN citizens cc ON cc.id = m.proposer_id JOIN users u ON u.id = cc.user_id
+         WHERE m.country_id = ? AND m.status = 'voting' AND m.ends_at > ?
+         ORDER BY ends_at ASC`,
+        [country.id, Date.now(), country.id, Date.now()])
+      : [];
     const isPremium = c.premium_until > Date.now();
     // Batas energi & biaya latihan yang berlaku SAAT INI (Tahap 4):
     // 100 + 5×(level−1), +20 Premium, +10 Rumah Sakit Lapangan
@@ -531,7 +552,7 @@ export function registerCore(app) {
       party, job,
       unread: Number(unread.n) + Number(unreadAnn.n), unreadDm: Number(unreadDm.n),
       world, population: Number(population.n), onlineCount: await countOnline(),
-      activeWars, votingLaws,
+      activeWars, votingLaws, votingMotions,
       xpNext: xpForLevel(c.level),
       // Iklan berhadiah (v4.4.0): klien perlu tahu apakah AdinPlay aktif +
       // hadiah per iklan — Property ID bukan rahasia (tampil di sumber

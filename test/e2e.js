@@ -105,6 +105,7 @@ async function main() {
   check('Populasi dunia = 1 (tanpa bot)', r.data.population === 1, `populasi=${r.data.population}`);
   check('Tidak ada perang aktif', r.data.activeWars.length === 0);
   check('Tidak ada UU sedang divoting', r.data.votingLaws.length === 0);
+  check('Tidak ada mosi sedang divoting (v5.7.15)', Array.isArray(r.data.votingMotions) && r.data.votingMotions.length === 0);
   r = await A.get('/api/inventory');
   const inv = r.data.items;
   check('Inventaris awal: 3 Makanan, 3 Senjata, 3 Tiket T1',
@@ -4201,6 +4202,11 @@ async function main() {
   r = await C.post('/api/parliament/name', { name: 'Nusantara Baru' });
   check('Mosi nama diusulkan (200, gratis — C Menteri Ekonomi)', r.status === 200 && !!r.data.motionId, `status=${r.status} ${r.data.error || ''}`);
   const nameMotionId = r.data.motionId;
+  // v5.7.15: mosi yang sedang divoting muncul di /api/me (votingMotions).
+  r = await C.get('/api/me');
+  check('Mosi nama muncul di /api/me votingMotions (kind=name)',
+    Array.isArray(r.data.votingMotions) && r.data.votingMotions.some((m) => m.kind === 'name' && m.target === 'Nusantara Baru'),
+    JSON.stringify(r.data.votingMotions));
   r = await C.post('/api/parliament/name', { name: 'Nama Lain' });
   check('Mosi nama kedua saat masih aktif ditolak (400)', r.status === 400, `status=${r.status}`);
   r = await E.post(`/api/parliament/name/${nameMotionId}/vote`, { vote: 'yes' });
@@ -4223,6 +4229,11 @@ async function main() {
   r = await C.post('/api/parliament/war-motion', { region_id: targetRegionId });
   check('Mosi perang diusulkan (200, 5 emas)', r.status === 200 && !!r.data.motionId, `status=${r.status} ${r.data.error || ''}`);
   const warMotionId = r.data.motionId;
+  // v5.7.15: mosi perang yang sedang divoting muncul di /api/me (votingMotions).
+  r = await C.get('/api/me');
+  check('Mosi perang muncul di /api/me votingMotions (kind=war)',
+    Array.isArray(r.data.votingMotions) && r.data.votingMotions.some((m) => m.kind === 'war'),
+    JSON.stringify(r.data.votingMotions));
   r = await C.post('/api/parliament/war-motion', { region_id: targetRegionId });
   check('Mosi perang kedua saat masih aktif ditolak (400)', r.status === 400, `status=${r.status}`);
   r = await E.post(`/api/parliament/war-motion/${warMotionId}/vote`, { vote: 'yes' });
