@@ -37,6 +37,11 @@ let ME = null; // hasil /api/me
 let chatTimer = null;
 let chatRoom = null; // ruangan chat yang sedang dibuka (untuk refresh saat tab kembali aktif)
 let chatSince = 0;
+// Jendela pengelompokan pesan beruntun (v5.7.5, Lane 10): pesan dari
+// pengirim yang sama dalam 60 detik tampil sebagai satu giliran bicara
+// (pola WhatsApp/Discord/Telegram — rujukan: ethora.com/blog/chat-app-ui-ux-design
+// dan raft-design.botiverse.build/patterns/conversation).
+const CHAT_GROUP_WINDOW_MS = 60000;
 
 // Avatar bulat: foto (data URL) bila ada, huruf awal nama bila tidak.
 const avatarHtml = (avatar, username, size = 40) => avatar
@@ -4541,8 +4546,20 @@ async function renderChatRoom(room) {
       list.innerHTML = `<div class="empty"><div class="big-ico">💬</div><h3>Belum ada pesan</h3><p class="muted">Jadilah yang pertama menulis di ruangan ini.</p></div>`;
     }
     for (const m of data.messages) {
+      // Pengelompokan pesan beruntun (v5.7.5, Lane 10): pesan dari pengirim
+      // yang sama dalam 60 detik tampil sebagai satu giliran — tanpa
+      // avatar/nama berulang (kelas msg-continued, CSS menyembunyikan
+      // avatar + baris nama). Bekerja lintas polling karena penanda
+      // pengirim + waktu disimpan di dataset elemen terakhir. Jam per
+      // pesan tetap tersedia via title pada gelembung lanjutannya.
+      const prev = list.lastElementChild;
+      const continued = !!prev && prev.classList.contains('msg')
+        && prev.dataset.citizenId === String(m.citizen_id)
+        && (Number(m.created_at) - Number(prev.dataset.createdAt)) <= CHAT_GROUP_WINDOW_MS;
       const div = document.createElement('div');
-      div.className = 'msg';
+      div.className = 'msg' + (continued ? ' msg-continued' : '');
+      div.dataset.citizenId = m.citizen_id;
+      div.dataset.createdAt = m.created_at;
       div.innerHTML = `
       <div class="msg-avatar">${avatarHtml(m.avatar, m.username, 48)}</div>
       <div class="msg-body">
@@ -4552,7 +4569,7 @@ async function renderChatRoom(room) {
           <span class="msg-time">${fmtTime(m.created_at)}</span>
         </div>
         <div class="msg-row">
-          <div class="msg-bubble">${esc(m.content)}
+          <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${esc(m.content)}
             ${m.article_id ? `<a class="article-preview" href="#/press/${m.article_id}">
               <div class="ap-tag">📰 ARTIKEL</div><div class="ap-title">${esc(m.article_title || 'Artikel')}</div>
               <div class="ap-meta">${m.article_source ? esc(m.article_source) + ' · ' : ''}👍 ${m.article_likes || 0} · 💬 ${m.article_comments || 0} komentar</div></a>` : ''}
@@ -4708,10 +4725,17 @@ ROUTES.messages = async (otherId) => {
     $('#page').innerHTML = page('PESAN — ' + esc(other?.other_name || '').toUpperCase(), '', `
     <div class="chat-column">
     <div id="dm-list" class="chat-list dm-list">
-      ${d.messages.length ? d.messages.map((m) => `
-        <div class="msg"><div class="msg-avatar">${avatarHtml(m.from_avatar, m.from_name, 48)}</div>
+      ${d.messages.length ? d.messages.map((m, i) => {
+        // Pengelompokan pesan beruntun (v5.7.5, Lane 10) — sama seperti
+        // ruangan chat: pengirim sama dalam 60 detik jadi satu giliran.
+        const prev = d.messages[i - 1];
+        const continued = !!prev && prev.from_id === m.from_id
+          && (Number(m.created_at) - Number(prev.created_at)) <= CHAT_GROUP_WINDOW_MS;
+        return `
+        <div class="msg${continued ? ' msg-continued' : ''}"><div class="msg-avatar">${avatarHtml(m.from_avatar, m.from_name, 48)}</div>
         <div class="msg-body"><div class="msg-head"><span class="msg-name" data-goto="#/profile/${encodeURIComponent(m.from_name)}" style="cursor:pointer" title="Lihat profil ${esc(m.from_name)}">${esc(m.from_name)}</span><span class="msg-time">${fmtTime(m.created_at)}</span></div>
-        <div class="msg-bubble">${esc(m.content)}</div></div></div>`).join('')
+        <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${esc(m.content)}</div></div></div>`;
+      }).join('')
         : '<p class="muted">Belum ada pesan. Mulai percakapan!</p>'}
     </div>
     <div class="chat-input"><input id="dm-text" placeholder="Tulis pesan..." maxlength="500"><button class="btn-gold" id="btn-dm-send">KIRIM</button></div>

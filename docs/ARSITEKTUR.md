@@ -486,7 +486,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   kelas `job-card` + `--i` per kartu, ADMIN tanpa meter, CSS keyframes/
   stagger/hover/reduced-motion, meter 0% di kartu gabungan 0/12, meter 50%
   + label di 'Kerja Uji' 2/4 setelah 2 warga melamar).
-- **Peta hidup (dibangun sebagai v5.7.3, di-merge sebagai v5.7.12, 28 Nov 2026, poles berkelanjutan Lane 4 —
+- **Peta hidup (dibangun sebagai v5.7.3, di-merge sebagai v5.7.14, 28 Nov 2026, poles berkelanjutan Lane 4 —
   perintah pemilik 18:12 WIB; antrean Lane 4 kosong):** murni visual,
   tidak mengubah aturan main/data/harga. Referensi: maplibrary.org "9
   Map Animation Techniques" (zoom 300–500ms ease-in-out, pulsing
@@ -600,8 +600,30 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   bilah 0%, aria progressbar, baris dinamis tanpa tanggal kedaluwarsa);
   cek lama yang menegaskan tanggal hardcode itu ikut diubah karena
   batch ini mengubah barisnya.
-- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai
-  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
+- **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
+  Halvorsen, poles berkelanjutan; antrean Lane 10 kosong):** chat + DM
+  kini mengelompokkan pesan beruntun ala WhatsApp/Discord/Telegram
+  (rujukan: ethora.com/blog/chat-app-ui-ux-design — "Messages from the
+  same sender within ~60 seconds form a single visual cluster: one avatar,
+  one timestamp, no repeated name labels" — dan
+  raft-design.botiverse.build/patterns/conversation — "Merge consecutive
+  messages from the same sender... Only the first row of a group shows the
+  avatar and the name line"). Mekanisme: `CHAT_GROUP_WINDOW_MS = 60000`
+  di `public/js/app.js`; `renderChatRoom` membandingkan elemen `.msg`
+  terakhir (dataset `citizenId` + `createdAt` — bekerja lintas polling
+  5 detik) dan `ROUTES.messages` membandingkan `from_id` + `created_at`
+  pesan sebelumnya; pesan lanjutan dapat kelas `msg-continued` (CSS:
+  avatar `visibility: hidden` — ruang 48px dipertahankan supaya gelembung
+  sejajar — baris nama `display: none`, jarak rapat, jam per pesan tetap
+  ada via `title` pada gelembungnya). Tanpa migrasi skema, tanpa ubah API
+  (murni klien). Yang TIDAK ikut: thread banding/appeal admin (bukan chat
+  sosial). Dicek `test/chat-dom.js` 90/90 (8 cek baru [C2]/[J2]/[K2]:
+  32/33 pesan beruntun jadi lanjutan, pesan pertama utuh, jam di title,
+  CSS ada, pengirim lain memutus giliran, DM 3 pesan — balasan kedua
+  lanjutan). Catatan tes: [J2] sempat gagal karena race `route()` ganda
+  di [J] (daftar tampak kosong — pola yang sama sudah didokumentasikan di
+  komentar [G]); diperbaiki dengan navigasi ulang via hash saja.
+- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
   penanda sama sekali. **`level5`:** ditandai di `addXp` (src/api-core.js)
   saat warga pertama kali melewati level 5 (`level lama < 5 && level baru
   >= 5` — `>=`, bukan `==`, karena satu addXp bisa melompati level) +
@@ -687,7 +709,26 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
-- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
+- **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
+  middleware `compression` (paket npm `compression` ^1.8.2, threshold
+  1 KB default) dipasang paling awal di `createApp()` (src/app.js) —
+  semua respons teks > 1 KB dikompres bila klien mengirim
+  `Accept-Encoding: gzip`: JSON API + HTML/CSS/JS statis. Gambar tidak
+  dikompres (sudah terkompres). Terukur di tes: `public/js/app.js`
+  354.064 → 97.572 byte (−72%). Tanpa `Accept-Encoding`, respons
+  dikirim apa adanya; header `Vary: Accept-Encoding` disetel agar cache
+  proxy tidak salah sajikan. Tidak ada perubahan aturan main, skema,
+  atau harga — murni penghematan bandwidth + load lebih cepat di
+  koneksi lambat. Dicek test/compression.js (9 cek: gzip JS + isi utuh
+  setelah gunzip, /api/world di bawah threshold tidak dikompres,
+  favicon tidak dikompres, Vary) + suite: pg-test 46/46 + e2e 1301/1301
+  hijau + pg-verify 287/287 + pg-concurrency 38/38 + compression 9/9
+  (28 Nov 2026, run 20:51 WIB — compression diverifikasi ulang hijau);
+  total lokal 20 suite / 2404 tes, 0 gagal. Sisa 11 suite (stage6-dom,
+  stage7-dom, bottom-nav-dom, ads-dom, offside-dom, topbar-dom, share-dom,
+  tutorial-dom, conversion-dom, password-reset-dom, party-dom)
+  diverifikasi via GitHub Actions setelah push (aturan baru 28 Nov 2026
+  — full suite pindah dari VM lokal ke Actions).- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
   setengah lingkaran (hemicycle) ala parliament chart Flourish/ChartLoad:
