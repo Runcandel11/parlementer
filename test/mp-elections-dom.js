@@ -7,8 +7,8 @@
 //       nama menampilkan petunjuk "hanya anggota parlemen", dan kartu
 //       "Pemilu Berikutnya" menampilkan tanggal pemilu;
 //   (3) Halaman Pemilu (#/elections): panel PETISI PEMBUKA PEMILU tampil
-//       untuk pemilu parlemen terjadwal (progres 0/5 per wilayah) +
-//       tombol DUKUNG PEMBUKAAN PEMILU; klik tombol → progres jadi 1/5.
+//       untuk pemilu parlemen terjadwal (progres 0/3 per wilayah (pemilu pertama: ambang 3)) +
+//       tombol DUKUNG PEMBUKAAN PEMILU; klik tombol → progres jadi 1/3.
 // Jalankan: node test/mp-elections-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -19,6 +19,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-mp-elections-dom.db';
+const EXPECTED_VERSION = '6.0.7';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -97,7 +98,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.0', world.version === '6.0.0', `version=${world.version}`);
+    check('API /api/world: versi 6.0.7', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarF = makeJar();
     let r = await api(jarF, '/api/auth/register', { email: 'pendiri-mp@test.local', password: 'rahasia123', username: 'pendiri_mp' });
@@ -142,12 +143,12 @@ async function main() {
     document = window.document;
     txt = () => document.querySelector('#page')?.textContent || '';
     check('Pemilu: panel PETISI PEMBUKA PEMILU tampil', txt().includes('PETISI PEMBUKA PEMILU'));
-    check('Pemilu: progres petisi wilayah tampil 0/5', txt().includes('0/5'), txt().slice(0, 300));
+    check('Pemilu: progres petisi wilayah tampil 0/3', txt().includes("0/3"), txt().slice(0, 300));
     const supportBtn = document.querySelector('[data-petition]');
     check('Pemilu: tombol DUKUNG PEMBUKAAN PEMILU tampil', !!supportBtn);
     supportBtn.click();
     await sleep(1500);
-    check('Setelah Dukung: progres petisi jadi 1/5', txt().includes('1/5'), txt().slice(0, 300));
+    check('Setelah Dukung: progres petisi jadi 1/3', txt().includes("1/3"), txt().slice(0, 300));
     check('Setelah Dukung: tampil "Kamu sudah mendukung petisi ini"', txt().includes('Kamu sudah mendukung petisi ini'));
     dom.window.close();
     dom = null;
