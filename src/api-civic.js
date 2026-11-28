@@ -1958,10 +1958,11 @@ export function registerCivic(app) {
   }));
 
   // Lencana pesan belum dibaca di tab chat (v5.4.0, ala Parlementum):
-  // jumlah pesan di tiap ruangan tab (global / indonesia / wilayah sendiri)
-  // yang lebih baru dari terakhir dibaca warga — tanpa pesan sendiri dan
-  // tanpa pesan dari warga yang diblokir (sama seperti filter daftar chat).
-  // Tanpa baris chat_read = belum pernah dibaca → semua pesan dihitung.
+  // jumlah pesan di tiap ruangan tab (global / indonesia / wilayah sendiri
+  // / partai sendiri — v5.7.16) yang lebih baru dari terakhir dibaca warga
+  // — tanpa pesan sendiri dan tanpa pesan dari warga yang diblokir (sama
+  // seperti filter daftar chat). Tanpa baris chat_read = belum pernah
+  // dibaca → semua pesan dihitung.
   // HARUS terdaftar SEBELUM GET /api/chat/:room (alasan sama seperti
   // /api/chat/blocked di atas).
   app.get('/api/chat/unread', authRequired, citizenRequired, r(async (req, res) => {
@@ -1970,6 +1971,9 @@ export function registerCivic(app) {
       ['indonesia', 'indonesia'],
       ['region_' + req.citizen.region_id, 'wilayah'],
     ];
+    // Chat partai (v5.7.16, Lane 10): ruangan party_<id> hanya bila warga
+    // berpartai — lencana pesan belum dibaca ikut tab PARTAI.
+    if (req.citizen.party_id) rooms.push(['party_' + req.citizen.party_id, 'partai']);
     const reads = await sql('SELECT room, last_read_at FROM chat_read WHERE citizen_id = ?', [req.citizen.id]);
     const lastRead = Object.fromEntries(reads.map((x) => [x.room, Number(x.last_read_at) || 0]));
     const unread = {};
@@ -1984,11 +1988,14 @@ export function registerCivic(app) {
   }));
 
   // Tandai ruangan sudah dibaca (v5.4.0): dipanggil client saat membuka
-  // ruangan / saat pesan baru terlihat di bawah. Hanya tiga ruangan tab —
-  // ruangan sidang/perang bukan tab dan tidak punya lencana.
+  // ruangan / saat pesan baru terlihat di bawah. Hanya ruangan tab
+  // (global / indonesia / wilayah / partai sendiri — v5.7.16) — ruangan
+  // sidang/perang bukan tab dan tidak punya lencana.
   app.post('/api/chat/read', authRequired, citizenRequired, r(async (req, res) => {
     const room = String(req.body?.room || '');
     const allowed = ['global', 'indonesia', 'region_' + req.citizen.region_id];
+    // Chat partai (v5.7.16, Lane 10): hanya ruangan partainya sendiri.
+    if (req.citizen.party_id) allowed.push('party_' + req.citizen.party_id);
     if (!allowed.includes(room)) return res.status(400).json({ error: 'Ruangan tidak dikenal.' });
     const now = Date.now();
     await run(`INSERT INTO chat_read (citizen_id, room, last_read_at) VALUES (?,?,?)
