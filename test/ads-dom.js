@@ -10,7 +10,7 @@
 //   (4) TIDAK ada skrip AdinPlay yang dimuat saat ID kosong;
 //   (5) POST /api/ads/start ditolak 503 saat iklan belum aktif;
 //   (6) /api/me melaporkan ads.enabled=false + rewardGold 30;
-//   (7) VERSI: /api/world melaporkan 5.7.12;
+//   (7) VERSI: /api/world melaporkan 5.7.13;
 //   (8) Banner (slot kosong): /api/me melaporkan banner.enabled=false +
 //       rewardGold 15 + dailyCap 10 + viewMs 10000; halaman #/ads
 //       menampilkan panel banner + placeholder "belum tersedia" + TIDAK
