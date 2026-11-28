@@ -114,9 +114,34 @@ label input, label select, label textarea { margin-top: 6px; text-transform: non
   background: linear-gradient(180deg, var(--gold-bright), var(--gold));
   color: #1a1206; border: none; border-radius: 8px; padding: 12px 18px;
   font-family: 'Oswald', sans-serif; font-size: 16px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600;
+  position: relative; overflow: hidden;
 }
 .btn-gold:disabled { opacity: .5; cursor: not-allowed; }
 .btn-gold.big { width: 100%; padding: 14px; }
+/* ---------- kilau tombol emas (v6.0.13, Lane 13) ----------
+   Kilau cahaya menyapu tombol emas tiap ~3,5 dtk — pola shine sweep
+   (Shopify community + Effect.Labs "Shine Sweep"): pita gradasi putih
+   miring di ::after, digerakkan pakai transform (lapisan GPU, bukan
+   left) supaya tidak memicu layout tiap frame. Istirahat ~75% siklus
+   supaya kilau terasa sesekali, bukan berkedip terus. Murni visual:
+   warna, teks, dan perilaku tombol tidak berubah. Mati bila
+   prefers-reduced-motion; tombol nonaktif tidak berkilau. */
+.btn-gold::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: 45%;
+  background: linear-gradient(105deg, transparent, rgba(255,255,255,.28), transparent);
+  transform: translateX(-220%) skewX(-20deg);
+  animation: goldShine 3.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes goldShine {
+  0% { transform: translateX(-220%) skewX(-20deg); }
+  25% { transform: translateX(480%) skewX(-20deg); }
+  100% { transform: translateX(480%) skewX(-20deg); }
+}
+.btn-gold:disabled::after { animation: none; }
 .btn-ghost {
   background: transparent; color: var(--text); border: 1px solid var(--line);
   border-radius: 8px; padding: 11px 16px; font-family: 'Oswald', sans-serif;
@@ -621,6 +646,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .page > *, .modal-card, .toast, .auth-view::before { animation: none; }
+  .btn-gold::after { animation: none; }
   .btn-gold, .btn-ghost, .btn-danger, .hud-icon, .nav-item, .tab, .card, .offer-card, .bar > i, .energy-segs i { transition: none; }
   /* v6.0.1: crossfade latar langsung ganti (tanpa transisi opacity). */
   #page-bg-next { transition: none; }

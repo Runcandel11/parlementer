@@ -1044,6 +1044,25 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   24 konfeti, tutup-saat-diketuk, anti-tumpuk, auto-tutup ~3 dtk,
   tanpa overlay saat level tetap, reduced-motion 0 konfeti) +
   `gold-delta-dom` 29/29 + `motion-dom` 26/26.
+- **Kilau Tombol Emas v6.0.13 (29 Nov 2026, Lane 13 — Visual & Animasi,
+  Emilia Novak; poles berkelanjutan, antrean kosong):** tombol emas
+  (`.btn-gold`) kini berkilau — pita cahaya putih miring menyapu tombol
+  tiap ~3,5 detik (pola shine sweep: Shopify community
+  community.shopify.com/t/how-to-add-shine-animation-to-every-button/282797
+  + Effect.Labs "Shine Sweep"
+  effect-labs.com/en/effects/buttons/shine-sweep.html). Pita di
+  `::after` (gradasi 105deg transparan–putih 28%–transparan, lebar
+  45%, skewX -20deg), digerakkan pakai `transform: translateX`
+  (lapisan GPU, bukan `left`) — sapuan 0%→25% lalu istirahat sampai
+  100% supaya kilau terasa sesekali, bukan berkedip terus. `.btn-gold`
+  diposisikan relatif + `overflow: hidden` supaya pita terpotong rapi;
+  `pointer-events: none` supaya klik tidak terhalang. Tombol nonaktif
+  tidak berkilau; `prefers-reduced-motion` mematikan kilau. Murni
+  visual (CSS saja, tanpa JS): warna, teks, dan perilaku tombol tidak
+  berubah; umpan balik tekan (scale .96) + bayangan hover tetap ada.
+  Tanpa migrasi skema (tetap 39). Dicek `test/gold-shine-dom.js`
+  (baru, 21 cek) + `motion-dom` 26/26 + `backgrounds-dom` 53/53 +
+  `levelup-dom` 30/30 + `gold-delta-dom` 29/29 + `modal-dom` 156/156.
 - **Dilema Harian v6.0.6 (29 Nov 2026, Squad E — ala NationStates):**
   pool statis 14 isu (`DAILY_ISSUES` di `src/game.js`, `issueForDay(day)`
   = rotasi deterministik `(hari-1) % 14`); 1 isu per hari dunia, 2–3
