@@ -1090,6 +1090,9 @@ const PAGE_BG = {
   newspaper: 'press', chat: 'night', messages: 'night', orgs: 'convoy',
   shop: 'shop', ads: 'shop', share: 'city', help: 'book', contact: 'book',
   book: 'book', 'reset-password': 'city',
+  // v6.0.7 (Squad F): halaman 404 + alias '#/dash' (dashboard) dan
+  // '#/region/' (detail wilayah) — latar mengikuti halaman aslinya.
+  notfound: 'city', dash: 'city', region: 'map',
 };
 // Gambar latar halaman yang sedang tampil (dipakai page() untuk hero).
 let CURRENT_BG = null;
