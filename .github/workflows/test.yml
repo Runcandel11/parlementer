@@ -12,13 +12,16 @@
 #   - pg-verify + pg-concurrency butuh Postgres 16 asli (service container);
 #     pg-test + xp-rollback memakai pg-mem (tanpa Postgres sungguhan).
 #   - Suite DOM berbagi port (3471 dipakai 3 suite, 3472 dipakai 2 suite),
-#     jadi di dalam satu runner harus BERURUTAN; matrix 17 shard membagi
-#     25 suite ke 17 runner terpisah supaya cepat tanpa tabrakan.
+#     jadi di dalam satu runner harus BERURUTAN; matrix 6 shard membagi
+#     33 suite ke 6 runner terpisah supaya cepat tanpa tabrakan.
 #     (Maksimalkan 28 Nov 2026 20:36 WIB — perintah pemilik "maksimalkan":
 #     shard 3 -> 6; 20:40 WIB — "habisin aja": shard 6 -> 17, total
 #     20 job/run = batas maksimal akun GitHub Free; npm cache sudah aktif
-#     di semua job via setup-node. Bila beberapa branch push bersamaan,
-#     run-runnya antre bergelombang dalam batas 20 itu.)
+#     di semua job via setup-node. Optimasi 28 Nov 2026 23:49 WIB —
+#     perintah pemilik "lakukan semuanya yang terbaik untuk optimalisasi":
+#     shard 17 -> 6, total 9 job/run, supaya 2 run penuh bisa jalan
+#     PARALEL dalam batas 20 job akun GitHub Free. Bila beberapa branch
+#     push bersamaan, run-runnya tidak lagi antre satu-satu.)
 #   - ssl-warning hanya menguji logika konfigurasi SSL (URL dummy).
 #
 # Trigger: push ke semua branch + pull_request. Tanpa secrets.
@@ -94,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -107,10 +110,10 @@ jobs:
         shell: bash
         run: |
           files=(test/*-dom.js)
-          echo "Total suite DOM: ${#files[@]} (shard ${{ matrix.shard }} dari 17)"
+          echo "Total suite DOM: ${#files[@]} (shard ${{ matrix.shard }} dari 6)"
           i=0
           for f in "${files[@]}"; do
-            if (( i % 17 == ${{ matrix.shard }} )); then
+            if (( i % 6 == ${{ matrix.shard }} )); then
               echo "=== $f ==="
               node "$f" || exit 1
             fi
