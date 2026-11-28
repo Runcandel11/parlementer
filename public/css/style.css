@@ -496,6 +496,15 @@ a.btn-gold { display: inline-block; text-decoration: none; }
    terjebak stacking context. Tanpa parallax/animasi berat (ringan di HP). */
 #page-bg { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; background-repeat: no-repeat; pointer-events: none; }
 #page-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.86), rgba(7,11,20,.70) 35%, rgba(7,11,20,.84)); }
+/* v6.0.1 (kedip pindah tab): lapisan crossfade latar halaman. Gambar
+   baru dipasang di #page-bg-next lalu memudar masuk (opacity saja,
+   .35 dtk) di atas latar lama; setelah selesai, gambar dipromosikan ke
+   #page-bg dan lapisan ini disembunyikan lagi. Tanpa ini, ganti
+   backgroundImage langsung = latar berkedip gelap tiap pindah tab
+   (gambar 60–225 KB belum di-cache). */
+#page-bg-next { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; background-repeat: no-repeat; pointer-events: none; opacity: 0; transition: opacity .35s ease; }
+#page-bg-next::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.86), rgba(7,11,20,.70) 35%, rgba(7,11,20,.84)); }
+#page-bg-next.on { opacity: 1; }
 #page { position: relative; }
 /* Banner hero tiap halaman: gambar konteks yang sama, tampil jelas di
    atas (judul + sub di atasnya), sementara #page-bg memberi suasana di
@@ -508,6 +517,11 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .page-hero { box-shadow: none; } }
 .page > * { animation: pageIn var(--motion-hover) ease; }
 @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } }
+/* v6.0.1: animasi masuk halaman hanya di render pertama sesi
+   (route() menambah class 'routed' di #app mulai pindah tab ke-2) —
+   sebelumnya .page > * beranimasi di SETIAP mount, jadi seluruh halaman
+   berkedip/fade-in tiap ganti tab. */
+#app.routed .page > * { animation: none; }
 .modal-card { animation: popIn var(--motion-pop) var(--motion-ease-out); }
 @keyframes popIn { from { opacity: 0; transform: scale(.97); } }
 .btn-gold, .btn-ghost, .btn-danger, .hud-icon, .nav-item, .tab { transition: transform var(--motion-tap) ease, background-color var(--motion-pop) ease, border-color var(--motion-pop) ease, box-shadow var(--motion-pop) ease; }
@@ -527,6 +541,8 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   .page > *, .modal-card, .toast, .auth-view::before { animation: none; }
   .btn-gold, .btn-ghost, .btn-danger, .hud-icon, .nav-item, .tab, .card, .offer-card, .bar > i, .energy-segs i { transition: none; }
+  /* v6.0.1: crossfade latar langsung ganti (tanpa transisi opacity). */
+  #page-bg-next { transition: none; }
   /* v5.7.5: matikan juga animasi baru (denyut KAMU, rute, modal, perang). */
   .modal, .map-you-ring, .map-dest-ring, .map-route, .map-tile.mine .mt-dot, .map-war .map-region { animation: none; }
   #big-map { transition: none; }
