@@ -2940,12 +2940,20 @@ async function main() {
   check('Event hari 8: Festival Rakyat (XP shift +50%)', r.data.worldEvent?.key === 'festival', JSON.stringify(r.data.worldEvent));
   setEnergyO(m1Id, 100);
   dbS6.prepare('UPDATE citizens SET fatigue = 0, energy_spent_today = 0 WHERE id = ?').run(m1Id);
-  const xpBeforeO = (await M1.get('/api/me')).data.citizen.xp;
+  const meBeforeO = (await M1.get('/api/me')).data.citizen;
+  const xpBeforeO = meBeforeO.xp;
+  const lvlBeforeO = meBeforeO.level;
   const dblFest = (new Date().getUTCHours() + 7) % 24 === 0;
   r = await M1.post('/api/jobs/shift');
   const expectFestXp = Math.round(20 * (dblFest ? 2 : 1) * 1.5);
   check(`Festival: shift penuh XP ${expectFestXp} (+50%)`, r.status === 200 && r.data.xpGained === expectFestXp && r.data.festivalXp === true, `xpGained=${r.data.xpGained} festivalXp=${r.data.festivalXp}`);
-  check('Festival: XP warga bertambah sesuai', (await M1.get('/api/me')).data.citizen.xp === xpBeforeO + expectFestXp);
+  // XP tersimpan per-level (sisa setelah naik level): hitung ekspektasi
+  // dengan aturan yang sama seperti server (xpForLevel = level × 100),
+  // supaya cek tidak gagal saat shift ini melewati batas level.
+  let expLvlO = lvlBeforeO, expXpO = xpBeforeO + expectFestXp;
+  while (expXpO >= expLvlO * 100) { expXpO -= expLvlO * 100; expLvlO += 1; }
+  const meAfterO = (await M1.get('/api/me')).data.citizen;
+  check('Festival: XP warga bertambah sesuai', meAfterO.xp === expXpO && meAfterO.level === expLvlO, `xp=${meAfterO.xp} (harap ${expXpO}) level=${meAfterO.level} (harap ${expLvlO})`);
   // Badai: perjalanan +5 menit.
   setDayO(15);
   r = await M1.get('/api/me');
