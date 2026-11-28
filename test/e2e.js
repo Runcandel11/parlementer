@@ -4778,7 +4778,7 @@ async function main() {
   check('Populasi wilayah kunjungan TIDAK menghitung NM45 (bukan warga domisili)',
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
   db45.close();
-  console.log('\n[47] v5.7.18 — Ticket batch: rename partai, emas naik level, timer travel, top online, kas negara');
+  console.log('\n[47] v5.7.19 — Ticket batch: rename partai, emas naik level, timer travel, top online, kas negara');
   const db47 = new DatabaseSync(DB_PATH);
   // --- (a) Rename partai: hak akses + validasi + potong atomik 50 emas ---
   const R1 = new Client(); const R2 = new Client(); const R3 = new Client();
@@ -5095,7 +5095,7 @@ async function main() {
   check('Daftar admin memuat 2 baris BAN (X46 + Y46)', bannedRows.length === 2, JSON.stringify(bannedRows.map((w) => w.username)));
   db46.close();
 
-  console.log('\n[49] v5.7.25 — Partai bercabang per wilayah: wilayah asal + cabang + backfill');
+  console.log('\n[49] v5.7.27 — Partai bercabang per wilayah: wilayah asal + cabang + backfill');
   const FB = new Client(); const MB = new Client(); const F2 = new Client();
   const AB = new Client(); const LB = new Client(); const ML = new Client();
   [FB, MB, F2, AB, LB, ML].forEach((c, i) => { c.extraHeaders = { 'X-Forwarded-For': '127.0.0.' + (61 + i) }; });

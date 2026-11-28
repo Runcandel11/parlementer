@@ -742,7 +742,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   17 baris batang + batang teramai 100% + non-admin tidak melihat panel).
   Suite terdampak hijau lokal: e2e 1330/1330, admin-overview-dom 23/23,
   profile-admin-dom 58/58; full suite menyusul di GitHub Actions.
-- **Tren Pendaftaran 7 Hari v5.7.26 (28 Nov 2026, Lane 15 — Yuki Tanaka,
+- **Tren Pendaftaran 7 Hari v5.7.28 (28 Nov 2026, Lane 15 — Yuki Tanaka,
   inovasi; perintah bos 22:44 WIB "suruh seluruh agen yang nganggur cari
   ide dan terapkan", antrean Lane 15 kosong):** panel 📊 RINGKASAN kini
   punya grafik kedua "Pendaftaran 7 hari terakhir" di bawah "Pemain per
@@ -765,7 +765,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   7 baris DOM + jumlah 7 hari + baris hari ini + batang teramai 100%).
   Suite terdampak hijau lokal: e2e 1353/1353, admin-overview-dom 28/28;
   full suite menyusul di GitHub Actions. **TABRAKAN VERSI: branch ini
-  dinomori ulang ke v5.7.26 saat merge (master sudah 5.7.25).**
+  dinomori ulang ke v5.7.28 saat merge (master sudah 5.7.27).**
 - **Checklist onboarding hidup v5.7.10 (28 Nov 2026, Freya Andersen —
   Lane 9, poles berkelanjutan):** panel "MULAI DI SINI" di dashboard
   kini punya bilah progres emas (`.bar.gold.starter-progress`, isi
@@ -813,6 +813,21 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   lanjutan). Catatan tes: [J2] sempat gagal karena race `route()` ganda
   di [J] (daftar tampak kosong — pola yang sama sudah didokumentasikan di
   komentar [G]); diperbaiki dengan navigasi ulang via hash saja.
+- **Pop-up tutorial tak muncul lagi setelah ditutup v5.7.27 (28 Nov 2026,
+  Lane 9 — Freya Andersen; saran Vrix di Discord #general︲chat):**
+  overlay tutorial (v5.2.0) sudah punya penanda `citizens.tutorial_done`
+  — selesai/lewati menutup permanen — tapi pemain yang menutup tab /
+  me-refresh di tengah tutorial (flag tetap 0) melihat pop-up lagi di
+  setiap login, dan `finishTutorial` menelan gagal POST tanpa retry.
+  Perbaikan murni klien: tombol ✕ (`#tutorial-close`, gaya
+  `.drawer-close`) + klik latar modal sama-sama memanggil
+  `finishTutorial('close')` — menutup dengan cara apa pun = selesai;
+  `POST /api/tutorial/done` di-retry sekali bila gagal. Isi tutorial,
+  Kronik, dan checklist tidak berubah; buka manual tetap lewat "Lihat
+  Tutorial Lagi" di Buku Panduan / Pengaturan. Tanpa migrasi skema.
+  Dicek `test/tutorial-dom.js` 54/54 (12 cek baru: ✕ menutup +
+  `tutorial_done = 1` + login ulang diam; klik latar menutup +
+  `tutorial_done = 1` + login ulang diam).
 - **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
   penanda sama sekali. **`level5`:** ditandai di `addXp` (src/api-core.js)
   saat warga pertama kali melewati level 5 (`level lama < 5 && level baru
@@ -993,6 +1008,26 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   diverifikasi via GitHub Actions setelah push (aturan baru 28 Nov 2026
   — full suite pindah dari VM lokal ke Actions).
 - **Menu Ekonomi + grup Sosial & Politik v5.7.18 (28 Nov 2026, Lane 3 — saran Vincent PL-000038, tiket Meja Bantuan, DITERIMA bos 21:59 WIB):** label menu "Pasar" diganti "Ekonomi" — drawer (grup EKONOMI), bottom nav, judul halaman `#/market` (lokal), tombol panduan "Buka Pasar" → "Buka Ekonomi", petunjuk tutorial `market:`; route `#/market` TETAP, nama dagang "Pasar Global"/"Pasar Lokal" (tab halaman + panel) tetap, tab notifikasi "Pasar" (kategori EKONOMI) tetap. Grup drawer baru "SOSIAL" berisi Pesan (`#/messages`, DM) + Obrolan (`#/chat`), pindahan dari KOMUNITAS (tinggal Pers, Dirikan Koran, Discord); grup "POLITIK" (Partai, Parlemen, Pemilu, Organisasi) sudah ada sejak lama — hanya diverifikasi. Murni navigasi, tanpa perubahan aturan main/harga/pajak, tanpa migrasi skema. Dicek test/economy-tabs-dom.js (20 cek baru: label Ekonomi di drawer + bottom nav, tidak ada label menu "Pasar", isi grup SOSIAL/POLITIK/KOMUNITAS, klik Ekonomi → `#/market` judul "EKONOMI", `#/global` tetap "PASAR GLOBAL") + bottom-nav-dom 29/29 + market-dom 15/15 + skeleton-dom 51/51.
+- **Endpoint kesehatan API v5.7.26 (28 Nov 2026, inovasi backend Lane 1):**
+  GET /api/health publik tanpa login (src/api-core.js, dikecualikan dari
+  penjaga banned di src/app.js seperti /api/world): menjawab
+  `{ ok, version, uptimeSeconds, db }` — `db: 'ok'` bila `SELECT 1`
+  berhasil, `db: 'error'` + status 503 bila database tidak merespons
+  (monitor langsung tahu server tidak sehat, bukan 200 palsu). Hanya 4
+  kunci — tanpa data pemain, tanpa secret, tanpa efek samping. Dipakai
+  monitoring/uptime check VPS + status page tanpa harus login atau
+  memuat halaman game. Pola "ping" ala API NationStates (shard `ping`)
+  + endpoint status publik ala Torn; referensi riset:
+  https://torn-intel.com/developers (X-API-Version + rate limit publik)
+  dan https://pypi.org/project/AwesomeNations/ (shard API NationStates).
+  Temuan saat riset: ETag/304 untuk /api/world SUDAH ada dari bawaan
+  Express (terverifikasi live: `ETag: W/"..."` + If-None-Match → 304),
+  jadi tidak dibuat ulang. Dicek test/health.js (10 cek: 200 tanpa
+  login, isi + version sama dengan /api/world, hanya 4 kunci,
+  idempotent, POST → 404) + didaftarkan di job misc CI
+  (npm run test:health). Tanpa perubahan aturan main, skema, atau
+  harga. PERHATIAN VERSI: master bergerak ke 5.7.14 (Lane 2) selama
+  run ini — parent menomori ulang saat merge.
 - **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram

@@ -61,6 +61,7 @@
     "test:economy-tabs": "node test/economy-tabs-dom.js",
     "test:vote-ip": "node test/vote-ip-dom.js",
     "test:compression": "node test/compression.js",
+    "test:health": "node test/health.js",
     "test:load": "node scripts/loadtest.mjs",
     "test:recovery": "node scripts/recovery-test.mjs",
     "test:gold-delta": "node test/gold-delta-dom.js",

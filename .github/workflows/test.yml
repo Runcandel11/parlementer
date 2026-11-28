@@ -11,6 +11,10 @@
 #   - e2e memakai port 3456 + SQLite /tmp/parlementer-e2e.db (self-contained).
 #   - pg-verify + pg-concurrency butuh Postgres 16 asli (service container);
 #     pg-test + xp-rollback memakai pg-mem (tanpa Postgres sungguhan).
+#     Service Postgres jalan di tmpfs + fsync/synchronous_commit/full_page_writes
+#     off (ci-tuning 29 Nov 2026) — DB tes dibuang tiap run, jadi aman;
+#     query/transaksi/constraint/locking berperilaku sama, hanya tidak
+#     menunggu durability. Sumber pola: https://flakytest.dev/guides/fast-test-database-server/
 #   - Suite DOM berbagi port (3471 dipakai 3 suite, 3472 dipakai 2 suite),
 #     jadi di dalam satu runner harus BERURUTAN; matrix 6 shard membagi
 #     33 suite ke 6 runner terpisah supaya cepat tanpa tabrakan.
@@ -62,6 +66,9 @@ jobs:
     services:
       postgres:
         image: postgres:16
+        # Argumen diteruskan ke server postgres (docker-entrypoint).
+        # fsync + full_page_writes hanya bisa di-set via command line/config.
+        command: -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
           POSTGRES_USER: parlementer_test
           POSTGRES_PASSWORD: parlementer_test
@@ -73,6 +80,7 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+          --tmpfs /var/lib/postgresql/data
     env:
       DATABASE_URL: postgres://parlementer_test:parlementer_test@127.0.0.1:5432/parlementer_test
     steps:
@@ -95,7 +103,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
-      fail-fast: false
+      # fail-fast hanya di run BUKAN master (umpan balik cepat saat branch merah);
+      # di master tetap false supaya gambaran kegagalan lengkap.
+      fail-fast: ${{ github.ref != 'refs/heads/master' }}
       matrix:
         shard: [0, 1, 2, 3, 4, 5]
     steps:
@@ -122,7 +132,7 @@ jobs:
           echo "Shard ${{ matrix.shard }} selesai, semua hijau."
 
   misc:
-    name: misc (xp-rollback + ssl)
+    name: misc (xp-rollback + ssl + health)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -137,3 +147,5 @@ jobs:
         run: npm run test:xp-rollback
       - name: ssl-warning
         run: npm run test:ssl
+      - name: health (GET /api/health)
+        run: npm run test:health
