@@ -149,3 +149,5 @@ jobs:
         run: npm run test:ssl
       - name: health (GET /api/health)
         run: npm run test:health
+      - name: no-ads-in-test-mode (skrip iklan tidak disajikan di mode tes)
+        run: npm run test:no-ads

@@ -3,6 +3,7 @@
 //   - mode server biasa:  node server.js   (Render / lokal)
 //   - mode serverless:    api/index.js     (Vercel Serverless Function)
 // Route, middleware, dan aturan main TIDAK berubah di antara keduanya.
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import compression from 'compression';
@@ -133,11 +134,37 @@ export function createApp() {
   registerPasswordReset(app);
   registerIssues(app);
 
+  // Mode SQLite (tes + lokal): jangan sajikan skrip iklan eksternal ke jsdom.
+  // Suite DOM memuat index.html lewat jsdom (resources: 'usable',
+  // runScripts: 'dangerously'); tag Monetag (nap5k.com dkk.) melempar
+  // uncaught TypeError di jsdom dan membunuh proses node (exit 1) — CI DOM
+  // shard merah deterministik sejak tag 12375708 masuk master (29 Nov 2026).
+  // Produksi (VPS + Vercel) selalu memakai Postgres (DATABASE_URL terisi)
+  // sehingga tidak pernah kena strip ini; file public/index.html TIDAK
+  // pernah diubah — yang di-strip hanya salinan yang disajikan ke klien.
+  // AdSense/gtag tidak di-strip (tidak crash jsdom). Tes penjaga:
+  // test/no-ads-in-test-mode.js (file tetap berisi tag, sajian tes bersih).
+  const AD_SCRIPT_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com'];
+  const STRIP_AD_SCRIPTS = !process.env.DATABASE_URL;
+  const INDEX_PATH = path.join(__dirname, '..', 'public', 'index.html');
+  function stripAdScripts(html) {
+    if (!STRIP_AD_SCRIPTS) return html;
+    return html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, (m) =>
+      AD_SCRIPT_HOSTS.some((h) => m.includes(h)) ? '' : m);
+  }
+  function sendIndex(req, res) {
+    if (!STRIP_AD_SCRIPTS) return res.sendFile(INDEX_PATH);
+    try {
+      res.type('html').send(stripAdScripts(fs.readFileSync(INDEX_PATH, 'utf8')));
+    } catch { res.sendFile(INDEX_PATH); }
+  }
+
   // Frontend statis + SPA fallback.
+  if (STRIP_AD_SCRIPTS) app.get(['/', '/index.html'], (req, res) => sendIndex(req, res));
   app.use(express.static(path.join(__dirname, '..', 'public')));
   app.get('*', (req, res) => {
     if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Endpoint tidak ditemukan.' });
-    res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+    sendIndex(req, res);
   });
 
   // Error handler: pesan 500 generik ke klien (detail + stack hanya di log
