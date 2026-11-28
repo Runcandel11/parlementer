@@ -1717,6 +1717,55 @@ async function main() {
   // Bersihkan seed.
   await pool.query('DELETE FROM citizens WHERE id IN (999100, 999103, 999104, 999105)');
   await pool.query('DELETE FROM users WHERE id IN (999100, 999101, 999102, 999103, 999104, 999105)');
+  console.log('\n[41] v6.0.19 — Customer Service: tabel cs_threads/cs_messages + kolom is_cs_agent + last_cs_at (skema 41)');
+  // Simulasi DB versi lama: hapus tabel + kolom baru, turunkan versi ke 40.
+  await pool.query('DROP TABLE IF EXISTS cs_messages, cs_threads CASCADE');
+  await pool.query('ALTER TABLE users DROP COLUMN IF EXISTS is_cs_agent');
+  await pool.query('ALTER TABLE citizens DROP COLUMN IF EXISTS last_cs_at');
+  await pool.query("UPDATE db_meta SET value = '40' WHERE key = 'schema_version'");
+  await initDb();
+  const ver41 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Versi skema setelah migrasi = 41', ver41.rows[0]?.value === '41', `value=${ver41.rows[0]?.value}`);
+  const tbl41 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name IN ('cs_threads', 'cs_messages')");
+  check('Tabel cs_threads + cs_messages dibuat', Number(tbl41.rows[0]?.n) === 2, `n=${tbl41.rows[0]?.n}`);
+  const col41a = await pool.query("SELECT column_default FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'is_cs_agent'");
+  check('Kolom users.is_cs_agent ada (default 0)', col41a.rowCount === 1 && String(col41a.rows[0]?.column_default) === '0', `default=${col41a.rows[0]?.column_default}`);
+  const col41b = await pool.query("SELECT column_default FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'last_cs_at'");
+  check('Kolom citizens.last_cs_at ada (default 0)', col41b.rowCount === 1 && String(col41b.rows[0]?.column_default) === '0', `default=${col41b.rows[0]?.column_default}`);
+  await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES
+    (999070, 'w41_cs@test.local', 'w41_cs', 'x', 0),
+    (999071, 'w41_cs2@test.local', 'w41_cs2', 'x', 0)`);
+  await pool.query(`INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, total_salary, region_id, home_region_id, created_at) VALUES
+    (999070, 999070, 1, 0, 100, 0, 0, 0, 2, 2, 0),
+    (999071, 999071, 1, 0, 100, 0, 0, 0, 2, 2, 0)`);
+  await pool.query("INSERT INTO cs_threads (citizen_id, status, created_at, last_message_at) VALUES (999070, 'open', 0, 0)");
+  let dup41 = false;
+  try { await pool.query("INSERT INTO cs_threads (citizen_id, status, created_at, last_message_at) VALUES (999070, 'open', 0, 0)"); } catch { dup41 = true; }
+  check('UNIQUE: satu warga hanya punya 1 thread CS', dup41);
+  let badStatus41 = false;
+  try { await pool.query("INSERT INTO cs_threads (citizen_id, status, created_at, last_message_at) VALUES (999071, 'ngaco', 0, 0)"); } catch { badStatus41 = true; }
+  check('CHECK: status thread di luar open/closed ditolak', badStatus41);
+  const th41 = await pool.query('SELECT id FROM cs_threads WHERE citizen_id = 999070');
+  let badSender41 = false;
+  try { await pool.query("INSERT INTO cs_messages (thread_id, sender, body, created_at) VALUES ($1, 'bot', 'x', 0)", [th41.rows[0].id]); } catch { badSender41 = true; }
+  check('CHECK: sender di luar player/agent/admin ditolak', badSender41);
+  await pool.query("INSERT INTO cs_messages (thread_id, sender, body, created_at) VALUES ($1, 'player', 'halo', 0)", [th41.rows[0].id]);
+  const msg41 = await pool.query('SELECT COUNT(*) AS n FROM cs_messages WHERE thread_id = $1', [th41.rows[0].id]);
+  check('Pesan CS tersimpan di thread', Number(msg41.rows[0]?.n) === 1, `n=${msg41.rows[0]?.n}`);
+  // Idempotent: migrasi ulang (turunkan versi lagi) tidak mendobel/gagal.
+  await pool.query("UPDATE db_meta SET value = '40' WHERE key = 'schema_version'");
+  await initDb();
+  const ver41b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Idempotent: versi tetap 41', ver41b.rows[0]?.value === '41', `value=${ver41b.rows[0]?.value}`);
+  const tbl41b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name IN ('cs_threads', 'cs_messages')");
+  check('Idempotent: tabel tetap 2 (tidak duplikat)', Number(tbl41b.rows[0]?.n) === 2, `n=${tbl41b.rows[0]?.n}`);
+  const th41b = await pool.query('SELECT COUNT(*) AS n FROM cs_threads WHERE citizen_id = 999070');
+  check('Idempotent: thread seed tetap 1', Number(th41b.rows[0]?.n) === 1, `n=${th41b.rows[0]?.n}`);
+  // Bersihkan seed.
+  await pool.query('DELETE FROM cs_messages WHERE thread_id IN (SELECT id FROM cs_threads WHERE citizen_id IN (999070, 999071))');
+  await pool.query('DELETE FROM cs_threads WHERE citizen_id IN (999070, 999071)');
+  await pool.query('DELETE FROM citizens WHERE id IN (999070, 999071)');
+  await pool.query('DELETE FROM users WHERE id IN (999070, 999071)');
 
   await pool.end();
   console.log(`\n[pg-verify] SELESAI: ${passed} lolos, ${failed} gagal`);

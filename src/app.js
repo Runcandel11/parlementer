@@ -14,6 +14,7 @@ import { registerCivic } from './api-civic.js';
 import { registerSocial } from './api-social.js';
 import { registerMilitary } from './api-military.js';
 import { registerAdmin } from './api-admin.js';
+import { registerCs } from './api-cs.js';
 import { registerAppeals } from './api-appeals.js';
 import { registerPasswordReset } from './api-password-reset.js';
 import { registerIssues } from './api-issues.js';
@@ -141,6 +142,7 @@ export function createApp() {
   registerSocial(app);
   registerMilitary(app);
   registerAdmin(app);
+  registerCs(app);
   registerAppeals(app);
   registerPasswordReset(app);
   registerIssues(app);
