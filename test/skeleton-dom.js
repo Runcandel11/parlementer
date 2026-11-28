@@ -90,8 +90,10 @@ async function main() {
       const slice = i >= 0 ? js.slice(i, i + 2500) : '';
       check(`app.js: panel #${id} placeholder-nya skeleton (bukan teks polos)`, slice.includes('skel'));
     }
-    check('app.js: hanya 1 "Memuat…" polos tersisa, di luar dashboard (panel peta #/map)',
-      count(/Memuat…<\/p>/g) === 1 && js.slice(js.indexOf('map-panel-body'), js.indexOf('map-panel-body') + 200).includes('Memuat…'),
+    // Panel peta #/map kini skeleton juga (UI fluid v5.7.22 ganti
+    // <p>Memuat…</p> jadi .skel) — tidak ada lagi "Memuat…" polos.
+    check('app.js: 0 "Memuat…" polos tersisa (panel peta #/map kini skeleton)',
+      count(/Memuat…<\/p>/g) === 0 && js.slice(js.indexOf('map-panel-body'), js.indexOf('map-panel-body') + 200).includes('skel'),
       `${count(/Memuat…<\/p>/g)} tersisa`);
 
     // --- (3) Live: skeleton tampil selagi API tertahan, hilang saat data tiba ---
