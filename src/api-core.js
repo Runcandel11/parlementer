@@ -2,7 +2,7 @@
 // pasar, valas, peta, inventaris, konvoi, misi, kronik, pencapaian, notifikasi, profil, toko.
 import crypto from 'node:crypto';
 import { hashPassword, verifyPassword } from './bcrypt-pool.js';
-import { sql, one, run, tx, forUpdate, generateReferralCode, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, missionClaimedKeys, insertMissionClaim, chronicleDoneKeys, chronicleClaimedChapters, insertChronicleClaim, markChronicleDone, isPg } from './db.js';
+import { sql, one, run, tx, forUpdate, generateReferralCode, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, bumpMissionValue, missionClaimedKeys, insertMissionClaim, chronicleDoneKeys, chronicleClaimedChapters, insertChronicleClaim, markChronicleDone, isPg } from './db.js';
 import {
   signToken, cookieOptions, COOKIE_NAME, authRequired, citizenRequired,
   loadCitizen, isValidEmail, isValidUsername, todayStr, publicId,
@@ -15,7 +15,7 @@ import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getT
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
   xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, formatCooldownMs, foodEnergy,
-  energyCapFor, DAILY_MISSIONS, DAILY_CLAIM, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
+  energyCapFor, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   DAILY_PRODUCTION, PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
@@ -608,6 +608,11 @@ export function registerCore(app) {
 
   app.post('/api/claim', authRequired, citizenRequired, r(async (req, res) => {
     const today = todayStr();
+    // Streak klaim harian (v6.0.0, Squad D): klaim kemarin (UTC) → streak
+    // +1; bolong sehari → reset ke 1. Hadiah emas naik hari 1–7
+    // (claimStreakGold: 5→11 emas), mentok hari ke-7. Bonus anggaran/
+    // ideologi (+2) tetap di atasnya seperti sebelumnya.
+    const yesterday = todayStr(new Date(Date.now() - 86400000));
     // Atomik: kunci baris warga + UPDATE bersyarat (last_claim_date <> hari
     // ini) + cek changes — dua request paralel, hanya satu yang berhasil.
     // Anggaran pasokan (Tahap 5): bila anggaran 'claim' sedang berlaku,
@@ -620,13 +625,15 @@ export function registerCore(app) {
       const budgetBonus = budgetActive(country) === 'claim' ? 2 : 0;
       const ideologyBonus = ideologyDef(country?.ideology).claimBonus;
       const bonus = Math.max(budgetBonus, ideologyBonus);
-      const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ? WHERE id = ? AND last_claim_date <> ?', [DAILY_CLAIM.gold + bonus, DAILY_CLAIM.usd, today, req.citizen.id, today]);
+      const streak = row.last_claim_date === yesterday ? (row.claim_streak || 0) + 1 : 1;
+      const streakGold = claimStreakGold(streak);
+      const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ?, claim_streak = ? WHERE id = ? AND last_claim_date <> ?', [streakGold + bonus, DAILY_CLAIM.usd, today, streak, req.citizen.id, today]);
       if (!upd.changes) throw Object.assign(new Error('Pasokan hari ini sudah diambil. Kembali besok.'), { status: 400 });
-      return { row, bonus };
+      return { row, bonus, streak, streakGold };
     });
     await addXp(locked.row, DAILY_CLAIM.xp);
     await chronicleDone(locked.row, 'claim');
-    res.json({ ok: true, reward: { gold: DAILY_CLAIM.gold + locked.bonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0 });
+    res.json({ ok: true, reward: { gold: locked.streakGold + locked.bonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0, claimStreak: locked.streak, streakDay: Math.min(7, locked.streak) });
   }));
 
   // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
@@ -874,6 +881,8 @@ export function registerCore(app) {
     });
     await addXp(done.row, 20);
     await chronicleDone(done.row, 'train');
+    // Misi harian v6.0.0 (Squad D): latihan berhasil +1 progres 'train'.
+    await bumpMissionValue(null, req.citizen.id, 'train');
     const newLevel = done.row[col] + 1;
     // Jeda setelah latihan memakai Pendidikan SETELAH latihan ini (bila
     // yang dilatih adalah Pendidikan, level barunya yang berlaku).
@@ -973,18 +982,28 @@ export function registerCore(app) {
   }));
 
   // ---------- MISI HARIAN ----------
+  // v6.0.0 (Squad D): tiap hari dunia tampil 4 dari pool 9 misi
+  // (dailyMissionsFor — rotasi deterministik per hari dunia). Progres
+  // 'energy'/'bread' dibaca dari kolom citizens; 'chat' + 6 misi baru
+  // (shift/trade/train/travel/read/vote) dari mission_progress — diisi
+  // event handler masing-masing (bumpMissionValue) dan direset tick harian.
+  async function missionProgressFor(t, c, key) {
+    if (key === 'energy') return c.energy_spent_today || 0;
+    if (key === 'bread') return c.bread_today || 0;
+    return missionValue(t, c.id, key);
+  }
   app.get('/api/missions', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
-    // (Tahap 7) Progres 'chat' + daftar klaim dibaca dari tabel relasional;
-    // 'energy'/'bread' dibaca dari kolom citizens (sumber kebenarannya).
-    const chat = await missionValue(null, c.id, 'chat');
+    const worldDay = await getWorldDay();
+    const todays = dailyMissionsFor(worldDay);
     const claimed = await missionClaimedKeys(null, c.id);
     res.json({
-      missions: DAILY_MISSIONS.map((d) => ({
+      worldDay,
+      missions: await Promise.all(todays.map(async (d) => ({
         ...d,
-        progress: d.key === 'energy' ? (c.energy_spent_today || 0) : d.key === 'bread' ? (c.bread_today || 0) : chat,
+        progress: await missionProgressFor(null, c, d.key),
         claimed: claimed.includes(d.key),
-      })),
+      }))),
     });
   }));
 
@@ -992,11 +1011,12 @@ export function registerCore(app) {
     const { key } = req.body || {};
     const d = DAILY_MISSIONS.find((x) => x.key === key);
     if (!d) return res.status(400).json({ error: 'Misi tidak dikenal.' });
+    const todays = dailyMissionsFor(await getWorldDay());
+    if (!todays.some((x) => x.key === key)) return res.status(400).json({ error: 'Misi ini bukan misi hari ini.' });
     // Atomik: kunci baris warga, baca progres segar, klaim sekali saja.
     await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
-      const chat = await missionValue(t, c.id, 'chat');
-      const progress = key === 'energy' ? (c.energy_spent_today || 0) : key === 'bread' ? (c.bread_today || 0) : chat;
+      const progress = await missionProgressFor(t, c, key);
       if (progress < d.target) throw Object.assign(new Error('Misi belum selesai.'), { status: 400 });
       const claimed = await missionClaimedKeys(t, c.id);
       if (claimed.includes(key)) throw Object.assign(new Error('Hadiah misi ini sudah diklaim.'), { status: 400 });
@@ -1078,17 +1098,34 @@ export function registerCore(app) {
   }));
 
   // ---------- PENCAPAIAN ----------
+  // v6.0.0 (Squad D): 3 medali butuh agregat, bukan kolom warga — dihitung
+  // di sini (media_mogul = total views artikel; party_founder = pernah
+  // memimpin partai; diplomat = jumlah voting pemilu/UU/anggaran).
+  async function achievementProgressFor(c, key) {
+    if (key === 'media_mogul') {
+      const row = await one('SELECT COALESCE(SUM(views),0) AS n FROM articles WHERE author_id = ?', [c.id]);
+      return Number(row?.n || 0);
+    }
+    if (key === 'party_founder') {
+      const row = await one('SELECT 1 AS x FROM parties WHERE leader_id = ? LIMIT 1', [c.id]);
+      return row ? 1 : 0;
+    }
+    if (key === 'diplomat') {
+      const row = await one('SELECT (SELECT COUNT(*) FROM election_votes WHERE citizen_id = ?) + (SELECT COUNT(*) FROM law_votes WHERE citizen_id = ?) + (SELECT COUNT(*) FROM budget_votes WHERE citizen_id = ?) AS n', [c.id, c.id, c.id]);
+      return Number(row?.n || 0);
+    }
+    return achievementProgress(c, key);
+  }
   app.get('/api/achievements', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
     const claimed = await sql('SELECT akey FROM achievements WHERE citizen_id = ? AND claimed = 1', [c.id]);
     const claimedSet = new Set(claimed.map((x) => x.akey));
+    const list = await Promise.all(ACHIEVEMENTS.map(async (a) => {
+      const progress = await achievementProgressFor(c, a.key);
+      return { ...a, progress, claimed: claimedSet.has(a.key), ready: progress >= a.target && !claimedSet.has(a.key) };
+    }));
     res.json({
-      achievements: ACHIEVEMENTS.map((a) => ({
-        ...a,
-        progress: achievementProgress(c, a.key),
-        claimed: claimedSet.has(a.key),
-        ready: achievementProgress(c, a.key) >= a.target && !claimedSet.has(a.key),
-      })),
+      achievements: list,
       totalGold: ACHIEVEMENTS.reduce((s, a) => s + a.reward, 0),
     });
   }));
@@ -1101,12 +1138,57 @@ export function registerCore(app) {
     // — dua klaim paralel hanya satu yang mengembalikan baris (changes=1).
     await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
-      if (achievementProgress(c, key) < a.target) throw Object.assign(new Error('Pencapaian belum tercapai.'), { status: 400 });
+      if ((await achievementProgressFor(c, key)) < a.target) throw Object.assign(new Error('Pencapaian belum tercapai.'), { status: 400 });
       const ins = await t.run('INSERT INTO achievements (citizen_id, akey, claimed) VALUES (?,?,1) ON CONFLICT (citizen_id, akey) DO NOTHING RETURNING citizen_id', [c.id, key]);
       if (!ins.changes) throw Object.assign(new Error('Hadiah sudah diklaim.'), { status: 400 });
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [a.reward, c.id]);
     });
     res.json({ ok: true, reward: a.reward });
+  }));
+
+  // ---------- SELAMA KAMU PERGI + SENSUS DUNIA (v6.0.0, Squad D) ----------
+  // GET /api/away?since=<epoch ms>: agregasi read-only sejak kunjungan
+  // terakhir klien (localStorage `parlementer_last_visit`, dikirim klien;
+  // tanpa `since` = 24 jam terakhir). Tanpa migrasi — membaca notifikasi,
+  // DM, penjualan pasar, perang, dan pemilu yang sudah tercatat.
+  // GET /api/census: ranking dari data yang ada (terkaya, terkuat, paling
+  // aktif koran, paling banyak begadang, paling rajin kerja, paling banyak
+  // dagang) — kompetisi tanpa combat, hampir tanpa biaya.
+  app.get('/api/away', authRequired, citizenRequired, r(async (req, res) => {
+    const c = req.citizen;
+    const since = Math.max(0, Number(req.query.since) || (Date.now() - 86400000));
+    const notifs = await sql('SELECT id, category, title, content, created_at FROM notifications WHERE citizen_id = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 20', [c.id, since]);
+    const unread = await one('SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND is_read = 0', [c.id]);
+    const dms = await sql('SELECT d.id, d.content, d.created_at, u.username AS from_name FROM dms d JOIN citizens dc ON dc.id = d.from_id JOIN users u ON u.id = dc.user_id WHERE d.to_id = ? AND d.created_at >= ? ORDER BY d.created_at DESC LIMIT 10', [c.id, since]);
+    const sales = await one('SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS total FROM market_tx WHERE seller_id = ? AND created_at >= ?', [c.id, since]);
+    const myCountry = await getMyCountry({ one }, c);
+    const wars = myCountry ? await sql("SELECT id, status, created_at FROM wars WHERE (attacker_country_id = ? OR defender_country_id = ?) AND created_at >= ? ORDER BY created_at DESC LIMIT 5", [myCountry.id, myCountry.id, since]) : [];
+    const elections = await sql('SELECT id, status, created_at FROM elections WHERE created_at >= ? ORDER BY created_at DESC LIMIT 5', [since]);
+    const mentions = await sql("SELECT cm.id, cm.content, cm.created_at, u.username AS from_name FROM chat_messages cm JOIN citizens cc ON cc.id = cm.citizen_id JOIN users u ON u.id = cc.user_id WHERE cm.content LIKE ? AND cm.created_at >= ? AND cm.citizen_id <> ? ORDER BY cm.created_at DESC LIMIT 10", [`%${c.username || ''}%`, since, c.id]);
+    res.json({
+      since,
+      unreadNotifications: Number(unread?.n || 0),
+      notifications: notifs,
+      dms,
+      sales: { count: Number(sales?.n || 0), total: Number(sales?.total || 0) },
+      wars, elections, mentions,
+    });
+  }));
+
+  app.get('/api/census', authRequired, citizenRequired, r(async (req, res) => {
+    const top = async (q, limit = 5) => sql(q, [limit]);
+    const richest = await top(`SELECT u.username, c.gold, c.usd, c.level FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.gold + c.usd / 18300 DESC LIMIT ?`);
+    const strongest = await top(`SELECT u.username, c.attr_str, c.level, c.total_damage FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.attr_str DESC, c.total_damage DESC LIMIT ?`);
+    const press = await top(`SELECT u.username, COALESCE(SUM(a.views),0) AS views, COUNT(a.id) AS articles FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN articles a ON a.author_id = c.id WHERE u.is_banned = 0 GROUP BY c.id, u.username HAVING COUNT(a.id) > 0 ORDER BY views DESC LIMIT ?`);
+    // "Paling banyak begadang": pesan chat jam 00:00–04:59 (waktu server).
+    // Jam dihitung per dialek: SQLite strftime vs Postgres EXTRACT.
+    const nightHour = isPg
+      ? `EXTRACT(HOUR FROM to_timestamp(cm.created_at / 1000)) < 5`
+      : `CAST(strftime('%H', datetime(cm.created_at / 1000, 'unixepoch')) AS INTEGER) < 5`;
+    const nightOwls = await top(`SELECT u.username, COUNT(*) AS n FROM chat_messages cm JOIN citizens c ON c.id = cm.citizen_id JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND ${nightHour} GROUP BY u.username ORDER BY n DESC LIMIT ?`);
+    const workers = await top(`SELECT u.username, c.shifts FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.shifts DESC LIMIT ?`);
+    const traders = await top(`SELECT u.username, c.trades_completed FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.trades_completed DESC LIMIT ?`);
+    res.json({ richest, strongest, press, nightOwls, workers, traders });
   }));
 
   // ---------- AKTIVITAS SAYA (Tahap 3, §7) ----------
@@ -1459,6 +1541,9 @@ export function registerCore(app) {
       if (festivalXp) xpGained = Math.round(xpGained * 1.5);
       await addXp(c, xpGained);
       if (spent.full) await chronicleDone(c, 'shift');
+      // Misi harian v6.0.0 (Squad D): tiap giliran kerja yang berhasil
+      // (penuh atau sebagian) +1 progres misi 'shift'.
+      await bumpMissionValue(null, c.id, 'shift');
       return { xpGained, doubleXp: isDoubleXpHour(), festivalXp };
     }
     // Akhiran catatan XP: jam ganda dan/atau festival (keduanya bisa aktif
@@ -2149,6 +2234,9 @@ export function registerCore(app) {
       // Reputasi dagang (Tahap 6): transaksi selesai menambah 1 hitungan
       // untuk pembeli DAN penjual.
       await t.run('UPDATE citizens SET trades_completed = trades_completed + 1 WHERE id IN (?, ?)', [buyer.id, seller.id]);
+      // Misi harian v6.0.0 (Squad D): pembelian berhasil +1 progres 'trade'
+      // untuk pembeli (penjual mendapat progresnya saat pasang penawaran).
+      await bumpMissionValue(t, buyer.id, 'trade');
       // Tahap 4: pola bolak-balik mencurigakan dicatat untuk ditinjau admin.
       await checkWashTrade(t, buyer.id, seller.id, offer.commodity_id);
       return { total, sellerReceives, currency };
@@ -2179,6 +2267,8 @@ export function registerCore(app) {
       return o.id;
     });
     await chronicleDone(req.citizen, 'sell');
+    // Misi harian v6.0.0 (Squad D): pasang penawaran jual +1 progres 'trade'.
+    await bumpMissionValue(null, req.citizen.id, 'trade');
     res.json({ ok: true, offerId });
   }));
 
@@ -2310,6 +2400,10 @@ export function registerCore(app) {
       await t.run('UPDATE citizens SET purchases = purchases + 1 WHERE id = ?', [buyer.id]);
       // Reputasi dagang (Tahap 6): transaksi selesai +1 untuk keduanya.
       await t.run('UPDATE citizens SET trades_completed = trades_completed + 1 WHERE id IN (?, ?)', [buyer.id, seller.id]);
+      // Misi harian v6.0.0 (Squad D): jual ke order beli +1 progres 'trade'
+      // untuk penjual DAN pembeli (transaksi selesai untuk keduanya).
+      await bumpMissionValue(t, seller.id, 'trade');
+      await bumpMissionValue(t, buyer.id, 'trade');
       await checkWashTrade(t, buyer.id, seller.id, order.commodity_id);
       return { total: gross, sellerReceives, currency, filled: order.qty_filled + q, qty: order.qty };
     });
@@ -2581,6 +2675,8 @@ export function registerCore(app) {
       await t.run('UPDATE citizens SET travel_to_region_id = ?, travel_arrives_at = ? WHERE id = ?', [target.id, arrivesAt, locked.id]);
     });
     await chronicleDone(c, 'travel');
+    // Misi harian v6.0.0 (Squad D): perjalanan dimulai +1 progres 'travel'.
+    await bumpMissionValue(null, c.id, 'travel');
     res.json({ ok: true, region: target.name, travelMinutes: minutes, arrivesAt, inTransit: true });
   }));
 

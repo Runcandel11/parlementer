@@ -152,6 +152,12 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 - `SCHEMA_VERSION` saat ini **27** (`src/db.js`). Migrasi berurutan
   (`migrateStageNColumns`) — jangan pernah menulis ulang `CREATE TABLE`
   tanpa jalur migrasi; data live harus ikut naik versi.
+- **Streak klaim harian v6.0.4 (Squad D, 29 Nov 2026):** kolom
+  `citizens.claim_streak` (migrasi `migrateV6DailyColumns`, SATU-SATUNYA
+  migrasi squad ini; skema 36 → 37, didaftarkan di `initDb` setelah
+  `migrateV6Friends`). Kolom juga ada di `CREATE TABLE citizens`
+  untuk DB baru. Hadiah klaim naik hari 1–7 (5→11 emas,
+  `claimStreakGold` di `src/game.js`); bolong sehari reset ke 1.
 - **Pelajaran insiden 28 Nov 2026 (v4.6.0 crash-loop, server down 11:11–11:27 WIB):**
   indeks yang merujuk kolom hasil migrasi JANGAN dibuat di `schema()` —
   `schema()` jalan SEBELUM migrasi, jadi di DB lama indeksnya gagal

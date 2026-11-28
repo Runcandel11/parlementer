@@ -211,11 +211,11 @@ async function main() {
     };
     window.location.hash = '#/activity';
     window.eval('route()');
-    // v6.0.4 (anti-kedip): skeleton TIDAK lagi tampil sinkron di tiap route
+    // v6.0.5 (anti-kedip): skeleton TIDAK lagi tampil sinkron di tiap route
     // (itu yang bikin halaman berkedip isi → shimmer → isi). Skeleton muncul
     // hanya bila halaman lama masih terpampang setelah 200 ms (halaman lambat).
     const skelsNow = document.querySelectorAll('#page .skel');
-    check('skeleton TIDAK langsung tampil saat pindah tab (anti-kedip v6.0.4)', skelsNow.length === 0, `${skelsNow.length} elemen .skel`);
+    check('skeleton TIDAK langsung tampil saat pindah tab (anti-kedip v6.0.5)', skelsNow.length === 0, `${skelsNow.length} elemen .skel`);
     await sleep(250);
     const skels = document.querySelectorAll('#page .skel');
     check('skeleton loading tampil saat halaman lambat (>200 ms)', skels.length >= 3, `${skels.length} elemen .skel`);

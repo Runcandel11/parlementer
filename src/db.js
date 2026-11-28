@@ -243,6 +243,14 @@ export async function setMissionValue(t, citizenId, key, value) {
   const upd = await db.run('UPDATE mission_progress SET value = ? WHERE citizen_id = ? AND mkey = ?', [value, citizenId, key]);
   if (!upd.changes) await db.run('INSERT INTO mission_progress (citizen_id, mkey, value) VALUES (?,?,?)', [citizenId, key, value]);
 }
+// Naikkan progres misi harian +1 (v6.0.0, Squad D: shift/trade/train/
+// travel/read/vote). Idempotent per event — pemanggil hanya memanggilnya
+// sekali per aksi yang berhasil. Reset harian ikut DELETE mission_progress
+// di tick.js, jadi tidak perlu reset manual di sini.
+export async function bumpMissionValue(t, citizenId, key) {
+  const cur = await missionValue(t, citizenId, key);
+  await setMissionValue(t, citizenId, key, cur + 1);
+}
 export async function missionClaimedKeys(t, citizenId) {
   const rows = t ? await t.sql('SELECT mkey FROM mission_claims WHERE citizen_id = ?', [citizenId])
     : await sql('SELECT mkey FROM mission_claims WHERE citizen_id = ?', [citizenId]);
@@ -395,6 +403,9 @@ CREATE TABLE IF NOT EXISTS citizens (
   chat_today INTEGER NOT NULL DEFAULT 0,
   last_chat_at BIGINT NOT NULL DEFAULT 0,
   last_claim_date TEXT NOT NULL DEFAULT '',
+  -- Streak klaim harian (v6.0.0, Squad D): jumlah hari beruntun klaim
+  -- pasokan (1 = hari ini hari pertama; reset ke 1 bila bolong sehari).
+  claim_streak INTEGER NOT NULL DEFAULT 0,
   region_id INTEGER NOT NULL,
   home_region_id INTEGER NOT NULL,
   -- Perjalanan (27 Nov 2026): travel = kunjungan, bukan pindah.
@@ -1426,6 +1437,7 @@ export async function initDb() {
     await migrateV5714VoteIp(t);
     await migratePartyBranches(t);
     await migrateV6Friends(t);
+    await migrateV6DailyColumns(t);
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
     // dan rollback, penanda ikut batal — cold start berikutnya mengulang
@@ -1521,7 +1533,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 36;
+const SCHEMA_VERSION = 37;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2207,6 +2219,19 @@ async function migrateFirstShiftColumn(t) {
   } else {
     const cols = await t.sql('PRAGMA table_info(citizens)');
     if (!cols.some((c) => c.name === 'first_shift_done')) await t.exec('ALTER TABLE citizens ADD COLUMN first_shift_done INTEGER NOT NULL DEFAULT 0');
+  }
+}
+
+// Streak klaim harian (v6.0.4, Squad D): kolom citizens.claim_streak —
+// skema 37. SATU-SATUNYA migrasi squad ini (didaftarkan di initDb
+// setelah migrateV6Friends). Pola sama seperti migrateFirstShiftColumn
+// di atas.
+async function migrateV6DailyColumns(t) {
+  if (isPg) {
+    await t.exec('ALTER TABLE citizens ADD COLUMN IF NOT EXISTS claim_streak INTEGER NOT NULL DEFAULT 0');
+  } else {
+    const cols = await t.sql('PRAGMA table_info(citizens)');
+    if (!cols.some((c) => c.name === 'claim_streak')) await t.exec('ALTER TABLE citizens ADD COLUMN claim_streak INTEGER NOT NULL DEFAULT 0');
   }
 }
 

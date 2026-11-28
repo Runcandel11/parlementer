@@ -5370,12 +5370,12 @@ async function main() {
     `partai=${legacyRow2?.region_id} anggota=${legacyMember2?.region_id}`);
   db44c.close();
 
-  // [51] v6.0.4 — Teman & Sosial (Squad C): permintaan mutual, daftar
+  // [51] v6.0.5 — Teman & Sosial (Squad C): permintaan mutual, daftar
   // teman di profil, indikator online, DM cepat ke teman. Ditaruh PALING
   // AKHIR (seperti [46]) supaya 3 akun uji tidak menggeser hitungan
   // populasi / ID publik yang di-assert seksi-seksi sebelumnya. Klien uji
   // pakai X-Forwarded-For sendiri (batas 20 pendaftaran/IP/24 jam).
-  console.log('\n[51] v6.0.4 — Teman: kirim/terima permintaan, daftar + online, DM cepat');
+  console.log('\n[51] v6.0.5 — Teman: kirim/terima permintaan, daftar + online, DM cepat');
   const FR1 = new Client(); const FR2 = new Client(); const FR3 = new Client();
   for (const c of [FR1, FR2, FR3]) c.extraHeaders = { 'X-Forwarded-For': '203.0.113.47' };
   r = await FR1.post('/api/auth/register', { email: 'teman1@test.local', password: 'rahasia123', username: 'warga_teman1' });
@@ -5388,7 +5388,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.4', r.version === '6.0.4', `version=${r.version}`);
+  check('Versi dunia 6.0.5', r.version === '6.0.5', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -5465,6 +5465,63 @@ async function main() {
   check('GET /api/friends tanpa login: 401', r.status === 401, `status=${r.status}`);
 
   setDayO(1);
+
+  console.log('\n[52] v6.0.5 — Harian Hidup (Squad D): rotasi misi, streak klaim, away, sensus, medali');
+  const V6 = new Client();
+  // IP sendiri (pola seksi lain): daftar di akhir suite dari IP default
+  // bisa menabrak batas in-memory 30/menit/IP → 429.
+  V6.extraHeaders = { 'X-Forwarded-For': '127.0.0.99' };
+  r = await V6.post('/api/auth/register', { email: 'warga_v6@test.local', password: 'rahasia123', username: 'warga_v6' });
+  check('Daftar warga V6 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meV6 = (await V6.get('/api/me')).data;
+  check('/api/me warga baru: claim_streak 0', meV6.citizen.claim_streak === 0, `streak=${meV6.citizen.claim_streak}`);
+  r = await V6.get('/api/missions');
+  check('GET /api/missions hari 1: 4 misi (energy, bread, chat, shift)',
+    r.data.worldDay === 1 && (r.data.missions || []).length === 4 &&
+    (r.data.missions || []).map((m) => m.key).join(',') === 'energy,bread,chat,shift',
+    JSON.stringify((r.data.missions || []).map((m) => m.key)));
+  r = await V6.post('/api/missions/claim', { key: 'trade' });
+  check("klaim misi 'trade' di hari 1 ditolak 400 (bukan misi hari ini)", r.status === 400, `status=${r.status}`);
+  r = await V6.post('/api/claim');
+  // Hadiah klaim = emas streak (hari 1 = 5) + bonus anggaran/ideologi (+2)
+  // bila negara asal V6 sedang memberlakukannya — dibaca dari respons
+  // (budgetBonus), bukan diasumsikan 0: V6 spawn acak, bisa di negara
+  // berideologi Sosialisme / beranggaran 'claim' dari seksi e2e sebelumnya.
+  const streakGold = (streak, rc) => (streak === 7 ? 11 : 5) + (rc.budgetBonus ? 2 : 0);
+  check('klaim hari 1: +5 emas (+2 bila ada bonus negara), claimStreak 1',
+    r.status === 200 && r.data.reward.gold === streakGold(1, r.data) && r.data.claimStreak === 1, `gold=${r.data.reward?.gold} streak=${r.data.claimStreak} budgetBonus=${r.data.budgetBonus}`);
+  const v6Id = meV6.citizen.id;
+  const yesterdayV6 = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  dbS6.prepare('UPDATE citizens SET last_claim_date = ?, claim_streak = 6 WHERE id = ?').run(yesterdayV6, v6Id);
+  r = await V6.post('/api/claim');
+  check('klaim streak hari ke-7: +11 emas (+2 bila ada bonus negara), claimStreak 7',
+    r.status === 200 && r.data.reward.gold === streakGold(7, r.data) && r.data.claimStreak === 7, `gold=${r.data.reward?.gold} streak=${r.data.claimStreak} budgetBonus=${r.data.budgetBonus}`);
+  dbS6.prepare("UPDATE citizens SET last_claim_date = '2000-01-01', claim_streak = 7 WHERE id = ?").run(v6Id);
+  r = await V6.post('/api/claim');
+  check('klaim setelah bolong: reset streak 1, +5 emas (+2 bila ada bonus negara)',
+    r.status === 200 && r.data.reward.gold === streakGold(1, r.data) && r.data.claimStreak === 1, `gold=${r.data.reward?.gold} streak=${r.data.claimStreak} budgetBonus=${r.data.budgetBonus}`);
+  r = await V6.get('/api/away');
+  check('GET /api/away: notifications, dms, sales, wars, elections, mentions',
+    Array.isArray(r.data.notifications) && Array.isArray(r.data.dms) && !!r.data.sales &&
+    Array.isArray(r.data.wars) && Array.isArray(r.data.elections) && Array.isArray(r.data.mentions),
+    `keys=${Object.keys(r.data).join(',')}`);
+  r = await V6.get('/api/census');
+  check('GET /api/census: 6 ranking',
+    Array.isArray(r.data.richest) && Array.isArray(r.data.strongest) && Array.isArray(r.data.press) &&
+    Array.isArray(r.data.nightOwls) && Array.isArray(r.data.workers) && Array.isArray(r.data.traders),
+    `keys=${Object.keys(r.data).join(',')}`);
+  r = await V6.get('/api/achievements');
+  const achKeys = (r.data.achievements || []).map((a) => a.key);
+  check('medali v6 ada 6: war_hero, hard_worker, media_mogul, party_founder, diplomat, veteran',
+    ['war_hero', 'hard_worker', 'media_mogul', 'party_founder', 'diplomat', 'veteran'].every((k) => achKeys.includes(k)),
+    `total=${achKeys.length}`);
+  check('medali media_mogul target 1000 pembaca',
+    (r.data.achievements || []).find((a) => a.key === 'media_mogul')?.target === 1000);
+  // Regresi login (pelajaran v5.7.16): setelah semua fitur v6, login tetap jalan.
+  const V6L = new Client();
+  V6L.extraHeaders = { 'X-Forwarded-For': '127.0.0.99' };
+  r = await V6L.post('/api/auth/login', { email: 'warga_v6@test.local', password: 'rahasia123' });
+  check('login warga V6 tetap berhasil setelah fitur v6 (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
 
   dbS6.close();
 

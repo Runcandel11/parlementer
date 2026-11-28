@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-skeleton-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.4';
+const EXPECTED_VERSION = '6.0.5';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -59,7 +59,7 @@ async function main() {
     if (!up) { console.log('[skeleton-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.4', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.5', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1+4) Statis: CSS skeleton dashboard ---
     const css = await (await fetch(BASE + '/css/style.css')).text();
@@ -78,14 +78,15 @@ async function main() {
     check('app.js: 8 ubin skeleton peta (2 baris)', count(/skel-map/g) === 8, `${count(/skel-map/g)} ubin`);
     check('app.js: 3 kartu skeleton inventaris', count(/skel-inv/g) === 3, `${count(/skel-inv/g)} kartu`);
     check('app.js: 3 bar skeleton misi', count(/skel-bar/g) === 3, `${count(/skel-bar/g)} bar`);
-    check('app.js: 8 teks "Memuat…" tersembunyi visual (satu per panel)', count(/class="visually-hidden">Memuat…/g) === 8, `${count(/class="visually-hidden">Memuat…/g)} teks`);
-    // 4 panel dashboard + 1 skeleton halaman yang sudah ada (app.js: "Memuat halaman").
-    check('app.js: 5 role="status" total (4 panel dashboard + 1 skeleton halaman)', count(/role="status" aria-label="Memuat/g) === 5, `${count(/role="status" aria-label="Memuat/g)} panel`);
-    for (const label of ['Memuat kartu wilayah', 'Memuat konvoi', 'Memuat misi harian', 'Memuat kronik']) {
+    check('app.js: 9 teks "Memuat…" tersembunyi visual (satu per panel)', count(/class="visually-hidden">Memuat…/g) === 9, `${count(/class="visually-hidden">Memuat…/g)} teks`);
+    // 5 panel dashboard + 1 skeleton halaman yang sudah ada (app.js: "Memuat halaman").
+    // Panel ke-5: "Selama Kamu Pergi" (v6.0.5, Squad D) — placeholder skeleton, bukan teks polos.
+    check('app.js: 6 role="status" total (5 panel dashboard + 1 skeleton halaman)', count(/role="status" aria-label="Memuat/g) === 6, `${count(/role="status" aria-label="Memuat/g)} panel`);
+    for (const label of ['Memuat kartu wilayah', 'Memuat konvoi', 'Memuat misi harian', 'Memuat kronik', 'Memuat ringkasan kepergian']) {
       check(`app.js: panel dashboard punya role="status" ("${label}")`, js.includes(`role="status" aria-label="${label}"`));
     }
     check('app.js: grid angka dunia berisi 4 sel skeleton', count(/<div class="stat-cell"><div class="skel skel-p"/g) === 4, `${count(/<div class="stat-cell"><div class="skel skel-p"/g)} sel`);
-    for (const id of ['dash-food', 'dash-map-tiles', 'dash-numbers-grid', 'dash-region-body', 'dash-inv-grid', 'dash-convoy-body', 'dash-missions', 'kronik-card']) {
+    for (const id of ['dash-food', 'dash-map-tiles', 'dash-numbers-grid', 'dash-region-body', 'dash-inv-grid', 'dash-convoy-body', 'dash-missions', 'kronik-card', 'dash-away']) {
       const i = js.indexOf(`id="${id}"`);
       const slice = i >= 0 ? js.slice(i, i + 2500) : '';
       check(`app.js: panel #${id} placeholder-nya skeleton (bukan teks polos)`, slice.includes('skel'));

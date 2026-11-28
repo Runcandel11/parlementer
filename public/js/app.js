@@ -688,6 +688,7 @@ const NAV = [
   { group: 'DUNIA', items: [
     ['map', 'Peta', '🗺'], ['regions', 'Wilayah', '📍'],
     ['country', 'Negara', '🏛'], ['stats', 'Statistik', '📊'],
+    ['census', 'Sensus Dunia', '📋'],
   ]},
   { group: 'EKONOMI', items: [
     ['market', 'Ekonomi', '🏪'], ['global', 'Pasar Global', '🌐'], ['fx', 'Valas', '⇄'],
@@ -795,7 +796,7 @@ function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer-overl
 // Pasokan harian (rombak UI): peti di HUD menggantikan tombol AMBIL PASOKAN
 // lama — POST /api/claim, lalu segarkan HUD + halaman.
 async function claimDaily() {
-  try { const r = await post('/api/claim'); toast(`Pasokan diterima: +${r.reward.gold} emas, +${fmtRp(r.reward.usd)}, +${r.reward.xp} XP.`); await refreshMe(); route(); }
+  try { const r = await post('/api/claim'); toast(`Pasokan diterima: +${r.reward.gold} emas, +${fmtRp(r.reward.usd)}, +${r.reward.xp} XP.${r.claimStreak ? ` 🔥 Streak klaim: ${r.claimStreak} hari!` : ''}`); await refreshMe(); route(); }
   catch (e) { toast(e.message); }
 }
 
@@ -1082,7 +1083,7 @@ const PAGE_BG = {
   activity: 'city', profile: 'profile', settings: 'profile',
   admin: 'city', market: 'market', global: 'market', fx: 'market',
   jobs: 'factory', companies: 'factory', map: 'map', regions: 'map',
-  country: 'city', stats: 'city', contracts: 'convoy',
+  country: 'city', stats: 'city', census: 'city', contracts: 'convoy',
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
@@ -1486,6 +1487,14 @@ ROUTES.dashboard = async () => {
       <span class="v"><button class="btn-gold btn-sm" data-train="${k}" ${cooling ? 'disabled' : ''}>${cooling ? `Latih lagi dalam ${fmtCooldown(cd.remainingMs)}` : `LATIH · ${c.trainCosts?.[serverKey] ?? lv + 1} emas`}</button></span></div>`;
     }).join('')}
   </div>
+  ${(() => { const s = c.claim_streak || 0; const next = 5 + Math.min(6, s); return `<div class="panel" id="dash-streak">
+    <div class="panel-head"><h3>🔥 STREAK KLAIM HARIAN</h3><span class="chip"><b>${s} hari beruntun</b></span></div>
+    <p class="muted small">${s > 0 ? `Klaim pasokanmu besok memberi +${next} emas (hari ke-${Math.min(7, s + 1)}). Bolong sehari = streak reset ke hari 1.` : 'Klaim pasokan hari ini untuk memulai streak — hadiah emas naik tiap hari sampai hari ke-7 (+11 emas).'}</p>
+  </div>`; })()}
+  <div class="panel" id="dash-away">
+    <div class="panel-head"><h3>👋 SELAMA KAMU PERGI</h3></div>
+    <div role="status" aria-label="Memuat ringkasan kepergian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-p" style="width:55%"></div></div>
+  </div>
   <div class="panel" id="dash-missions">
     <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
     <div role="status" aria-label="Memuat misi harian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div></div>
@@ -1521,6 +1530,29 @@ ROUTES.dashboard = async () => {
     try { const r = await post('/api/eat', { tier }); toast(`Energi +${r.gained} (sekarang ${r.energy}/${ME.citizen.energyCap || 100}).`); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   };
+  // Panel "SELAMA KAMU PERGI" (v6.0.0, Squad D): ringkasan sejak kunjungan
+  // dashboard terakhir (localStorage `parlementer_last_visit`; tanpa catatan
+  // = 24 jam terakhir, default server). Gagal satu panel tidak menggagalkan
+  // yang lain — pola yang sama seperti fillMissions di bawah.
+  const fillAway = (() => {
+    let lastVisit = 0;
+    try { lastVisit = Number(localStorage.getItem('parlementer_last_visit') || 0); } catch {}
+    try { localStorage.setItem('parlementer_last_visit', String(Date.now())); } catch {}
+    const q = lastVisit > 0 ? `?since=${lastVisit}` : '';
+    return api('/api/away' + q).then((a) => {
+      const el = $('#dash-away');
+      if (!el) return;
+      const rows = [];
+      if (a.unreadNotifications > 0) rows.push(`<div class="kv"><span class="k">🔔 Notifikasi belum dibaca</span><span class="v">${a.unreadNotifications}</span></div>`);
+      if ((a.dms || []).length) rows.push(`<div class="kv"><span class="k">✉️ DM baru</span><span class="v">${a.dms.length} dari ${esc(a.dms[0].from_name)}</span></div>`);
+      if (a.sales?.count > 0) rows.push(`<div class="kv"><span class="k">🛒 Penjualanmu</span><span class="v">${a.sales.count}× terjual · +${fmt(a.sales.total)}</span></div>`);
+      if ((a.wars || []).length) rows.push(`<div class="kv"><span class="k">⚔️ Perang melibatkan negaramu</span><span class="v">${a.wars.length} · ${esc(a.wars[0].status)}</span></div>`);
+      if ((a.elections || []).length) rows.push(`<div class="kv"><span class="k">🗳 Pemilu dibuka</span><span class="v">${a.elections.length}</span></div>`);
+      if ((a.mentions || []).length) rows.push(`<div class="kv"><span class="k">💬 Kamu disebut di chat</span><span class="v">${a.mentions.length}× oleh ${esc(a.mentions[0].from_name)}</span></div>`);
+      el.innerHTML = `<div class="panel-head"><h3>👋 SELAMA KAMU PERGI</h3><span class="chip">sejak kunjungan terakhir</span></div>` +
+        (rows.length ? rows.join('') + `<p class="muted small"><button class="btn-text gold" type="button" data-goto="#/notifications" style="padding:0">Lihat semua notifikasi ›</button></p>` : '<p class="muted small">Tidak ada yang terlewat — tidak ada notifikasi, penjualan, perang, atau pemilu baru sejak kunjungan terakhirmu.</p>');
+    }).catch(() => { const el = $('#dash-away'); if (el) el.innerHTML = `<div class="panel-head"><h3>👋 SELAMA KAMU PERGI</h3></div><p class="muted">Gagal memuat ringkasan.</p>`; });
+  })();
   const fillMissions = api('/api/missions').then((m) => {
     const el = $('#dash-missions');
     if (!el) return;
@@ -4132,6 +4164,27 @@ ROUTES.stats = async () => {
 };
 
 // ---------- KONTRAK ----------
+// ---------- SENSUS DUNIA (v6.0.0, Squad D) ----------
+// Ranking dari data yang ada — kompetisi tanpa combat: terkaya, terkuat,
+// paling aktif koran, paling banyak begadang (chat 00:00–04:59), paling
+// rajin kerja, paling banyak dagang.
+ROUTES.census = async () => {
+  const d = await api('/api/census');
+  const emptyRows = '<p class="muted">Belum ada data.</p>';
+  const rows = (list, val) => list.length ? list.map((x, i) => `
+    <div class="leader-row"><span class="leader-rank">${i + 1}</span>
+      <div class="leader-main"><div class="leader-name" data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}</div>
+      <div class="bar leader-bar"><i style="width:${Math.round((Number(val(x)) / (Number(val(list[0])) || 1)) * 100)}%"></i></div></div>
+      <span class="leader-val">${val(x)}</span></div>`).join('') : emptyRows;
+  $('#page').innerHTML = page('SENSUS DUNIA', 'Peringkat warga dari data yang ada — tanpa bot, tanpa angka palsu.', `
+  <div class="panel"><h3>💰 TERKAYA (emas + Rupiah)</h3>${rows(d.richest, (x) => `◈ ${fmt(x.gold)} · ${fmtRp(x.usd)}`)}</div>
+  <div class="panel"><h3>💪 TERKUAT (Kekuatan)</h3>${rows(d.strongest, (x) => `LV ${x.attr_str} · ${fmt(x.total_damage)} damage`)}</div>
+  <div class="panel"><h3>📰 PALING AKTIF KORAN (pembaca)</h3>${rows(d.press, (x) => `${fmt(x.views)} pembaca · ${x.articles} artikel`)}</div>
+  <div class="panel"><h3>🌙 PALING BANYAK BEGADANG (chat 00:00–04:59)</h3>${rows(d.nightOwls, (x) => `${fmt(x.n)} pesan`)}</div>
+  <div class="panel"><h3>🏭 PALING RAJIN KERJA (giliran)</h3>${rows(d.workers, (x) => `${fmt(x.shifts)} shift`)}</div>
+  <div class="panel"><h3>🤝 PALING BANYAK DAGANG (transaksi)</h3>${rows(d.traders, (x) => `${fmt(x.trades_completed)} transaksi`)}</div>`);
+};
+
 ROUTES.contracts = async () => {
   const local = await api('/api/market?scope=local');
   const glob = await api('/api/market?scope=global');

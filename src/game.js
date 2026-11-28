@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.4';
+export const VERSION = '6.0.5';
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
 // aktif: menu menampilkan "segera hadir" dan TIDAK ada iklan yang
@@ -430,11 +430,42 @@ export const WAR_DURATION_MS = DAY_MS;
 export const DAILY_CLAIM = { gold: 5, usd: 50, xp: 40 };
 
 // --- Misi harian (masing-masing +10 emas saat diklaim) ---
+// v6.0.0 (Squad D "Harian Hidup"): pool 9 misi (3 lama + 6 baru: shift,
+// jual/beli pasar, latihan, travel, baca artikel, vote); tiap hari dunia
+// tampil 4 misi — rotasi deterministik: jendela 4 misi berurutan yang
+// bergeser 1 posisi per hari dunia, jadi tiap misi muncul 4 dari 9 hari.
+// Hari dunia 1 menampilkan 4 misi pertama (energy, bread, chat, shift)
+// supaya tes regresi misi lama tetap hijau.
 export const DAILY_MISSIONS = [
   { key: 'energy', label: 'Habiskan 500 energi', target: 500, reward: 10 },
   { key: 'bread', label: 'Makan jatah roti harian (10)', target: 10, reward: 10 },
   { key: 'chat', label: 'Tulis 5 pesan obrolan', target: 5, reward: 10 },
+  { key: 'shift', label: 'Kerjakan 1 giliran kerja', target: 1, reward: 10 },
+  { key: 'trade', label: 'Jual atau beli 1 barang di pasar', target: 1, reward: 10 },
+  { key: 'train', label: 'Latih 1 atribut', target: 1, reward: 10 },
+  { key: 'travel', label: 'Bepergian ke wilayah lain', target: 1, reward: 10 },
+  { key: 'read', label: 'Baca 1 artikel koran', target: 1, reward: 10 },
+  { key: 'vote', label: 'Ikut 1 voting (pemilu / UU / anggaran)', target: 1, reward: 10 },
 ];
+export const DAILY_MISSIONS_PER_DAY = 4;
+export function dailyMissionsFor(worldDay) {
+  const day = Math.max(1, Math.round(Number(worldDay) || 1));
+  const start = (day - 1) % DAILY_MISSIONS.length;
+  const out = [];
+  for (let i = 0; i < DAILY_MISSIONS_PER_DAY; i++) out.push(DAILY_MISSIONS[(start + i) % DAILY_MISSIONS.length]);
+  return out;
+}
+
+// --- Streak klaim harian (v6.0.0, Squad D) ---
+// Hadiah emas klaim naik per hari beruntun (hari 1–7, lalu mentok di 11):
+// hari 1 = 5 emas (DAILY_CLAIM.gold) + bonus di bawah; bolong sehari =
+// streak reset ke 1. Bonus TIDAK menumpuk dengan bonus anggaran/ideologi
+// (+2 emas) — itu bonus terpisah di handler klaim.
+export const CLAIM_STREAK_BONUS = [0, 1, 2, 3, 4, 5, 6];
+export function claimStreakGold(streak) {
+  const s = Math.max(1, Math.min(7, Math.round(Number(streak) || 1)));
+  return DAILY_CLAIM.gold + CLAIM_STREAK_BONUS[s - 1];
+}
 
 // --- Chat (Tahap 7) ---
 // Jeda antar pesan 5 detik (anti-spam, ditegakkan server); progres misi
@@ -514,6 +545,17 @@ export const ACHIEVEMENTS = [
   { key: 'buy_1', cat: 'PEMBELIAN DILAKUKAN', label: '1 pembelian di pasar', target: 1, reward: 10 },
   { key: 'buy_25', cat: 'PEMBELIAN DILAKUKAN', label: '25 pembelian di pasar', target: 25, reward: 25 },
   { key: 'buy_250', cat: 'PEMBELIAN DILAKUKAN', label: '250 pembelian di pasar', target: 250, reward: 100 },
+  // --- Medali profil v6.0.0 (Squad D): dari data yang sudah ada, hadiah
+  // emas SEKALI saja per lencana (klaim via /api/achievements/claim yang
+  // sudah ada — UNIQUE citizen+akey mencegah klaim ganda). Progres
+  // 'media_mogul'/'party_founder'/'diplomat' dihitung server di
+  // /api/achievements (butuh query agregat, bukan kolom warga).
+  { key: 'war_hero', cat: 'MEDALI', label: 'Pahlawan Perang — 5.000 total kerusakan perang', target: 5000, reward: 50 },
+  { key: 'hard_worker', cat: 'MEDALI', label: 'Pekerja Keras — 30 giliran kerja', target: 30, reward: 25 },
+  { key: 'media_mogul', cat: 'MEDALI', label: 'Media Mogul — 1.000 pembaca artikelmu', target: 1000, reward: 100 },
+  { key: 'party_founder', cat: 'MEDALI', label: 'Pendiri Partai — dirikan sebuah partai', target: 1, reward: 50 },
+  { key: 'diplomat', cat: 'MEDALI', label: 'Diplomat — ikut 3 voting (pemilu/UU/anggaran)', target: 3, reward: 25 },
+  { key: 'veteran', cat: 'MEDALI', label: 'Veteran — 30 hari di dunia', target: 30, reward: 50 },
 ];
 
 export function achievementProgress(citizen, key) {
@@ -522,6 +564,9 @@ export function achievementProgress(citizen, key) {
   if (key.startsWith('law_')) return citizen.laws_proposed;
   if (key.startsWith('recruit_')) return citizen.recruits;
   if (key.startsWith('buy_')) return citizen.purchases;
+  if (key === 'war_hero') return citizen.total_damage || 0;
+  if (key === 'hard_worker') return citizen.shifts || 0;
+  if (key === 'veteran') return citizen.created_at ? Math.floor((Date.now() - citizen.created_at) / 86400000) : 0;
   return 0;
 }
 
