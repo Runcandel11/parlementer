@@ -1,4 +1,4 @@
-// Parlementer — tes DOM notifikasi push (v5.7.5).
+// Parlementer — tes DOM notifikasi push (v5.7.19).
 // Membuktikan (di jsdom + server sungguhan + server penangkap push lokal):
 //   (1) Statis: public/sw.js ada, menangani push + notificationclick,
 //       TANPA fetch handler / caching (game SPA — sw yang men-cache bisa
@@ -42,7 +42,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-push-notif-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.5';
+const EXPECTED_VERSION = '5.7.19';
 const HOUR = 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -215,7 +215,7 @@ async function main() {
     await sleep(1200);
     const anon = makeJar();
     let r = await api(anon, '/api/world');
-    check('API /api/world: versi 5.7.5', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 5.7.19', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) Endpoint tanpa login + validasi ---
     r = await api(anon, '/api/push/status', undefined, 'GET');
