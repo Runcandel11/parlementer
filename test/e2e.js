@@ -4778,7 +4778,7 @@ async function main() {
   check('Populasi wilayah kunjungan TIDAK menghitung NM45 (bukan warga domisili)',
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
   db45.close();
-  console.log('\n[47] v5.7.18 — Ticket batch: rename partai, emas naik level, timer travel, top online, kas negara');
+  console.log('\n[47] v5.7.19 — Ticket batch: rename partai, emas naik level, timer travel, top online, kas negara');
   const db47 = new DatabaseSync(DB_PATH);
   // --- (a) Rename partai: hak akses + validasi + potong atomik 50 emas ---
   const R1 = new Client(); const R2 = new Client(); const R3 = new Client();
@@ -5226,6 +5226,146 @@ async function main() {
   check('GET /api/admin/vote-warnings: 6 baris (2 petisi + 2 vote + 2 ban)', r.status === 200 && (r.data.warnings || []).length === 6, `status=${r.status} n=${(r.data.warnings || []).length}`);
   check('Daftar admin memuat 2 baris BAN (X46 + Y46)', bannedRows.length === 2, JSON.stringify(bannedRows.map((w) => w.username)));
   db46.close();
+
+  console.log('\n[49] v5.7.27 — Partai bercabang per wilayah: wilayah asal + cabang + backfill');
+  const FB = new Client(); const MB = new Client(); const F2 = new Client();
+  const AB = new Client(); const LB = new Client(); const ML = new Client();
+  [FB, MB, F2, AB, LB, ML].forEach((c, i) => { c.extraHeaders = { 'X-Forwarded-For': '127.0.0.' + (61 + i) }; });
+  const branchUsers = [
+    [FB, 'ketua-cabang@test.local', 'ketua_cabang'], [MB, 'anggota-cabang@test.local', 'anggota_cabang'],
+    [F2, 'ketua-lamaran@test.local', 'ketua_lamaran'], [AB, 'pelamar-cabang@test.local', 'pelamar_cabang'],
+    [LB, 'ketua-lama@test.local', 'ketua_lama'], [ML, 'anggota-lama@test.local', 'anggota_lama'],
+  ];
+  const branchIds = {};
+  for (const [c, email, username] of branchUsers) {
+    r = await c.post('/api/auth/register', { email, password: 'rahasia123', username });
+    check(`Daftar ${username}`, r.status === 200 && r.data.ok, `status=${r.status}`);
+    branchIds[username] = (await c.get('/api/me')).data.citizen.id;
+  }
+  const db44 = new DatabaseSync(DB_PATH);
+  const jakartaId = db44.prepare("SELECT id FROM regions WHERE name = 'Jakarta'").get().id;
+  const riauId = db44.prepare("SELECT id FROM regions WHERE name = 'Kepulauan Riau'").get().id;
+  check('Wilayah uji: Jakarta + Kepulauan Riau ada', jakartaId > 0 && riauId > 0 && jakartaId !== riauId, `jakarta=${jakartaId} riau=${riauId}`);
+  db44.prepare('UPDATE citizens SET level = 10, gold = 200 WHERE id IN (?,?)').run(branchIds.ketua_cabang, branchIds.ketua_lamaran);
+  db44.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id IN (?,?)').run(jakartaId, jakartaId, branchIds.ketua_cabang, branchIds.ketua_lamaran);
+  db44.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id IN (?,?,?)').run(riauId, riauId, branchIds.anggota_cabang, branchIds.pelamar_cabang, branchIds.ketua_lama);
+  db44.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(jakartaId, jakartaId, branchIds.anggota_lama);
+  // --- (a) Pendirian mencatat wilayah asal ketua.
+  r = await FB.post('/api/parties', { name: 'Partai Cabang', tag: 'CAB', ideology: 'Progresif', type: 'open' });
+  check('Ketua di Jakarta dirikan partai (open)', r.status === 200 && r.data.ok && r.data.partyId, `status=${r.status}`);
+  const cabPartyId = r.data.partyId;
+  const cabRow = db44.prepare('SELECT region_id FROM parties WHERE id = ?').get(cabPartyId);
+  check('Partai baru: region_id = Jakarta (wilayah ketua)', cabRow?.region_id === jakartaId, `region_id=${cabRow?.region_id}`);
+  const cabLeader = db44.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(cabPartyId, branchIds.ketua_cabang);
+  check('Ketua tercatat anggota cabang wilayah asal', cabLeader?.region_id === jakartaId, `region_id=${cabLeader?.region_id}`);
+  // --- (b) Gabung dari Riau → cabang Riau.
+  r = await MB.post(`/api/parties/${cabPartyId}/join`, {});
+  check('Anggota di Riau gabung (member) + display cabang Riau', r.status === 200 && r.data.role === 'member'
+    && r.data.display_name === 'Partai Cabang cabang Kepulauan Riau', `status=${r.status} display=${r.data.display_name}`);
+  const cabMember = db44.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(cabPartyId, branchIds.anggota_cabang);
+  check('Anggota tercatat cabang Riau (bukan markas)', cabMember?.region_id === riauId, `region_id=${cabMember?.region_id}`);
+  r = await MB.get('/api/parties');
+  const cabForMb = (r.data.parties || []).find((x) => x.id === cabPartyId);
+  check('Daftar partai dilihat dari Riau: "Partai Cabang cabang Kepulauan Riau"',
+    cabForMb?.display_name === 'Partai Cabang cabang Kepulauan Riau' && cabForMb?.home_region_name === 'Jakarta'
+    && cabForMb?.branch_region_name === 'Kepulauan Riau' && r.data.mine?.display_name === 'Partai Cabang cabang Kepulauan Riau',
+    `display=${cabForMb?.display_name} home=${cabForMb?.home_region_name}`);
+  r = await FB.get('/api/parties');
+  const cabForFb = (r.data.parties || []).find((x) => x.id === cabPartyId);
+  check('Daftar partai dilihat dari Jakarta (wilayah asal): nama polos "Partai Cabang"',
+    cabForFb?.display_name === 'Partai Cabang' && cabForFb?.home_region_name === 'Jakarta',
+    `display=${cabForFb?.display_name}`);
+  r = await FB.get(`/api/parties/${cabPartyId}`);
+  const mbRow = (r.data.members || []).find((m) => m.username === 'anggota_cabang');
+  const fbRow = (r.data.members || []).find((m) => m.username === 'ketua_cabang');
+  check('Detail: anggota Riau is_home=false + region Kepulauan Riau; ketua is_home=true + Markas',
+    r.data.party.display_name === 'Partai Cabang' && mbRow?.is_home === false && mbRow?.region_name === 'Kepulauan Riau'
+    && fbRow?.is_home === true && fbRow?.region_name === 'Jakarta',
+    `mb=${JSON.stringify(mbRow)} fb=${JSON.stringify(fbRow)}`);
+  r = await MB.get('/api/notifications');
+  check('Notifikasi gabung memakai nama cabang Riau',
+    (r.data.notifications || []).some((n) => (n.content || '').includes('Partai Cabang cabang Kepulauan Riau')),
+    `notif=${(r.data.notifications || []).length}`);
+  // --- (c) Kartu undangan partai di chat memakai display name pembaca.
+  r = await FB.post('/api/chat/global', { content: 'Gabung partaiku: Partai Cabang!', party_id: cabPartyId });
+  check('Ketua bagikan partai ke Global', r.status === 200, `status=${r.status}`);
+  r = await MB.get('/api/chat/global');
+  const cabCardMb = (r.data.messages || []).find((m) => m.party_id === cabPartyId);
+  check('Kartu partai di chat dilihat dari Riau: "Partai Cabang cabang Kepulauan Riau"',
+    cabCardMb?.party_name === 'Partai Cabang cabang Kepulauan Riau', `party_name=${cabCardMb?.party_name}`);
+  r = await FB.get('/api/chat/global');
+  const cabCardFb = (r.data.messages || []).find((m) => m.party_id === cabPartyId);
+  check('Kartu partai di chat dilihat dari Jakarta: nama polos',
+    cabCardFb?.party_name === 'Partai Cabang', `party_name=${cabCardFb?.party_name}`);
+  // --- (d) Lamaran (application): cabang tercatat saat melamar, approve tidak mengubah.
+  r = await F2.post('/api/parties', { name: 'Partai Lamaran', tag: 'LAM', ideology: 'Sosialis', type: 'application' });
+  check('Ketua kedua dirikan partai lamaran di Jakarta', r.status === 200 && r.data.ok && r.data.partyId, `status=${r.status}`);
+  const lamPartyId = r.data.partyId;
+  r = await AB.post(`/api/parties/${lamPartyId}/join`, {});
+  check('Pelamar di Riau melamar (pending) + display cabang Riau', r.status === 200 && r.data.role === 'pending'
+    && r.data.display_name === 'Partai Lamaran cabang Kepulauan Riau', `status=${r.status} display=${r.data.display_name}`);
+  const lamPending = db44.prepare("SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ? AND role = 'pending'").get(lamPartyId, branchIds.pelamar_cabang);
+  check('Lamaran tercatat cabang Riau', lamPending?.region_id === riauId, `region_id=${lamPending?.region_id}`);
+  r = await F2.get(`/api/parties/${lamPartyId}`);
+  check('Ketua melihat lamaran dengan cabang Riau',
+    (r.data.pending || []).some((x) => x.username === 'pelamar_cabang' && x.is_home === false && x.region_name === 'Kepulauan Riau'),
+    `pending=${JSON.stringify(r.data.pending)}`);
+  r = await F2.post(`/api/parties/${lamPartyId}/approve`, { citizen_id: branchIds.pelamar_cabang });
+  check('Ketua setujui lamaran', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const lamMember = db44.prepare("SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ? AND role = 'member'").get(lamPartyId, branchIds.pelamar_cabang);
+  check('Approve tidak mengubah cabang (tetap Riau)', lamMember?.region_id === riauId, `region_id=${lamMember?.region_id}`);
+  r = await AB.get('/api/notifications');
+  check('Notifikasi approve memakai nama cabang Riau',
+    (r.data.notifications || []).some((n) => (n.content || '').includes('Partai Lamaran cabang Kepulauan Riau')),
+    `notif=${(r.data.notifications || []).length}`);
+  // --- (e) Pindah wilayah tidak mengubah cabang keanggotaan.
+  db44.prepare('UPDATE citizens SET region_id = ? WHERE id = ?').run(jakartaId, branchIds.anggota_cabang);
+  r = await FB.get(`/api/parties/${cabPartyId}`);
+  const mbRowMoved = (r.data.members || []).find((m) => m.username === 'anggota_cabang');
+  check('Anggota pindah ke Jakarta: cabangnya tetap Riau',
+    mbRowMoved?.region_id === riauId && mbRowMoved?.is_home === false && mbRowMoved?.region_name === 'Kepulauan Riau',
+    `row=${JSON.stringify(mbRowMoved)}`);
+  r = await MB.get('/api/parties');
+  const cabForMbMoved = (r.data.parties || []).find((x) => x.id === cabPartyId);
+  check('Setelah pindah ke Jakarta, ia melihat nama polos (wilayahnya kini = markas)',
+    cabForMbMoved?.display_name === 'Partai Cabang', `display=${cabForMbMoved?.display_name}`);
+  // --- (f) Backfill partai + anggota lama (region_id NULL) + idempotent 2×.
+  const legacyParty = db44.prepare("INSERT INTO parties (name, tag, ideology, leader_id, region_id, type, seats, created_at) VALUES ('Partai Lama','LMA','Konservatif',?,NULL,'open',0,?)").run(branchIds.ketua_lama, Date.now());
+  const legacyId = Number(legacyParty.lastInsertRowid);
+  db44.prepare('INSERT INTO party_members (party_id, citizen_id, role, region_id, joined_at) VALUES (?,?,?,NULL,?)').run(legacyId, branchIds.ketua_lama, 'leader', Date.now());
+  db44.prepare('INSERT INTO party_members (party_id, citizen_id, role, region_id, joined_at) VALUES (?,?,?,NULL,?)').run(legacyId, branchIds.anggota_lama, 'member', Date.now());
+  db44.prepare('UPDATE citizens SET party_id = ? WHERE id IN (?,?)').run(legacyId, branchIds.ketua_lama, branchIds.anggota_lama);
+  db44.prepare("DELETE FROM db_meta WHERE key IN ('schema_version', 'party_branches_2026_11_28')").run();
+  db44.close();
+  stop();
+  await sleep(500);
+  const upBf = await startServer();
+  check('Server restart untuk migrasi backfill', upBf);
+  const db44b = new DatabaseSync(DB_PATH);
+  const legacyRow = db44b.prepare('SELECT region_id FROM parties WHERE id = ?').get(legacyId);
+  check('Backfill: partai lama region_id = Riau (wilayah ketuanya)',
+    legacyRow?.region_id === riauId, `region_id=${legacyRow?.region_id}`);
+  const legacyLeader = db44b.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(legacyId, branchIds.ketua_lama);
+  const legacyMember = db44b.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(legacyId, branchIds.anggota_lama);
+  check('Backfill: anggota lama ikut wilayahnya masing-masing (ketua Riau, anggota Jakarta)',
+    legacyLeader?.region_id === riauId && legacyMember?.region_id === jakartaId,
+    `ketua=${legacyLeader?.region_id} anggota=${legacyMember?.region_id}`);
+  const marker = db44b.prepare("SELECT value FROM db_meta WHERE key = 'party_branches_2026_11_28'").get();
+  check('Penanda migrasi party-branches tersimpan', !!marker?.value, `marker=${marker?.value || ''}`);
+  db44b.prepare("DELETE FROM db_meta WHERE key IN ('schema_version', 'party_branches_2026_11_28')").run();
+  db44b.close();
+  stop();
+  await sleep(500);
+  const upBf2 = await startServer();
+  check('Server restart kedua (idempotent)', upBf2);
+  const db44c = new DatabaseSync(DB_PATH);
+  const legacyRow2 = db44c.prepare('SELECT region_id FROM parties WHERE id = ?').get(legacyId);
+  const legacyMember2 = db44c.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(legacyId, branchIds.anggota_lama);
+  check('Migrasi ke-2: backfill tidak mengubah apa pun',
+    legacyRow2?.region_id === riauId && legacyMember2?.region_id === jakartaId,
+    `partai=${legacyRow2?.region_id} anggota=${legacyMember2?.region_id}`);
+  db44c.close();
+
   setDayO(1);
 
   dbS6.close();

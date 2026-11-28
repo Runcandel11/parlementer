@@ -1,4 +1,4 @@
-// Parlementer — tes DOM partai bercabang per wilayah v5.7.25 (jsdom + server sungguhan).
+// Parlementer — tes DOM partai bercabang per wilayah v5.7.27 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma API):
 //   (1) Daftar partai dilihat dari Riau: kartu partai tampil
 //       "Partai Cabang cabang Kepulauan Riau"; panel PARTAIMU sama;

@@ -5760,6 +5760,11 @@ async function maybeShowAnnouncement() {
 // perangkat lain tetap tidak melihatnya). Overlay TIDAK memaksa 20 tugas
 // Kronik — hanya memperkenalkan awal permainan dan mengarahkan ke Kronik.
 // Bisa diputar ulang dari Buku Panduan / Pengaturan ("Lihat Tutorial Lagi").
+// v5.7.13 (saran Vrix): menutup pop-up dengan cara APA PUN = selesai —
+// tombol ✕ dan klik latar juga memanggil finishTutorial, supaya pemain
+// yang menutup tab / me-refresh di tengah tutorial (flag tetap 0) tidak
+// melihat pop-up lagi di setiap login; POST /api/tutorial/done di-retry
+// sekali bila gagal, supaya flag server tidak ketinggalan 0.
 const TUTORIAL_STEPS = [
   { title: 'Selamat datang di Parlementer!', text: 'Kamu warga baru di dunia yang dijalankan para pemain — bukan bot. Tur singkat ini mengenalkan alur inti game. Bisa dilewati kapan saja dengan tombol Lewati.', route: '#/dashboard' },
   { title: 'Energi adalah bahan bakarmu', text: 'Bar energi di bawah pulih +2 per menit. Bekerja, berlatih, dan berperang memakai energi. Habis? Makan roti atau ambil pasokan harian.', route: '#/dashboard' },
@@ -5791,7 +5796,11 @@ function showTutorial() {
   const am = $('#announce-modal'); if (am) am.hidden = true;
 }
 async function finishTutorial(via) {
-  try { await post('/api/tutorial/done', { via }); } catch { /* tutup tetap jalan walau server gagal */ }
+  // Penanda selesai HARUS sampai ke server — bila POST pertama gagal
+  // (mis. jaringan/VPS lambat), coba sekali lagi; tanpa ini, flag di
+  // server tetap 0 dan pop-up muncul lagi di login berikutnya (v5.7.13).
+  try { await post('/api/tutorial/done', { via }); }
+  catch { try { await post('/api/tutorial/done', { via }); } catch { /* tutup tetap jalan walau server gagal */ } }
   if (ME?.citizen) ME.citizen.tutorial_done = 1;
   $('#tutorial-modal').hidden = true;
 }
@@ -5812,6 +5821,13 @@ $('#tutorial-next').onclick = () => {
   else finishTutorial('complete');
 };
 $('#tutorial-skip').onclick = () => finishTutorial('skip');
+// v5.7.13 — menutup pop-up dengan cara APA PUN = tutorial selesai (sama
+// seperti "Lewati"): tombol ✕ dan klik latar modal juga menandai selesai
+// di server, supaya pop-up tidak muncul lagi setelah pemain menutupnya.
+// Tanpa ini, pemain yang menutup tab / me-refresh di tengah tutorial
+// (flag tetap 0) melihat pop-up lagi di setiap login dan dashboard.
+$('#tutorial-close').onclick = () => finishTutorial('close');
+$('#tutorial-modal').addEventListener('click', (e) => { if (e.target.id === 'tutorial-modal') finishTutorial('close'); });
 
 // ---------- ROUTE KHUSUS: press/:id & chat sub-room ----------
 const _route = route;
