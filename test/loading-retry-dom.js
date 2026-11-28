@@ -149,7 +149,14 @@ async function main() {
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   let dom = null;
   try {
-    await sleep(1200);
+    // Tunggu server siap (polling, bukan sleep tetap — di VM ramai boot bisa
+    // >1,2 dtk; sleep tetap membuat tes flake ECONNREFUSED, pola motion-dom).
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      try { const r = await fetch(BASE + '/'); up = r.status === 200; } catch { await sleep(250); }
+    }
+    check('server menyala dan halaman utama 200', up);
+    if (!up) { console.log('[loading-retry-dom] server tidak menyala'); process.exitCode = 1; return; }
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'domRetry@test.local', password: 'rahasia123', username: 'warga_retry' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
