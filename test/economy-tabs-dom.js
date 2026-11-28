@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3478;
 const DB_PATH = '/tmp/parlementer-economy-tabs-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.21';
+const EXPECTED_VERSION = '5.7.24';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -99,7 +99,14 @@ async function main() {
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   let dom = null;
   try {
-    await sleep(1200);
+    // Tunggu server siap (boot bisa >1,2 dtk saat VM sibuk — fetch sekali
+    // lalu crash ECONNREFUSED; pola sama seperti vote-ip-dom).
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      try { const r = await fetch(BASE + '/api/world'); up = r.ok; } catch { await sleep(250); }
+    }
+    check('server menyala dan /api/world merespons', up);
+    if (!up) return;
 
     // (7) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();

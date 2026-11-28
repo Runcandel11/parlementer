@@ -105,6 +105,7 @@ async function main() {
   check('Populasi dunia = 1 (tanpa bot)', r.data.population === 1, `populasi=${r.data.population}`);
   check('Tidak ada perang aktif', r.data.activeWars.length === 0);
   check('Tidak ada UU sedang divoting', r.data.votingLaws.length === 0);
+  check('Tidak ada mosi sedang divoting (v5.7.15)', Array.isArray(r.data.votingMotions) && r.data.votingMotions.length === 0);
   r = await A.get('/api/inventory');
   const inv = r.data.items;
   check('Inventaris awal: 3 Makanan, 3 Senjata, 3 Tiket T1',
@@ -2982,21 +2983,19 @@ async function main() {
   check('Event hari 8: Festival Rakyat (XP shift +50%)', r.data.worldEvent?.key === 'festival', JSON.stringify(r.data.worldEvent));
   setEnergyO(m1Id, 100);
   dbS6.prepare('UPDATE citizens SET fatigue = 0, energy_spent_today = 0 WHERE id = ?').run(m1Id);
-  const meBeforeFest = (await M1.get('/api/me')).data.citizen;
-  const xpBeforeO = meBeforeFest.xp;
-  const lvlBeforeO = meBeforeFest.level;
+  const meBeforeO = (await M1.get('/api/me')).data.citizen;
+  const xpBeforeO = meBeforeO.xp;
+  const lvBeforeO = meBeforeO.level;
   const dblFest = (new Date().getUTCHours() + 7) % 24 === 0;
   r = await M1.post('/api/jobs/shift');
   const expectFestXp = Math.round(20 * (dblFest ? 2 : 1) * 1.5);
   check(`Festival: shift penuh XP ${expectFestXp} (+50%)`, r.status === 200 && r.data.xpGained === expectFestXp && r.data.festivalXp === true, `xpGained=${r.data.xpGained} festivalXp=${r.data.festivalXp}`);
-  // XP tersimpan PER LEVEL (addXp mengurangi ambang saat naik level), jadi
-  // samakan ekspektasi dengan simulasi naik level — tanpa ini tes flake di
-  // jam ganda 00:00–01:00 WIB bila +60 XP melompati ambang level (CI 28 Nov:
-  // xpGained 60 benar, tapi total xp tampak "kurang" karena ambang dikurangi).
-  let expLvlO = lvlBeforeO; let expXpO = xpBeforeO + expectFestXp;
-  while (expXpO >= xpForLevel(expLvlO)) { expXpO -= xpForLevel(expLvlO); expLvlO += 1; }
-  const meAfterFest = (await M1.get('/api/me')).data.citizen;
-  check('Festival: XP warga bertambah sesuai', meAfterFest.level === expLvlO && meAfterFest.xp === expXpO, `level=${meAfterFest.level}/${expLvlO} xp=${meAfterFest.xp}/${expXpO}`);
+  // XP tersimpan adalah progres DALAM level (addXp memutar XP saat naik
+  // level) — bandingkan XP TOTAL supaya cek tidak gagal saat shift ini
+  // menaikkan level (terjadi saat jam ganda 00:00–01:00 WIB: +60 XP).
+  const meAfterO = (await M1.get('/api/me')).data.citizen;
+  const totalXpO = (lv, x) => { let t = x; for (let l = 1; l < lv; l++) t += xpForLevel(l); return t; };
+  check('Festival: XP warga bertambah sesuai', totalXpO(meAfterO.level, meAfterO.xp) - totalXpO(lvBeforeO, xpBeforeO) === expectFestXp, `level=${lvBeforeO}->${meAfterO.level} xp=${xpBeforeO}->${meAfterO.xp}`);
   // Badai: perjalanan +5 menit.
   setDayO(15);
   r = await M1.get('/api/me');
@@ -4256,6 +4255,11 @@ async function main() {
   r = await C.post('/api/parliament/name', { name: 'Nusantara Baru' });
   check('Mosi nama diusulkan (200, gratis — C Menteri Ekonomi)', r.status === 200 && !!r.data.motionId, `status=${r.status} ${r.data.error || ''}`);
   const nameMotionId = r.data.motionId;
+  // v5.7.15: mosi yang sedang divoting muncul di /api/me (votingMotions).
+  r = await C.get('/api/me');
+  check('Mosi nama muncul di /api/me votingMotions (kind=name)',
+    Array.isArray(r.data.votingMotions) && r.data.votingMotions.some((m) => m.kind === 'name' && m.target === 'Nusantara Baru'),
+    JSON.stringify(r.data.votingMotions));
   r = await C.post('/api/parliament/name', { name: 'Nama Lain' });
   check('Mosi nama kedua saat masih aktif ditolak (400)', r.status === 400, `status=${r.status}`);
   r = await E.post(`/api/parliament/name/${nameMotionId}/vote`, { vote: 'yes' });
@@ -4278,6 +4282,11 @@ async function main() {
   r = await C.post('/api/parliament/war-motion', { region_id: targetRegionId });
   check('Mosi perang diusulkan (200, 5 emas)', r.status === 200 && !!r.data.motionId, `status=${r.status} ${r.data.error || ''}`);
   const warMotionId = r.data.motionId;
+  // v5.7.15: mosi perang yang sedang divoting muncul di /api/me (votingMotions).
+  r = await C.get('/api/me');
+  check('Mosi perang muncul di /api/me votingMotions (kind=war)',
+    Array.isArray(r.data.votingMotions) && r.data.votingMotions.some((m) => m.kind === 'war'),
+    JSON.stringify(r.data.votingMotions));
   r = await C.post('/api/parliament/war-motion', { region_id: targetRegionId });
   check('Mosi perang kedua saat masih aktif ditolak (400)', r.status === 400, `status=${r.status}`);
   r = await E.post(`/api/parliament/war-motion/${warMotionId}/vote`, { vote: 'yes' });
@@ -4785,9 +4794,14 @@ async function main() {
   // R1 mendirikan negara dulu (dipakai tes kas negara (e) + kursi is_mp (f)).
   // Bila tidak ada wilayah merdeka tersisa di akhir suite, bebaskan satu
   // via DB (setup tes — [47] adalah seksi terakhir sebelum cleanup).
+  // JANGAN bebaskan ibu kota Nusantara: seksi [48] (dan [22]/[22d]/[28])
+  // menaruh warga di ibu kota dan mengasumsikan wilayah itu milik
+  // Nusantara — membebaskannya membuat petisi/vote ditolak 403
+  // ('Pemilu ini bukan dari negaramu'). Terjadi di CI bila ibu kota
+  // adalah wilayah id 1 (spawn acak A jatuh di Kepulauan Riau, ~1/17).
   let free47 = db47.prepare('SELECT id FROM regions WHERE country_id IS NULL ORDER BY id LIMIT 1').get();
   if (!free47) {
-    const anyR = db47.prepare('SELECT id FROM regions ORDER BY id LIMIT 1').get();
+    const anyR = db47.prepare('SELECT id FROM regions WHERE id != ? ORDER BY id LIMIT 1').get(nusantaraCapitalId);
     db47.prepare('UPDATE regions SET country_id = NULL WHERE id = ?').run(anyR.id);
     free47 = anyR;
   }
@@ -4995,6 +5009,11 @@ async function main() {
   console.log('\n[48] v5.7.20 — Hak pilih Level 1 + deteksi IP voting (peringatan -> ban)');
   const db46 = new DatabaseSync(DB_PATH);
   const now46 = Date.now();
+  // Wilayah pemilih: JANGAN percaya variabel ibu kota lama — [47] bisa
+  // membebaskan wilayah bila tidak ada wilayah merdeka tersisa. Ambil
+  // wilayah yang SAAT INI milik Nusantara (fallback ke ibu kota bila
+  // entah kenapa tidak ada).
+  const nusantaraRegion48 = db46.prepare('SELECT id FROM regions WHERE country_id = ? ORDER BY id LIMIT 1').get(nusantaraId)?.id || nusantaraCapitalId;
   // --- (a) Petisi: dua warga Level 1 dari 1 IP mendukung petisi yang sama.
   // Tutup dulu pemilu parlemen aktif Nusantara supaya idx_elections_one_active
   // (1 aktif per negara+tipe) tidak bentrok, lalu buat pemilu 'scheduled' baru.
@@ -5005,11 +5024,11 @@ async function main() {
   r = await P46.post('/api/auth/register', { email: 'p46@test.local', password: 'rahasia123', username: 'warga_p46' });
   check('P46 mendaftar (Level 1)', r.status === 200 && r.data.ok, `status=${r.status}`);
   const p46Id = (await P46.get('/api/me')).data.citizen.id;
-  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraCapitalId, nusantaraCapitalId, p46Id);
+  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraRegion48, nusantaraRegion48, p46Id);
   r = await Q46.post('/api/auth/register', { email: 'q46@test.local', password: 'rahasia123', username: 'warga_q46' });
   check('Q46 mendaftar (Level 1)', r.status === 200 && r.data.ok, `status=${r.status}`);
   const q46Id = (await Q46.get('/api/me')).data.citizen.id;
-  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraCapitalId, nusantaraCapitalId, q46Id);
+  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraRegion48, nusantaraRegion48, q46Id);
   r = await P46.post(`/api/elections/${elParl46}/petition`, {});
   check('P46 (Level 1) dukung petisi tercatat 1/5', r.status === 200 && r.data.count === 1, `status=${r.status} ${JSON.stringify(r.data)}`);
   r = await Q46.post(`/api/elections/${elParl46}/petition`, {});
@@ -5033,7 +5052,7 @@ async function main() {
     r = await cl.post('/api/auth/register', { email, password: 'rahasia123', username });
     check(`${username} mendaftar (Level 1)`, r.status === 200 && r.data.ok, `status=${r.status}`);
     const cid = (await cl.get('/api/me')).data.citizen.id;
-    db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraCapitalId, nusantaraCapitalId, cid);
+    db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraRegion48, nusantaraRegion48, cid);
     cl.cid = cid;
   }
   r = await X46.post(`/api/elections/${elPres46}/vote`, { candidate_id: 2 });

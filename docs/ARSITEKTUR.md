@@ -478,7 +478,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
-- **Batch V3 v5.7.21 (29 Nov 2026, agen merge #19 — batching pertama, perintah bos optimalisasi):** lane3-frontend-ui (Menu Ekonomi + grup Sosial/Politik) + lane10-social (Chat Partai) digabung dalam satu versi + satu run Actions; tanpa migrasi skema (skema master kini 34 dari vote-IP v5.7.20; batch ini tidak menambah migrasi). Lokal hijau 238 cek (economy-tabs 20, party-chat 26, chat 95, party 32, bottom-nav 29, market 15, remember-login 21). Perbaikan ikut: remember-login-dom.js EXPECTED_VERSION 5.7.17 → 5.7.21 (penyebab CI master merah shard 6); party-chat-dom.js 5.7.16 → 5.7.21. Re-sync: master bergerak ke v5.7.20 (vote-IP) saat antre — merge ulang + re-bump 5.7.19 → 5.7.21; cherry-pick fix Festival flake e2e [44] dari v5711 (f43324f). Flake chat-dom (94/1 sekali, re-run 95/95): interval refreshMe 30 dtk bisa mendarat di jeda 6 dtk antara dirikan partai dan render kartu — ME.party terisi, tombol GABUNG disembunyikan dengan benar (guard v5.7.1); perilaku produk benar, tesnya racy sejak v5.7.1.
+- **Batch V3 v5.7.24 (29 Nov 2026, agen merge #19 — batching pertama, perintah bos optimalisasi):** lane3-frontend-ui (Menu Ekonomi + grup Sosial/Politik) + lane10-social (Chat Partai) digabung dalam satu versi + satu run Actions; tanpa migrasi skema (skema master kini 34 dari vote-IP v5.7.20; batch ini tidak menambah migrasi). Lokal hijau 238 cek (economy-tabs 20, party-chat 26, chat 95, party 32, bottom-nav 29, market 15, remember-login 21). Perbaikan ikut: remember-login-dom.js EXPECTED_VERSION 5.7.17 → 5.7.24 (penyebab CI master merah shard 6); party-chat-dom.js 5.7.16 → 5.7.24. Re-sync #1: master bergerak ke v5.7.20 (vote-IP) saat antre — merge ulang + re-bump 5.7.19 → 5.7.21; cherry-pick fix Festival flake e2e [44] dari v5711 (f43324f). Re-sync #2: master bergerak ke v5.7.22 (UI fluid) — merge ulang + re-bump 5.7.21 → 5.7.24 (5.7.23 diambil v577 atas perintah bos 00:33 WIB); fix Festival diganti versi master b52f422 (otoritatif); economy-tabs-dom.js tunggu server siap (loop retry 10 dtk, bukan sleep 1200 ms — ECONNREFUSED saat VM sibuk). Flake chat-dom (94/1 sekali, re-run 95/95): interval refreshMe 30 dtk bisa mendarat di jeda 6 dtk antara dirikan partai dan render kartu — ME.party terisi, tombol GABUNG disembunyikan dengan benar (guard v5.7.1); perilaku produk benar, tesnya racy sejak v5.7.1.
 - **Ticket batch v5.7.18 (28 Nov 2026, saran ronde 17:46 WIB yang diterima):**
   6 saran + 1 investigasi bug. **(1) Profil member partai bisa diklik:**
   nama member di halaman detail partai (`#/parties/<id>`, termasuk ketua
@@ -716,8 +716,8 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   bilah 0%, aria progressbar, baris dinamis tanpa tanggal kedaluwarsa);
   cek lama yang menegaskan tanggal hardcode itu ikut diubah karena
   batch ini mengubah barisnya.
-- **Chat Partai v5.7.16 (28 Nov 2026, Lane 10 — Ingrid Halvorsen; saran Vincent PL-000038, tiket Meja Bantuan, DITERIMA — hadiah 50 emas sudah diberikan):** tiap partai punya satu ruang chat sendiri (ruangan `party_<id>` di tabel `chat_messages` yang sama — tanpa tabel baru, tanpa migrasi skema). Server sudah mengenal ruangan `party_` sejak lama (`validateRoom` memeriksa `citizens.party_id`, `roomTitle` = 'OBROLAN PARTAI'); batch ini menyambungkan sisanya: `GET /api/chat/unread` ikut menghitung pesan partai (kunci `partai`) + `POST /api/chat/read` mengizinkan ruangan partainya sendiri (keduanya hanya bila warga berpartai). Klien: tab PARTAI di Obrolan (dinamis via `chatTabs()` — hanya bila `ME.party`, null-safe untuk tamu), rute `#/chat/partai` + `#/chat/party_<id>` (tanpa partai → dilempar ke #/parties; partai lain → dilempar ke tab PARTAI), tombol 💬 CHAT PARTAI di kartu PARTAIMU + halaman detail partai (hanya member/sekretaris/ketua, bukan pelamar). Batas ikut chat yang sudah ada: pesan 1–500 karakter, jeda 5 detik, skor kredit <20 tidak bisa chat. Dicek `test/party-chat-dom.js` 26/26 baru + e2e [11b] 13 cek baru (kirim/baca antar anggota, bukan-anggota 404 baca+kirim, tidak bocor ke global, unread partai 1→0, partai dibubarkan di akhir supaya dunia bersih) + chat-dom 95/95 + party-dom 32/32 + e2e 1365/1365. Catatan: `chatTabs()` dibuat fungsi (bukan konstanta) karena keanggotaan bisa berubah tanpa reload; guard rute memanggilnya sebelum login sehingga harus null-safe (`ME && ME.party`).
-- **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
+- **Mosi parlemen di dashboard v5.7.21 (28 Nov 2026, Lane 5 — Elena Kovács, inovasi; perintah pemilik 22:44 WIB "suruh seluruh agen yang nganggur cari ide dan terapkan"):** dashboard sebelumnya HANYA menampilkan UU yang sedang divoting (panel "UU SEDANG DIVOTING" dari `ME.votingLaws`) — mosi perang (penentu perang!) dan mosi nama (penentu nama negara) tidak pernah terlihat kecuali pemain membuka halaman Parlemen. Kini panel yang sama menjadi "🗳 SEDANG DIVOTING" dan ikut menampilkan mosi perang (`⚔️ Mosi perang ke <negara target> (<wilayah>) — X Ya / Y Tidak`) + mosi nama (`🏷️ Mosi nama negara: "<nama>" — X Ya / Y Tidak`), lengkap dengan tombol "Buka Parlemen". Inspirasi: eRepublik — kongres mengusulkan dan memvoting UU, deklarasi perang (Natural Enemy), dan lain-lain (rujukan: en.wikipedia.org/wiki/ERepublik) — voting sepenting perang sebelumnya tidak terlihat di beranda Parlementer. Mekanisme: `GET /api/me` kini mengirim `votingMotions: [{kind: 'war'|'name', id, yes, no, endsAt, target, region, proposer}]` — satu query `UNION ALL` atas `war_motions` + `name_motions` (status 'voting', `ends_at` > sekarang, hanya negara pemain; target perang = `COALESCE(nama negara target, 'Belum Dinamai')`, target nama = nama yang diusulkan) di `src/api-core.js`, tanpa migrasi skema, tanpa ubah aturan main — murni tampilan + satu field API baca-saja. Panel tampil bila ada UU ATAU mosi (`(ME.votingMotions || [])` defensif). Dicek suite DOM baru `test/voting-motions-dom.js` (**19/19 hijau**: /api/me berisi mosi perang + mosi nama; panel + skor tampil; pemain tanpa negara kosong + panel absen; mosi kedaluwarsa hilang dari API + dashboard setelah `refreshMe()`) + 3 cek baru e2e (votingMotions kosong di awal; mosi nama + mosi perang muncul di /api/me saat diusulkan) — **e2e 1353/1353 hijau** (diukur saat klaim 5.7.13; re-bump mekanis ke 5.7.15 oleh run 22:52 karena master bergerak ke 5.7.14 — Lane 2 animasi emas, 1cb95a7). **Batch Koran DIBATALKAN bos 28 Nov 22:50 WIB** (bukan lagi BLOCKED — batal).
+- **Chat Partai v5.7.16 (28 Nov 2026, Lane 10 — Ingrid Halvorsen; saran Vincent PL-000038, tiket Meja Bantuan, DITERIMA — hadiah 50 emas sudah diberikan):** tiap partai punya satu ruang chat sendiri (ruangan `party_<id>` di tabel `chat_messages` yang sama — tanpa tabel baru, tanpa migrasi skema). Server sudah mengenal ruangan `party_` sejak lama (`validateRoom` memeriksa `citizens.party_id`, `roomTitle` = 'OBROLAN PARTAI'); batch ini menyambungkan sisanya: `GET /api/chat/unread` ikut menghitung pesan partai (kunci `partai`) + `POST /api/chat/read` mengizinkan ruangan partainya sendiri (keduanya hanya bila warga berpartai). Klien: tab PARTAI di Obrolan (dinamis via `chatTabs()` — hanya bila `ME.party`, null-safe untuk tamu), rute `#/chat/partai` + `#/chat/party_<id>` (tanpa partai → dilempar ke #/parties; partai lain → dilempar ke tab PARTAI), tombol 💬 CHAT PARTAI di kartu PARTAIMU + halaman detail partai (hanya member/sekretaris/ketua, bukan pelamar). Batas ikut chat yang sudah ada: pesan 1–500 karakter, jeda 5 detik, skor kredit <20 tidak bisa chat. Dicek `test/party-chat-dom.js` 26/26 baru + e2e [11b] 13 cek baru (kirim/baca antar anggota, bukan-anggota 404 baca+kirim, tidak bocor ke global, unread partai 1→0, partai dibubarkan di akhir supaya dunia bersih) + chat-dom 95/95 + party-dom 32/32 + e2e 1365/1365. Catatan: `chatTabs()` dibuat fungsi (bukan konstanta) karena keanggotaan bisa berubah tanpa reload; guard rute memanggilnya sebelum login sehingga harus null-safe (`ME && ME.party`).- **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
   Halvorsen, poles berkelanjutan; antrean Lane 10 kosong):** chat + DM
   kini mengelompokkan pesan beruntun ala WhatsApp/Discord/Telegram
   (rujukan: ethora.com/blog/chat-app-ui-ux-design — "Messages from the
@@ -897,7 +897,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   besar layar). `prefers-reduced-motion: reduce` mematikan animasi
   (latar kembali datar). Referensi: motion-background skill
   (claudepluginhub.com/skills/iart-ai-motion-design-skills/motion-background).
-  Dicek ambient-bg-dom (11): versi 5.7.15, CSS disajikan, 3 lapis +
+  Dicek ambient-bg-dom (11): versi 5.7.21, CSS disajikan, 3 lapis +
   warna palet, loop mulus, alpha ≤ 0,10, reduced-motion.
 - **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
   middleware `compression` (paket npm `compression` ^1.8.2, threshold
@@ -1001,6 +1001,65 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   di UI + panel admin Deteksi IP).
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
+  sebagai v5.7.11).
+- **UI fluid + peta imersif v5.7.22 (28 Nov 2026, perintah pemilik 17:58 WIB
+  "ui nya agak aneh… benerin, cari referensi, poles, semuanya fluid" +
+  referensi World Dominion dari pemilik 18:15 WIB):** presentasi saja,
+  tanpa perubahan aturan main. **Kamera peta** (`ROUTES.map`): pan +
+  zoom via `transform: translate() scale()` (GPU, 60fps) — ganti zoom
+  lama yang mengubah lebar SVG (layout tiap frame); drag 1 jari = pan,
+  cubit 2 jari = pinch-zoom, roda mouse = zoom di titik kursor, tombol
+  +/−/Reset + slider zoom 1–3 (sinkron dua arah), clamp pan + skala
+  1–3, `touch-action: none` + `overflow: hidden` di wadah; klik setelah
+  drag diabaikan 200ms supaya geser tidak memindah pilihan wilayah;
+  label membesar di zoom ≥1.5 (kelas `.map-zoomed`). **World Dominion:**
+  peta full-bleed (panel tanpa krom kartu, margin −14px menembus padding
+  halaman), laut gelap `#070b14`, daratan abu-abu garis putih (free
+  `rgba(148,163,184,.42)` + stroke putih .75; bernegara stroke putih
+  .5), kontrol overlay (cari kiri atas, zoom/slider/Reset/◎ Lokasi saya
+  kanan atas, panel Lapisan Peta kiri bawah — ketukan di overlay tidak
+  memulai pan); **◎ Lokasi saya** menerbangkan kamera ke wilayah pemain
+  (zoom 2×, marker di tengah, pakai transisi .25s); **Lapisan Peta:**
+  Politik (label nama negara, default ON), Populasi (teks "N warga" di
+  bawah nama wilayah, default OFF), Perang (wilayah perang aktif dari
+  `/api/wars` — garis merah berdenyut `warPulse` + lencana ⚔️, default
+  ON; tanpa endpoint baru). **Marker hidup:** cincin KAMU berdenyut
+  (`youPulse`, `transform-box: fill-box`), titik `.mine` di ubin PETA
+  LANGSUNG berdenyut (`dotPulse`). **Rute perjalanan:** garis
+  putus-putus beranimasi (`routeMarch`) + cincin tujuan berdenyut +
+  label tujuan + hitung mundur berdetak tiap detik (banner + chip,
+  `fmtCountdown`); timer berhenti sendiri bila SVG lepas dari halaman
+  atau `ME.travel` hilang (refreshMe 30 detik melunasi travel — chip
+  ditutup jadi "sebentar lagi", tanpa TypeError). **Poles global:**
+  umpan tekan `:active scale(.98)` di kartu/ubin, modal overlay memudar
+  (`modalFade`), halaman masuk berjenjang 30/60/90ms, skeleton di panel
+  peta; semua animasi baru dimatikan `prefers-reduced-motion`. Aturan
+  tampilan lama tetap: wilayah tanpa negara = kaca abu-abu + "?" + label
+  "Belum Bernegara". **Referensi pola (bukan aset):** Infestation
+  (liquidelectron.com — kamera pan + pinch-zoom, petunjuk arah
+  berdenyut), roguelike touch (drwjf.github.io — drag = pan, cubit =
+  zoom, tap = aksi kontekstual), Celia Hodent (Game UX: usability +
+  engage-ability), Steve Swink (Game Feel: kontrol real-time + ruang
+  simulasi + polish), SitePoint/Kirupa (animasikan hanya transform +
+  opacity demi 60fps; jangan left/top/width), World Dominion (screenshot
+  pemilik — peta dunia full-bleed, laut gelap, daratan abu-abu garis
+  putih, kontrol kanan atas, cari kiri atas, Lapisan Peta kiri bawah).
+  Dicek map-dom (5)/(8)/(9)/(10) (zoom transform, roda, drag, pinch,
+  klik-setelah-drag, rute + hitung mundur, overlay + lapisan + slider +
+  Lokasi saya + perang aktif) + ui-fluid-dom baru (port 3476) (aturan
+  CSS + reduced-motion + ubin/dashboard/peta live). Pelajaran tes:
+  `MAP_PROJ` lon 94–142 (bukan 95–141) — rumus harapan di tes harus
+  pakai konstanta yang sama; `route()` tidak me-refresh `ME` (cache) —
+  tes yang menulis travel langsung ke DB harus memanggil `window.refreshMe()`
+  dulu; referensi `svg` lama di tes basi setelah reload halaman.
+  **Merge v5.7.19** (28 Nov 2026, agen merge #2B): branch v575-ui-map (fork
+  f9726cd, klaim awal v5.7.5, skema 31) di-merge ke master v5.7.21 menjadi
+  v5.7.22; skema tetap 33 (tanpa migrasi). Konflik 22 file: tes + VERSION
+  ambil master, style.css gabung selector reduced-motion kedua sisi
+  (Lane 3 + denyut KAMU/rute), ARSITEKTUR gabung entri ini + Lane 11/3.
+  CATATAN: batch ini BELUM pernah dicek visual di browser nyata — parent
+  memeriksa tampilan peta setelah deploy.
+- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
   `share_clicks` (UNIQUE owner+IP+hari) — jejak klik link share, satu
   sumber kebenaran untuk statistik pemilik + admin; `citizens.share_code`
