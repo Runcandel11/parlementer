@@ -731,6 +731,18 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   pemulihan normal lewat alur Lupa Password (v5.5.0). Dicek e2e [46]
   (10×400 → ke-11 429; password benar saat terkunci 429; akun lain tetap
   login; 3 gagal → sukses → 9 gagal tetap 400 → ke-11 429).
+  **DICABUT v5.7.17 (28 Nov 2026, hotfix darurat — regresi live 23:12 WIB,
+  perintah bos: "tolong yang brute force hapus" + "gausah dipasang ulang",
+  TIDAK BOLEH dipasang ulang selamanya):** kunci membuat SEMUA pemain kena
+  log out (gerbang login + restart deploy: pemain yang reload mendarat di
+  layar login lalu tidak bisa masuk lagi). Pencabutan bedah: handler login
+  kembali seperti sebelum v5.7.4 (`src/api-core.js`), helper
+  `getRateLimitCount`/`resetRateLimit` dihapus dari `src/rate-limit.js`,
+  seksi e2e [46] diganti cek anti-kunci (12 gagal → tetap 400, password
+  benar tetap 200); `runDataFixups` di `src/db.js` membersihkan sisa baris
+  `login-fail:<email>` di `rate_limits` tiap boot (idempotent, fail-open).
+  Batas in-memory 30/menit/IP di `src/app.js` TETAP (lapis lama, bukan
+  kunci per akun — bukan yang dicabut).
 - **Usulan parlemen hanya MP + pemilu parlemen pertama dibuka sekarang
   (v5.7.4, 28 Nov 2026, perintah pemilik 20:01 WIB — PRIORITAS).**
   `POST /api/parliament/law`, `/war-motion`, `/name` kini menolak 403 bila
