@@ -25,6 +25,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3468;
 const DB_PATH = '/tmp/parlementer-ticket-dom.db';
+const EXPECTED_VERSION = '5.7.22';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -145,7 +146,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.19', world.version === '5.7.19', `version=${world.version}`);
+    check('API /api/world: versi 5.7.22', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     const jarB = makeJar();
