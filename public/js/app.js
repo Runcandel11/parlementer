@@ -349,6 +349,9 @@ function playThock() {
 document.addEventListener('click', (e) => {
   const go = e.target?.closest?.('[data-goto]');
   if (go) { location.hash = go.dataset.goto; return; }
+  // COBA LAGI (v5.7.5 — halaman gagal load): muat ulang datanya lewat
+  // route() lagi, TANPA reload halaman penuh (sesi/state tetap utuh).
+  if (e.target?.closest?.('[data-retry]')) { route(); return; }
   if (e.target?.closest?.('[data-reload]')) location.reload();
 });
 // Tiap ketukan pada elemen interaktif membunyikan tap — tombol utama /
@@ -360,16 +363,88 @@ document.addEventListener('pointerdown', (e) => {
   else playTap();
 });
 
+// Timeout + retry untuk SEMUA panggilan API (v5.7.5 — halaman macet di
+// skeleton selamanya): request yang menggantung (server restart saat
+// auto-pull, jaringan putus sesaat) dulu tidak pernah selesai karena
+// fetch tanpa timeout tidak pernah reject. Sekarang tiap percobaan
+// dibatasi 10 detik (AbortController), lalu dicoba ulang otomatis 2x
+// (jeda 1 dtk → 3 dtk) untuk GET — POST TIDAK di-retry otomatis (bahaya
+// double-submit: beli 2x, klaim 2x) kecuali pemanggil mengizinkan eksplisit
+// lewat opts.retry === true (untuk POST idempoten seperti tandai-baca).
+// Tes DOM bisa mempercepat waktu lewat window.__API_TIMEOUT_MS__ dan
+// window.__API_RETRY_DELAYS_MS__ (hanya dipakai tes — di produksi
+// default di bawah yang berlaku).
+const API_TIMEOUT_MS = 10000;
+const API_MAX_RETRIES = 2;
+const API_RETRY_DELAYS_MS = [1000, 3000];
+const apiTimeoutMs = () => (typeof window !== 'undefined' && window.__API_TIMEOUT_MS__) || API_TIMEOUT_MS;
+const apiRetryDelays = () => (typeof window !== 'undefined' && window.__API_RETRY_DELAYS_MS__) || API_RETRY_DELAYS_MS;
+const apiSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-    ...opts,
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Terjadi kesalahan.');
-  return data;
+  const { timeoutMs, retry: retryOpt, headers: extraHeaders, ...fetchOpts } = opts;
+  const method = String(fetchOpts.method || 'GET').toUpperCase();
+  // Retry hanya untuk request aman (GET) — atau POST idempoten yang
+  // pemanggilnya izinkan eksplisit. 4xx tidak di-retry (kesalahan klien);
+  // 5xx/429/408 + timeout + putus jaringan di-retry.
+  const retriable = method === 'GET' || retryOpt === true;
+  const delays = apiRetryDelays();
+  const ms = timeoutMs || apiTimeoutMs();
+  let lastErr = null;
+  for (let attempt = 0; attempt <= API_MAX_RETRIES; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    let res;
+    try {
+      try {
+        res = await fetch(path, {
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', ...(extraHeaders || {}) },
+          ...fetchOpts,
+          signal: ctrl.signal,
+          body: fetchOpts.body ? JSON.stringify(fetchOpts.body) : undefined,
+        });
+      } catch (e) {
+        // Sinyal AbortController ditolak fetch lintas-realm — harness
+        // jsdom mengganti window.fetch dengan fetch Node, yang hanya
+        // menerima AbortSignal Node ("Expected signal ... to be an
+        // instance of AbortSignal"). Di browser sungguhan tidak pernah
+        // terjadi (sinyal dan fetch satu realm). Ulangi percobaan ini
+        // tanpa sinyal; timeout tetap dijaga timer di atas untuk fetch
+        // yang menerima sinyal, dan percobaan tanpa sinyal hanya dipakai
+        // di lingkungan tes (server lokal, tidak menggantung).
+        if (e && e.name === 'TypeError' && /signal/i.test(e.message || '')) {
+          res = await fetch(path, {
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json', ...(extraHeaders || {}) },
+            ...fetchOpts,
+            body: fetchOpts.body ? JSON.stringify(fetchOpts.body) : undefined,
+          });
+        } else throw e;
+      }
+    } catch (e) {
+      clearTimeout(timer);
+      // Abort = timeout habis (server tidak menjawab sama sekali).
+      lastErr = e && e.name === 'AbortError'
+        ? new Error(`Koneksi lambat — server tidak menjawab dalam ${Math.round(ms / 1000)} detik.`)
+        : e;
+      if (!retriable || attempt >= API_MAX_RETRIES) throw lastErr;
+      await apiSleep(delays[attempt] || 3000);
+      continue;
+    }
+    clearTimeout(timer);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data.error || 'Terjadi kesalahan.';
+      if ((res.status >= 500 || res.status === 429 || res.status === 408) && retriable && attempt < API_MAX_RETRIES) {
+        lastErr = new Error(msg);
+        await apiSleep(delays[attempt] || 3000);
+        continue;
+      }
+      throw new Error(msg);
+    }
+    return data;
+  }
+  throw lastErr || new Error('Terjadi kesalahan.');
 }
 const post = (path, body = {}) => api(path, { method: 'POST', body });
 const patch = (path, body = {}) => api(path, { method: 'PATCH', body });
@@ -991,8 +1066,15 @@ function route() {
     // begitu sampai di dashboard; di halaman lain tidak dibajak.
     maybeShowTutorial();
   }).catch((e) => {
-    $('#page').innerHTML = `<div class="panel"><h3>Terjadi kesalahan</h3><p class="muted">${esc(e.message)}</p>
-      <button class="btn-gold" data-reload="1">Muat Ulang</button></div>`;
+    // Halaman gagal dimuat (v5.7.5 — dulu skeleton tidak pernah hilang):
+    // skeleton HARUS hilang — ganti dengan error state + tombol COBA LAGI
+    // yang memuat ulang datanya (route() lagi, tanpa reload halaman penuh
+    // supaya sesi/state tetap). "Muat Ulang Halaman" tetap ada sebagai
+    // jalan keluar kedua bila route() pun masih gagal.
+    $('#page').innerHTML = `<div class="panel"><h3>⚠️ Gagal memuat halaman</h3><p class="muted">${esc(e.message || 'Koneksi bermasalah.')}</p>
+      <p class="muted small">Periksa koneksimu, lalu coba lagi — tidak perlu memuat ulang seluruh game.</p>
+      <div class="row"><button class="btn-gold" type="button" data-retry="1">🔄 COBA LAGI</button>
+      <button class="btn-ghost" type="button" data-reload="1">Muat Ulang Halaman</button></div></div>`;
   });
 }
 // ---------- HALAMAN BANNED + BANDING ----------

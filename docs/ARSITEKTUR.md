@@ -499,6 +499,47 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   begitu jam buka parlemen (28 Nov 2026 20:00 WIB) lewat dan sempat
   menggagalkan e2e 20:09 WIB (1298/1301); sesudah dibuka, cek yang sama
   memastikan usul UU/anggaran TIDAK ditolak 403.
+- **Timeout + retry API & error state halaman v5.7.5 (28 Nov 2026,
+  perintah pemilik 21:18 WIB + screenshot speedtest 419,66 Mbps/ping 6 ms
+  vs halaman macet di skeleton):** akar — `api()` dulu `fetch` polos
+  TANPA timeout: request yang menggantung (server restart saat auto-pull,
+  jaringan putus sesaat) tidak pernah reject, jadi skeleton tidak pernah
+  hilang (route() punya .catch, tapi promise yang tidak pernah selesai
+  tidak pernah masuk .catch). Perbaikan: (1) `api()` (`public/js/app.js`)
+  tiap percobaan dibatasi 10 detik via AbortController, retry otomatis 2x
+  (jeda 1 dtk → 3 dtk) untuk GET; POST TIDAK di-retry otomatis (bahaya
+  double-submit) kecuali pemanggil mengizinkan eksplisit lewat
+  `opts.retry === true`; 4xx tidak di-retry, 5xx/429/408 + timeout +
+  putus jaringan di-retry; pesan timeout menyebut durasinya ("Koneksi
+  lambat — server tidak menjawab dalam 10 detik."). Tes bisa mempercepat
+  waktu lewat `window.__API_TIMEOUT_MS__` /
+  `window.__API_RETRY_DELAYS_MS__` (hook khusus tes). (2) `route().catch`
+  kini error state, bukan reload paksa: skeleton diganti panel "⚠️ Gagal
+  memuat halaman" + tombol "🔄 COBA LAGI" (`[data-retry]`, didelegasikan
+  ke `route()` lagi — tanpa reload halaman penuh, sesi/state tetap) +
+  tombol sekunder "Muat Ulang Halaman". Semua route ikut dapat manfaatnya
+  karena lewat helper `api()` yang sama (chat sudah punya retry+backoff
+  sendiri — tetap jalan, tidak dihapus). Fallback lintas-realm: bila
+  `fetch` menolak sinyal AbortController (harness jsdom mengganti
+  `window.fetch` dengan fetch Node, yang hanya menerima AbortSignal Node
+  — `TypeError: Expected signal ... to be an instance of AbortSignal`,
+  terverifikasi eksperimen), percobaan diulang tanpa sinyal; di browser
+  sungguhan tidak pernah terjadi (satu realm) — ini yang membuat 25 suite
+  DOM lama tetap jalan tanpa diubah. (3) Server: `/api/world` saat
+  cache dingin DULU 15 query berurutan → kini `Promise.all` paralel
+  (pool Postgres aman untuk query bersamaan; SQLite tetap benar karena
+  query-nya sinkron) + indeks baru `idx_market_tx_created`,
+  `idx_wars_created`, `idx_elections_created` (di `schema()`, tanpa bump
+  skema). Pengukuran 28 Nov 2026 (dari VM parent, connect 0,7 ms —
+  jaringan BUKAN penyebab): TTFB live /api/world 1,2–1,7 dtk, favicon
+  statis 2,2 dtk, CSS 1,6 dtk — file statis pun lambat, jadi sumbernya
+  VPS/proses Node yang lambat menjawab secara umum, BUKAN kode endpoint
+  atau DB (cache 30 dtk /api/world tetap ada). Perbaikan client di atas
+  membuat game tahan terhadap itu; perbaikan beban VPS/restart (pull
+  15 menit / zero-downtime / biarkan) masih menunggu keputusan pemilik —
+  JANGAN ubah VPS/cron dari sini. Dicek `test/loading-retry-dom.js`
+  (23 cek: retry 2x lalu berhasil, hang → timeout → error state,
+  gagal total → COBA LAGI → pulih, load normal).
 - **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent
   di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai
   Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs

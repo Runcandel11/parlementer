@@ -1155,6 +1155,9 @@ CREATE TABLE IF NOT EXISTS world (
   day INTEGER NOT NULL DEFAULT 1,
   last_tick_date TEXT NOT NULL DEFAULT ''
 );
+CREATE INDEX IF NOT EXISTS idx_market_tx_created ON market_tx(created_at);
+CREATE INDEX IF NOT EXISTS idx_wars_created ON wars(created_at);
+CREATE INDEX IF NOT EXISTS idx_elections_created ON elections(created_at);
 CREATE INDEX IF NOT EXISTS idx_market_offers ON market_offers(scope, commodity_id);
 CREATE INDEX IF NOT EXISTS idx_chat_room ON chat_messages(room, created_at);
 CREATE INDEX IF NOT EXISTS idx_articles_created ON articles(created_at);
