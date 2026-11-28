@@ -88,7 +88,14 @@ async function main() {
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   let dom = null;
   try {
-    await sleep(1200);
+    // Tunggu server siap (boot bisa >1,2 dtk saat VM sibuk — fetch sekali
+    // lalu crash ECONNREFUSED; pola sama seperti vote-ip-dom).
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      try { const r = await fetch(BASE + '/api/world'); up = r.ok; } catch { await sleep(250); }
+    }
+    check('server menyala dan /api/world merespons', up);
+    if (!up) return;
 
     // (8) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
