@@ -163,6 +163,19 @@ async function main() {
     check('di bawah: tombol pesan baru tidak muncul', pill.hidden === true);
     check('total pesan kini 33', document.querySelectorAll('#chat-list .msg').length === 33);
 
+    // [C2] v5.7.5 (Lane 10) — pengelompokan pesan beruntun: 30 pesan awal +
+    // A1/A2/B1 semuanya dari warga yang sama, selisih ~1 detik → pesan
+    // pertama utuh, 32 sisanya .msg-continued (tanpa avatar/nama berulang);
+    // gelembung lanjutan membawa jam via title.
+    const allMsgs = [...document.querySelectorAll('#chat-list .msg')];
+    const continued = allMsgs.filter((m) => m.classList.contains('msg-continued'));
+    check('pengelompokan: 32/33 pesan beruntun jadi lanjutan', continued.length === 32, `n=${continued.length}`);
+    check('pengelompokan: pesan pertama bukan lanjutan', allMsgs.length === 33 && !allMsgs[0].classList.contains('msg-continued'));
+    check('pengelompokan: gelembung lanjutan membawa jam (title JJ:MM/JJ.MM)', continued.length > 0 && /^\d{2}[:.]\d{2}$/.test(continued[0].querySelector('.msg-bubble')?.getAttribute('title') || ''), continued[0]?.querySelector('.msg-bubble')?.getAttribute('title') || 'tanpa title');
+    const cssRes = await fetch(BASE + '/css/style.css');
+    const cssText = await cssRes.text();
+    check('CSS: gaya .msg-continued ada (avatar tersembunyi + nama hilang)', cssText.includes('.msg-continued .msg-avatar') && cssText.includes('.msg-continued .msg-head'), 'css ' + (cssRes.status === 200 ? '200' : 'gagal'));
+
     // [D] Gagal load → status error jelas + retry backoff 2 detik.
     const scheduled = [];
     const origSetTimeout = window.setTimeout.bind(window);
@@ -339,6 +352,18 @@ async function main() {
     check('tab Indonesia: lencana 1 tetap tampil', !!tabIndo && tabIndo.querySelector('.chat-count')?.textContent === '1', tabIndo?.textContent.trim());
     const unread2 = await (await jarFetch(BASE + '/api/chat/unread')).json();
     check('setelah dibuka: unread global 0, indonesia tetap 1', unread2.unread?.global === 0 && unread2.unread?.indonesia === 1, JSON.stringify(unread2.unread));
+    // [J2] v5.7.5 (Lane 10) — pengelompokan: pesan warga kedua (pengirim
+    // lain) memutus giliran — tampil utuh, bukan lanjutan. Catatan: [J]
+    // membuka chat via hash + route() sekaligus — race renderChatRoom
+    // (lihat komentar [G]) bisa membuat daftar tampak kosong sesaat;
+    // navigasi ulang via hash SAJA (satu route()) supaya daftar terisi.
+    window.location.hash = '#/chat/wilayah';
+    await sleep(900);
+    window.location.hash = '#/chat';
+    await sleep(1200);
+    const unreadMsgs = [...document.querySelectorAll('#chat-list .msg')];
+    const lastUnreadMsg = unreadMsgs[unreadMsgs.length - 1];
+    check('pengelompokan: pesan pengirim lain memutus giliran (bukan lanjutan)', !!lastUnreadMsg && !lastUnreadMsg.classList.contains('msg-continued') && lastUnreadMsg.textContent.includes('pesan belum dibaca global'), lastUnreadMsg?.textContent.slice(0, 60) || 'tidak ada pesan');
     // Endpoint read menolak ruangan yang bukan tab / bukan milik sendiri.
     const badRead = await jarFetch(BASE + '/api/chat/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: 'negara' }) });
     check('POST /api/chat/read ruangan tidak dikenal ditolak (400)', badRead.status === 400, `status=${badRead.status}`);
@@ -368,6 +393,17 @@ async function main() {
     await sleep(1200);
     check('kirim DM: render ulang + scroll ke bawah lagi', dmSt === 3000, `scrollTop=${dmSt}`);
     check('balasan DM tampil', [...document.querySelectorAll('#dm-list .msg')].some((m) => m.textContent.includes('balasan DM')));
+    // [K2] v5.7.5 (Lane 10) — pengelompokan DM: balasan kedua dari pengirim
+    // yang sama dalam 60 detik jadi lanjutan (tanpa avatar/nama berulang);
+    // balasan pertama bukan lanjutan karena pengirimnya berganti.
+    dmSt = -1;
+    document.querySelector('#dm-text').value = 'balasan DM kedua';
+    document.querySelector('#btn-dm-send')?.click();
+    await sleep(1200);
+    const dmMsgs = [...document.querySelectorAll('#dm-list .msg')];
+    check('DM: 3 pesan tampil setelah balasan kedua', dmMsgs.length === 3, `n=${dmMsgs.length}`);
+    check('DM: balasan kedua jadi lanjutan (msg-continued)', dmMsgs.length === 3 && dmMsgs[2].classList.contains('msg-continued') && dmMsgs[2].textContent.includes('balasan DM kedua'));
+    check('DM: balasan pertama bukan lanjutan (pengirim berganti)', dmMsgs.length === 3 && !dmMsgs[1].classList.contains('msg-continued'));
     // Kembalikan descriptor prototype.
     if (origSH) Object.defineProperty(elProto, 'scrollHeight', origSH); else delete elProto.scrollHeight;
     if (origST) Object.defineProperty(elProto, 'scrollTop', origST); else delete elProto.scrollTop;

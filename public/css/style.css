@@ -263,6 +263,15 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .msg-actions { flex: none; display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
 .msg-actions button { background: none; border: none; color: var(--muted2); font-size: 15px; padding: 2px; line-height: 1; }
 .msg-actions button:hover { color: var(--gold-bright); }
+/* Pengelompokan pesan beruntun (v5.7.5, Lane 10): pesan lanjutan dari
+   pengirim yang sama dalam 60 detik — satu giliran bicara. Avatar +
+   baris nama disembunyikan (ruang avatar dipertahankan supaya gelembung
+   tetap sejajar dengan pesan pertama); jarak antar pesan dalam satu
+   giliran lebih rapat. Jam per pesan tetap ada via title gelembungnya. */
+.msg-continued { margin-top: -8px; margin-bottom: 8px; }
+.msg-continued .msg-avatar { visibility: hidden; }
+.msg-continued .msg-head { display: none; }
+.msg-continued .msg-row { margin-top: 0; }
 /* Status error chat (Perbaikan 4): banner merah saat load gagal — jangan
    diam-diam menampilkan data basi. Tombol "Coba lagi" di dalamnya. */
 .chat-status { background: #3a1d1d; border: 1px solid #7a2e2e; color: #ffb4b4; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }

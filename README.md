@@ -201,6 +201,7 @@ Alur e2e: daftar → login → klaim (+5 emas/+50 USD/+40 XP) → latih → lama
 kerja ADMIN → shift (**dibayar 44× Besi Mentah**, setara ~48,40 USD; USD tidak
 berubah) → pasar (jual/beli, pajak 2%) → makan → valas (cetak 1 emas = 10 USD)
 
+Hasil terakhir (28 Nov 2026, v5.7.5 "Pengelompokan Pesan Chat" — Lane 10, Ingrid Halvorsen): **chat-dom 90/90 lolos, 0 gagal (8 cek baru: pesan beruntun jadi satu giliran di chat + DM, pengirim lain memutus giliran, jam per pesan via title, CSS .msg-continued)** — full suite menyusul di GitHub Actions (parent memantau run-nya).
 Hasil terakhir (28 Nov 2026, v5.7.4 "Background Kontekstual"): **e2e 1301/1301 lolos,
 pg-test 46/46 lolos, modal 155/155 lolos, pg-verify 287/287 lolos,
 pg-concurrency 38/38 lolos, stage7-dom 28/28 lolos, share-dom 28/28 lolos, tutorial-dom 43/43 lolos,
