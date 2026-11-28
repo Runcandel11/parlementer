@@ -1079,7 +1079,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   Tanpa migrasi skema (tetap 39). Dicek `test/gold-shine-dom.js`
   (baru, 21 cek) + `motion-dom` 26/26 + `backgrounds-dom` 53/53 +
   `levelup-dom` 30/30 + `gold-delta-dom` 29/29 + `modal-dom` 156/156.
-- **Pesan Chat Meluncur Masuk v6.0.14 (29 Nov 2026, Lane 13 — Visual &
+- **Pesan Chat Meluncur Masuk v6.0.16 (29 Nov 2026, Lane 13 — Visual &
   Animasi, Emilia Novak; poles berkelanjutan, antrean kosong):** pesan
   chat baru yang tiba lewat polling (termasuk pesan sendiri yang baru
   dikirim) meluncur masuk — naik 10px + fade-in 0,25 dtk (`renderChatRoom`
@@ -1092,7 +1092,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `prefers-reduced-motion` mematikan animasi. Murni visual (CSS + 1
   baris kelas di `renderChatRoom`): isi, urutan, auto-scroll, tombol
   "pesan baru", dan aturan chat tidak berubah. Tanpa migrasi skema
-  (tetap 39). Referensi: nexus-ui.com/blog/react-chat-ui-animations
+  (tetap 40). Referensi: nexus-ui.com/blog/react-chat-ui-animations
   + deepwiki.com/machaojin1917939763/Dify-WebUI/7.4-animation-system
   (`.message.new` + `slideIn` 0.3s ease-out). Dicek
   `test/chat-anim-dom.js` (baru, 24 cek: muat awal 0 `.msg-new`,

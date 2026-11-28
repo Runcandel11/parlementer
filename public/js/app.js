@@ -5876,7 +5876,7 @@ async function renderChatRoom(room) {
         && prev.dataset.citizenId === String(m.citizen_id)
         && (Number(m.created_at) - Number(prev.dataset.createdAt)) <= CHAT_GROUP_WINDOW_MS;
       const div = document.createElement('div');
-      // v6.0.14 (Lane 13): pesan yang tiba lewat polling (bukan muat awal)
+      // v6.0.16 (Lane 13): pesan yang tiba lewat polling (bukan muat awal)
       // meluncur masuk (.msg-new → animasi msgIn di CSS). Muat awal TIDAK
       // dianimasikan — membuka percakapan berisi 30+ pesan tidak boleh
       // menganimasikan semuanya sekaligus (pola AnimatePresence

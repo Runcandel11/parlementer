@@ -465,7 +465,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .msg-continued .msg-avatar { visibility: hidden; }
 .msg-continued .msg-head { display: none; }
 .msg-continued .msg-row { margin-top: 0; }
-/* Pesan chat baru meluncur masuk (v6.0.14, Lane 13): pesan yang tiba
+/* Pesan chat baru meluncur masuk (v6.0.16, Lane 13): pesan yang tiba
    lewat polling (bukan muat awal) naik 10px + fade-in 0,25 dtk — pola
    slideIn pesan baru ala iMessage/WhatsApp (nexus-ui.com: skip animasi
    untuk pesan yang sudah ada saat render pertama; deepwiki Dify-WebUI:
