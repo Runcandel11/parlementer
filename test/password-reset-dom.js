@@ -103,7 +103,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.11', world.version === '5.7.11', `version=${world.version}`);
+    check('API /api/world: versi 5.7.12', world.version === '5.7.12', `version=${world.version}`);
 
     const jarPlayer = makeJar();
     const jarAdmin = makeJar();
