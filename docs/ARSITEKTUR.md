@@ -894,7 +894,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   tutorial-dom, conversion-dom, password-reset-dom, party-dom)
   diverifikasi via GitHub Actions setelah push (aturan baru 28 Nov 2026
   — full suite pindah dari VM lokal ke Actions).
-- **Endpoint kesehatan API v5.7.18 (28 Nov 2026, inovasi backend Lane 1):**
+- **Endpoint kesehatan API v5.7.19 (28 Nov 2026, inovasi backend Lane 1):**
   GET /api/health publik tanpa login (src/api-core.js, dikecualikan dari
   penjaga banned di src/app.js seperti /api/world): menjawab
   `{ ok, version, uptimeSeconds, db }` — `db: 'ok'` bila `SELECT 1`
