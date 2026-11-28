@@ -97,8 +97,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.11', world.version === '5.7.11', `version=${world.version}`);
-
+    check('API /api/world: versi 5.7.14', world.version === '5.7.14', `version=${world.version}`);
     const jarF = makeJar();
     let r = await api(jarF, '/api/auth/register', { email: 'pendiri-mp@test.local', password: 'rahasia123', username: 'pendiri_mp' });
     check('Daftar pendiri_mp (API)', r.status === 200 && r.data.ok, `status=${r.status}`);

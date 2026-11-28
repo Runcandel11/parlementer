@@ -585,8 +585,30 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   bilah 0%, aria progressbar, baris dinamis tanpa tanggal kedaluwarsa);
   cek lama yang menegaskan tanggal hardcode itu ikut diubah karena
   batch ini mengubah barisnya.
-- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai
-  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
+- **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
+  Halvorsen, poles berkelanjutan; antrean Lane 10 kosong):** chat + DM
+  kini mengelompokkan pesan beruntun ala WhatsApp/Discord/Telegram
+  (rujukan: ethora.com/blog/chat-app-ui-ux-design — "Messages from the
+  same sender within ~60 seconds form a single visual cluster: one avatar,
+  one timestamp, no repeated name labels" — dan
+  raft-design.botiverse.build/patterns/conversation — "Merge consecutive
+  messages from the same sender... Only the first row of a group shows the
+  avatar and the name line"). Mekanisme: `CHAT_GROUP_WINDOW_MS = 60000`
+  di `public/js/app.js`; `renderChatRoom` membandingkan elemen `.msg`
+  terakhir (dataset `citizenId` + `createdAt` — bekerja lintas polling
+  5 detik) dan `ROUTES.messages` membandingkan `from_id` + `created_at`
+  pesan sebelumnya; pesan lanjutan dapat kelas `msg-continued` (CSS:
+  avatar `visibility: hidden` — ruang 48px dipertahankan supaya gelembung
+  sejajar — baris nama `display: none`, jarak rapat, jam per pesan tetap
+  ada via `title` pada gelembungnya). Tanpa migrasi skema, tanpa ubah API
+  (murni klien). Yang TIDAK ikut: thread banding/appeal admin (bukan chat
+  sosial). Dicek `test/chat-dom.js` 90/90 (8 cek baru [C2]/[J2]/[K2]:
+  32/33 pesan beruntun jadi lanjutan, pesan pertama utuh, jam di title,
+  CSS ada, pengirim lain memutus giliran, DM 3 pesan — balasan kedua
+  lanjutan). Catatan tes: [J2] sempat gagal karena race `route()` ganda
+  di [J] (daftar tampak kosong — pola yang sama sudah didokumentasikan di
+  komentar [G]); diperbaiki dengan navigasi ulang via hash saja.
+- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
   penanda sama sekali. **`level5`:** ditandai di `addXp` (src/api-core.js)
   saat warga pertama kali melewati level 5 (`level lama < 5 && level baru
   >= 5` — `>=`, bukan `==`, karena satu addXp bisa melompati level) +
@@ -672,7 +694,51 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
-- **UI fluid + peta imersif v5.7.11 (28 Nov 2026, perintah pemilik 17:58 WIB
+- **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
+  middleware `compression` (paket npm `compression` ^1.8.2, threshold
+  1 KB default) dipasang paling awal di `createApp()` (src/app.js) —
+  semua respons teks > 1 KB dikompres bila klien mengirim
+  `Accept-Encoding: gzip`: JSON API + HTML/CSS/JS statis. Gambar tidak
+  dikompres (sudah terkompres). Terukur di tes: `public/js/app.js`
+  354.064 → 97.572 byte (−72%). Tanpa `Accept-Encoding`, respons
+  dikirim apa adanya; header `Vary: Accept-Encoding` disetel agar cache
+  proxy tidak salah sajikan. Tidak ada perubahan aturan main, skema,
+  atau harga — murni penghematan bandwidth + load lebih cepat di
+  koneksi lambat. Dicek test/compression.js (9 cek: gzip JS + isi utuh
+  setelah gunzip, /api/world di bawah threshold tidak dikompres,
+  favicon tidak dikompres, Vary) + suite: pg-test 46/46 + e2e 1301/1301
+  hijau + pg-verify 287/287 + pg-concurrency 38/38 + compression 9/9
+  (28 Nov 2026, run 20:51 WIB — compression diverifikasi ulang hijau);
+  total lokal 20 suite / 2404 tes, 0 gagal. Sisa 11 suite (stage6-dom,
+  stage7-dom, bottom-nav-dom, ads-dom, offside-dom, topbar-dom, share-dom,
+  tutorial-dom, conversion-dom, password-reset-dom, party-dom)
+  diverifikasi via GitHub Actions setelah push (aturan baru 28 Nov 2026
+  — full suite pindah dari VM lokal ke Actions).- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
+  berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
+  tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
+  setengah lingkaran (hemicycle) ala parliament chart Flourish/ChartLoad:
+  4 baris konsentris (8+13+17+22 = 60 kursi), tiap titik = 1 kursi,
+  diwarnai PER PARTAI sesuai alokasi `party_seats` (blok berurutan,
+  partai kursi terbanyak = warna pertama dari palet 8 warna yang sama
+  seperti sebelumnya), kursi kosong abu-abu `#26324a`, garis mayoritas
+  putus-putus emas melewati kursi ke-31, legenda "Nama — N kursi" +
+  chip "Kosong — N kursi", dan animasi muncul bertahap (stagger 9 ms
+  per titik, `prefers-reduced-motion` mematikan animasi). `GET
+  /api/parliament` kini mengirim `partySeats: [{id, name, seats}]`
+  (hanya partai berkursi, urut kursi terbanyak). Fungsi murni
+  `renderHemicycle(partySeats, totalSeats, filledSeats, majority)` +
+  `hemicycleRowCounts(totalSeats, radii)` di `public/js/app.js`
+  (largest-remainder supaya jumlah baris selalu = total kursi);
+  aman bila `partySeats`/`totalSeats` tidak ada (mock lama → palet
+  bergilir seperti sebelumnya). Tanpa migrasi skema (tetap 33); tanpa
+  perubahan aturan main — murni tampilan. Dicek suite DOM baru
+  `test/parliament-hemicycle-dom.js` (**29/29 hijau**, 28 Nov 2026:
+  hemicycle penuh 60 + warna per partai + garis mayoritas + legenda;
+  parlemen belum penuh 15/45 + chip Kosong; fungsi murni: kosong semua
+  + 31/29 + baris 8+13+17+22) + cek baru e2e [28c] (`partySeats`
+  NUSA 40 + MUDA 20 = 60 terisi; merge ke master 28 Nov 2026
+  sebagai v5.7.11).
+- **UI fluid + peta imersif v5.7.14 (28 Nov 2026, perintah pemilik 17:58 WIB
   "ui nya agak aneh… benerin, cari referensi, poles, semuanya fluid" +
   referensi World Dominion dari pemilik 18:15 WIB):** presentasi saja,
   tanpa perubahan aturan main. **Kamera peta** (`ROUTES.map`): pan +
@@ -722,15 +788,14 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   pakai konstanta yang sama; `route()` tidak me-refresh `ME` (cache) —
   tes yang menulis travel langsung ke DB harus memanggil `window.refreshMe()`
   dulu; referensi `svg` lama di tes basi setelah reload halaman.
-  **Merge v5.7.11** (28 Nov 2026, agen merge #2B): branch v575-ui-map (fork
+  **Merge v5.7.14** (28 Nov 2026, agen merge #2B): branch v575-ui-map (fork
   f9726cd, klaim awal v5.7.5, skema 31) di-merge ke master v5.7.8 menjadi
-  v5.7.11; skema tetap 33 (tanpa migrasi). Konflik 17 file: tes + VERSION
+  v5.7.14; skema tetap 33 (tanpa migrasi). Konflik 17 file: tes + VERSION
   ambil master, style.css gabung selector reduced-motion kedua sisi
   (Lane 3 + denyut KAMU/rute), ARSITEKTUR gabung entri ini + Lane 11/3.
   CATATAN: batch ini BELUM pernah dicek visual di browser nyata — parent
   memeriksa tampilan peta setelah deploy.
-- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
-  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
+- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
   `share_clicks` (UNIQUE owner+IP+hari) — jejak klik link share, satu
   sumber kebenaran untuk statistik pemilik + admin; `citizens.share_code`
