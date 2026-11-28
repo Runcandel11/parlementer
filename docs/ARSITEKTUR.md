@@ -468,6 +468,37 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
+- **Animasi saldo emas v5.7.14 (28 Nov 2026, poles Lane 2 — perintah
+  pemilik 18:12 WIB "terus poles game"; antrean Lane 2 kosong, batch
+  "perusahaan ikut pindah wilayah" masih BRIEF MENYUSUL):** saat emas
+  berubah, pill emas di HUD berdenyut (`goldBump`, scale 1 → 1,12) +
+  chip selisih (`+N` hijau / `-N` merah) melayang naik lalu menghilang
+  (±0,95 detik). Referensi: kartu saldo beranimasi saat uang bertambah
+  (Yuktrium "Animated Balance Card", instagram.com/reel/DbaRu7Ws7js)
+  + teknik count-up CSS `@property` (Ania Kubow,
+  instagram.com/reel/DbqmKOyMn4a). **Bukan count-up angka sungguhan:**
+  `#hud-gold` tetap ditulis nilai AKHIR secara sinkron di `renderHUD`
+  (tes DOM + pembaca layar tetap benar); animasi hanya lapisan visual
+  (`showGoldDelta` di `public/js/app.js`, dipicu dari `renderHUD` bila
+  `lastGold !== null` dan emas berubah — render pertama tidak
+  beranimasi). Chip memakai `fmt(delta, 2)` supaya selisih pecahan
+  tampil benar (`-0,1` untuk beli Minuman Energi 0,10 emas, bukan
+  `+0`); chip `aria-hidden` (nilai akhir sudah di `#hud-gold`); chip
+  lama dihapus dulu supaya perubahan cepat tidak menumpuk. **Hormati
+  `prefers-reduced-motion`:** tanpa chip + tanpa denyut (cek
+  `matchMedia`, CSS juga mematikan animasi). Tanpa migrasi skema
+  (tetap 31); TIDAK mengubah aturan main, harga, atau saldo siapa pun.
+  Dicek gold-delta-dom (29 cek: CSS + render awal tanpa chip + klaim
+  +5 lewat peti → chip `+5` + `gold-bump` + hilang sendiri + beli
+  minuman −0,1 → chip `-0,1` + `#hud-gold` tetap 55 + reduced-motion
+  tanpa animasi) + topbar-dom + ui-batch2-dom (teks `#hud-gold`
+  sinkron tetap lolos). Full suite v5.7.3: **2753/2753 hijau, 0 gagal**
+  (e2e 1301, pg-verify 287, pg-test 46, pg-concurrency 38, DOM 1026
+  incl. gold-delta-dom 29 baru, xp-rollback 49, ssl 6). Catatan:
+  pg-verify + pg-concurrency sempat gagal sekali saat full suite
+  pertama (koneksi Postgres ditolak — Postgres masih start ulang
+  setelah restart runtime VM); re-run langsung setelahnya 287/287 +
+  38/38 hijau — bukan regresi kode.
 - **Kartu lowongan beranimasi + meter kursi v5.7.7 (28 Nov 2026, Lane 11 —
   Lucia Fernández, poles berkelanjutan; antrean Lane 11 kosong):** kartu
   lowongan di halaman Pekerjaan masuk berurutan (stagger 50 ms/kartu,
@@ -562,7 +593,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   17 baris batang + batang teramai 100% + non-admin tidak melihat panel).
   Suite terdampak hijau lokal: e2e 1330/1330, admin-overview-dom 23/23,
   profile-admin-dom 58/58; full suite menyusul di GitHub Actions.
-- **Tren Pendaftaran 7 Hari v5.7.13 (28 Nov 2026, Lane 15 — Yuki Tanaka,
+- **Tren Pendaftaran 7 Hari v5.7.15 (28 Nov 2026, Lane 15 — Yuki Tanaka,
   inovasi; perintah bos 22:44 WIB "suruh seluruh agen yang nganggur cari
   ide dan terapkan", antrean Lane 15 kosong):** panel 📊 RINGKASAN kini
   punya grafik kedua "Pendaftaran 7 hari terakhir" di bawah "Pemain per
@@ -585,8 +616,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   7 baris DOM + jumlah 7 hari + baris hari ini + batang teramai 100%).
   Suite terdampak hijau lokal: e2e 1353/1353, admin-overview-dom 28/28;
   full suite menyusul di GitHub Actions. **TABRAKAN VERSI: branch ini
-  klaim 5.7.13, master juga 5.7.13 (Lane 1 gzip, 6cbda4f) — parent HARUS
-  menomori ulang saat merge.**
+  dinomori ulang ke v5.7.15 saat merge (master sudah 5.7.14).**
 - **Checklist onboarding hidup v5.7.10 (28 Nov 2026, Freya Andersen —
   Lane 9, poles berkelanjutan):** panel "MULAI DI SINI" di dashboard
   kini punya bilah progres emas (`.bar.gold.starter-progress`, isi
@@ -719,7 +749,26 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
-- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
+- **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
+  middleware `compression` (paket npm `compression` ^1.8.2, threshold
+  1 KB default) dipasang paling awal di `createApp()` (src/app.js) —
+  semua respons teks > 1 KB dikompres bila klien mengirim
+  `Accept-Encoding: gzip`: JSON API + HTML/CSS/JS statis. Gambar tidak
+  dikompres (sudah terkompres). Terukur di tes: `public/js/app.js`
+  354.064 → 97.572 byte (−72%). Tanpa `Accept-Encoding`, respons
+  dikirim apa adanya; header `Vary: Accept-Encoding` disetel agar cache
+  proxy tidak salah sajikan. Tidak ada perubahan aturan main, skema,
+  atau harga — murni penghematan bandwidth + load lebih cepat di
+  koneksi lambat. Dicek test/compression.js (9 cek: gzip JS + isi utuh
+  setelah gunzip, /api/world di bawah threshold tidak dikompres,
+  favicon tidak dikompres, Vary) + suite: pg-test 46/46 + e2e 1301/1301
+  hijau + pg-verify 287/287 + pg-concurrency 38/38 + compression 9/9
+  (28 Nov 2026, run 20:51 WIB — compression diverifikasi ulang hijau);
+  total lokal 20 suite / 2404 tes, 0 gagal. Sisa 11 suite (stage6-dom,
+  stage7-dom, bottom-nav-dom, ads-dom, offside-dom, topbar-dom, share-dom,
+  tutorial-dom, conversion-dom, password-reset-dom, party-dom)
+  diverifikasi via GitHub Actions setelah push (aturan baru 28 Nov 2026
+  — full suite pindah dari VM lokal ke Actions).- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
   setengah lingkaran (hemicycle) ala parliament chart Flourish/ChartLoad:
