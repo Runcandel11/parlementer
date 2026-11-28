@@ -19,7 +19,9 @@
 //       pinch 2 jari = zoom, klik tepat setelah drag diabaikan.
 //   (9) RUTE PERJALANAN (v5.7.5): saat warga sedang bepergian, peta
 //       menampilkan garis rute (.map-route) + cincin tujuan + hitung
-//       mundur yang berdetak tiap detik sampai "sebentar lagi".
+//       mundur yang berdetak tiap detik sampai "sebentar lagi" — atau,
+//       sejak v5.7.18, ticker global me-render ulang peta saat tiba
+//       sehingga garis travel hilang (kedatangan tetap terverifikasi API).
 //   (10) WORLD DOMINION (v5.7.5, referensi Khalid 28 Nov 18:15 WIB):
 //       peta full-bleed (panel tanpa krom, laut gelap #070b14), kontrol
 //       overlay (cari kiri atas, zoom+slider+Reset+Lokasi saya kanan
@@ -332,7 +334,16 @@ async function main() {
     const travelChip = document.querySelector('#map-travel-countdown');
     check('Rute: chip hitung mundur ada + "0 mnt"', !!travelChip && (travelChip.textContent || '').includes('0 mnt'), travelChip?.textContent || '');
     await sleep(7000);
-    check('Rute: hitung mundur berdetak jadi "sebentar lagi" saat tiba', (document.querySelector('#map-travel-countdown')?.textContent || '').includes('sebentar lagi'), document.querySelector('#map-travel-countdown')?.textContent || '');
+    // Perjalanan tiba (arrives_at = +8 dtk): dua akhir yang sah. (a) timer
+    // peta menulis 'sebentar lagi' pada chip; (b) sejak v5.7.18 ticker
+    // global Lane 7 ([data-travel-countdown]) memanggil refreshMe + route()
+    // saat tiba — peta di-render ulang TANPA garis travel (ME.travel null)
+    // sehingga chip hilang. Keduanya membuktikan kedatangan; verifikasi
+    // lewat API: travel selesai + warga kini di Jakarta.
+    const chipAfter = document.querySelector('#map-travel-countdown');
+    const meAfter = await api(jarA, '/api/me');
+    const arrivedJkt = meAfter.data.citizen && !meAfter.data.citizen.travel_to_region_id && meAfter.data.citizen.region_id === jakarta.id;
+    check('Rute: hitung mundur berdetak jadi "sebentar lagi" saat tiba (atau travel selesai + tiba di Jakarta)', (!!chipAfter && (chipAfter.textContent || '').includes('sebentar lagi')) || (!chipAfter && arrivedJkt), `chip=${chipAfter?.textContent || 'hilang'} region=${meAfter.data.citizen?.region_id} travel_to=${meAfter.data.citizen?.travel_to_region_id}`);
 
     // --- (10) WORLD DOMINION (v5.7.5): overlay + lapisan + Lokasi saya ---
     const wrap10 = document.querySelector('#big-map-wrap');
@@ -369,7 +380,12 @@ async function main() {
       await sleep(200);
     }
     // Lokasi saya: kamera terbang ke wilayah pemain (zoom 2×, marker tengah).
-    const myRegion10 = regions.find((x) => x.id === mineId);
+    // Warga sudah tiba di Jakarta di seksi (9) — mineId (dibaca sebelum
+    // travel) sudah basi; locate-me memakai mineXY dari render terakhir
+    // (data.mine), yang sama dengan penanda KAMU di DOM — baca dari sana.
+    const youNow = document.querySelector('.map-you');
+    const currentMineId = youNow ? Number(youNow.dataset.regionId) : mineId;
+    const myRegion10 = regions.find((x) => x.id === currentMineId);
     check('WD: wilayah pemain diketahui (untuk Lokasi saya)', !!myRegion10?.coords, JSON.stringify(myRegion10?.coords));
     document.querySelector('#map-locate-me')?.click();
     await sleep(300);
