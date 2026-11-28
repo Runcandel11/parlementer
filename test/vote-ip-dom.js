@@ -3,7 +3,8 @@
 //   (1) Halaman Pemilu (#/elections): warga Level 1 (baru daftar, tanpa
 //       edit DB) melihat subtitle "Semua warga bisa memilih", baris Hak
 //       pilih "Kamu bisa memilih ✓", panel PETISI PEMBUKA PEMILU +
-//       tombol DUKUNG PEMBUKAAN PEMILU; klik tombol → progres jadi 1/5.
+//       tombol DUKUNG PEMBUKAAN PEMILU; klik tombol → progres jadi 1/3
+//       (pemilu parlemen PERTAMA: ambang 3, v6.0.0 — dulu 1/5).
 //   (2) Panel Admin (#/admin/vote-warnings): daftar peringatan deteksi
 //       IP tampil (baris PERINGATAN + IP + pilihan yang diduplikasi);
 //       tab "Deteksi IP" tampil di Panel Admin; non-admin ditolak 403.
@@ -137,7 +138,7 @@ async function main() {
     check('Pemilu: tombol DUKUNG PEMBUKAAN PEMILU tampil untuk Level 1', !!supportBtn);
     supportBtn.click();
     await sleep(1500);
-    check('Setelah Dukung: progres petisi jadi 1/5', txt().includes('1/5'), txt().slice(0, 300));
+    check('Setelah Dukung: progres petisi jadi 1/3 (pemilu PERTAMA: ambang 3, v6.0.0)', txt().includes('1/3'), txt().slice(0, 300));
     check('Setelah Dukung: tampil "Kamu sudah mendukung petisi ini"', txt().includes('Kamu sudah mendukung petisi ini'));
     dom.window.close();
 
