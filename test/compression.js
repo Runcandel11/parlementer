@@ -2,7 +2,7 @@
 // Memverifikasi middleware `compression` di src/app.js:
 //   [1] JSON API besar + aset statis JS dikirim gzip bila klien mengirim
 //       Accept-Encoding: gzip (hemat bandwidth, load lebih cepat);
-//   [2] isi yang didekompres tetap utuh (JSON valid, versi 5.7.13);
+//   [2] isi yang didekompres tetap utuh (JSON valid, versi 5.7.14);
 //   [3] tanpa Accept-Encoding: gzip, respons dikirim apa adanya;
 //   [4] gambar (sudah terkompres) TIDAK dikompres ulang;
 //   [5] header Vary: Accept-Encoding ada (cache proxy tidak salah sajikan).
