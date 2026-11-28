@@ -3,7 +3,7 @@
 // aturan main). Referensi: motion-background skill
 // (claudepluginhub.com/skills/iart-ai-motion-design-skills/motion-background).
 // Membuktikan (server sungguhan + CSS yang disajikan):
-//   (1) VERSI: /api/world melaporkan 5.7.25;
+//   (1) VERSI: /api/world melaporkan 5.7.26;
 //   (2) /css/style.css memuat keyframes ambient-drift + aturan body yang
 //       memakai 3 lapis radial-gradient (emas/teal/navy) di atas --bg;
 //   (3) Loop tanpa sambungan: keyframe 0% dan 100% identik;

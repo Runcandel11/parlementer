@@ -1,6 +1,6 @@
 // Parlementer — tes DOM UI fluid (v5.7.5).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) VERSI: /api/world melaporkan 5.7.25.
+//   (1) VERSI: /api/world melaporkan 5.7.26.
 //   (2) CSS POLISH: keyframes + aturan baru ada di style.css — denyut
 //       KAMU (youPulse), rute berjalan (routeMarch), umpan tekan kartu/
 //       ubin (:active scale .98), modal memudar (modalFade), halaman
