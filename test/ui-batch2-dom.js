@@ -1,8 +1,7 @@
 // Parlementer — tes DOM UI batch 2 ala Parlamentum (jsdom + server sungguhan).
 // Membuktikan tampilan baru memakai angka NYATA dari DB (bukan karangan):
 //   (1) HUD: avatar bulat berisi inisial + LEVEL besar di dalam perisai +
-//       saldo Rupiah (500 USD → Rp9.150.000) + countdown parlemen (tampil
-//       sebelum 28 Nov 2026 20:00 WIB, tersembunyi setelah parlemen dibuka);
+//       saldo Rupiah (500 USD → Rp9.150.000) + countdown parlemen tetap ada;
 //   (2) Dashboard: PETA LANGSUNG (17 ubin wilayah + penanda KAMU), angka
 //       dunia/negara/wilayah, INVENTARIS (kartu T1 + "Sisa roti hari ini"),
 //       KONVOI (slot + bangunan), kartu wilayah (skor kota + peringkat +
@@ -20,11 +19,12 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3461;
-const DB_PATH = '/tmp/parlementer-ui-batch2-dom.db';
+const PORT = testPort(3461);
+const DB_PATH = testDbPath('/tmp/parlementer-ui-batch2-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -63,7 +63,8 @@ async function main() {
 
   try {
     let up = false;
-    for (let i = 0; i < 40 && !up; i++) {
+    // Tunggu server siap: 120x250ms = 30 detik (start bisa lambat saat 2 full suite paralel di 1,5 CPU — v5.7.4).
+    for (let i = 0; i < 120 && !up; i++) {
       try { const r = await fetch(BASE + '/'); up = r.status === 200; } catch { await sleep(250); }
     }
     check('server menyala dan halaman utama 200', up);
@@ -195,6 +196,7 @@ async function main() {
     } else {
       check('HUD: countdown parlemen disembunyikan setelah dibuka', !!pcd && pcd.hidden === true, 'hidden=' + pcd?.hidden);
     }
+
     // --- DASHBOARD (ref 06 + 07) ---
     const tiles = [...document.querySelectorAll('.map-tile')];
     check('dashboard: PETA LANGSUNG menampilkan 17 ubin wilayah', tiles.length === 17, `ubin=${tiles.length}`);

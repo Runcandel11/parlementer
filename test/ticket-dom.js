@@ -145,7 +145,8 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.7', world.version === '5.7.7', `version=${world.version}`);
+    check('API /api/world: versi 5.7.14', world.version === '5.7.14', `version=${world.version}`);
+
     const jarA = makeJar();
     const jarB = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'domTiket@test.local', password: 'rahasia123', username: 'warga_tiket' });
