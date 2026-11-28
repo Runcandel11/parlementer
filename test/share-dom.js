@@ -64,7 +64,19 @@ async function bootDom(url, jarFetchFn) {
     resources: 'usable',
     runScripts: 'dangerously',
     pretendToBeVisual: true,
-    beforeParse(window) { window.fetch = jarFetchFn; },
+    beforeParse(window) {
+      window.fetch = jarFetchFn;
+      // jsdom: URL.createObjectURL tidak ada (dipakai processAvatarFile) +
+      // Image tidak bisa decode blob: — stub keduanya supaya rantai decode
+      // jatuh ke deteksi HEIC (pola sama seperti photo-upload-dom/ticket-dom).
+      window.URL.createObjectURL = () => 'blob:stub';
+      window.URL.revokeObjectURL = () => {};
+      window.Image = class {
+        constructor() { this.width = 0; this.height = 0; this._src = ''; }
+        set src(v) { this._src = v; setTimeout(() => { if (typeof this.onerror === 'function') this.onerror(new Error('stub gagal baca')); }, 0); }
+        get src() { return this._src; }
+      };
+    },
   });
   const { window } = dom;
   await new Promise((resolve) => {
