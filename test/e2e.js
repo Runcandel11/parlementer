@@ -494,6 +494,49 @@ async function main() {
   r = await A.get('/api/country');
   check('A di Jakarta (kunjungan): tetap warga Nusantara (kewarganegaraan ikut asal, bukan lokasi)', r.data.country?.name === 'Nusantara' && (r.data.countries || []).length === 1, JSON.stringify(r.data.countries));
 
+  console.log('\n[11b] Chat partai (v5.7.13, Lane 10)');
+  // A dirikan partai terbuka (naikkan level + emas via DB tes — pola yang
+  // sama seperti [6b]); di akhir subbagian partai dibubarkan + level/emas
+  // A dipulihkan supaya subbagian berikut tidak terpengaruh. B dipakai
+  // sebagai bukan-anggota dulu, baru gabung — tanpa warga ketiga, supaya
+  // hitungan populasi di [12] tetap 2.
+  const meBeforeParty = (await A.get('/api/me')).data.citizen;
+  const dbParty = new DatabaseSync(DB_PATH);
+  dbParty.prepare('UPDATE citizens SET level = 10, gold = 200 WHERE id = ?').run(meBeforeParty.id);
+  dbParty.close();
+  r = await A.post('/api/parties', { name: 'Partai Chat', tag: 'CHAT', ideology: 'Progresif', type: 'open' });
+  check('A dirikan partai terbuka (Level 10 + 50 emas)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  const partyChatId = r.data.partyId;
+  r = await B.get('/api/chat/party_' + partyChatId);
+  check('B (belum anggota) TIDAK bisa membaca chat partai (404)', r.status === 404, `status=${r.status}`);
+  r = await B.post('/api/chat/party_' + partyChatId, { content: 'Mau ikut rapat' });
+  check('B (belum anggota) TIDAK bisa mengirim ke chat partai (404)', r.status === 404, `status=${r.status}`);
+  r = await B.post(`/api/parties/${partyChatId}/join`, {});
+  check('B gabung partai terbuka (langsung member)', r.status === 200 && r.data.role === 'member', `status=${r.status} ${r.data.error || ''}`);
+  await sleep(6000); // jeda anti-spam chat 5 detik (A terakhir chat di [10])
+  r = await A.post('/api/chat/party_' + partyChatId, { content: 'Rapat partai malam ini jam delapan' });
+  check('A kirim pesan ke chat partai', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await B.get('/api/chat/party_' + partyChatId);
+  check('B (anggota) membaca pesan partai A', r.status === 200 && r.data.messages.some((m) => m.content === 'Rapat partai malam ini jam delapan'), `n=${r.data.messages?.length}`);
+  r = await B.post('/api/chat/party_' + partyChatId, { content: 'Siap hadir rapat partai' });
+  check('B kirim balasan ke chat partai', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await A.get('/api/chat/party_' + partyChatId);
+  check('A membaca balasan B di chat partai', r.status === 200 && r.data.messages.some((m) => m.content === 'Siap hadir rapat partai'), `n=${r.data.messages?.length}`);
+  r = await A.get('/api/chat/global');
+  check('Pesan partai TIDAK bocor ke chat global', !r.data.messages.some((m) => m.content === 'Rapat partai malam ini jam delapan'), `n=${r.data.messages.length}`);
+  r = await B.get('/api/chat/unread');
+  check('Lencana unread: B punya pesan partai belum dibaca', (r.data.unread?.partai || 0) >= 1, JSON.stringify(r.data.unread));
+  r = await B.post('/api/chat/read', { room: 'party_' + partyChatId });
+  check('B tandai chat partai sudah dibaca', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await B.get('/api/chat/unread');
+  check('Lencana unread partai B jadi 0 setelah dibaca', (r.data.unread?.partai || 0) === 0, JSON.stringify(r.data.unread));
+  // Bersihkan: bubarkan partai + pulihkan level/emas A.
+  r = await A.post(`/api/parties/${partyChatId}/dissolve`, {});
+  check('A bubarkan partai chat (dunia bersih kembali)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const dbPartyEnd = new DatabaseSync(DB_PATH);
+  dbPartyEnd.prepare('UPDATE citizens SET level = 1, gold = ? WHERE id = ?').run(meBeforeParty.gold, meBeforeParty.id);
+  dbPartyEnd.close();
+
   console.log('\n[12] Daily tick — dunia maju 1 hari');
   // A masih login, energi 10 setelah makan. Mundurkan tanggal tick ke kemarin lewat DB tes.
   const dbTick = new DatabaseSync(DB_PATH);

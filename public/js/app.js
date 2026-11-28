@@ -3607,6 +3607,7 @@ ROUTES.parties = async (arg) => {
       <div class="kv"><span class="k">${esc(data.mine.name)} [${esc(data.mine.tag)}]</span><span class="v">${esc(data.mine.ideology)} · ${data.mine.seats} kursi</span></div>
       <p class="muted small">Ketua: ${esc(data.mine.leader_name)}</p>
       <button class="btn-ghost btn-sm" data-goto="#/parties/${data.mine.id}" style="margin-top:6px">Lihat Detail & Member Partai</button>
+      <button class="btn-gold btn-sm" data-goto="#/chat/partai" style="margin-top:6px">💬 CHAT PARTAI</button>
       ${data.pending.length ? `<h3 style="margin-top:12px">📥 LAMARAN MASUK</h3>
         ${data.pending.map((p) => `<div class="kv"><span class="k">${esc(p.username)}</span><span class="v"><button class="btn-gold btn-sm" data-approve="${p.citizen_id}">Setujui</button> <button class="btn-ghost btn-sm" data-reject="${p.citizen_id}">Tolak</button></span></div>`).join('')}` : ''}
       <button class="btn-ghost btn-sm" data-leave="${data.mine.id}" style="margin-top:10px">Keluar dari Partai</button>`
@@ -3690,6 +3691,7 @@ async function partyDetail(id) {
     <div class="kv"><span class="k">Jenis</span><span class="v">${p.type === 'open' ? 'Terbuka — gabung langsung' : p.type === 'application' ? 'Lewat Lamaran' : 'Tertutup'}</span></div>
     <div class="kv"><span class="k">Anggota</span><span class="v">${p.members} warga · ${p.seats} kursi di parlemen negaramu</span></div>
     ${d.myRole ? `<p class="muted small">Jabatanmu: ${PARTY_ROLE_LABEL[d.myRole] || d.myRole}</p>` : ''}
+    ${(d.myRole === 'leader' || d.myRole === 'secretary' || d.myRole === 'member') ? `<button class="btn-gold btn-sm" data-goto="#/chat/partai" style="margin-top:6px">💬 CHAT PARTAI</button>` : ''}
     ${!d.myRole ? `<button class="btn-gold btn-sm" data-join="${p.id}">${p.type === 'application' ? 'KIRIM LAMARAN' : 'GABUNG'}</button>` : ''}
     ${d.myRole === 'pending' ? `<p class="muted small">Lamaranmu sedang menunggu persetujuan ketua/sekretaris.</p>` : ''}
     <button class="btn-ghost btn-sm" id="btn-share-party" style="margin-top:6px">🔗 Bagikan ke Obrolan</button>
@@ -4462,7 +4464,16 @@ ROUTES.newspaper = async () => {
 };
 
 // ---------- CHAT ----------
-const CHAT_TABS = [['global', 'GLOBAL'], ['indonesia', 'INDONESIA'], ['wilayah', 'WILAYAH']];
+// Tab chat (v5.7.13, Lane 10 — Chat Partai): tab PARTAI hanya muncul bila
+// warga berpartai (ME.party). Dibuat fungsi, bukan konstanta, karena
+// keanggotaan partai bisa berubah tanpa reload penuh halaman.
+function chatTabs() {
+  const tabs = [['global', 'GLOBAL'], ['indonesia', 'INDONESIA'], ['wilayah', 'WILAYAH']];
+  // ME bisa null (tamu belum login) — guard rute memanggil chatTabs()
+  // sebelum login, jadi jangan sentuh ME.party tanpa cek.
+  if (ME && ME.party) tabs.push(['partai', 'PARTAI']);
+  return tabs;
+}
 // Status auto-scroll chat (Perbaikan 1 — laporan Orang_solo): auto-scroll
 // ke bawah HANYA bila pengguna sudah di dekat bawah (atau saat muat awal).
 // Bila sedang membaca pesan lama ke atas, posisi dipertahankan dan tombol
@@ -4513,6 +4524,8 @@ function chatTabKeyFor(room) {
   if (room === 'global') return 'global';
   if (room === 'indonesia') return 'indonesia';
   if (room && room.startsWith('region_')) return 'wilayah';
+  // Chat partai (v5.7.13, Lane 10): ruangan party_<id> → lencana tab PARTAI.
+  if (room && room.startsWith('party_')) return 'partai';
   return null;
 }
 async function markChatRead(room, force) {
@@ -4646,6 +4659,19 @@ ROUTES.chat = async (sub) => {
   let subLabel = 'Kirim pesan ke dunia...';
   if (sub === 'indonesia') { room = 'indonesia'; title = 'OBROLAN INDONESIA'; subLabel = 'Kirim pesan ke seluruh Indonesia...'; }
   else if (sub === 'wilayah') { room = 'region_' + ME.region.id; title = 'OBROLAN WILAYAH'; subLabel = 'Kirim pesan ke warga ' + (ME.region?.name || 'wilayahmu') + '...'; }
+  else if (sub === 'partai') {
+    // Chat partai (v5.7.13, Lane 10): ruangan party_<id partainya sendiri>.
+    // Tanpa partai → dilempar ke daftar partai; server juga menolak 404
+    // bila ruangan dipaksa (validateRoom memeriksa citizens.party_id).
+    if (!ME.party) { toast('Kamu belum berpartai. Gabung partai dulu untuk membuka Chat Partai.'); location.hash = '#/parties'; return; }
+    room = 'party_' + ME.party.id; title = 'OBROLAN PARTAI'; subLabel = 'Hanya anggota ' + (ME.party.name || 'partaimu') + ' yang bisa membaca dan menulis di sini.';
+  }
+  else if (sub && sub.startsWith('party_')) {
+    // Tautan langsung #/chat/party_<id>: hanya partainya sendiri; partai
+    // lain → dilempar ke tab PARTAI.
+    if (!ME.party || ME.party.id !== Number(sub.slice(6))) { location.hash = '#/chat/partai'; return; }
+    room = sub; title = 'OBROLAN PARTAI'; subLabel = 'Hanya anggota ' + (ME.party.name || 'partaimu') + ' yang bisa membaca dan menulis di sini.';
+  }
   else if (sub === 'parliament') { room = 'parliament'; title = 'RUANG SIDANG'; subLabel = 'Hanya anggota parlemen, menteri, dan presiden yang bisa menulis.'; }
   else if (sub && sub.startsWith('war_')) {
     room = sub;
@@ -4662,15 +4688,15 @@ ROUTES.chat = async (sub) => {
   // layar — isinya dibungkus .chat-column (kolom sempit di tengah, panel
   // berbingkai). Lencana pesan belum dibaca diambil dulu supaya tab langsung
   // tampil dengan jumlahnya; gagal diam-diam (tab tetap tampil tanpa angka).
-  let chatUnread = { global: 0, indonesia: 0, wilayah: 0 };
+  let chatUnread = { global: 0, indonesia: 0, wilayah: 0, partai: 0 };
   try { const u = await api('/api/chat/unread'); if (u.unread) chatUnread = u.unread; } catch {}
   $('#page').innerHTML = page('', '', `
   <div class="chat-column">
   <div class="chat-tabs">
-    ${CHAT_TABS.map(([r, label]) => {
+    ${chatTabs().map(([r, label]) => {
       const n = chatUnread[r] || 0;
       const badge = n > 0 ? `<span class="chat-count">${n > 99 ? '+99' : n}</span>` : '';
-      return `<button class="tab chat-tab ${room === r || (r === 'wilayah' && room.startsWith('region_')) ? 'active' : ''}" data-room="${r}" data-goto="#/chat${r === 'global' ? '' : '/' + r}">${label}${badge}</button>`;
+      return `<button class="tab chat-tab ${room === r || (r === 'wilayah' && room.startsWith('region_')) || (r === 'partai' && room.startsWith('party_')) ? 'active' : ''}" data-room="${r}" data-goto="#/chat${r === 'global' ? '' : '/' + r}">${label}${badge}</button>`;
     }).join('')}
   </div>
   ${room === 'global' ? `<details class="panel chat-faq" open style="margin-top:10px"><summary style="cursor:pointer"><b>❓ PERTANYAAN YANG SERING DITANYA</b> <span class="muted small">— klik untuk buka/tutup</span></summary>
@@ -5326,6 +5352,6 @@ route = function () {
   if (slug === 'press' && arg && !isNaN(Number(arg))) { renderArticle(Number(arg)).catch((e) => { $('#page').innerHTML = `<div class="panel"><p>${esc(e.message)}</p></div>`; }); return; }
   if (slug === 'press' && arg === 'league') { ROUTES['press/league'](); return; }
   if (slug === 'press' && arg === 'new') { ROUTES['press/new'](); return; }
-  if (slug === 'chat' && arg && !CHAT_TABS.some(([r]) => r === arg) && arg !== 'parliament' && !arg.startsWith('war_')) { location.hash = '#/chat'; return; }
+  if (slug === 'chat' && arg && !chatTabs().some(([r]) => r === arg) && arg !== 'parliament' && arg !== 'partai' && !arg.startsWith('war_') && !arg.startsWith('party_')) { location.hash = '#/chat'; return; }
   _route();
 };
