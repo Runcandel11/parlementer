@@ -48,6 +48,10 @@ Ditulis di Tahap 7 (v4.1.0, 28 Nov 2026). Perilaku game yang lengkap ada di
   ikut pulih). Batas = `energyCapFor(level, premium, convoy)`:
   `100 + 5×(level−1) + 20 Premium + 10 RS Lapangan`.
 - **Klaim harian:** `DAILY_CLAIM` = +5 emas, +50 USD, +40 XP.
+- **Emas naik level (v5.7.3):** setiap naik level, +5 × level BARU emas
+  (`LEVEL_UP_GOLD_PER_LEVEL` = 5 di `game.js`, `levelUpGoldFor(level)`),
+  diganjar atomik di `addXp` — satu-satunya jalur naik level live.
+  Tidak berlaku surut.
 - **Referral:** pengundang +200 emas + 2 hari premium; pendaftar +100 emas
   + 1 hari premium; cair saat pendaftar mencapai Level 3; maks 5/hari.
 - **Kredit skor:** mulai 100; laporan chat TERBUKTI benar oleh admin → −10;
@@ -56,12 +60,18 @@ Ditulis di Tahap 7 (v4.1.0, 28 Nov 2026). Perilaku game yang lengkap ada di
 - **Militer:** 3 unit (Infanteri / Drone Perang / Kendaraan Berat); batas
   pasukan 50 + 10×level; pengali kerusakan perang 1 + min(power,100)/200
   (maks ×1,5); perawatan harian di tick.
-- **Partai (v5.6.0 + v5.7.2):** halaman detail `#/parties/<id>` menampilkan isi +
+- **Partai (v5.6.0 + v5.7.2 + v5.7.3):** halaman detail `#/parties/<id>` menampilkan isi +
   daftar member dengan jabatan (publik — nama warga sudah tampil di chat /
-  peringkat / daftar partai). Role: ketua (`leader`) | sekretaris
+  peringkat / daftar partai). Nama member bisa diklik → profil publik
+  (`data-goto="#/profile/<username>"`); anggota parlemen bertanda 🏛️
+  (`is_mp` dari `party_seats` di negara wilayah asal member).
+  Role: ketua (`leader`) | sekretaris
   (`secretary`) | anggota (`member`) | lamaran (`pending`). Hanya ketua
   yang bisa mengangkat/mencopot sekretaris; sekretaris membantu
-  menyetujui/menolak lamaran sama seperti ketua. **v5.7.2 — ketua bisa
+  menyetujui/menolak lamaran sama seperti ketua. **v5.7.3 — ketua bisa
+  mengganti nama + singkatan partai (`POST /api/parties/:id/rename`,
+  biaya 50 emas per perubahan, validasi sama seperti pendirian termasuk
+  keunikan, atomik, anggota lain diberi notifikasi).** **v5.7.2 — ketua bisa
   mengeluarkan anggota (`POST /api/parties/:id/kick`, tombol "Keluarkan" di
   daftar member) dan membubarkan partai (`POST /api/parties/:id/dissolve`,
   tombol merah "Bubarkan Partai")** — keduanya server-enforced, ketua
@@ -106,7 +116,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 | Hari dunia | `getWorldDay(t?)` (`db.js`) | semua handler yang butuh event dunia |
 | Jeda latihan | `trainCooldownMs(newLevel, eduLevel)` (`game.js`) | handler latih, `/api/me` |
 | Jendela voting pemilu | `ELECTION_VOTE_MS` (`game.js`) | pemilu, tick |
-| Usia warga minimum untuk memilih | `ELECTION_VOTE_MIN_AGE_MS` (`game.js`) | pemilu (aturan BERBEDA dari jendela voting — jangan digabung) |
+| Usia warga minimum untuk memilih | `ELECTION_VOTE_MIN_AGE_MS` (`game.js`) | DIHAPUS v5.7.20 — semua warga bisa memilih (termasuk Level 1); konstanta pensiun, tidak dipakai server mana pun; anti-curang diganti deteksi IP (lihat §5) |
 | TTL penawaran valas | `FX_OFFER_TTL_MS` (`game.js`) | valas |
 | Biaya pemberontakan | `REBEL_COST` / `REBEL_COST_CAPITAL` (`game.js`) | pemberontakan |
 | Durasi perang | `WAR_DURATION_MS` (`game.js`) | perang |
@@ -468,6 +478,145 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
+- **Partai bercabang per wilayah v5.7.25 (28 Nov 2026, perintah pemilik
+  19:20 WIB, PRIORITAS):** "kita cuma bisa gabung partai di wilayah kita
+  berada" + "kalau di daerah lain namanya jadi cabang" (contoh: PDI
+  didirikan di Jakarta, di Riau tampil "PDI cabang Riau"). **Interpretasi
+  yang diimplementasikan (dicatat di brief, parent yang memutuskan bila
+  bos mengoreksi):** partai punya **wilayah asal** = wilayah ketua saat
+  mendirikan (`parties.region_id`); di wilayah lain tampil sebagai
+  **"{nama} cabang {wilayah pemain}"** — display dihitung server-side
+  dari wilayah PEMBACA (`region_id` lalu `home_region_id`), nama mentah
+  `name` tetap dikirim apa adanya. **Gabung selalu ke cabang wilayah
+  pemain saat itu** — `party_members.region_id` dicatat saat gabung /
+  melamar (bukan saat approve); **TIDAK ada blokir gabung lintas
+  wilayah** (alternatif blokir keras ditolak: cabang jadi tak berguna
+  untuk gabung). **Pindah wilayah tidak mengubah cabang** keanggotaan.
+  **Keputusan yang TIDAK diambil (di luar brief):** nama partai di
+  kandidat pemilu + statistik (api-civic.js:1275, partyRows) masih nama
+  mentah; `party_seats` tetap per negara, bukan per cabang. **Skema
+  34→35** (`migratePartyBranches`, penanda `party_branches_2026_11_28`,
+  idempotent): `ADD COLUMN region_id` di `parties` + `party_members`
+  (FK ke `regions(id)`); **backfill** partai lama ← wilayah ketua saat
+  ini, anggota lama ← wilayahnya saat ini (riwayat gabung tidak ada,
+  jadi anggota lama yang sudah pindah tercatat di wilayahnya sekarang,
+  bukan wilayah asal gabung — caveat ini didokumentasikan di kode).
+  **API:** `GET /api/parties` + `GET /api/parties/:id` mengembalikan
+  `display_name` / `home_region_id` / `home_region_name` /
+  `branch_region_id` / `branch_region_name` + per member/pending
+  `region_id` / `region_name` / `is_home`; `POST /api/parties` mencatat
+  wilayah asal ketua; `POST /api/parties/:id/join` mencatat cabang +
+  mengembalikan `display_name` + **notifikasi gabung baru** ("Kamu
+  bergabung dengan partai {display_name}.", sebelumnya gabung open
+  tanpa notifikasi); `approve` memakai cabang pelamar (tidak berubah);
+  `GET /api/chat/:room` mengganti `party_name` kartu undangan partai
+  dengan display name pembaca. **Catatan implementasi backfill:**
+  loop JS per baris (SELECT baris NULL → UPDATE per id) — subquery
+  berkorelasi `UPDATE ... (SELECT ... parties.leader_id)` crash di
+  pg-mem ("column parties.leader_id does not exist", pg-test +
+  xp-rollback gagal) meski Postgres asli bisa; loop jalan di pg-mem,
+  Postgres, dan SQLite. **Client:** daftar partai + PARTAIMU +
+  judul detail memakai `display_name`; detail menampilkan baris
+  "Wilayah asal" + label member "· Markas" / "· cabang {wilayah}";
+  toast gabung memakai `display_name`. Dicek e2e [44] (wilayah asal
+  saat dirikan, gabung dari Riau → cabang Riau di DB + API + notifikasi,
+  daftar/detail dilihat dari 2 wilayah, kartu chat per pembaca, lamaran
+  → approve cabang tetap, pindah wilayah cabang tetap, backfill +
+  idempotent 2× restart server), pg-verify [36] (migrasi 34→35, 2 kolom,
+  backfill + penanda + idempotent), party-branch-dom.js (kartu + PARTAIMU
+  + detail dari Riau vs Jakarta).
+
+
+- **Batch V3 v5.7.24 (29 Nov 2026, agen merge #19 — batching pertama, perintah bos optimalisasi):** lane3-frontend-ui (Menu Ekonomi + grup Sosial/Politik) + lane10-social (Chat Partai) digabung dalam satu versi + satu run Actions; tanpa migrasi skema (skema master kini 34 dari vote-IP v5.7.20; batch ini tidak menambah migrasi). Lokal hijau 238 cek (economy-tabs 20, party-chat 26, chat 95, party 32, bottom-nav 29, market 15, remember-login 21). Perbaikan ikut: remember-login-dom.js EXPECTED_VERSION 5.7.17 → 5.7.24 (penyebab CI master merah shard 6); party-chat-dom.js 5.7.16 → 5.7.24. Re-sync #1: master bergerak ke v5.7.20 (vote-IP) saat antre — merge ulang + re-bump 5.7.19 → 5.7.21; cherry-pick fix Festival flake e2e [44] dari v5711 (f43324f). Re-sync #2: master bergerak ke v5.7.22 (UI fluid) — merge ulang + re-bump 5.7.21 → 5.7.24 (5.7.23 diambil v577 atas perintah bos 00:33 WIB); fix Festival diganti versi master b52f422 (otoritatif); economy-tabs-dom.js tunggu server siap (loop retry 10 dtk, bukan sleep 1200 ms — ECONNREFUSED saat VM sibuk). Flake chat-dom (94/1 sekali, re-run 95/95): interval refreshMe 30 dtk bisa mendarat di jeda 6 dtk antara dirikan partai dan render kartu — ME.party terisi, tombol GABUNG disembunyikan dengan benar (guard v5.7.1); perilaku produk benar, tesnya racy sejak v5.7.1.
+- **Ticket batch v5.7.18 (28 Nov 2026, saran ronde 17:46 WIB yang diterima):**
+  6 saran + 1 investigasi bug. **(1) Profil member partai bisa diklik:**
+  nama member di halaman detail partai (`#/parties/<id>`, termasuk ketua
+  di baris atas + pelamar pending) memakai `data-goto="#/profile/<username>"`
+  (route profil publik yang sudah ada — dipakai leaderboard/chat); berlaku
+  juga saat melihat partai orang lain. **`is_mp` per member** di
+  `GET /api/parties/:id`: anggota bertanda 🏛️ "Anggota Parlemen" bila
+  partainya punya kursi di parlemen NEGARANYA (rumus yang sama seperti
+  `isMpCitizen()` — `party_seats` di negara wilayah asal member); panel
+  menjelaskan bila partai memegang kursi di parlemen negaramu.
+  **(2) Timer perjalanan di dashboard:** `/api/me` `travel` kini membawa
+  `fromRegionName` (wilayah saat ini — `region_id` baru berubah saat tiba)
+  + `totalMs` (dihitung ulang dari rumus yang sama seperti saat travel
+  dimulai: `travelMinutesFor` + 5 mnt bila event dunia hari ini Badai)
+  + `progress` (1 − remaining/total). Dashboard menampilkan kartu
+  "Dalam perjalanan: A → B" + hitung mundur + bar progres; satu ticker
+  global 1 detik memperbarui SEMUA `[data-travel-countdown]` /
+  `[data-travel-progress]` (dashboard, banner peta, halaman wilayah —
+  bukan timer terpisah; saat tiba, `refreshMe()` + `route()` sekali).
+  **(3) Ganti nama + singkatan partai:** `POST /api/parties/:id/rename`,
+  ketua saja (403 bila bukan ketua); biaya 50 emas per perubahan
+  (`PARTY_RENAME_COST_GOLD`, satu panggilan = satu perubahan, nama
+  dan/atau singkatan sekaligus); validasi SAMA seperti pendirian partai
+  (nama 3–40 karakter, singkatan 2–6 huruf kapital/angka, unik di antara
+  semua partai kecuali sendiri); atomik (kunci baris warga + potong emas
+  bersyarat + update partai dalam satu tx; saldo kurang → 400, nama tidak
+  berubah); anggota lain diberi notifikasi. UI: tombol "✏️ Ubah Nama
+  Partai · 50 emas" (ketua saja) + form inline + konfirmasi menampilkan
+  biaya. **(4) Emas tiap naik level:** `LEVEL_UP_GOLD_PER_LEVEL` = 5 —
+  setiap naik level, pemain mendapat emas = 5 × level BARU (Lv2 = 10,
+  Lv3 = 15, ...), grant atomik di `addXp` (satu UPDATE level+xp+emas)
+  + notifikasi "Naik Level! ... +N emas". Hanya level-up SETELAH batch
+  ini live — TIDAK berlaku surut (level yang sudah dicapai tidak
+  dibayar; migrasi koreksi XP di `db.js` bukan naik level, tidak diganjar).
+  **`addXp` adalah satu-satunya jalur naik level live** (klaim, misi,
+  shift) — semua ikut aturan ini. **(5) Top 10 paling online + lama
+  tidak aktif:** `GET /api/stats` mengembalikan `topOnline` (10 warga
+  terakhir terlihat paling baru — TIDAK ADA penghitung sesi/jumlah login
+  di DB, jadi "paling online" didefinisikan sebagai `last_seen_at`
+  terbaru; `online` = dalam `ONLINE_WINDOW_MS` 5 menit via `onlineStatus`)
+  + `inactive` (10 warga paling lama tidak aktif, `last_seen_at` = 0
+  atau ≤ 7 hari lalu — `INACTIVE_AFTER_MS` = 7 hari); akun banned
+  dikecualikan di keduanya. UI: dua panel baru di Statistik.
+  **(6) Nominal kas negara:** `GET /api/country` mengembalikan
+  `treasurySummary` — pemasukan/pengeluaran emas + Rupiah, total sumbangan
+  emas + Rupiah, jumlah transaksi — dijumlah dari tabel `treasury_tx`
+  YANG SAMA dengan daftar ARUS KAS (seluruh riwayat, bukan 20 terakhir);
+  saldo tetap dari `country.treasury` / `treasury_usd`. UI: panel
+  "📊 RINGKASAN ARUS KAS" di halaman Negara (sumbangan bahan tercatat
+  setara nilai acuannya — tiket #10 digabung ke #9). **(7) Investigasi
+  bug "partai belum bisa diklik" (tiket #55, LIO):** daftar partai +
+  detail partai sudah bisa diklik sejak v5.6.0/v5.7.1 (tombol LIHAT DETAIL
+  + delegasi global `data-goto`, dicek party-dom); yang MASIH belum bisa
+  diklik adalah **nama partai di leaderboard Statistik** (`partyRows` —
+  teks polos tanpa `data-goto`) — diperbaiki batch ini (nama partai di
+  Statistik kini `data-goto="#/parties/<id>"`, termasuk daftar LIHAT SEMUA
+  yang memakai `partyRows` yang sama). Dicek e2e [47] (rename: hak akses
+  403, tanpa perubahan/invalid/duplikat 400, saldo kurang 400 + nama
+  tetap, 404, notifikasi anggota, potong tepat 50; level-up: Lv1→2 +10,
+  Lv2→3 +15, lompat Lv1→3 +10+15, tanpa naik level tanpa bonus;
+  travel: rute + total + progres konsisten; stats: urutan topOnline,
+  posisi 1 = baru aktif, inactive ≥ 7 hari; kas: ringkasan = jumlah
+  langsung `treasury_tx`; is_mp true/false) + ticket-batch-dom (klik
+  member → profil, tanda MP, rename via UI, dashboard travel + ticker,
+  panel statistik, klik partai di leaderboard, ringkasan kas).
+  Tanpa migrasi skema (tetap 33).
+- **Skeleton dashboard v5.7.8 (28 Nov 2026, Lane 3 — Sofia Müller, poles
+  berkelanjutan; antrean Lane 3 kosong):** delapan panel dashboard yang
+  tadinya "Memuat…" polos kini skeleton shimmer mengikuti bentuk kartu
+  aslinya — 5 ubin makanan (`.skel-tile`, 96px), 8 ubin peta (`.skel-map`,
+  52px), 4 sel angka dunia (`.stat-cell` berisi 3 blok `.skel`), kartu
+  wilayah, 3 kartu inventaris (`.skel-inv`, 78px), konvoi, 3 baris misi
+  (`.skel-bar`, 8px), kronik. Teks "Memuat…" tidak hilang: tetap ada di
+  tiap panel sebagai `.visually-hidden` (utilitas baru: absolute 1px +
+  clip) supaya pembaca layar + tes progresif tetap membacanya; 4 panel
+  non-grid memakai `role="status"` + `aria-label`. Shimmer memakai
+  animasi skeleton halaman yang sama (`skel-shimmer` 1.2s), diam bila
+  `prefers-reduced-motion`. Skeleton hilang total begitu data tiba —
+  tile skeleton BUKAN `.food-card`/`.map-tile` jadi tidak pernah dihitung
+  sebagai konten. Satu-satunya "Memuat…" polos yang tersisa adalah panel
+  peta halaman #/map (di luar dashboard, sengaja tidak disentuh batch
+  ini). Referensi (bukan karangan): https://www.frontendhelpers.com/css-skeleton-loader
+  dan https://www.fatcowwebdesign.com/how-to-design-a-skeleton-loading-screen-css-techniques-and-ux-best-practices/.
+  Murni visual — tidak mengubah aturan main. Tanpa migrasi skema (tetap
+  31). Dicek `test/skeleton-dom.js` (51 cek baru: CSS, statis app.js,
+  live tahan-API + lepas-API) + modal-dom 155/155 + backgrounds-dom 53/53.
+  PERHATIAN VERSI: branch ini klaim 5.7.8 dari master v5.7.7, tapi master
+  sudah v5.7.12 saat push (v5.7.8–v5.7.12 sudah terpakai) — parent HARUS
+  menomori ulang saat merge.
 - **Animasi saldo emas v5.7.14 (28 Nov 2026, poles Lane 2 — perintah
   pemilik 18:12 WIB "terus poles game"; antrean Lane 2 kosong, batch
   "perusahaan ikut pindah wilayah" masih BRIEF MENYUSUL):** saat emas
@@ -616,7 +765,8 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   bilah 0%, aria progressbar, baris dinamis tanpa tanggal kedaluwarsa);
   cek lama yang menegaskan tanggal hardcode itu ikut diubah karena
   batch ini mengubah barisnya.
-- **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
+- **Mosi parlemen di dashboard v5.7.21 (28 Nov 2026, Lane 5 — Elena Kovács, inovasi; perintah pemilik 22:44 WIB "suruh seluruh agen yang nganggur cari ide dan terapkan"):** dashboard sebelumnya HANYA menampilkan UU yang sedang divoting (panel "UU SEDANG DIVOTING" dari `ME.votingLaws`) — mosi perang (penentu perang!) dan mosi nama (penentu nama negara) tidak pernah terlihat kecuali pemain membuka halaman Parlemen. Kini panel yang sama menjadi "🗳 SEDANG DIVOTING" dan ikut menampilkan mosi perang (`⚔️ Mosi perang ke <negara target> (<wilayah>) — X Ya / Y Tidak`) + mosi nama (`🏷️ Mosi nama negara: "<nama>" — X Ya / Y Tidak`), lengkap dengan tombol "Buka Parlemen". Inspirasi: eRepublik — kongres mengusulkan dan memvoting UU, deklarasi perang (Natural Enemy), dan lain-lain (rujukan: en.wikipedia.org/wiki/ERepublik) — voting sepenting perang sebelumnya tidak terlihat di beranda Parlementer. Mekanisme: `GET /api/me` kini mengirim `votingMotions: [{kind: 'war'|'name', id, yes, no, endsAt, target, region, proposer}]` — satu query `UNION ALL` atas `war_motions` + `name_motions` (status 'voting', `ends_at` > sekarang, hanya negara pemain; target perang = `COALESCE(nama negara target, 'Belum Dinamai')`, target nama = nama yang diusulkan) di `src/api-core.js`, tanpa migrasi skema, tanpa ubah aturan main — murni tampilan + satu field API baca-saja. Panel tampil bila ada UU ATAU mosi (`(ME.votingMotions || [])` defensif). Dicek suite DOM baru `test/voting-motions-dom.js` (**19/19 hijau**: /api/me berisi mosi perang + mosi nama; panel + skor tampil; pemain tanpa negara kosong + panel absen; mosi kedaluwarsa hilang dari API + dashboard setelah `refreshMe()`) + 3 cek baru e2e (votingMotions kosong di awal; mosi nama + mosi perang muncul di /api/me saat diusulkan) — **e2e 1353/1353 hijau** (diukur saat klaim 5.7.13; re-bump mekanis ke 5.7.15 oleh run 22:52 karena master bergerak ke 5.7.14 — Lane 2 animasi emas, 1cb95a7). **Batch Koran DIBATALKAN bos 28 Nov 22:50 WIB** (bukan lagi BLOCKED — batal).
+- **Chat Partai v5.7.16 (28 Nov 2026, Lane 10 — Ingrid Halvorsen; saran Vincent PL-000038, tiket Meja Bantuan, DITERIMA — hadiah 50 emas sudah diberikan):** tiap partai punya satu ruang chat sendiri (ruangan `party_<id>` di tabel `chat_messages` yang sama — tanpa tabel baru, tanpa migrasi skema). Server sudah mengenal ruangan `party_` sejak lama (`validateRoom` memeriksa `citizens.party_id`, `roomTitle` = 'OBROLAN PARTAI'); batch ini menyambungkan sisanya: `GET /api/chat/unread` ikut menghitung pesan partai (kunci `partai`) + `POST /api/chat/read` mengizinkan ruangan partainya sendiri (keduanya hanya bila warga berpartai). Klien: tab PARTAI di Obrolan (dinamis via `chatTabs()` — hanya bila `ME.party`, null-safe untuk tamu), rute `#/chat/partai` + `#/chat/party_<id>` (tanpa partai → dilempar ke #/parties; partai lain → dilempar ke tab PARTAI), tombol 💬 CHAT PARTAI di kartu PARTAIMU + halaman detail partai (hanya member/sekretaris/ketua, bukan pelamar). Batas ikut chat yang sudah ada: pesan 1–500 karakter, jeda 5 detik, skor kredit <20 tidak bisa chat. Dicek `test/party-chat-dom.js` 26/26 baru + e2e [11b] 13 cek baru (kirim/baca antar anggota, bukan-anggota 404 baca+kirim, tidak bocor ke global, unread partai 1→0, partai dibubarkan di akhir supaya dunia bersih) + chat-dom 95/95 + party-dom 32/32 + e2e 1365/1365. Catatan: `chatTabs()` dibuat fungsi (bukan konstanta) karena keanggotaan bisa berubah tanpa reload; guard rute memanggilnya sebelum login sehingga harus null-safe (`ME && ME.party`).- **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
   Halvorsen, poles berkelanjutan; antrean Lane 10 kosong):** chat + DM
   kini mengelompokkan pesan beruntun ala WhatsApp/Discord/Telegram
   (rujukan: ethora.com/blog/chat-app-ui-ux-design — "Messages from the
@@ -639,6 +789,21 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   lanjutan). Catatan tes: [J2] sempat gagal karena race `route()` ganda
   di [J] (daftar tampak kosong — pola yang sama sudah didokumentasikan di
   komentar [G]); diperbaiki dengan navigasi ulang via hash saja.
+- **Pop-up tutorial tak muncul lagi setelah ditutup v5.7.27 (28 Nov 2026,
+  Lane 9 — Freya Andersen; saran Vrix di Discord #general︲chat):**
+  overlay tutorial (v5.2.0) sudah punya penanda `citizens.tutorial_done`
+  — selesai/lewati menutup permanen — tapi pemain yang menutup tab /
+  me-refresh di tengah tutorial (flag tetap 0) melihat pop-up lagi di
+  setiap login, dan `finishTutorial` menelan gagal POST tanpa retry.
+  Perbaikan murni klien: tombol ✕ (`#tutorial-close`, gaya
+  `.drawer-close`) + klik latar modal sama-sama memanggil
+  `finishTutorial('close')` — menutup dengan cara apa pun = selesai;
+  `POST /api/tutorial/done` di-retry sekali bila gagal. Isi tutorial,
+  Kronik, dan checklist tidak berubah; buka manual tetap lewat "Lihat
+  Tutorial Lagi" di Buku Panduan / Pengaturan. Tanpa migrasi skema.
+  Dicek `test/tutorial-dom.js` 54/54 (12 cek baru: ✕ menutup +
+  `tutorial_done = 1` + login ulang diam; klik latar menutup +
+  `tutorial_done = 1` + login ulang diam).
 - **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
   penanda sama sekali. **`level5`:** ditandai di `addXp` (src/api-core.js)
   saat warga pertama kali melewati level 5 (`level lama < 5 && level baru
@@ -701,11 +866,10 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `login-fail:<email>` di `rate_limits` tiap boot (idempotent, fail-open).
   Batas in-memory 30/menit/IP di `src/app.js` TETAP (lapis lama, bukan
   kunci per akun — bukan yang dicabut).
-- **Teman & Sosial v6.0.0 (29 Nov 2026, Squad C):** tabel baru
+- **Teman & Sosial v6.0.1 (29 Nov 2026, Squad C):** tabel baru
   `friendships` (migrasi `migrateV6Friends` — pasangan terurut a<b +
   UNIQUE, `requested_by`, status `pending`/`accepted`; tolak/batal/hapus
-  = DELETE baris; nomor skema final ditentukan saat merge, SCHEMA_VERSION
-  tidak di-hardcode di branch). Endpoint baru di `src/api-social.js`:
+  = DELETE baris; migrasi skema 35 -> 36). Endpoint baru di `src/api-social.js`:
   `GET /api/friends` (teman + incoming + outgoing; tiap item membawa
   `online`/`last_seen_label` dari `onlineStatus(last_seen_at)` yang sama
   dengan heartbeat `/api/me`), `POST /api/friends/request|accept|
@@ -714,7 +878,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   penerima saat diminta + ke pengirim saat diterima). UI: panel 👥 TEMAN
   di profil sendiri (daftar + online + tombol 💬 DM ke
   `#/messages/<id>` + tambah lewat nama) + tombol aksi di profil warga
-  lain (Tambah / Terima / Tolak / Batalkan / Hapus Teman). Dicek e2e [47]
+  lain (Tambah / Terima / Tolak / Batalkan / Hapus Teman). Dicek e2e [51]
   + friends-dom 19/19 + pg-test (tabel `friendships` ada).
 - **Usulan parlemen hanya MP + pemilu parlemen pertama dibuka sekarang
   (v5.7.4, 28 Nov 2026, perintah pemilik 20:01 WIB — PRIORITAS).**
@@ -776,6 +940,53 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
+- **"Buka Politik" v6.0.0 (29 Nov 2026, upgrade besar — parlemen 0 kursi
+  membuat mosi perang/nama mustahil + menteri terkunci total):** tanpa
+  migrasi skema (tetap 35). (0) UI angkat menteri di halaman Negara
+  (presiden memilih warga dari dropdown → `POST /api/country/appoint`
+  yang sudah ada sejak v5.7.0 tapi tak pernah dipanggil klien) — membuka
+  Anggaran (Menteri Ekonomi), Mobilisasi (Pertahanan), Hari Libur (Dalam
+  Negeri). (1) Nama negara langsung: presiden/pendiri boleh menetapkan
+  nama SEKALI via `POST /api/country/name` selagi nama masih NULL +
+  parlemen belum pernah duduk (`parliamentEverSeated`: tidak ada pemilu
+  parlemen 'closed' + 0 kursi); setelah itu hanya mosi parlemen.
+  (2) Perang langsung presiden: selagi 0 kursi terisi, presiden boleh
+  deklarasi lewat `POST /api/wars/declare` — perang berstatus 'declared'
+  dan baru AKTIF 24 jam kemudian (`activateDeclaredWars` di `maybeTick`,
+  sengaja di luar tick harian supaya tidak telat sehari; durasi perang
+  dihitung sejak aktif, `ends_at` = deklarasi + 24 jam + durasi);
+  `checkWarTarget` menolak wilayah yang sudah punya perang
+  'active'/'declared'; begitu ada MP, jalur ini 403 (Kemenhan/mosi).
+  (3) Petisi pemilu parlemen PERTAMA: 3 pendukung/wilayah
+  (`PARLIAMENT_PETITION_FIRST`), siklus berikutnya tetap 5
+  (`parliamentPetitionNeeded`: ada/tidaknya pemilu parlemen 'closed').
+  (4) Notifikasi: petisi satu wilayah terpenuhi (`notifyCountry` saat
+  hitungan tepat mencapai ambang) + pemilu parlemen dibuka (tick §3).
+  Dicek e2e [47] + parliament-bootstrap-dom.js (baru).
+- **Ingat Login v5.7.17 (28 Nov 2026, perintah pemilik 23:16 WIB "simpan
+  cookies, biar kalau ke log out, mereka masih nyimpen password dan email
+  yang lama"):** setelah pemain ke-log out, form login tetap terisi email +
+  kata sandi lama. Lapisan 1 (sudah ada): form login adalah `<form>`
+  sungguhan dengan `autocomplete="email"` + `autocomplete="current-password"`
+  (public/index.html) + submit sungguhan — password manager browser yang
+  menyimpan + mengisi. Lapisan 2 (baru, deterministik): email + kata sandi
+  terakhir yang BERHASIL login/daftar disimpan di localStorage
+  (`parlementer_last_login`, JSON `{email, password}`) dan diisi ulang ke
+  form login setiap kali kartu auth tampil (`prefillLoginForm()` di
+  `showAuthForm()`; hanya kolom kosong yang diisi; kata sandi hanya bila
+  email yang tampil sama dengan email tersimpan; email form lupa password
+  ikut terisi). Logout TIDAK PERNAH menghapus simpanan ini — hanya sesi
+  server yang dicabut (cookie `parlementer_token` + `token_version` naik).
+  Penjaga: mengganti email ke alamat lain (event `change`) mengosongkan
+  kata sandi terisi otomatis. Reset password memperbarui kata sandi
+  tersimpan supaya tidak basi. ⚠️ TRADE-OFF: kata sandi tersimpan sebagai
+  PLAINTEXT di localStorage — bisa dibaca skrip halaman bila suatu hari ada
+  celah XSS; nilai tidak pernah dikirim ke server / dicatat di log. Bila
+  pemilik memutuskan risikonya tidak sepadan, hapus penyimpanan kata sandi
+  di `saveRememberedLogin()` (biarkan hanya email) — password manager tetap
+  jadi lapisan 1. Tanpa migrasi skema. Dicek test/remember-login-dom.js
+  (baru): autocomplete benar, pre-fill, tidak menimpa ketikan, penjaga
+  ganti email, login/daftar menyimpan, logout tidak menghapus.
 - **Latar ambient v5.7.15 (28 Nov 2026, poles Lane 8 — antrean kosong,
   perintah pemilik 18:12 WIB "terus poles game"):** `body` memakai 3
   lapis radial-gradient bernuansa palet game (emas rgba(217,164,65,.07),
@@ -787,7 +998,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   besar layar). `prefers-reduced-motion: reduce` mematikan animasi
   (latar kembali datar). Referensi: motion-background skill
   (claudepluginhub.com/skills/iart-ai-motion-design-skills/motion-background).
-  Dicek ambient-bg-dom (11): versi 5.7.15, CSS disajikan, 3 lapis +
+  Dicek ambient-bg-dom (11): versi 5.7.21, CSS disajikan, 3 lapis +
   warna palet, loop mulus, alpha ≤ 0,10, reduced-motion.
 - **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
   middleware `compression` (paket npm `compression` ^1.8.2, threshold
@@ -808,7 +1019,29 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   stage7-dom, bottom-nav-dom, ads-dom, offside-dom, topbar-dom, share-dom,
   tutorial-dom, conversion-dom, password-reset-dom, party-dom)
   diverifikasi via GitHub Actions setelah push (aturan baru 28 Nov 2026
-  — full suite pindah dari VM lokal ke Actions).- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
+  — full suite pindah dari VM lokal ke Actions).
+- **Menu Ekonomi + grup Sosial & Politik v5.7.18 (28 Nov 2026, Lane 3 — saran Vincent PL-000038, tiket Meja Bantuan, DITERIMA bos 21:59 WIB):** label menu "Pasar" diganti "Ekonomi" — drawer (grup EKONOMI), bottom nav, judul halaman `#/market` (lokal), tombol panduan "Buka Pasar" → "Buka Ekonomi", petunjuk tutorial `market:`; route `#/market` TETAP, nama dagang "Pasar Global"/"Pasar Lokal" (tab halaman + panel) tetap, tab notifikasi "Pasar" (kategori EKONOMI) tetap. Grup drawer baru "SOSIAL" berisi Pesan (`#/messages`, DM) + Obrolan (`#/chat`), pindahan dari KOMUNITAS (tinggal Pers, Dirikan Koran, Discord); grup "POLITIK" (Partai, Parlemen, Pemilu, Organisasi) sudah ada sejak lama — hanya diverifikasi. Murni navigasi, tanpa perubahan aturan main/harga/pajak, tanpa migrasi skema. Dicek test/economy-tabs-dom.js (20 cek baru: label Ekonomi di drawer + bottom nav, tidak ada label menu "Pasar", isi grup SOSIAL/POLITIK/KOMUNITAS, klik Ekonomi → `#/market` judul "EKONOMI", `#/global` tetap "PASAR GLOBAL") + bottom-nav-dom 29/29 + market-dom 15/15 + skeleton-dom 51/51.
+- **Endpoint kesehatan API v5.7.26 (28 Nov 2026, inovasi backend Lane 1):**
+  GET /api/health publik tanpa login (src/api-core.js, dikecualikan dari
+  penjaga banned di src/app.js seperti /api/world): menjawab
+  `{ ok, version, uptimeSeconds, db }` — `db: 'ok'` bila `SELECT 1`
+  berhasil, `db: 'error'` + status 503 bila database tidak merespons
+  (monitor langsung tahu server tidak sehat, bukan 200 palsu). Hanya 4
+  kunci — tanpa data pemain, tanpa secret, tanpa efek samping. Dipakai
+  monitoring/uptime check VPS + status page tanpa harus login atau
+  memuat halaman game. Pola "ping" ala API NationStates (shard `ping`)
+  + endpoint status publik ala Torn; referensi riset:
+  https://torn-intel.com/developers (X-API-Version + rate limit publik)
+  dan https://pypi.org/project/AwesomeNations/ (shard API NationStates).
+  Temuan saat riset: ETag/304 untuk /api/world SUDAH ada dari bawaan
+  Express (terverifikasi live: `ETag: W/"..."` + If-None-Match → 304),
+  jadi tidak dibuat ulang. Dicek test/health.js (10 cek: 200 tanpa
+  login, isi + version sama dengan /api/world, hanya 4 kunci,
+  idempotent, POST → 404) + didaftarkan di job misc CI
+  (npm run test:health). Tanpa perubahan aturan main, skema, atau
+  harga. PERHATIAN VERSI: master bergerak ke 5.7.14 (Lane 2) selama
+  run ini — parent menomori ulang saat merge.
+- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
   setengah lingkaran (hemicycle) ala parliament chart Flourish/ChartLoad:
@@ -832,7 +1065,122 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   parlemen belum penuh 15/45 + chip Kosong; fungsi murni: kosong semua
   + 31/29 + baris 8+13+17+22) + cek baru e2e [28c] (`partySeats`
   NUSA 40 + MUDA 20 = 60 terisi; merge ke master 28 Nov 2026
-  sebagai v5.7.11).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
+  sebagai v5.7.11).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
+
+- **Hak pilih Level 1 + deteksi IP voting (v5.7.20, perintah pemilik 28 Nov
+  2026 21:36 WIB):** (1) Gerbang voting DIHAPUS — `canVote = true` untuk
+  semua warga termasuk Level 1, tanpa syarat umur akun, untuk vote pemilu
+  (presiden + parlemen) DAN dukung petisi pembuka pemilu. Nominasi calon
+  presiden (hanya kepala partai) TIDAK berubah; presiden sistem
+  Parlementer tetap dipilih MP saja. `ELECTION_VOTE_MIN_AGE_MS`
+  dipertahankan sebagai konstanta pensiun (tidak dipakai server). Subtitle
+  halaman Pemilu + baris "Hak pilih" + fallback petisi diperbarui.
+  (2) **Penangkapan IP:** `req.ip` dari Express `trust proxy: 1`
+  (`src/app.js:28`) — di belakang nginx, `req.ip` = IP asli pemain dari
+  `X-Forwarded-For` (bukan 127.0.0.1). Tanpa ini semua pemain terlihat
+  satu IP dan deteksi akan salah massal. IP disimpan per suara/dukungan
+  (`election_votes.ip`, `election_petitions.ip`, NULL untuk baris lama —
+  baris tanpa IP dilewati deteksi). **Migrasi skema 33→34**
+  `migrateV5714VoteIp` (idempotent, dual-dialek) + tabel baru
+  `vote_ip_warnings`. (3) **Aturan deteksi** (`checkVoteIpFraud`,
+  `src/api-civic.js`, dipanggil SETELAH suara tercatat — suara selalu
+  dihitung, deteksi tidak pernah menggagalkan vote; kegagalan deteksi
+  ditelan supaya vote aman): 2+ akun BERBEDA dari 1 IP publik yang sama
+  yang memberi pilihan yang SAMA (pemilu yang sama + kandidat/partai yang
+  sama, atau petisi yang sama + wilayah yang sama) = sinyal voting ganda.
+  IP loopback/privat/`unknown` dilewati — server tidak bisa membedakan
+  pengguna di baliknya (semua klien tes lokal berbagi 127.0.0.1; di
+  produksi nginx selalu meneruskan IP publik asli). **Semua warga yang
+  terlibat dalam pasangan duplikat diproses** (bukan hanya yang terakhir
+  memilih) supaya akun pertama tidak lolos begitu saja. Pelanggaran
+  PERTAMA per warga = PERINGATAN (notifikasi dalam game + baris
+  `vote_ip_warnings` status `warned` + log `admin_actions`
+  `vote_fraud_warn` oleh `admin_id = 0`/SISTEM). Pelanggaran BERIKUTNYA
+  (di pemilu/petisi lain) = BAN (mesin ban yang sudah ada: `users.is_banned
+  = 1` + `banned_reason` "Voting ganda…", log `vote_fraud_ban`, notifikasi
+  ban; banding tetap bisa lewat `POST /api/appeals` — pemain banned
+  dikecualikan dari middleware penjaga banned untuk jalur banding).
+  Pemain 1 akun TIDAK MUNGKIN terdeteksi (butuh 2+ akun berbeda).
+  **Risiko/false-positive yang diketahui:** satu rumah/kantor/sekolah
+  yang berbagi WiFi = satu IP publik — dua orang serumah yang memilih
+  sama akan sama-sama kena peringatan di pemilu pertama, dan sama-sama
+  kena BAN bila mengulang di pemilu berikutnya; satu-satunya jalan pulih
+  adalah banding (admin meninjau). Ini sesuai perintah pemilik
+  ("1 IP voting yang sama, kena peringatan, lakukan lagi, baru di ban").
+  (4) **Admin:** `GET /api/admin/vote-warnings` (adminOnly, 100 terbaru)
+  + halaman `#/admin/vote-warnings` ("🕵️ Deteksi IP", tab di Panel
+  Admin) — daftar peringatan/ban + IP + pilihan yang diduplikasi, untuk
+  ditinjau sebelum ban manual. `GET /api/admin/actions` memakai
+  `LEFT JOIN users au` supaya log sistem (`admin_id = 0`) tidak hilang
+  dari daftar (dulu `JOIN` biasa menyembunyikannya); client menampilkan
+  `admin_name || 'SISTEM'`. Dicek e2e [46] (Level 1 vote + petisi;
+  IP tersimpan dari XFF; 2 akun 1 IP vote sama → peringatan + suara tetap
+  dihitung + tidak dibanned; IP berbeda → tanpa peringatan; pelanggaran
+  kedua → ban + banding bisa; endpoint admin 6 baris) + pg-verify [35]
+  (migrasi 33→34: kolom `ip` nullable + tabel `vote_ip_warnings` +
+  status default `warned` + idempotensi) + vote-ip-dom.js (Pemilu Level 1
+  di UI + panel admin Deteksi IP).
+- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
+  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
+  sebagai v5.7.11).
+- **UI fluid + peta imersif v5.7.22 (28 Nov 2026, perintah pemilik 17:58 WIB
+  "ui nya agak aneh… benerin, cari referensi, poles, semuanya fluid" +
+  referensi World Dominion dari pemilik 18:15 WIB):** presentasi saja,
+  tanpa perubahan aturan main. **Kamera peta** (`ROUTES.map`): pan +
+  zoom via `transform: translate() scale()` (GPU, 60fps) — ganti zoom
+  lama yang mengubah lebar SVG (layout tiap frame); drag 1 jari = pan,
+  cubit 2 jari = pinch-zoom, roda mouse = zoom di titik kursor, tombol
+  +/−/Reset + slider zoom 1–3 (sinkron dua arah), clamp pan + skala
+  1–3, `touch-action: none` + `overflow: hidden` di wadah; klik setelah
+  drag diabaikan 200ms supaya geser tidak memindah pilihan wilayah;
+  label membesar di zoom ≥1.5 (kelas `.map-zoomed`). **World Dominion:**
+  peta full-bleed (panel tanpa krom kartu, margin −14px menembus padding
+  halaman), laut gelap `#070b14`, daratan abu-abu garis putih (free
+  `rgba(148,163,184,.42)` + stroke putih .75; bernegara stroke putih
+  .5), kontrol overlay (cari kiri atas, zoom/slider/Reset/◎ Lokasi saya
+  kanan atas, panel Lapisan Peta kiri bawah — ketukan di overlay tidak
+  memulai pan); **◎ Lokasi saya** menerbangkan kamera ke wilayah pemain
+  (zoom 2×, marker di tengah, pakai transisi .25s); **Lapisan Peta:**
+  Politik (label nama negara, default ON), Populasi (teks "N warga" di
+  bawah nama wilayah, default OFF), Perang (wilayah perang aktif dari
+  `/api/wars` — garis merah berdenyut `warPulse` + lencana ⚔️, default
+  ON; tanpa endpoint baru). **Marker hidup:** cincin KAMU berdenyut
+  (`youPulse`, `transform-box: fill-box`), titik `.mine` di ubin PETA
+  LANGSUNG berdenyut (`dotPulse`). **Rute perjalanan:** garis
+  putus-putus beranimasi (`routeMarch`) + cincin tujuan berdenyut +
+  label tujuan + hitung mundur berdetak tiap detik (banner + chip,
+  `fmtCountdown`); timer berhenti sendiri bila SVG lepas dari halaman
+  atau `ME.travel` hilang (refreshMe 30 detik melunasi travel — chip
+  ditutup jadi "sebentar lagi", tanpa TypeError). **Poles global:**
+  umpan tekan `:active scale(.98)` di kartu/ubin, modal overlay memudar
+  (`modalFade`), halaman masuk berjenjang 30/60/90ms, skeleton di panel
+  peta; semua animasi baru dimatikan `prefers-reduced-motion`. Aturan
+  tampilan lama tetap: wilayah tanpa negara = kaca abu-abu + "?" + label
+  "Belum Bernegara". **Referensi pola (bukan aset):** Infestation
+  (liquidelectron.com — kamera pan + pinch-zoom, petunjuk arah
+  berdenyut), roguelike touch (drwjf.github.io — drag = pan, cubit =
+  zoom, tap = aksi kontekstual), Celia Hodent (Game UX: usability +
+  engage-ability), Steve Swink (Game Feel: kontrol real-time + ruang
+  simulasi + polish), SitePoint/Kirupa (animasikan hanya transform +
+  opacity demi 60fps; jangan left/top/width), World Dominion (screenshot
+  pemilik — peta dunia full-bleed, laut gelap, daratan abu-abu garis
+  putih, kontrol kanan atas, cari kiri atas, Lapisan Peta kiri bawah).
+  Dicek map-dom (5)/(8)/(9)/(10) (zoom transform, roda, drag, pinch,
+  klik-setelah-drag, rute + hitung mundur, overlay + lapisan + slider +
+  Lokasi saya + perang aktif) + ui-fluid-dom baru (port 3476) (aturan
+  CSS + reduced-motion + ubin/dashboard/peta live). Pelajaran tes:
+  `MAP_PROJ` lon 94–142 (bukan 95–141) — rumus harapan di tes harus
+  pakai konstanta yang sama; `route()` tidak me-refresh `ME` (cache) —
+  tes yang menulis travel langsung ke DB harus memanggil `window.refreshMe()`
+  dulu; referensi `svg` lama di tes basi setelah reload halaman.
+  **Merge v5.7.19** (28 Nov 2026, agen merge #2B): branch v575-ui-map (fork
+  f9726cd, klaim awal v5.7.5, skema 31) di-merge ke master v5.7.21 menjadi
+  v5.7.22; skema tetap 33 (tanpa migrasi). Konflik 22 file: tes + VERSION
+  ambil master, style.css gabung selector reduced-motion kedua sisi
+  (Lane 3 + denyut KAMU/rute), ARSITEKTUR gabung entri ini + Lane 11/3.
+  CATATAN: batch ini BELUM pernah dicek visual di browser nyata — parent
+  memeriksa tampilan peta setelah deploy.
+- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
   `share_clicks` (UNIQUE owner+IP+hari) — jejak klik link share, satu
   sumber kebenaran untuk statistik pemilik + admin; `citizens.share_code`

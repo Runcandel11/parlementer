@@ -1,4 +1,4 @@
-// Parlementer — tes DOM ringkasan analitik Panel Admin (v5.7.16, Lane 15).
+// Parlementer — tes DOM ringkasan analitik Panel Admin (v5.7.10, Lane 15).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) API: GET /api/admin/overview (admin) mengembalikan total pemain,
 //       baru hari ini, banned, premium aktif, total emas/Rupiah beredar,
@@ -18,7 +18,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-admin-overview-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.0';
+const EXPECTED_VERSION = '6.0.1';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -95,7 +95,7 @@ async function main() {
     check('Akun bootstrap menjadi admin', r.data.user.is_admin === true, `is_admin=${r.data.user.is_admin}`);
 
     r = await api(jarADM, '/api/world');
-    check('API /api/world: versi 6.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.1', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (1) API overview ---
     r = await api(jarADM, '/api/admin/overview');

@@ -11,14 +11,21 @@
 #   - e2e memakai port 3456 + SQLite /tmp/parlementer-e2e.db (self-contained).
 #   - pg-verify + pg-concurrency butuh Postgres 16 asli (service container);
 #     pg-test + xp-rollback memakai pg-mem (tanpa Postgres sungguhan).
+#     Service Postgres jalan di tmpfs + fsync/synchronous_commit/full_page_writes
+#     off (ci-tuning 29 Nov 2026) — DB tes dibuang tiap run, jadi aman;
+#     query/transaksi/constraint/locking berperilaku sama, hanya tidak
+#     menunggu durability. Sumber pola: https://flakytest.dev/guides/fast-test-database-server/
 #   - Suite DOM berbagi port (3471 dipakai 3 suite, 3472 dipakai 2 suite),
-#     jadi di dalam satu runner harus BERURUTAN; matrix 17 shard membagi
-#     25 suite ke 17 runner terpisah supaya cepat tanpa tabrakan.
+#     jadi di dalam satu runner harus BERURUTAN; matrix 6 shard membagi
+#     33 suite ke 6 runner terpisah supaya cepat tanpa tabrakan.
 #     (Maksimalkan 28 Nov 2026 20:36 WIB — perintah pemilik "maksimalkan":
 #     shard 3 -> 6; 20:40 WIB — "habisin aja": shard 6 -> 17, total
 #     20 job/run = batas maksimal akun GitHub Free; npm cache sudah aktif
-#     di semua job via setup-node. Bila beberapa branch push bersamaan,
-#     run-runnya antre bergelombang dalam batas 20 itu.)
+#     di semua job via setup-node. Optimasi 28 Nov 2026 23:49 WIB —
+#     perintah pemilik "lakukan semuanya yang terbaik untuk optimalisasi":
+#     shard 17 -> 6, total 9 job/run, supaya 2 run penuh bisa jalan
+#     PARALEL dalam batas 20 job akun GitHub Free. Bila beberapa branch
+#     push bersamaan, run-runnya tidak lagi antre satu-satu.)
 #   - ssl-warning hanya menguji logika konfigurasi SSL (URL dummy).
 #
 # Trigger: push ke semua branch + pull_request. Tanpa secrets.
@@ -59,6 +66,9 @@ jobs:
     services:
       postgres:
         image: postgres:16
+        # Argumen diteruskan ke server postgres (docker-entrypoint).
+        # fsync + full_page_writes hanya bisa di-set via command line/config.
+        command: -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         env:
           POSTGRES_USER: parlementer_test
           POSTGRES_PASSWORD: parlementer_test
@@ -70,6 +80,7 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+          --tmpfs /var/lib/postgresql/data
     env:
       DATABASE_URL: postgres://parlementer_test:parlementer_test@127.0.0.1:5432/parlementer_test
     steps:
@@ -92,9 +103,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
-      fail-fast: false
+      # fail-fast hanya di run BUKAN master (umpan balik cepat saat branch merah);
+      # di master tetap false supaya gambaran kegagalan lengkap.
+      fail-fast: ${{ github.ref != 'refs/heads/master' }}
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -107,10 +120,10 @@ jobs:
         shell: bash
         run: |
           files=(test/*-dom.js)
-          echo "Total suite DOM: ${#files[@]} (shard ${{ matrix.shard }} dari 17)"
+          echo "Total suite DOM: ${#files[@]} (shard ${{ matrix.shard }} dari 6)"
           i=0
           for f in "${files[@]}"; do
-            if (( i % 17 == ${{ matrix.shard }} )); then
+            if (( i % 6 == ${{ matrix.shard }} )); then
               echo "=== $f ==="
               node "$f" || exit 1
             fi
@@ -119,7 +132,7 @@ jobs:
           echo "Shard ${{ matrix.shard }} selesai, semua hijau."
 
   misc:
-    name: misc (xp-rollback + ssl)
+    name: misc (xp-rollback + ssl + health)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -134,3 +147,5 @@ jobs:
         run: npm run test:xp-rollback
       - name: ssl-warning
         run: npm run test:ssl
+      - name: health (GET /api/health)
+        run: npm run test:health

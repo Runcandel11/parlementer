@@ -85,7 +85,14 @@ async function main() {
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   let dom = null;
   try {
-    await sleep(1200);
+    // Tunggu server siap (boot bisa >1,2 dtk — fetch sekali lalu crash
+    // ECONNREFUSED di CI shard 8 run #46171843560; pola seperti vote-ip-dom).
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      try { const r = await fetch(BASE + '/api/world'); up = r.ok; } catch { await sleep(250); }
+    }
+    check('server menyala dan /api/world merespons', up);
+    if (!up) return;
 
     const jarA = makeJar(); // penulis pesan
     const jarB = makeJar(); // pelapor
