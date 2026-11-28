@@ -533,7 +533,8 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   parlemen terkunci + usul UU/anggaran ditolak 403, lalu kembalikan ke
   1795870800000 (pola [28e]); cek hardcode "terkunci" sebelumnya kedaluwarsa
   begitu jam buka parlemen (28 Nov 2026 20:00 WIB) lewat dan sempat
-  menggagalkan e2e 20:09 WIB.
+  menggagalkan e2e 20:09 WIB (1298/1301); sesudah dibuka, cek yang sama
+  memastikan usul UU/anggaran TIDAK ditolak 403.
 - **Ringkasan Analitik Panel Admin v5.7.9 (28 Nov 2026, Lane 15 — poles
   berkelanjutan, antrean kosong):** Panel Admin selama ini langsung daftar
   pemain + log — tidak ada gambaran sekilas. Kini ada panel 📊 RINGKASAN di
@@ -560,8 +561,31 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   + `test/admin-overview-dom.js` baru (23 cek: API overview + 6 kartu KPI +
   17 baris batang + batang teramai 100% + non-admin tidak melihat panel).
   Suite terdampak hijau lokal: e2e 1330/1330, admin-overview-dom 23/23,
-  profile-admin-dom 58/58; full suite menyusul di GitHub Actions.- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent
-  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai
+  profile-admin-dom 58/58; full suite menyusul di GitHub Actions.
+- **Checklist onboarding hidup v5.7.10 (28 Nov 2026, Freya Andersen —
+  Lane 9, poles berkelanjutan):** panel "MULAI DI SINI" di dashboard
+  kini punya bilah progres emas (`.bar.gold.starter-progress`, isi
+  `#starter-progress-fill`, `role="progressbar"` + `aria-valuenow`) +
+  label "X dari 3 langkah selesai" di atas 3 langkah — hitungan dari
+  DATA NYATA yang sama seperti centang langkahnya (sudah kerja / sudah
+  punya roti / sudah berpartai). Pola checklist + bilah progres di
+  atasnya adalah pola onboarding terkuat menurut riset UX (goal-gradient
+  effect; sumber: fullstory.com/blog/user-onboarding-checklist/ dan
+  kompassify.com/blog/onboarding-progress-bar-guide). Bilah ikut
+  bergerak live saat inventaris termuat dan roti ditemukan
+  (`fillInventory` memperbarui label + lebar isi + aria; panel tetap
+  mengecil jadi ucapan selamat saat 3/3 — peralihan itu terjadi saat
+  route berikutnya, sama seperti pola centang roti v5.7.1). Animasi
+  lebar 0,5 dtk, diam bila `prefers-reduced-motion`. Sekalian diperbaiki
+  di panel yang sama: baris parlemen hardcode "malam ini 28 Nov jam
+  20.00 WIB" sudah kedaluwarsa sejak parlemen dibuka — kini dinamis
+  dari `ME.parliamentOpen` / `ME.parliamentOpensAt` ("Parlemen sudah
+  dibuka — ..." bila sudah dibuka, countdown bila belum). Tanpa migrasi
+  skema (tetap 33). Dicek `test/chat-dom.js` [M] (+4 cek: label progres,
+  bilah 0%, aria progressbar, baris dinamis tanpa tanggal kedaluwarsa);
+  cek lama yang menegaskan tanggal hardcode itu ikut diubah karena
+  batch ini mengubah barisnya.
+- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai
   Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
   penanda sama sekali. **`level5`:** ditandai di `addXp` (src/api-core.js)
   saat warga pertama kali melewati level 5 (`level lama < 5 && level baru
@@ -648,7 +672,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
-- **UI fluid + peta imersif v5.7.10 (28 Nov 2026, perintah pemilik 17:58 WIB
+- **UI fluid + peta imersif v5.7.11 (28 Nov 2026, perintah pemilik 17:58 WIB
   "ui nya agak aneh… benerin, cari referensi, poles, semuanya fluid" +
   referensi World Dominion dari pemilik 18:15 WIB):** presentasi saja,
   tanpa perubahan aturan main. **Kamera peta** (`ROUTES.map`): pan +
@@ -698,9 +722,9 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   pakai konstanta yang sama; `route()` tidak me-refresh `ME` (cache) —
   tes yang menulis travel langsung ke DB harus memanggil `window.refreshMe()`
   dulu; referensi `svg` lama di tes basi setelah reload halaman.
-  **Merge v5.7.10** (28 Nov 2026, agen merge #2): branch v575-ui-map (fork
+  **Merge v5.7.11** (28 Nov 2026, agen merge #2B): branch v575-ui-map (fork
   f9726cd, klaim awal v5.7.5, skema 31) di-merge ke master v5.7.8 menjadi
-  v5.7.10; skema tetap 33 (tanpa migrasi). Konflik 17 file: tes + VERSION
+  v5.7.11; skema tetap 33 (tanpa migrasi). Konflik 17 file: tes + VERSION
   ambil master, style.css gabung selector reduced-motion kedua sisi
   (Lane 3 + denyut KAMU/rute), ARSITEKTUR gabung entri ini + Lane 11/3.
   CATATAN: batch ini BELUM pernah dicek visual di browser nyata — parent
