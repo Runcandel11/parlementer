@@ -6,11 +6,12 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3457;
-const DB_PATH = '/tmp/parlementer-modal.db';
+const PORT = testPort(3457);
+const DB_PATH = testDbPath('/tmp/parlementer-modal.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -35,7 +36,8 @@ async function main() {
   try {
     // Tunggu server siap.
     let up = false;
-    for (let i = 0; i < 40 && !up; i++) {
+    // Tunggu server siap: 120x250ms = 30 detik (start bisa lambat saat 2 full suite paralel di 1,5 CPU — v5.7.4).
+    for (let i = 0; i < 120 && !up; i++) {
       try { const r = await fetch(BASE + '/'); up = r.status === 200; } catch { await sleep(250); }
     }
     check('server menyala dan halaman utama 200', up);

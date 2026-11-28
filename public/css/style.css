@@ -229,7 +229,16 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--teal), #14b8a6); transition: width var(--motion-card) var(--motion-ease-out); }
 .bar.gold > i { background: linear-gradient(90deg, var(--gold-bright), var(--gold)); }
 .bar.red > i { background: linear-gradient(90deg, #e5484d, #b91c1c); }
-.kv { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid #16213a; }
+/* ---------- ringkasan analitik panel admin (v5.7.5) ---------- */
+.region-bar-row { margin-bottom: 8px; }
+.region-bar-row .region-bar-head { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin-bottom: 3px; }
+.region-bar-row .bar > i { transition: width .6s ease; }
+@media (prefers-reduced-motion: reduce) { .region-bar-row .bar > i { transition: none; } }
+/* Bilah progres checklist onboarding (v5.7.5): isi emas bergerak halus
+   0,5 dtk saat satu langkah selesai; diam bila prefers-reduced-motion. */
+.starter-progress { margin: 4px 0 8px; }
+.starter-progress > i { transition: width .5s ease; }
+@media (prefers-reduced-motion: reduce) { .starter-progress > i { transition: none; } }.kv { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid #16213a; }
 .kv:last-child { border-bottom: none; }
 .kv .k { color: var(--muted); font-family: 'Oswald', sans-serif; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
 .kv .v { font-weight: 600; text-align: right; }
@@ -252,6 +261,21 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .empty .big-ico { font-size: 40px; color: var(--gold); margin-bottom: 8px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
 .card.selected { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+/* Kartu lowongan (v5.7.5, Lane 11 — poles dari referensi micro-interactions):
+   masuk berurutan (stagger 50 ms/kartu, easing smooth-pop), naik sedikit saat
+   hover, + meter keterisian kursi (isi emas, merah bila penuh). Hanya
+   transform/opacity yang dianimasikan (compositor-only, 60fps); fill mode
+   `backwards` supaya kartu tidak berkedip sebelum delay-nya habis dan
+   transform hover tetap bekerja setelah animasi selesai.
+   Referensi: https://skillmd.com/skills/impertio-studio/frontend-visual-micro-interactions
+   dan https://www.jpesewang.work/blog/making-figma-come-alive-the-art-of-micro-interactions-in-front-end */
+.job-card { animation: jobCardIn .25s cubic-bezier(0.16, 1, 0.3, 1) backwards; animation-delay: calc(var(--i, 0) * 50ms); transition: transform .15s cubic-bezier(0.2, 0, 0, 1), border-color .15s cubic-bezier(0.2, 0, 0, 1), box-shadow .15s cubic-bezier(0.2, 0, 0, 1); }
+@keyframes jobCardIn { from { opacity: 0; transform: translateY(8px); } }
+.seat-bar { height: 6px; border-radius: 3px; background: var(--panel2); border: 1px solid var(--line); overflow: hidden; margin: 6px 0 2px; }
+.seat-fill { height: 100%; background: linear-gradient(90deg, var(--gold-dim), var(--gold-bright)); transition: width .2s linear; }
+.seat-bar.full .seat-fill { background: var(--danger); }
+@media (hover: hover) { .job-card:hover { transform: translateY(-2px); border-color: var(--gold-dim); box-shadow: 0 6px 18px rgba(0,0,0,.35); } }
+@media (prefers-reduced-motion: reduce) { .job-card { animation: none; transition: none; } .seat-fill { transition: none; } }
 .card h4 { font-family: 'Oswald', sans-serif; font-size: 18px; letter-spacing: .04em; text-transform: uppercase; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
@@ -350,8 +374,17 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .premium-name { color: var(--gold-bright); }
 .price-big { font-family: 'Oswald', sans-serif; font-size: 34px; font-weight: 700; }
 .was-price { text-decoration: line-through; color: var(--muted); }
-.seat-chart { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; padding: 10px 0; }
-.seat-dot { width: 12px; height: 12px; border-radius: 50%; }
+/* v5.7.3 — Diagram hemicycle parlemen: SVG setengah lingkaran + legenda
+   partai + animasi kursi muncul bertahap (stagger via --d per titik). */
+.hemi-wrap { padding: 6px 0 2px; }
+.hemi-svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; }
+.hemi-dot { animation: hemi-pop .45s cubic-bezier(.2,.9,.3,1.4) both; animation-delay: var(--d, 0ms); transform-box: fill-box; transform-origin: center; }
+@keyframes hemi-pop { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: scale(1); } }
+.hemi-majority { stroke: var(--gold-bright); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .85; }
+.hemi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; margin-top: 8px; }
+.hemi-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
+.hemi-chip i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex: none; }
+@media (prefers-reduced-motion: reduce) { .hemi-dot { animation: none; } }
 .shop-banner { background: linear-gradient(90deg, var(--gold-bright), var(--gold)); color: #1a1206; text-align: center; font-family: 'Oswald', sans-serif; letter-spacing: .1em; padding: 6px; border-radius: 8px 8px 0 0; margin: -16px -16px 12px; font-size: 14px; }
 
 /* ---------- layar loading (cold start) ---------- */
