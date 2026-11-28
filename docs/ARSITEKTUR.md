@@ -972,6 +972,42 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   endsDay + next, endsDay 49 + next Festival di hari 43) + stage6-dom
   (4 cek baru: progres minggu, hitung mundur, pratinjau event berikut,
   bilah .event-progress).
+- **Teks putih + latar pasar beda + foto kompatibel v6.0.17 (29 Nov 2026,
+  laporan bos 21:04 + 21:10 + 21:13 WIB):** (a) Teks sekunder abu-abu tidak
+  terbaca di atas kartu kaca + foto latar — `--muted: #8b98ad` →
+  `#eef1f6` (kontras 16,0:1 terhadap panel `#0e1626`), `--muted2: #5c6b84`
+  → `#c9d2de` (11,8:1); `.page-hero-text .page-sub` → `#ffffff`;
+  `.map-tile.free .mt-name` → `#f2f4f8` + `padding-right: 16px` (ruang
+  untuk lencana "?"); `.mt-q` 22px → 18px, top 2px; `.profile-hero-sub
+  .muted`/`.dot-free` `#9aa7b8` → `#dfe5ee`. Tema tetap gelap penuh, jadi
+  putih aman di semua permukaan teks. (b) Pasar: `PAGE_BG` market sudah
+  `market.jpg` (pasar apung) tapi overlay default `.86/.70/.84`
+  menenggelamkan bedanya — `applyPageBg` kini mengisi `el.dataset.bg` +
+  aturan `#page-bg[data-bg="market"]::after` dengan overlay lebih terang
+  `.55/.40/.62`. (c) Foto — rantai decode `decodeImageSource` di
+  `public/js/app.js`: `<img>` → `createImageBitmap` → decoder JPEG
+  murni-JS (jpeg-js 0.4.4, di-vendor `public/js/vendor/jpeg-decoder.js`,
+  lazy-load) → libheif-js 1.23.5 (WASM, di-vendor
+  `public/js/vendor/libheif-bundle.mjs` ~2,0 MB, lazy via dynamic
+  `import()`, hanya saat file HEIC dipilih; CSP `script-src` ditambah
+  `'wasm-unsafe-eval'` — hanya mengizinkan kompilasi WASM, bukan `eval()`
+  JS). Dipakai `processAvatarFile`/`processCoverFile`/
+  `processInlineImageFile`; error membawa `.code` (`cmyk`/`arithmetic`/
+  `heic`/`format`/`size` + `sizeKb`) supaya pesannya spesifik:
+  `diagnoseJpegFile` memindai marker SOF (SOF9 = arithmetic, 4 komponen
+  = CMYK). Pesan format generik kini menyebut jalan keluar screenshot;
+  pesan ukuran menyebut ukuran file (KB). Batas keluar TIDAK berubah
+  (avatar ≤ 500 KB, thumbnail ≤ 25 KB). **Batas yang terverifikasi:**
+  jpeg-js decode CMYK/progresif/baseline (Node); arithmetic GAGAL di
+  jpeg-js ("unknown JPEG marker ffc9"), pdf.js (Huffman saja), dan
+  mozjpeg/@jsquash ("arithmetic coding is not implemented") — tidak ada
+  decoder JS/WASM terawat yang mendukung SOF9, jadi arithmetic tetap
+  pesan spesifik + screenshot, bukan decode. libheif-js decode HEIC asli
+  64×48 di Node (piksel cocok dengan sumber). Fixture asli di
+  `test/fixtures/` (baseline/progressive/cmyk/arithmetic/foto.heic/
+  foto.png/foto.webp). Dicek `test/text-contrast-dom.js` (24 cek, baru) +
+  `test/photo-upload-dom.js` (47 cek) + `backgrounds-dom` (53) + e2e
+  1456/1456. Tanpa migrasi skema (tetap 40).
 - **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent
   di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai
   Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs

@@ -19,9 +19,17 @@
 // memeriksa isi byte, "gagal decode" disimulasikan lewat
 // window.__decodeFail (nama file yang pura-pura gagal di-decode) —
 // pengganti decoder browser sungguhan.
+//   (5) v5.7.5 RANTAI DECODE: <img> gagal bukan akhir — createImageBitmap,
+//       lalu decoder JPEG murni-JS (jpeg-js, lazy) untuk CMYK, lalu
+//       libheif-js (WASM, lazy) untuk HEIC. Fixture ASLI di test/fixtures/:
+//       CMYK asli lolos, arithmetic asli -> error 'arithmetic', HEIC asli
+//       -> error 'heic' tanpa libheif / lolos dengan stub pabrik.
+//       Pesan format generik kini menyebut jalan keluar screenshot;
+//       pesan ukuran menyebut ukuran file (KB).
 // Jalankan: node test/photo-upload-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import pkg from 'jsdom';
 import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
@@ -74,6 +82,7 @@ async function bootDom(url, jarFetchFn) {
       window.__stubDataUrlBig = false;
       window.__lastObjectURLFile = null;
       window.__decodeFail = new Set();
+      window.createImageBitmap = undefined; // paksa jalur fallback (jsdom tak punya decoder ini)
       window.URL.createObjectURL = (file) => { window.__lastObjectURLFile = file; return 'blob:stub'; };
       window.URL.revokeObjectURL = () => {};
       window.Image = class {
@@ -89,7 +98,11 @@ async function bootDom(url, jarFetchFn) {
         get src() { return this._src; }
       };
       window.HTMLCanvasElement.prototype.getContext = function () {
-        return { drawImage() {} };
+        return {
+          drawImage() {},
+          createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h }; },
+          putImageData() {},
+        };
       };
       window.HTMLCanvasElement.prototype.toDataURL = function () {
         if (window.__stubDataUrlBig) return 'data:image/jpeg;base64,' + 'x'.repeat(700000);
@@ -170,6 +183,65 @@ async function main() {
     res = await window.processAvatarFile(mkFile('besar.jpg', 'image/jpeg'));
     check('Avatar: hasil resize tetap > 500 KB → error size', res && res.error === 'size', JSON.stringify(res));
     window.__stubDataUrlBig = false;
+    // --- (2b) Pesan ukuran menyebut ukuran file (v5.7.5) ---
+    const bigFile = new window.File(['x'.repeat(2400000)], 'besar2.jpg', { type: 'image/jpeg' });
+    window.__stubDataUrlBig = true;
+    res = await window.processAvatarFile(bigFile);
+    check('Avatar: file > 500 KB → error size + sizeKb terisi', res && res.error === 'size' && typeof res.sizeKb === 'number', JSON.stringify(res));
+    check('Pesan size ber-KB: menyebut ukuran file + batas 500 KB',
+      window.imageErrorMessage('size', res && res.sizeKb).includes('2.344 KB') && window.imageErrorMessage('size', res && res.sizeKb).includes('500 KB'),
+      window.imageErrorMessage('size', res && res.sizeKb));
+    window.__stubDataUrlBig = false;
+
+    // --- (2c) Diagnosis header JPEG langsung (v5.7.5) ---
+    const jpegHeader = (sofMarker, components) => {
+      const len = 8 + 3 * components;
+      const specs = [];
+      for (let i = 1; i <= components; i++) specs.push(i, 0x11, 0x00);
+      return new Uint8Array([
+        0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+        0xff, sofMarker, (len >> 8) & 0xff, len & 0xff, 0x08, 0x00, 0x64, 0x00, 0x64, components,
+        ...specs,
+      ]);
+    };
+    const diagFile = (bytes, name) => new window.File([bytes], name, { type: 'image/jpeg' });
+    check('Diagnosis: header JPEG 4-komponen (SOF0) → cmyk',
+      (await window.diagnoseJpegFile(diagFile(jpegHeader(0xc0, 4), 'cmyk.jpg'))) === 'cmyk');
+    check('Diagnosis: header JPEG SOF9 (3-komponen) → arithmetic',
+      (await window.diagnoseJpegFile(diagFile(jpegHeader(0xc9, 3), 'arit.jpg'))) === 'arithmetic');
+    check('Diagnosis: header JPEG 3-komponen normal (SOF0) → format (bukan cmyk/arithmetic)',
+      (await window.diagnoseJpegFile(diagFile(jpegHeader(0xc0, 3), 'normal.jpg'))) === 'format');
+    check('Diagnosis: bukan JPEG (teks) → format',
+      (await window.diagnoseJpegFile(mkFile('bukan.jpg', 'image/jpeg'))) === 'format');
+
+    // --- (2d) Rantai decode dengan fixture ASLI (v5.7.5) ---
+    // <img> stub dibuat gagal untuk semua fixture ini (failDecode) +
+    // createImageBitmap dimatikan (undefined) -> jalur fallback yang bicara.
+    const readFixture = (name) => fs.readFileSync(path.join(ROOT, 'test/fixtures', name));
+    const fixtureFile = (name, type) => new window.File([new Uint8Array(readFixture(name))], name, { type });
+    failDecode('cmyk.jpg'); failDecode('arithmetic.jpg'); failDecode('baseline.jpg'); failDecode('foto.heic');
+    res = await window.processAvatarFile(fixtureFile('cmyk.jpg', 'image/jpeg'));
+    check('Avatar: JPEG CMYK asli LOLOS lewat decoder murni-JS (jpeg-js)', hasResult(res, 'avatar') && hasResult(res, 'avatarSm'), JSON.stringify(res)?.slice(0, 80));
+    res = await window.processAvatarFile(fixtureFile('arithmetic.jpg', 'image/jpeg'));
+    check('Avatar: JPEG arithmetic asli → error arithmetic (bukan format generik)', res && res.error === 'arithmetic', JSON.stringify(res));
+    res = await window.processAvatarFile(fixtureFile('baseline.jpg', 'image/jpeg'));
+    check('Avatar: JPEG baseline asli LOLOS lewat fallback (jalur cepat dimatikan)', hasResult(res, 'avatar'), JSON.stringify(res)?.slice(0, 80));
+    // HEIC asli: tanpa libheif -> pesan HEIC spesifik; dengan stub pabrik -> lolos.
+    const heicFile = fixtureFile('foto.heic', 'image/heic');
+    res = await window.processAvatarFile(heicFile);
+    check('Avatar: HEIC asli tanpa libheif → error heic (bukan format generik)', res && res.error === 'heic', JSON.stringify(res));
+    window.__libheifFactory = async () => ({
+      HeifDecoder: class {
+        decode() {
+          return [{ get_width: () => 64, get_height: () => 48,
+            display: (imageData, cb) => { imageData.data.fill(200); cb(imageData); } }];
+        }
+      },
+    });
+    res = await window.processAvatarFile(heicFile);
+    check('Avatar: HEIC asli LOLOS dengan libheif (stub pabrik WASM)', hasResult(res, 'avatar') && hasResult(res, 'avatarSm'), JSON.stringify(res)?.slice(0, 80));
+    delete window.__libheifFactory;
+
 
     // --- (1)+(2) Sampul: pola sama seperti avatar ---
     res = await window.processCoverFile(mkFile('sampul.jpeg', ''));
@@ -200,13 +272,23 @@ async function main() {
     check('Inline: file null → null', res === null);
 
     // --- (2) Pesan error: jujur + berbeda per penyebab ---
-    check('Pesan format: sebut JPG/PNG/WebP, tanpa tuduh ukuran',
-      window.imageErrorMessage('format') === 'Format foto tidak didukung atau file rusak. Pakai JPG, PNG, atau WebP.',
+    check('Pesan format: sebut JPG/PNG/WebP + jalan keluar screenshot',
+      window.imageErrorMessage('format') === 'Format foto tidak didukung atau file rusak. Coba simpan ulang sebagai JPG, PNG, atau WebP biasa — atau screenshot fotonya lalu upload hasil screenshot.',
       window.imageErrorMessage('format'));
     check('Pesan size: sebut batas 500 KB setelah diperkecil',
       window.imageErrorMessage('size') === 'Foto terlalu besar (maks 500 KB setelah diperkecil).',
       window.imageErrorMessage('size'));
     check('Pesan size ≠ pesan format', window.imageErrorMessage('size') !== window.imageErrorMessage('format'));
+    check('Pesan format: menyebut jalan keluar screenshot',
+      window.imageErrorMessage('format').includes('screenshot'));
+    check('Pesan CMYK: sebut CMYK + jalan keluar screenshot',
+      window.imageErrorMessage('cmyk').includes('CMYK') && window.imageErrorMessage('cmyk').includes('screenshot'),
+      window.imageErrorMessage('cmyk'));
+    check('Pesan arithmetic: sebut arithmetic + jalan keluar screenshot',
+      window.imageErrorMessage('arithmetic').includes('arithmetic') && window.imageErrorMessage('arithmetic').includes('screenshot'),
+      window.imageErrorMessage('arithmetic'));
+    check('Pesan HEIC: sebut HEIC (bukan pesan generik)',
+      window.imageErrorMessage('heic').includes('HEIC'), window.imageErrorMessage('heic').slice(0, 40));
 
     // --- (3) Uji tingkat UI: halaman profil sendiri ---
     dom = await bootDom(BASE + '/#/profile/warga_foto', jarA);
@@ -227,7 +309,7 @@ async function main() {
       await sleep(700);
       const toastTxt = doc2.querySelector('#toast')?.textContent || '';
       check('UI: file .txt → toast pesan FORMAT (bukan tuduh ukuran)',
-        toastTxt === 'Format foto tidak didukung atau file rusak. Pakai JPG, PNG, atau WebP.', toastTxt);
+        toastTxt === 'Format foto tidak didukung atau file rusak. Coba simpan ulang sebagai JPG, PNG, atau WebP biasa — atau screenshot fotonya lalu upload hasil screenshot.', toastTxt);
       // File bagus tanpa tipe MIME → pratinjau muncul.
       setFiles(new dom.window.File(['x'], 'logo.jpg', { type: '' }));
       await sleep(700);

@@ -64,6 +64,9 @@ export function createApp() {
 
   // Security headers (manual, tanpa dependensi baru). CSP mengizinkan
   // Google Fonts (dipakai UI) dan skrip/gaya dari origin sendiri saja —
+  // DITAMBAH 'wasm-unsafe-eval' (v5.7.5): decoder HEIC libheif-js (WASM,
+  // lazy-load) butuh kompilasi WebAssembly; token ini HANYA mengizinkan
+  // WASM, TIDAK mengizinkan eval() / string skrip JS.
   // DITAMBAH AdinPlay (v4.4.0, iklan berhadiah): library tag dimuat dari
   // api.adinplay.com; video VAST datang dari berbagai CDN iklan (media-src
   // https:), unit VPAID jalan di iframe lintas-origin (frame-src https:),
@@ -83,7 +86,7 @@ export function createApp() {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
       "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com; frame-src https:; frame-ancestors 'none'",
     );
     if (process.env.NODE_ENV === 'production') {

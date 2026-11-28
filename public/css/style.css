@@ -17,8 +17,12 @@
   --gold-dim: #8a6d2b;
   --teal: #2dd4bf;
   --text: #e8ecf3;
-  --muted: #8b98ad;
-  --muted2: #5c6b84;
+  /* v5.7.5: teks sekunder dibuat PUTIH — abu-abu lama (#8b98ad/#5c6b84)
+     tidak terbaca di atas kartu kaca + foto latar (laporan bos 28 Nov
+     21:04 WIB, screenshot HP). Tema tetap gelap penuh, jadi putih aman
+     di semua permukaan teks. */
+  --muted: #eef1f6;
+  --muted2: #c9d2de;
   --danger: #e5484d;
   --green: #3fb96b;
   --radius: 12px;
@@ -619,6 +623,14 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 #page-bg-next { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; background-repeat: no-repeat; pointer-events: none; opacity: 0; transition: opacity .35s ease; }
 #page-bg-next::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.86), rgba(7,11,20,.70) 35%, rgba(7,11,20,.84)); }
 #page-bg-next.on { opacity: 1; }
+/* v5.7.5: overlay Pasar LEBIH TERANG dari halaman lain — gambar pasar
+   apung (market.jpg) harus kelihatan beda dari skyline kota dashboard;
+   overlay default .86/.70/.84 terlalu gelap sampai semua gambar tampak
+   sama. data-bg diisi JS (applyPageBg); aturan kedua untuk lapisan
+   crossfade #page-bg-next supaya overlay terang juga tampil selama
+   transisi (bukan hanya setelah promosi ke #page-bg). */
+#page-bg[data-bg="market"]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.55), rgba(7,11,20,.40) 35%, rgba(7,11,20,.62)); }
+#page-bg-next[data-bg="market"]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.55), rgba(7,11,20,.40) 35%, rgba(7,11,20,.62)); }
 #page { position: relative; }
 /* Banner hero tiap halaman: gambar konteks yang sama, tampil jelas di
    atas (judul + sub di atasnya), sementara #page-bg memberi suasana di
@@ -627,7 +639,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .page-hero-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.25), rgba(7,11,20,.78) 78%); }
 .page-hero-text { position: relative; padding: 14px 16px 12px; }
 .page-hero-text h2 { margin: 0; text-shadow: 0 2px 10px rgba(0,0,0,.7); }
-.page-hero-text .page-sub { margin: 2px 0 0; color: #d7dee9; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+.page-hero-text .page-sub { margin: 2px 0 0; color: #ffffff; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
 @media (prefers-reduced-motion: reduce) { .page-hero { box-shadow: none; } }
 .page > * { animation: pageIn var(--motion-hover) ease; }
 @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } }
@@ -1046,10 +1058,10 @@ body {
   background: var(--glass-free);
   border-color: var(--glass-free-border);
 }
-.map-tile.free .mt-name { color: #c9d2de; }
+.map-tile.free .mt-name { color: #f2f4f8; padding-right: 16px; }
 .map-tile .mt-q {
-  position: absolute; top: 0; right: 6px;
-  font-family: 'Oswald', sans-serif; font-size: 22px; font-weight: 700;
+  position: absolute; top: 2px; right: 6px;
+  font-family: 'Oswald', sans-serif; font-size: 18px; font-weight: 700;
   color: rgba(255,255,255,.5); line-height: 1; pointer-events: none;
 }
 
@@ -1064,13 +1076,13 @@ body {
   border-color: var(--glass-free-border);
 }
 .profile-hero.free .profile-hero-sub { color: #c9d2de; }
-.profile-hero.free .profile-hero-sub .muted { color: #9aa7b8; }
+.profile-hero.free .profile-hero-sub .muted { color: #dfe5ee; }
 .profile-hero .hero-q {
   position: absolute; top: 0; right: 10px;
   font-family: 'Oswald', sans-serif; font-size: 30px; font-weight: 700;
   color: rgba(255,255,255,.5); line-height: 1; pointer-events: none;
 }
-.profile-hero-sub .dot-free { color: #9aa7b8; font-weight: 700; }
+.profile-hero-sub .dot-free { color: #dfe5ee; font-weight: 700; }
 #dash-region.free {
   position: relative;
   background: var(--glass-free);

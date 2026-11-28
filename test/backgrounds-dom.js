@@ -1,4 +1,4 @@
-// Parlementer — tes DOM background kontekstual (v5.7.4).
+// Parlementer — tes DOM background kontekstual (v5.7.5).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) Setiap route di ROUTES punya entri di PAGE_BG (di-parse dari
 //       sumber app.js) dan setiap nilai PAGE_BG adalah file yang ada di
