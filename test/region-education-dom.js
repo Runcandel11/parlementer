@@ -1,4 +1,4 @@
-// Parlementer — tes DOM Pendidikan Kota (v5.7.17).
+// Parlementer — tes DOM Pendidikan Kota (v6.0.14).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) Pendidikan wilayah = rata-rata attr_edu warga domisili: warga baru
 //       (attr_edu 0) → wilayahnya 0; setelah warga melatih Pendidikan LV 1
@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-region-edu-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.17';
+const EXPECTED_VERSION = '6.0.14';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -100,7 +100,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domEdu@test.local', password: 'rahasia123', username: 'warga_edu' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 5.7.17', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.14', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) Wilayah awal warga baru: rata-rata 0 (semua attr_edu 0) ---
     const me0 = (await api(jarA, '/api/me', undefined, 'GET')).data;

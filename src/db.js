@@ -1539,7 +1539,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 39;
+const SCHEMA_VERSION = 40;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2440,7 +2440,7 @@ export async function migratePremiumSales(t) {
   return { ok: true };
 }
 
-// --- PENDIDIKAN KOTA (v5.7.6, perintah pemilik 28 Nov 2026) ---
+// --- PENDIDIKAN KOTA (v6.0.14, perintah pemilik 28 Nov 2026) ---
 // Pendidikan sebuah wilayah = RATA-RATA atribut Pendidikan (attr_edu) warga
 // yang berdomisili di sana (home_region_id — kewarganegaraan, sama seperti
 // hitungan populasi). Nilai disimpan di regions.education (cap 10, bilangan

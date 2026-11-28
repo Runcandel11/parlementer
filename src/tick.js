@@ -158,7 +158,7 @@ export async function runDailyTick() {
   await run('DELETE FROM mission_progress');
   await run('DELETE FROM mission_claims');
 
-  // 1b) Pendidikan kota (v5.7.6): Pendidikan tiap wilayah = rata-rata
+  // 1b) Pendidikan kota (v6.0.14): Pendidikan tiap wilayah = rata-rata
   // atribut Pendidikan warga yang berdomisili di sana (home_region_id).
   // Satu query ringan per wilayah (17 wilayah); wilayah tanpa warga
   // mempertahankan nilai terakhirnya.

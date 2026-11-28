@@ -331,7 +331,7 @@ export function registerCore(app) {
         `INSERT INTO citizens (user_id, level, xp, energy, energy_updated_at, gold, usd, region_id, home_region_id, home_changed_at, credit_score, credit_updated_at, created_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
         [user.id, 1, 0, 100, now, 50, 500, startRegionId, startRegionId, 0, 100, now, now]);
-      // Pendidikan kota (v5.7.6): warga baru mengubah rata-rata Pendidikan
+      // Pendidikan kota (v6.0.14): warga baru mengubah rata-rata Pendidikan
       // wilayah awalnya (semua warga baru ber-attr_edu 0) — hitung ulang.
       await recomputeRegionEducation(t, startRegionId);
       // Paket awal: 3 Makanan T1, 3 Senjata T1, 3 Tiket T1.
@@ -531,7 +531,7 @@ export function registerCore(app) {
       trainCosts[key] = cost;
     }
     // Jeda latihan per atribut (2 menit × level) dibagi PENGALI KECEPATAN
-    // (v5.7.6, tanpa cap — koreksi pemilik 28 Nov 2026: "kasih jangan
+    // (v6.0.14, tanpa cap — koreksi pemilik 28 Nov 2026: "kasih jangan
     // mentok"): pengali = 1 + 0,05×level Pendidikan + 0,02×Pendidikan kota
     // lokasi saat ini (Tahap 7 dulu −5%/level maks −50% — rumus lama dibuang).
     // Level yang dipakai = level saat ini — sama dengan level baru setelah
@@ -893,7 +893,7 @@ export function registerCore(app) {
       // baris (FOR UPDATE) membuat dua request paralel berurutan — yang
       // kedua membaca train_*_at yang baru ditulis yang pertama, lalu
       // ditolak 400.
-      // Bonus wilayah (v5.7.6): pengali kecepatan latihan ikut Pendidikan
+      // Bonus wilayah (v6.0.14): pengali kecepatan latihan ikut Pendidikan
       // kota LOKASI saat ini (region_id) — +0,02 per poin kota, tanpa cap.
       const regRow = await t.one('SELECT education FROM regions WHERE id = ?', [row.region_id]);
       const regionEdu = Number(regRow?.education || 0);
@@ -2756,7 +2756,7 @@ export function registerCore(app) {
     if (!upd.changes) return res.status(400).json({ error: 'Tidak bisa pindah kewarganegaraan sekarang. Pastikan kamu sudah tiba, sedang berada di wilayah tujuan, dan jeda 7 hari sudah lewat.' });
     const country = await getMyCountry({ one }, { ...c, home_region_id: target.id });
     await notify(c.id, 'SISTEM', 'Kewarganegaraan pindah', `Kewarganegaraanmu kini ${target.name}${country ? ` — kamu kini warga ${countryDisplayName(country)}.` : ' (belum bernegara).'}`);
-    // Pendidikan kota (v5.7.6): pindah kewarganegaraan mengubah rata-rata
+    // Pendidikan kota (v6.0.14): pindah kewarganegaraan mengubah rata-rata
     // Pendidikan wilayah lama DAN wilayah baru — hitung ulang keduanya.
     try {
       await recomputeRegionEducation({ one, run }, c.home_region_id);

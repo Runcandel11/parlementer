@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.13';
+export const VERSION = '6.0.14';
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
 // aktif: menu menampilkan "segera hadir" dan TIDAK ada iklan yang
@@ -341,7 +341,7 @@ export function trainCost(level) { return level + 1; }
 // Jeda dihitung PER ATRIBUT: melatih Kekuatan tidak mengunci Pendidikan /
 // Ekonomi. Ditegakkan di server (POST /api/train), UI hanya menampilkan.
 // PENDIDIKAN (Tahap 7): tiap level Pendidikan mempercepat SEMUA latihan.
-// PENDIDIKAN KOTA (v5.7.6, perintah pemilik 28 Nov 2026): Pendidikan sebuah
+// PENDIDIKAN KOTA (v6.0.14, perintah pemilik 28 Nov 2026): Pendidikan sebuah
 // wilayah = RATA-RATA atribut Pendidikan warga yang berdomisili di sana
 // (home_region_id — lihat recomputeRegionEducation di db.js).
 // RUMUS TANPA CAP (koreksi pemilik 28 Nov 2026 21:35 WIB — "kasih jangan
