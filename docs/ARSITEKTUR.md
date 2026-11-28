@@ -694,7 +694,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
-- **Kompresi gzip respons v5.7.12 (28 Nov 2026, poles backend Lane 1):**
+- **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
   middleware `compression` (paket npm `compression` ^1.8.2, threshold
   1 KB default) dipasang paling awal di `createApp()` (src/app.js) —
   semua respons teks > 1 KB dikompres bila klien mengirim
