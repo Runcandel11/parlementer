@@ -494,7 +494,7 @@ async function main() {
   r = await A.get('/api/country');
   check('A di Jakarta (kunjungan): tetap warga Nusantara (kewarganegaraan ikut asal, bukan lokasi)', r.data.country?.name === 'Nusantara' && (r.data.countries || []).length === 1, JSON.stringify(r.data.countries));
 
-  console.log('\n[11b] Chat partai (v5.7.13, Lane 10)');
+  console.log('\n[11b] Chat partai (v5.7.16, Lane 10)');
   // A dirikan partai terbuka (naikkan level + emas via DB tes — pola yang
   // sama seperti [6b]); di akhir subbagian partai dibubarkan + level/emas
   // A dipulihkan supaya subbagian berikut tidak terpengaruh. B dipakai

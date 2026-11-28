@@ -1,4 +1,4 @@
-// Parlementer — tes DOM Chat Partai v5.7.13 (jsdom + server sungguhan).
+// Parlementer — tes DOM Chat Partai v5.7.16 (jsdom + server sungguhan).
 // Membuktikan di API + UI:
 //   (1) anggota bisa kirim + membaca pesan partai (ruangan party_<id>);
 //   (2) bukan anggota TIDAK bisa membaca/mengirim (server 404);
@@ -19,7 +19,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3458);
 const DB_PATH = testDbPath('/tmp/parlementer-party-chat-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.13';
+const EXPECTED_VERSION = '5.7.16';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

@@ -1902,7 +1902,7 @@ export function registerCivic(app) {
 
   // Lencana pesan belum dibaca di tab chat (v5.4.0, ala Parlementum):
   // jumlah pesan di tiap ruangan tab (global / indonesia / wilayah sendiri
-  // / partai sendiri — v5.7.13) yang lebih baru dari terakhir dibaca warga
+  // / partai sendiri — v5.7.16) yang lebih baru dari terakhir dibaca warga
   // — tanpa pesan sendiri dan tanpa pesan dari warga yang diblokir (sama
   // seperti filter daftar chat). Tanpa baris chat_read = belum pernah
   // dibaca → semua pesan dihitung.
@@ -1914,7 +1914,7 @@ export function registerCivic(app) {
       ['indonesia', 'indonesia'],
       ['region_' + req.citizen.region_id, 'wilayah'],
     ];
-    // Chat partai (v5.7.13, Lane 10): ruangan party_<id> hanya bila warga
+    // Chat partai (v5.7.16, Lane 10): ruangan party_<id> hanya bila warga
     // berpartai — lencana pesan belum dibaca ikut tab PARTAI.
     if (req.citizen.party_id) rooms.push(['party_' + req.citizen.party_id, 'partai']);
     const reads = await sql('SELECT room, last_read_at FROM chat_read WHERE citizen_id = ?', [req.citizen.id]);
@@ -1932,12 +1932,12 @@ export function registerCivic(app) {
 
   // Tandai ruangan sudah dibaca (v5.4.0): dipanggil client saat membuka
   // ruangan / saat pesan baru terlihat di bawah. Hanya ruangan tab
-  // (global / indonesia / wilayah / partai sendiri — v5.7.13) — ruangan
+  // (global / indonesia / wilayah / partai sendiri — v5.7.16) — ruangan
   // sidang/perang bukan tab dan tidak punya lencana.
   app.post('/api/chat/read', authRequired, citizenRequired, r(async (req, res) => {
     const room = String(req.body?.room || '');
     const allowed = ['global', 'indonesia', 'region_' + req.citizen.region_id];
-    // Chat partai (v5.7.13, Lane 10): hanya ruangan partainya sendiri.
+    // Chat partai (v5.7.16, Lane 10): hanya ruangan partainya sendiri.
     if (req.citizen.party_id) allowed.push('party_' + req.citizen.party_id);
     if (!allowed.includes(room)) return res.status(400).json({ error: 'Ruangan tidak dikenal.' });
     const now = Date.now();
