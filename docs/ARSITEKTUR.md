@@ -572,6 +572,22 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 
 
 - **Batch V3 v5.7.24 (29 Nov 2026, agen merge #19 — batching pertama, perintah bos optimalisasi):** lane3-frontend-ui (Menu Ekonomi + grup Sosial/Politik) + lane10-social (Chat Partai) digabung dalam satu versi + satu run Actions; tanpa migrasi skema (skema master kini 34 dari vote-IP v5.7.20; batch ini tidak menambah migrasi). Lokal hijau 238 cek (economy-tabs 20, party-chat 26, chat 95, party 32, bottom-nav 29, market 15, remember-login 21). Perbaikan ikut: remember-login-dom.js EXPECTED_VERSION 5.7.17 → 5.7.24 (penyebab CI master merah shard 6); party-chat-dom.js 5.7.16 → 5.7.24. Re-sync #1: master bergerak ke v5.7.20 (vote-IP) saat antre — merge ulang + re-bump 5.7.19 → 5.7.21; cherry-pick fix Festival flake e2e [44] dari v5711 (f43324f). Re-sync #2: master bergerak ke v5.7.22 (UI fluid) — merge ulang + re-bump 5.7.21 → 5.7.24 (5.7.23 diambil v577 atas perintah bos 00:33 WIB); fix Festival diganti versi master b52f422 (otoritatif); economy-tabs-dom.js tunggu server siap (loop retry 10 dtk, bukan sleep 1200 ms — ECONNREFUSED saat VM sibuk). Flake chat-dom (94/1 sekali, re-run 95/95): interval refreshMe 30 dtk bisa mendarat di jeda 6 dtk antara dirikan partai dan render kartu — ME.party terisi, tombol GABUNG disembunyikan dengan benar (guard v5.7.1); perilaku produk benar, tesnya racy sejak v5.7.1.
+- **Harga berkedip di papan pasar v6.0.15 (29 Nov 2026, poles berkelanjutan Lane 2):**
+  harga terbaik tiap komoditas di papan pasar (`#/market` + `#/global`)
+  yang berubah sejak terakhir dilihat berkedip hijau (naik) / merah
+  (turun) 0,6 dtk + panah ▲/▼ dan % perubahan — pola "Price Flash /
+  Tick Highlight" (ui-name-zukan.com/en/item/price-flash; htmlpath.com —
+  Building a Live Financial Ticker UI with SSE). Pembanding disimpan di
+  `Map` sesi klien `lastBestPrice` (kunci `scope:commodityId`, helper
+  `boardPriceHtml` di `public/js/app.js`): render pertama per komoditas
+  polos (belum ada pembanding), render ulang tanpa perubahan tidak
+  berkedip, panah `aria-hidden` (screen reader cukup membaca harga).
+  `prefers-reduced-motion`: animasi dimatikan CSS, panah + warna teks
+  tetap tampil. Murni klien (JS + CSS), tanpa ubah aturan/harga, tanpa
+  migrasi skema. Dicek `test/market-flash-dom.js` (30 cek: CSS, render
+  pertama polos, naik 9→12 ▲ 33,3%, turun 12→6 ▼ 50%, tanpa perubahan
+  polos, reduced-motion) + `market-dom` 15/15 + `gold-delta-dom` 29/29 +
+  `backgrounds-dom` 53/53.
 - **Ticket batch v5.7.18 (28 Nov 2026, saran ronde 17:46 WIB yang diterima):**
   6 saran + 1 investigasi bug. **(1) Profil member partai bisa diklik:**
   nama member di halaman detail partai (`#/parties/<id>`, termasuk ketua

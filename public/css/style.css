@@ -679,6 +679,25 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .board-name-wrap { display: flex; flex-direction: column; min-width: 0; }
 .board-own { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .board-price { font-family: 'Oswald', sans-serif; font-size: 24px; font-weight: 700; color: var(--gold-bright); text-align: right; white-space: nowrap; }
+/* Harga berkedip di papan pasar (v6.0.15 — poles Lane 2): harga terbaik
+   yang berubah sejak terakhir dilihat berkedip hijau (naik) / merah
+   (turun) 0,6 dtk + panah ▲/▼ dan % perubahan (pola "Price Flash /
+   Tick Highlight" — ui-name-zukan.com/en/item/price-flash dan
+   htmlpath.com — Building a Live Financial Ticker UI with SSE).
+   Panah + warna teks dipertahankan sebagai info; yang memudar hanya
+   latar kedipnya. prefers-reduced-motion: tanpa kedip, panah + warna
+   teks tetap tampil (bukan animasi). */
+.price-flash { border-radius: 6px; padding: 1px 6px; }
+.price-flash.price-up { animation: priceFlashUp .6s ease-out; }
+.price-flash.price-down { animation: priceFlashDown .6s ease-out; }
+@keyframes priceFlashUp { 0% { background-color: rgba(34,197,94,.35); } 100% { background-color: transparent; } }
+@keyframes priceFlashDown { 0% { background-color: rgba(239,68,68,.35); } 100% { background-color: transparent; } }
+.price-delta { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.price-flash.price-up .price-delta { color: #4ade80; }
+.price-flash.price-down .price-delta { color: #f87171; }
+@media (prefers-reduced-motion: reduce) {
+  .price-flash { animation: none; }
+}
 .board-count { font-size: 17px; text-align: right; color: var(--text); min-width: 34px; }
 .board-chev { color: var(--muted2); font-size: 16px; text-align: right; }
 .board-row.sel { background: rgba(217,164,65,.07); }

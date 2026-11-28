@@ -43,6 +43,27 @@ let chatSince = 0;
 // dan raft-design.botiverse.build/patterns/conversation).
 const CHAT_GROUP_WINDOW_MS = 60000;
 
+// Harga terbaik terakhir yang dilihat di papan pasar, per scope+komoditas
+// (v6.0.15, Lane 2 — Price Flash / Tick Highlight): render pertama per
+// komoditas tidak berkedip (belum ada pembanding); render berikutnya
+// membandingkan harga baru dengan yang terakhir dilihat. Peta ini hidup
+// selama sesi halaman (tidak disimpan — harga kemarin bukan pembanding
+// yang jujur untuk "baru berubah").
+const lastBestPrice = new Map();
+// Mengembalikan HTML sel harga papan: harga polos, atau harga + panah
+// ▲/▼ dan % perubahan dengan class price-up / price-down (kedip 0,6 dtk
+// via CSS; panah aria-hidden — screen reader cukup membaca harganya).
+function boardPriceHtml(scope, c) {
+  if (c.best == null) return '<span class="board-price">—</span>';
+  const key = scope + ':' + c.id;
+  const prev = lastBestPrice.get(key);
+  lastBestPrice.set(key, c.best);
+  if (prev == null || prev === c.best) return `<span class="board-price">${fmt(c.best, 2)}</span>`;
+  const pct = Math.abs((c.best - prev) / prev * 100);
+  const up = c.best > prev;
+  return `<span class="board-price price-flash ${up ? 'price-up' : 'price-down'}">${fmt(c.best, 2)} <span class="price-delta" aria-hidden="true">${up ? '▲' : '▼'} ${fmt(pct, 1)}%</span></span>`;
+}
+
 // Avatar bulat: foto (data URL) bila ada, huruf awal nama bila tidak.
 const avatarHtml = (avatar, username, size = 40) => avatar
   ? `<img src="${esc(avatar)}" class="avatar-img" style="width:${size}px;height:${size}px" alt="">`
@@ -3383,7 +3404,7 @@ function marketPage(scope) {
         <div class="board-head"><span>Komoditas</span><span>Harga Terbaik</span><span>Penawaran</span><span></span></div>
         ${data.commodities.map((c) => `<button type="button" class="board-row" data-com="${c.id}">
           <span class="board-com"><span class="com-icon">${comIcon(c.name)}</span><span class="board-name-wrap"><span class="board-name">${esc(c.name)}</span><span class="board-own">Milikmu: ${fmt(ownTotal(c.id))}</span></span></span>
-          <span class="board-price">${c.best != null ? fmt(c.best, 2) : '—'}</span>
+          ${boardPriceHtml(scope, c)}
           <span class="board-count">${c.offers}</span>
           <span class="board-chev">›</span></button>`).join('')}
       </div>

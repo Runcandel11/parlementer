@@ -71,6 +71,7 @@
     "test:levelup": "node test/levelup-dom.js",
     "test:parliament-bootstrap": "node test/parliament-bootstrap-dom.js",
     "test:remember-login": "node test/remember-login-dom.js",
+    "test:market-flash": "node test/market-flash-dom.js",
     "test:issues": "node test/issues-dom.js",
     "test:premium-gold": "node test/premium-gold-dom.js",
     "test:no-ads": "node test/no-ads-in-test-mode.js"
