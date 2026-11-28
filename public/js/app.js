@@ -817,6 +817,9 @@ async function showApp() {
   $('#btn-crate').onclick = claimDaily;
   window.addEventListener('hashchange', route);
   route();
+  // v5.7.26: preload gambar latar setelah halaman pertama tampil —
+  // ditunda 1,2 dtk supaya tidak berebut bandwidth dengan load pertama.
+  setTimeout(() => { try { preloadPageBgs(); } catch {} }, 1200);
   maybeShowTutorial();
   maybeShowAnnouncement();
   // Polling hemat (Tahap 5 — lag): saat tab tidak aktif, jangan membebani
@@ -1089,14 +1092,45 @@ const PAGE_BG = {
 };
 // Gambar latar halaman yang sedang tampil (dipakai page() untuk hero).
 let CURRENT_BG = null;
+// v5.7.26 (kedip pindah tab): nama latar yang sedang tampil + timer
+// promosi crossfade. applyPageBg() tidak lagi menyentuh DOM bila latar
+// tujuan sama dengan yang tampil — dan bila berubah, gambar baru masuk
+// lewat lapisan #page-bg-next yang memudar masuk di atas latar lama
+// (bukan ganti mendadak + muat ulang tiap route).
+let currentBgName = null;
+let bgSwapTimer = null;
 function applyPageBg(slug) {
   const name = PAGE_BG[slug] || PAGE_BG[slug.split('/')[0]] || 'city';
   CURRENT_BG = '/img/backgrounds/' + name + '.jpg';
+  if (name === currentBgName) return; // latar sama: jangan sentuh DOM
+  currentBgName = name;
   const el = $('#page-bg');
-  if (el) el.style.backgroundImage = `url('${CURRENT_BG}')`;
+  const next = $('#page-bg-next');
+  if (!el || !next) { if (el) el.style.backgroundImage = `url('${CURRENT_BG}')`; return; }
+  next.style.backgroundImage = `url('${CURRENT_BG}')`;
+  next.classList.add('on');
+  clearTimeout(bgSwapTimer);
+  bgSwapTimer = setTimeout(() => {
+    el.style.backgroundImage = `url('${CURRENT_BG}')`;
+    next.classList.remove('on');
+  }, 400);
+}
+// v5.7.26: muat semua gambar latar sekali di awal (setelah halaman
+// pertama tampil) supaya pindah tab tidak perlu unduh/decode gambar
+// baru — itu yang bikin latar berkedip gelap tiap ganti tab di HP.
+function preloadPageBgs() {
+  try {
+    [...new Set(Object.values(PAGE_BG))].forEach((n) => {
+      const im = new Image();
+      im.src = '/img/backgrounds/' + n + '.jpg';
+    });
+  } catch { /* abaikan — latar tetap dimuat saat dibutuhkan */ }
 }
 // ID publik pemain: PL- + nomor urut 6 digit (mis. PL-000001).
 const pubId = (id) => 'PL-' + String(id).padStart(6, '0');
+// v5.7.26 (kedip pindah tab): animasi masuk halaman hanya di render
+// pertama sesi ini — route berikutnya tampil langsung tanpa fade-in ulang.
+let appRouted = false;
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
   clearChatRetry(); chatNewCount = 0;
@@ -1123,13 +1157,28 @@ function route() {
   const fn = ROUTES[slug] || ROUTES.dashboard;
   // v5.7.4: ganti latar kontekstual tiap pindah halaman.
   applyPageBg(slug);
-  // Skeleton loading (Tahap 3, §7): ganti "Memuat…" polos dengan shimmer
-  // supaya perpindahan halaman terasa instan, bukan kosong.
-  $('#page').innerHTML = `<div role="status" aria-label="Memuat halaman">
+  // v5.7.26: animasi masuk hanya di halaman pertama; pindah tab
+  // berikutnya tanpa pageIn (yang bikin seluruh halaman berkedip tiap
+  // ganti tab karena innerHTML dipasang ulang).
+  if (appRouted) $('#app').classList.add('routed');
+  appRouted = true;
+  // Skeleton loading (Tahap 3, §7) — v5.7.26: skeleton HANYA bila halaman
+  // lama termuat (>200 ms). Sebelumnya skeleton langsung menimpa isi
+  // halaman di tiap route, jadi halaman yang render instan (dashboard)
+  // pun berkedip: isi → shimmer → isi. Sekarang halaman lama tetap
+  // tampil selama menunggu; skeleton muncul hanya bila konten lama
+  // masih terpampang setelah 200 ms (halaman yang await API).
+  const prevHtml = $('#page').innerHTML;
+  const skelTimer = setTimeout(() => {
+    if ($('#page').innerHTML === prevHtml) {
+      $('#page').innerHTML = `<div role="status" aria-label="Memuat halaman">
     <div class="skel skel-h"></div>
     <div class="skel skel-p"></div><div class="skel skel-p"></div>
     <div class="skel skel-p" style="width:60%"></div></div>`;
-  fn(arg).then(() => {
+    }
+  }, 200);
+  Promise.resolve().then(() => fn(arg)).then(() => {
+    clearTimeout(skelTimer);
     // Aksesibilitas (Tahap 3, §7): setelah halaman termuat, fokus ke judul
     // halaman supaya pembaca layar tahu halaman sudah berganti. Chat poll
     // tidak memanggil route(), jadi fokus tidak dicuri saat mengetik.
@@ -1140,6 +1189,7 @@ function route() {
     // begitu sampai di dashboard; di halaman lain tidak dibajak.
     maybeShowTutorial();
   }).catch((e) => {
+    clearTimeout(skelTimer);
     $('#page').innerHTML = `<div class="panel"><h3>Terjadi kesalahan</h3><p class="muted">${esc(e.message)}</p>
       <button class="btn-gold" data-reload="1">Muat Ulang</button></div>`;
   });
