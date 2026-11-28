@@ -1,7 +1,7 @@
 // API kewargaan Parlementer: negara, partai, parlemen, pemilu, perang, pers, chat, DM.
 import { sql, one, run, tx, forUpdate, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, markChronicleDone } from './db.js';
 import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp } from './util.js';
-import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, PARLIAMENT_MAJORITY, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS } from './game.js';
+import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, PARLIAMENT_MAJORITY, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD } from './game.js';
 
 // Ruang chat publik yang selalu ada. Ruang wilayah (region_<id>) bersifat
 // dinamis — divalidasi terpisah di validateRoom (hanya wilayah sendiri).
@@ -18,6 +18,87 @@ export async function notify(citizenId, category, title, content = '') {
 export async function notifyAll(category, title, content = '') {
   await run('INSERT INTO notifications (citizen_id, category, title, content, created_at) SELECT id, ?, ?, ?, ? FROM citizens',
     [category, title, content, Date.now()]);
+}
+
+// --- Deteksi IP voting ganda (v5.7.8) ---
+// IP pemilih diambil dari req.ip — Express `trust proxy: 1` (src/app.js)
+// membuat req.ip = IP asli pemain dari X-Forwarded-For yang diteruskan
+// nginx (VPS) / Render / Vercel. Tanpa itu semua pemain terlihat sebagai
+// 127.0.0.1 (IP proxy) dan deteksi ini akan salah massal.
+function clientIp(req) {
+  return String(req.ip || 'unknown').slice(0, 45);
+}
+// IP yang BISA dipakai deteksi: IP publik saja. Loopback / privat /
+// 'unknown' dilewati — server tidak bisa membedakan pengguna di balik
+// alamat itu (semua klien tes lokal berbagi 127.0.0.1; satu rumah yang
+// berbagi WiFi juga berbagi satu IP publik — lihat risiko di ARSITEKTUR).
+function isDetectableIp(ip) {
+  if (!ip || ip === 'unknown') return false;
+  const v4 = ip.replace(/^::ffff:/, '');
+  if (v4 === '::1') return false;
+  if (/^127\./.test(v4)) return false;
+  if (/^10\./.test(v4) || /^192\.168\./.test(v4) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(v4)) return false;
+  return true;
+}
+
+// Periksa apakah suara/dukungan ini duplikat voting ganda: ada warga LAIN
+// (bukan diri sendiri) dari IP yang sama yang memberi pilihan yang SAMA
+// di pemilu/petisi yang sama. Dipanggil SETELAH suara tercatat — suara
+// selalu dihitung, deteksi tidak pernah menggagalkan vote.
+// Aturan (perintah pemilik 28 Nov 2026 21:36 WIB): pelanggaran PERTAMA
+// per warga = PERINGATAN (notifikasi + tercatat di vote_ip_warnings +
+// log admin_actions); pelanggaran BERIKUTNYA (di pemilu/petisi lain) =
+// BAN (mesin ban yang sudah ada — layar banned + banding tetap bisa).
+// Semua warga yang terlibat dalam duplikat yang terdeteksi diproses
+// (bukan hanya yang terakhir memilih) supaya akun pertama tidak lolos
+// begitu saja. Kegagalan deteksi tidak boleh merusak vote — pemanggil
+// wajib membungkus dengan try/catch.
+async function checkVoteIpFraud({ ip, kind, electionId, choiceCol, choiceVal }) {
+  if (!isDetectableIp(ip)) return { skipped: true };
+  const table = kind === 'vote' ? 'election_votes' : 'election_petitions';
+  const choice = `${kind}:${choiceCol}:${choiceVal}`;
+  const involved = await sql(
+    `SELECT DISTINCT citizen_id FROM ${table} WHERE election_id = ? AND ip = ? AND ${choiceCol} = ?`,
+    [electionId, ip, choiceVal]);
+  if (involved.length < 2) return { duplicate: false };
+  const now = Date.now();
+  const choiceLabel = kind === 'vote'
+    ? `suara ${choiceCol === 'party_id' ? 'partai' : 'kandidat'} ${choiceVal} di pemilu #${electionId}`
+    : `dukungan petisi wilayah ${choiceVal} di pemilu #${electionId}`;
+  const results = [];
+  for (const row of involved) {
+    const citizenId = Number(row.citizen_id);
+    const prior = await one('SELECT COUNT(*) AS n FROM vote_ip_warnings WHERE citizen_id = ?', [citizenId]);
+    const priorCount = Number(prior?.n || 0);
+    if (priorCount === 0) {
+      await tx(async (t) => {
+        await t.run('INSERT INTO vote_ip_warnings (citizen_id, ip, kind, election_id, choice, status, created_at) VALUES (?,?,?,?,?,?,?) RETURNING id',
+          [citizenId, ip, kind, electionId, choice, 'warned', now]);
+        await t.run("INSERT INTO admin_actions (admin_id, target_id, action, detail, created_at) VALUES (?,?,?,?,?) RETURNING id",
+          [0, citizenId, 'vote_fraud_warn', `Peringatan voting ganda (sistem deteksi IP): ${choiceLabel} dari IP ${ip}. Suara tetap dihitung.`, now]);
+      });
+      await notify(citizenId, 'SISTEM', '⚠️ Peringatan: voting dari IP yang sama',
+        `Sistem mendeteksi akun lain dari alamat IP yang sama memberikan ${kind === 'vote' ? 'suara' : 'dukungan petisi'} yang sama denganmu (${choiceLabel}). Suaramu tetap dihitung. Bila terulang, akunmu akan dibanned. Bila kamu bermain sendiri dari jaringan bersama (mis. WiFi keluarga/kantor), pastikan tiap orang memakai akunnya sendiri dan memilih sesuai pilihannya.`);
+      results.push({ citizenId, action: 'warned' });
+    } else {
+      // Pelanggaran berulang → BAN via mesin ban yang sudah ada.
+      const banned = await tx(async (t) => {
+        await t.run('INSERT INTO vote_ip_warnings (citizen_id, ip, kind, election_id, choice, status, created_at) VALUES (?,?,?,?,?,?,?) RETURNING id',
+          [citizenId, ip, kind, electionId, choice, 'banned', now]);
+        const r = await t.run('UPDATE users SET is_banned = 1, banned_reason = ?, banned_at = ? WHERE id = (SELECT user_id FROM citizens WHERE id = ?) AND is_admin = 0 AND is_banned = 0',
+          ['Voting ganda dari IP yang sama (pelanggaran berulang).', now, citizenId]);
+        await t.run("INSERT INTO admin_actions (admin_id, target_id, action, detail, created_at) VALUES (?,?,?,?,?) RETURNING id",
+          [0, citizenId, 'vote_fraud_ban', `Ban otomatis (sistem deteksi IP): pelanggaran voting ganda ke-${priorCount + 1} (${choiceLabel}, IP ${ip}).`, now]);
+        return r.changes > 0;
+      });
+      if (banned) {
+        await notify(citizenId, 'SISTEM', '⛔ Akun dibanned — voting ganda',
+          'Akunmu dibanned karena voting ganda dari IP yang sama terdeteksi berulang kali. Kamu bisa mengajukan banding lewat menu Banding.');
+      }
+      results.push({ citizenId, action: 'banned', newlyBanned: banned });
+    }
+  }
+  return { duplicate: true, results };
 }
 
 // Kekuatan militer warga (Tahap 6): jumlah (qty × power) semua unitnya.
@@ -262,6 +343,22 @@ export function registerCivic(app) {
     const treasuryTx = country
       ? await sql('SELECT * FROM treasury_tx WHERE country_id = ? ORDER BY created_at DESC LIMIT 20', [country.id])
       : [];
+    // Ringkasan arus kas (v5.7.3): pemasukan/pengeluaran per mata uang +
+    // total sumbangan — dijumlah dari tabel treasury_tx YANG SAMA dengan
+    // daftar ARUS KAS (20 terakhir) di bawah, BUKAN dihitung ulang dengan
+    // rumus lain. Saldo tetap dari country.treasury / treasury_usd (satu
+    // sumber dengan tampilan saldo). Baris 'pembubaran' tanpa country_id
+    // tidak masuk (bukan kas negara yang masih ada).
+    const treasurySummary = country ? await one(
+      `SELECT
+        COALESCE(SUM(CASE WHEN currency = 'gold' AND amount > 0 THEN amount ELSE 0 END), 0) AS gold_in,
+        COALESCE(SUM(CASE WHEN currency = 'gold' AND amount < 0 THEN amount ELSE 0 END), 0) AS gold_out,
+        COALESCE(SUM(CASE WHEN currency = 'usd' AND amount > 0 THEN amount ELSE 0 END), 0) AS usd_in,
+        COALESCE(SUM(CASE WHEN currency = 'usd' AND amount < 0 THEN amount ELSE 0 END), 0) AS usd_out,
+        COALESCE(SUM(CASE WHEN kind = 'sumbangan' AND currency = 'gold' THEN amount ELSE 0 END), 0) AS donated_gold,
+        COALESCE(SUM(CASE WHEN kind = 'sumbangan' AND currency = 'usd' THEN amount ELSE 0 END), 0) AS donated_usd,
+        COUNT(*) AS tx_count
+       FROM treasury_tx WHERE country_id = ?`, [country.id]) : null;
     // Usulan unifikasi yang terbuka untuk wilayah pemanggil (bila merdeka).
     const openJoins = myRegion?.country_id ? [] : await sql(
       `SELECT j.*, COALESCE(c.name, 'Belum Dinamai') AS country_name FROM country_joins j JOIN country c ON c.id = j.country_id
@@ -271,6 +368,13 @@ export function registerCivic(app) {
       ? await sql('SELECT join_id, vote FROM country_join_votes WHERE citizen_id = ? AND join_id IN (' + openJoins.map(() => '?').join(',') + ')', [req.citizen.id, ...openJoins.map((j) => j.id)])
       : [];
     const par = await parliamentStatus();
+    // Pemilu berikutnya (v5.7.5): satu sumber jadwal — baris scheduled/open
+    // paling awal dari tabel elections negara pemanggil (dipakai halaman
+    // Negara "Pemilu Berikutnya" + halaman Parlemen; halaman Pemilu sudah
+    // menampilkan opens_at tiap pemilu + panel petisi).
+    const nextElection = country ? await one(
+      "SELECT id, type, status, opens_at FROM elections WHERE country_id = ? AND status IN ('scheduled','open') ORDER BY opens_at ASC LIMIT 1",
+      [country.id]) : null;
     // Barang yang bisa disumbangkan (v4.6.0): inventaris tier 1 pemanggil
     // (nama + jumlah) — dipakai dropdown sumbangan bahan di halaman Negara.
     const myDonateItems = await sql(
@@ -294,7 +398,7 @@ export function registerCivic(app) {
       countries: countries.map((c) => ({ ...countrySummary(c), region_count: Number(c.region_count), citizen_count: Number(c.citizen_count), president_name: c.president_name || 'Kosong', president_title: systemDef(c.system).presidentTitle })),
       president: president?.username || 'Kosong',
       presidentTitle: country ? systemDef(country.system).presidentTitle : 'Presiden',
-      ministers, memberRegions, wars, treasuryTx, openJoins,
+      ministers, memberRegions, wars, treasuryTx, treasurySummary, openJoins,
       alliances: alliances.map((a) => ({ id: a.id, otherId: a.other_id, otherName: a.other_name || COUNTRY_NAME_PLACEHOLDER, status: a.status, outgoing: a.proposer_id === req.citizen.id })),
       myDonateItems: myDonateItems.map((i) => ({ name: i.name, qty: Number(i.qty) })),
       myJoinVotes: Object.fromEntries(myJoinVotes.map((v) => [v.join_id, v.vote])),
@@ -305,6 +409,7 @@ export function registerCivic(app) {
       mobilizationUntil: Number(country?.mobilization_until) || 0,
       holidayAt: Number(country?.holiday_at) || 0,
       parliamentOpen: par.open, parliamentOpensAt: par.opensAt,
+      nextElection: nextElection ? { id: nextElection.id, type: nextElection.type, status: nextElection.status, opensAt: Number(nextElection.opens_at) } : null,
       // Aturan pembentukan negara + unifikasi (ditampilkan di halaman
       // Negara — pemilik yang menetapkan, bisa diubah).
       formationRules: {
@@ -402,8 +507,8 @@ export function registerCivic(app) {
   // sistem dipilih saat mendirikan. Pendiri BUKAN otomatis presiden —
   // presiden dipilih lewat pemilu (nominasi kepala partai). Pemilu pertama
   // dijadwalkan otomatis: presiden 7 hari setelah didirikan; parlemen
-  // paling cepat saat parlemen dibuka (28 Nov 2026 20:00 WIB) atau 3 hari
-  // setelah didirikan (bila didirikan sesudah parlemen dibuka).
+  // paling cepat saat parlemen dibuka (28 Nov 2026 20:00 WIB) atau langsung
+  // saat didirikan (bila didirikan sesudah parlemen dibuka) — v5.7.5.
   app.post('/api/countries', authRequired, citizenRequired, r(async (req, res) => {
     const { ideology, system } = req.body || {};
     const c = req.citizen;
@@ -429,11 +534,14 @@ export function registerCivic(app) {
       const upd = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [COUNTRY_FORM_COST_GOLD, c.id, COUNTRY_FORM_COST_GOLD]);
       if (!upd.changes) throw Object.assign(new Error(`Mendirikan negara butuh ${COUNTRY_FORM_COST_GOLD} emas.`), { status: 400 });
       await t.run("UPDATE regions SET country_id = ?, controller = 'negara', controller_id = ? WHERE id = ?", [ins.id, ins.id, reg.id]);
-      // Jadwalkan pemilu pertama negara ini.
+      // Jadwalkan pemilu pertama negara ini. Presiden +7 hari (by design).
+      // Parlemen pertama v5.7.5: langsung max(parOpensAt, now) — bukan
+      // +3 hari lagi — supaya pemilu parlemen pertama bisa dibuka begitu
+      // parlemen buka + petisi terpenuhi (aturan pemilik 28 Nov 2026).
       const presOpens = now + PRESIDENT_ELECTION_DELAY_DAYS * DAY_MS;
       await t.run("INSERT INTO elections (type, status, opens_at, closes_at, country_id, created_at) VALUES ('president','scheduled',?,?,?,?) RETURNING id",
         [presOpens, presOpens + ELECTION_VOTE_MS, ins.id, now]);
-      const parOpens = Math.max(await getParliamentOpensAt(), now + PARLIAMENT_ELECTION_DELAY_DAYS * DAY_MS);
+      const parOpens = Math.max(await getParliamentOpensAt(), now);
       await t.run("INSERT INTO elections (type, status, opens_at, closes_at, country_id, created_at) VALUES ('parliament','scheduled',?,?,?,?) RETURNING id",
         [parOpens, parOpens + ELECTION_VOTE_MS, ins.id, now]);
       return ins.id;
@@ -576,6 +684,11 @@ export function registerCivic(app) {
     const country = await getMyCountry({ one }, req.citizen);
     if (!country) return res.status(400).json({ error: 'Kamu belum bernegara.' });
     if (ministerRole(country, req.citizen.id) !== 'economy') return res.status(403).json({ error: 'Hanya Menteri Ekonomi yang bisa mengusulkan anggaran.' });
+    // v5.7.5 (aturan pemilik 28 Nov 2026, audit pengusulan): anggaran
+    // divoting parlemen, jadi pengusulnya pun harus anggota parlemen —
+    // Menteri Ekonomi yang bukan MP tidak bisa mengusulkan (presiden bisa
+    // mengangkat MP jadi Menteri Ekonomi bila ingin mengusulkan anggaran).
+    if (!await isMpCitizen(req.citizen)) return res.status(403).json({ error: 'Hanya anggota parlemen yang bisa mengusulkan anggaran. Partaimu belum punya kursi.' });
     if (!BUDGET_KINDS[kind]) return res.status(400).json({ error: 'Jenis anggaran tidak dikenal.' });
     const amt = Math.floor(Number(amount));
     if (!Number.isFinite(amt) || amt < 50 || amt > 500) return res.status(400).json({ error: 'Jumlah anggaran 50–500 emas.' });
@@ -838,12 +951,18 @@ export function registerCivic(app) {
     if (!p) return res.status(404).json({ error: 'Partai tidak ditemukan.' });
     const myCountry = await getMyCountry({ one }, req.citizen);
     const seatsRow = await one('SELECT seats FROM party_seats WHERE party_id = ? AND country_id = ?', [p.id, myCountry?.id || -1]);
-    const members = await sql(
-      `SELECT pm.citizen_id, pm.role, pm.region_id, pm.joined_at, u.username FROM party_members pm
+    // is_mp (v5.7.3): anggota adalah anggota parlemen bila partainya
+    // punya kursi di parlemen NEGARANYA (kewarganegaraan = wilayah asal)
+    // — rumus yang sama seperti isMpCitizen(), per member.
+    const members = (await sql(
+      `SELECT pm.citizen_id, pm.role, pm.region_id, pm.joined_at, u.username,
+        EXISTS (SELECT 1 FROM party_seats ps JOIN regions r2 ON r2.country_id = ps.country_id
+                WHERE ps.party_id = pm.party_id AND r2.id = c.home_region_id AND ps.seats > 0) AS is_mp
+       FROM party_members pm
        JOIN citizens c ON c.id = pm.citizen_id JOIN users u ON u.id = c.user_id
        WHERE pm.party_id = ? AND pm.role IN ('leader','secretary','member')
        ORDER BY CASE pm.role WHEN 'leader' THEN 0 WHEN 'secretary' THEN 1 ELSE 2 END, u.username`,
-      [p.id]);
+      [p.id])).map((m) => ({ ...m, is_mp: !!Number(m.is_mp) }));
     const myRole = await partyRoleOf(p.id, req.citizen.id);
     const pending = (myRole === 'leader' || myRole === 'secretary') ? await sql(
       `SELECT pm.citizen_id, pm.region_id, pm.joined_at, u.username FROM party_members pm
@@ -1047,6 +1166,41 @@ export function registerCivic(app) {
     res.json({ ok: true });
   }));
 
+  // Ganti nama + singkatan partai (v5.7.3, saran tiket ronde 17:46 WIB) —
+  // HANYA ketua (server-enforced). Biaya 50 emas per perubahan (satu
+  // panggilan = satu perubahan, nama dan/atau singkatan sekaligus).
+  // Validasi SAMA seperti pendirian partai (nama 3–40 karakter;
+  // singkatan 2–6 huruf kapital/angka; nama/singkatan unik di antara
+  // SEMUA partai kecuali partai sendiri). Atomik: kunci baris warga +
+  // potong emas bersyarat + update partai dalam satu tx; saldo kurang →
+  // gagal, nama tidak berubah. Anggota diberi notifikasi (nama partai
+  // mereka berubah).
+  app.post('/api/parties/:id/rename', authRequired, citizenRequired, r(async (req, res) => {
+    const p = await one('SELECT * FROM parties WHERE id = ?', [req.params.id]);
+    if (!p) return res.status(404).json({ error: 'Partai tidak ditemukan.' });
+    if (p.leader_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya ketua partai yang bisa mengganti nama partai.' });
+    const { name, tag } = req.body || {};
+    const newName = typeof name === 'string' ? name.trim() : p.name;
+    const newTag = typeof tag === 'string' ? tag.trim().toUpperCase() : p.tag;
+    if (newName === p.name && newTag === p.tag) return res.status(400).json({ error: 'Tidak ada perubahan nama atau singkatan.' });
+    if (!newName || newName.length < 3 || newName.length > 40) return res.status(400).json({ error: 'Nama partai 3–40 karakter.' });
+    if (!newTag || !/^[A-Z0-9]{2,6}$/.test(newTag)) return res.status(400).json({ error: 'Singkatan partai 2–6 huruf kapital/angka.' });
+    const taken = await one('SELECT id FROM parties WHERE (name = ? OR tag = ?) AND id <> ?', [newName, newTag, p.id]);
+    if (taken) return res.status(400).json({ error: 'Nama atau singkatan partai sudah dipakai.' });
+    await tx(async (t) => {
+      await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
+      const upd = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [PARTY_RENAME_COST_GOLD, req.citizen.id, PARTY_RENAME_COST_GOLD]);
+      if (!upd.changes) throw Object.assign(new Error('Ganti nama partai butuh 50 emas.'), { status: 400 });
+      await t.run('UPDATE parties SET name = ?, tag = ? WHERE id = ?', [newName, newTag, p.id]);
+    });
+    const members = await sql('SELECT citizen_id FROM party_members WHERE party_id = ?', [p.id]);
+    for (const m of members) {
+      if (m.citizen_id === req.citizen.id) continue;
+      await notify(m.citizen_id, 'PARTAI', 'Nama partai diubah', `Ketua mengganti nama partai ${p.name} menjadi ${newName} [${newTag}].`);
+    }
+    res.json({ ok: true, name: newName, tag: newTag, cost: PARTY_RENAME_COST_GOLD });
+  }));
+
   // ---------- PARLEMEN ----------
   // Parlemen dibuka 28 Nov 2026 20:00 WIB (lihat parliamentStatus). Sebelum dibuka:
   // parliamentOpen=false + parliamentOpensAt — frontend menampilkan
@@ -1058,7 +1212,21 @@ export function registerCivic(app) {
     const country = await getMyCountry({ one }, c);
     const countryId = country?.id || -1;
     const seats = await one('SELECT COALESCE(SUM(seats),0) AS n FROM party_seats WHERE country_id = ?', [countryId]);
+    // v5.7.3 — Diagram hemicycle parlemen: alokasi kursi PER PARTAI di
+    // negara ini (party_seats), untuk diwarnai per partai di frontend.
+    // Hanya partai yang punya kursi (> 0), urut kursi terbanyak dulu.
+    const partySeats = await sql(
+      `SELECT p.id, p.name, ps.seats FROM party_seats ps
+       JOIN parties p ON p.id = ps.party_id
+       WHERE ps.country_id = ? AND ps.seats > 0
+       ORDER BY ps.seats DESC, p.name ASC`,
+      [countryId]);
     const isMp = await isMpCitizen(c);
+    // Pemilu berikutnya (v5.7.5): sumber yang sama dengan /api/country.
+    const nextElectionRow = country ? await one(
+      "SELECT id, type, status, opens_at FROM elections WHERE country_id = ? AND status IN ('scheduled','open') ORDER BY opens_at ASC LIMIT 1",
+      [country.id]) : null;
+    const nextElection = nextElectionRow ? { id: nextElectionRow.id, type: nextElectionRow.type, status: nextElectionRow.status, opensAt: Number(nextElectionRow.opens_at) } : null;
     const laws = await sql(
       `SELECT l.*, u.username AS proposer_name FROM laws l
        JOIN citizens cc ON cc.id = l.proposer_id JOIN users u ON u.id = cc.user_id
@@ -1099,7 +1267,9 @@ export function registerCivic(app) {
     // negara: pajak 0%, upah ×1, perjalanan 1 tiket.
     res.json({
       totalSeats: 60, filledSeats: Number(seats.n), majority: 31, isMp,
+      partySeats: partySeats.map((ps) => ({ id: ps.id, name: ps.name, seats: Number(ps.seats) })),
       parliamentOpen: par.open, parliamentOpensAt: par.opensAt,
+      nextElection,
       country: countrySummary(country),
       laws, myVotes: Object.fromEntries(myVotes.map((v) => [v.law_id, v.vote])),
       budgets, myBudgetVotes: Object.fromEntries(myBudgetVotes.map((v) => [v.budget_id, v.vote])),
@@ -1123,6 +1293,9 @@ export function registerCivic(app) {
     if (!par.open) return res.status(403).json({ error: parliamentLockedError(par.opensAt) });
     const country = await getMyCountry({ one }, c);
     if (!country) return res.status(400).json({ error: 'Kamu belum bernegara — dirikan negara atau gabung lewat unifikasi dulu.' });
+    // v5.7.5 (aturan pemilik 28 Nov 2026): HANYA anggota parlemen yang
+    // bisa mengusulkan UU — warga biasa (Level 5+) tidak lagi bisa.
+    if (!await isMpCitizen(c)) return res.status(403).json({ error: 'Hanya anggota parlemen yang bisa mengusulkan UU. Partaimu belum punya kursi.' });
     if (c.level < 5) return res.status(400).json({ error: 'Mengusulkan UU butuh Level 5.' });
     if (!title || title.length < 5 || title.length > 120) return res.status(400).json({ error: 'Judul UU 5–120 karakter.' });
     if (!content || content.length < 10) return res.status(400).json({ error: 'Isi UU minimal 10 karakter.' });
@@ -1197,6 +1370,9 @@ export function registerCivic(app) {
     const c = req.citizen;
     const country = await getMyCountry({ one }, c);
     if (!country) return res.status(400).json({ error: 'Kamu belum bernegara — dirikan negara atau gabung lewat unifikasi dulu.' });
+    // v5.7.5 (aturan pemilik 28 Nov 2026): HANYA anggota parlemen yang
+    // bisa mengusulkan mosi perang.
+    if (!await isMpCitizen(c)) return res.status(403).json({ error: 'Hanya anggota parlemen yang bisa mengusulkan mosi perang. Partaimu belum punya kursi.' });
     if (c.level < 5) return res.status(400).json({ error: 'Mengusulkan mosi perang butuh Level 5.' });
     const region = await one('SELECT * FROM regions WHERE id = ?', [region_id]);
     if (!region) return res.status(404).json({ error: 'Wilayah tidak ditemukan.' });
@@ -1253,6 +1429,9 @@ export function registerCivic(app) {
     const c = req.citizen;
     const country = await getMyCountry({ one }, c);
     if (!country) return res.status(400).json({ error: 'Kamu belum bernegara — dirikan negara atau gabung lewat unifikasi dulu.' });
+    // v5.7.5 (aturan pemilik 28 Nov 2026): HANYA anggota parlemen yang
+    // bisa mengusulkan nama negara.
+    if (!await isMpCitizen(c)) return res.status(403).json({ error: 'Hanya anggota parlemen yang bisa mengusulkan nama negara. Partaimu belum punya kursi.' });
     if (c.level < 5) return res.status(400).json({ error: 'Mengusulkan nama negara butuh Level 5.' });
     const cleanName = String(name || '').trim();
     if (!cleanName || cleanName.length < COUNTRY_NAME_MIN || cleanName.length > COUNTRY_NAME_MAX) return res.status(400).json({ error: `Nama negara ${COUNTRY_NAME_MIN}–${COUNTRY_NAME_MAX} karakter.` });
@@ -1340,9 +1519,11 @@ export function registerCivic(app) {
 
   // ---------- PEMILU ----------
   // Pemilu per NEGARA (redesain dunia): warga hanya melihat + memilih di
-  // pemilu negaranya sendiri. Parlemen dipilih rakyat (vote Level 5 + 3
-  // hari jadi warga); presiden dipilih rakyat — KECUALI di sistem
-  // Parlementer, presiden dipilih hanya oleh anggota parlemen.
+  // pemilu negaranya sendiri. Parlemen dipilih rakyat; presiden dipilih
+  // rakyat — KECUALI di sistem Parlementer, presiden dipilih hanya oleh
+  // anggota parlemen. Hak pilih (v5.7.8): SEMUA warga bisa memilih,
+  // termasuk Level 1, tanpa syarat umur akun — anti-curang diganti
+  // sistem deteksi IP (lihat checkVoteIpFraud).
   app.get('/api/elections', authRequired, citizenRequired, r(async (req, res) => {
     const myCountry = await getMyCountry({ one }, req.citizen);
     const current = myCountry
@@ -1368,7 +1549,7 @@ export function registerCivic(app) {
       }
       out.push({ ...e, candidates: cands, parties, myVote: myVote || null, winner: winner?.username || null });
     }
-    const canVote = req.citizen.level >= 5 && (Date.now() - req.citizen.created_at) >= ELECTION_VOTE_MIN_AGE_MS;
+    const canVote = true;
     res.json({ elections: out, canVote, country: countrySummary(myCountry) });
   }));
 
@@ -1427,8 +1608,6 @@ export function registerCivic(app) {
     const e = await one("SELECT * FROM elections WHERE id = ? AND status = 'open'", [req.params.id]);
     if (!e) return res.status(404).json({ error: 'Pemilu yang sedang dibuka tidak ditemukan.' });
     const c = req.citizen;
-    if (c.level < 5) return res.status(400).json({ error: 'Hak pilih mulai Level 5.' });
-    if (Date.now() - c.created_at < ELECTION_VOTE_MIN_AGE_MS) return res.status(400).json({ error: 'Warga baru bisa memilih setelah 3 hari menjadi warga.' });
     const myCountry = await getMyCountry({ one }, c);
     if (!myCountry || e.country_id !== myCountry.id) return res.status(403).json({ error: 'Pemilu ini bukan dari negaramu.' });
     // Sistem Parlementer: pemilu presiden hanya dipilih anggota parlemen.
@@ -1444,29 +1623,34 @@ export function registerCivic(app) {
       const reg = await one('SELECT * FROM election_candidates WHERE election_id = ? AND party_id = ?', [e.id, party_id]);
       if (!reg) return res.status(404).json({ error: 'Partai ini tidak terdaftar di pemilu ini.' });
       await tx(async (t) => {
-        const ins = await t.run('INSERT INTO election_votes (election_id, citizen_id, candidate_id, party_id) VALUES (?,?,NULL,?) ON CONFLICT DO NOTHING RETURNING election_id', [e.id, c.id, party_id]);
+        const ins = await t.run('INSERT INTO election_votes (election_id, citizen_id, candidate_id, party_id, ip) VALUES (?,?,NULL,?,?) ON CONFLICT DO NOTHING RETURNING election_id', [e.id, c.id, party_id, clientIp(req)]);
         if (!ins.changes) throw Object.assign(new Error('Kamu sudah memilih di pemilu ini.'), { status: 400 });
         await t.run('UPDATE election_candidates SET votes = votes + 1 WHERE election_id = ? AND party_id = ?', [e.id, party_id]);
       });
       await chronicleDone(c, 'vote');
+      // Deteksi IP (v5.7.8): suara tetap dihitung; deteksi tidak pernah
+      // menggagalkan vote — kegagalan di sini ditelan supaya vote aman.
+      try { await checkVoteIpFraud({ ip: clientIp(req), kind: 'vote', electionId: e.id, choiceCol: 'party_id', choiceVal: party_id }); } catch (err) { console.error('[deteksi-ip] gagal:', err.message); }
       return res.json({ ok: true });
     }
     const cand = await one('SELECT * FROM election_candidates WHERE election_id = ? AND citizen_id = ?', [e.id, candidate_id]);
     if (!cand) return res.status(404).json({ error: 'Kandidat tidak ditemukan.' });
     // Atomik: INSERT ... ON CONFLICT DO NOTHING + hitung suara di dalam tx.
     await tx(async (t) => {
-      const ins = await t.run('INSERT INTO election_votes (election_id, citizen_id, candidate_id) VALUES (?,?,?) ON CONFLICT DO NOTHING RETURNING election_id', [e.id, c.id, candidate_id]);
+      const ins = await t.run('INSERT INTO election_votes (election_id, citizen_id, candidate_id, ip) VALUES (?,?,?,?) ON CONFLICT DO NOTHING RETURNING election_id', [e.id, c.id, candidate_id, clientIp(req)]);
       if (!ins.changes) throw Object.assign(new Error('Kamu sudah memilih di pemilu ini.'), { status: 400 });
       await t.run('UPDATE election_candidates SET votes = votes + 1 WHERE election_id = ? AND citizen_id = ?', [e.id, candidate_id]);
     });
     await chronicleDone(c, 'vote');
+    try { await checkVoteIpFraud({ ip: clientIp(req), kind: 'vote', electionId: e.id, choiceCol: 'candidate_id', choiceVal: candidate_id }); } catch (err) { console.error('[deteksi-ip] gagal:', err.message); }
     res.json({ ok: true });
   }));
 
   // ---------- PETISI PEMBUKA PEMILU PARLEMEN (v5.7.0, Tugas 6) ----------
   // Pemilu parlemen HANYA dibuka bila MASING-MASING wilayah di negara itu
   // punya minimal 5 warga pendukung (PARLIAMENT_PETITION_PER_REGION).
-  // Syarat mendukung = syarat memilih (Level >= 5 + usia akun >= 3 hari).
+  // Syarat mendukung (v5.7.8) = semua warga, termasuk Level 1, tanpa
+  // syarat umur akun — sama seperti hak pilih. Anti-curang lewat deteksi IP.
   // Petisi berlaku per siklus pemilu — pemilu baru butuh petisi baru.
   app.get('/api/elections/:id/petition', authRequired, citizenRequired, r(async (req, res) => {
     const e = await one('SELECT * FROM elections WHERE id = ?', [req.params.id]);
@@ -1496,19 +1680,18 @@ export function registerCivic(app) {
     if (e.type !== 'parliament') return res.status(400).json({ error: 'Petisi hanya berlaku untuk pemilu parlemen.' });
     if (e.status !== 'scheduled') return res.status(400).json({ error: e.status === 'open' ? 'Pemilu parlemen ini sudah dibuka — petisi tidak lagi diperlukan.' : 'Pemilu ini sudah ditutup.' });
     const c = req.citizen;
-    if (c.level < 5) return res.status(400).json({ error: 'Mendukung petisi butuh Level 5 (sama seperti hak pilih).' });
-    if (Date.now() - c.created_at < ELECTION_VOTE_MIN_AGE_MS) return res.status(400).json({ error: 'Warga baru bisa mendukung petisi setelah 3 hari menjadi warga.' });
     const myCountry = await getMyCountry({ one }, c);
     if (!myCountry || e.country_id !== myCountry.id) return res.status(403).json({ error: 'Pemilu ini bukan dari negaramu.' });
     const region = await one('SELECT id, name FROM regions WHERE id = ? AND country_id = ?', [c.home_region_id, myCountry.id]);
     if (!region) return res.status(400).json({ error: 'Wilayah asalmu bukan bagian dari negaramu.' });
-    const ins = await run('INSERT INTO election_petitions (election_id, region_id, citizen_id, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING RETURNING election_id',
-      [e.id, region.id, c.id, Date.now()]);
+    const ins = await run('INSERT INTO election_petitions (election_id, region_id, citizen_id, created_at, ip) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING election_id',
+      [e.id, region.id, c.id, Date.now(), clientIp(req)]);
     if (!ins.changes) return res.status(400).json({ error: 'Kamu sudah mendukung petisi pemilu ini.' });
     const row = await one(
       `SELECT COUNT(*) AS n FROM election_petitions ep JOIN citizens c2 ON c2.id = ep.citizen_id AND c2.home_region_id = ep.region_id
        WHERE ep.election_id = ? AND ep.region_id = ?`, [e.id, region.id]);
     const count = row?.n || 0;
+    try { await checkVoteIpFraud({ ip: clientIp(req), kind: 'petition', electionId: e.id, choiceCol: 'region_id', choiceVal: region.id }); } catch (err) { console.error('[deteksi-ip] gagal:', err.message); }
     res.json({ ok: true, regionId: region.id, regionName: region.name, count, needed: PARLIAMENT_PETITION_PER_REGION, met: count >= PARLIAMENT_PETITION_PER_REGION });
   }));
 
