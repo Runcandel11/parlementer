@@ -534,7 +534,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   1795870800000 (pola [28e]); cek hardcode "terkunci" sebelumnya kedaluwarsa
   begitu jam buka parlemen (28 Nov 2026 20:00 WIB) lewat dan sempat
   menggagalkan e2e 20:09 WIB.
-- **Ringkasan Analitik Panel Admin v5.7.8 (28 Nov 2026, Lane 15 — poles
+- **Ringkasan Analitik Panel Admin v5.7.9 (28 Nov 2026, Lane 15 — poles
   berkelanjutan, antrean kosong):** Panel Admin selama ini langsung daftar
   pemain + log — tidak ada gambaran sekilas. Kini ada panel 📊 RINGKASAN di
   atas daftar: 6 kartu KPI (Total Pemain, Baru Hari Ini, Premium Aktif,
