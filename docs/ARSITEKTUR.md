@@ -585,8 +585,30 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   bilah 0%, aria progressbar, baris dinamis tanpa tanggal kedaluwarsa);
   cek lama yang menegaskan tanggal hardcode itu ikut diubah karena
   batch ini mengubah barisnya.
-- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai
-  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
+- **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
+  Halvorsen, poles berkelanjutan; antrean Lane 10 kosong):** chat + DM
+  kini mengelompokkan pesan beruntun ala WhatsApp/Discord/Telegram
+  (rujukan: ethora.com/blog/chat-app-ui-ux-design — "Messages from the
+  same sender within ~60 seconds form a single visual cluster: one avatar,
+  one timestamp, no repeated name labels" — dan
+  raft-design.botiverse.build/patterns/conversation — "Merge consecutive
+  messages from the same sender... Only the first row of a group shows the
+  avatar and the name line"). Mekanisme: `CHAT_GROUP_WINDOW_MS = 60000`
+  di `public/js/app.js`; `renderChatRoom` membandingkan elemen `.msg`
+  terakhir (dataset `citizenId` + `createdAt` — bekerja lintas polling
+  5 detik) dan `ROUTES.messages` membandingkan `from_id` + `created_at`
+  pesan sebelumnya; pesan lanjutan dapat kelas `msg-continued` (CSS:
+  avatar `visibility: hidden` — ruang 48px dipertahankan supaya gelembung
+  sejajar — baris nama `display: none`, jarak rapat, jam per pesan tetap
+  ada via `title` pada gelembungnya). Tanpa migrasi skema, tanpa ubah API
+  (murni klien). Yang TIDAK ikut: thread banding/appeal admin (bukan chat
+  sosial). Dicek `test/chat-dom.js` 90/90 (8 cek baru [C2]/[J2]/[K2]:
+  32/33 pesan beruntun jadi lanjutan, pesan pertama utuh, jam di title,
+  CSS ada, pengirim lain memutus giliran, DM 3 pesan — balasan kedua
+  lanjutan). Catatan tes: [J2] sempat gagal karena race `route()` ganda
+  di [J] (daftar tampak kosong — pola yang sama sudah didokumentasikan di
+  komentar [G]); diperbaiki dengan navigasi ulang via hash saja.
+- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
   penanda sama sekali. **`level5`:** ditandai di `addXp` (src/api-core.js)
   saat warga pertama kali melewati level 5 (`level lama < 5 && level baru
   >= 5` — `>=`, bukan `==`, karena satu addXp bisa melompati level) +
