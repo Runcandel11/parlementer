@@ -817,7 +817,7 @@ async function showApp() {
   $('#btn-crate').onclick = claimDaily;
   window.addEventListener('hashchange', route);
   route();
-  // v5.7.26: preload gambar latar setelah halaman pertama tampil —
+  // v5.7.27: preload gambar latar setelah halaman pertama tampil —
   // ditunda 1,2 dtk supaya tidak berebut bandwidth dengan load pertama.
   setTimeout(() => { try { preloadPageBgs(); } catch {} }, 1200);
   maybeShowTutorial();
@@ -1092,7 +1092,7 @@ const PAGE_BG = {
 };
 // Gambar latar halaman yang sedang tampil (dipakai page() untuk hero).
 let CURRENT_BG = null;
-// v5.7.26 (kedip pindah tab): nama latar yang sedang tampil + timer
+// v5.7.27 (kedip pindah tab): nama latar yang sedang tampil + timer
 // promosi crossfade. applyPageBg() tidak lagi menyentuh DOM bila latar
 // tujuan sama dengan yang tampil — dan bila berubah, gambar baru masuk
 // lewat lapisan #page-bg-next yang memudar masuk di atas latar lama
@@ -1115,7 +1115,7 @@ function applyPageBg(slug) {
     next.classList.remove('on');
   }, 400);
 }
-// v5.7.26: muat semua gambar latar sekali di awal (setelah halaman
+// v5.7.27: muat semua gambar latar sekali di awal (setelah halaman
 // pertama tampil) supaya pindah tab tidak perlu unduh/decode gambar
 // baru — itu yang bikin latar berkedip gelap tiap ganti tab di HP.
 function preloadPageBgs() {
@@ -1128,7 +1128,7 @@ function preloadPageBgs() {
 }
 // ID publik pemain: PL- + nomor urut 6 digit (mis. PL-000001).
 const pubId = (id) => 'PL-' + String(id).padStart(6, '0');
-// v5.7.26 (kedip pindah tab): animasi masuk halaman hanya di render
+// v5.7.27 (kedip pindah tab): animasi masuk halaman hanya di render
 // pertama sesi ini — route berikutnya tampil langsung tanpa fade-in ulang.
 let appRouted = false;
 function route() {
@@ -1157,12 +1157,12 @@ function route() {
   const fn = ROUTES[slug] || ROUTES.dashboard;
   // v5.7.4: ganti latar kontekstual tiap pindah halaman.
   applyPageBg(slug);
-  // v5.7.26: animasi masuk hanya di halaman pertama; pindah tab
+  // v5.7.27: animasi masuk hanya di halaman pertama; pindah tab
   // berikutnya tanpa pageIn (yang bikin seluruh halaman berkedip tiap
   // ganti tab karena innerHTML dipasang ulang).
   if (appRouted) $('#app').classList.add('routed');
   appRouted = true;
-  // Skeleton loading (Tahap 3, §7) — v5.7.26: skeleton HANYA bila halaman
+  // Skeleton loading (Tahap 3, §7) — v5.7.27: skeleton HANYA bila halaman
   // lama termuat (>200 ms). Sebelumnya skeleton langsung menimpa isi
   // halaman di tiap route, jadi halaman yang render instan (dashboard)
   // pun berkedip: isi → shimmer → isi. Sekarang halaman lama tetap

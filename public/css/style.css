@@ -492,7 +492,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
    terjebak stacking context. Tanpa parallax/animasi berat (ringan di HP). */
 #page-bg { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; background-repeat: no-repeat; pointer-events: none; }
 #page-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.86), rgba(7,11,20,.70) 35%, rgba(7,11,20,.84)); }
-/* v5.7.26 (kedip pindah tab): lapisan crossfade latar halaman. Gambar
+/* v5.7.27 (kedip pindah tab): lapisan crossfade latar halaman. Gambar
    baru dipasang di #page-bg-next lalu memudar masuk (opacity saja,
    .35 dtk) di atas latar lama; setelah selesai, gambar dipromosikan ke
    #page-bg dan lapisan ini disembunyikan lagi. Tanpa ini, ganti
@@ -513,7 +513,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .page-hero { box-shadow: none; } }
 .page > * { animation: pageIn var(--motion-hover) ease; }
 @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } }
-/* v5.7.26: animasi masuk halaman hanya di render pertama sesi
+/* v5.7.27: animasi masuk halaman hanya di render pertama sesi
    (route() menambah class 'routed' di #app mulai pindah tab ke-2) —
    sebelumnya .page > * beranimasi di SETIAP mount, jadi seluruh halaman
    berkedip/fade-in tiap ganti tab. */
@@ -537,7 +537,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   .page > *, .modal-card, .toast, .auth-view::before { animation: none; }
   .btn-gold, .btn-ghost, .btn-danger, .hud-icon, .nav-item, .tab, .card, .offer-card, .bar > i, .energy-segs i { transition: none; }
-  /* v5.7.26: crossfade latar langsung ganti (tanpa transisi opacity). */
+  /* v5.7.27: crossfade latar langsung ganti (tanpa transisi opacity). */
   #page-bg-next { transition: none; }
   /* v5.7.5: matikan juga animasi baru (denyut KAMU, rute, modal, perang). */
   .modal, .map-you-ring, .map-dest-ring, .map-route, .map-tile.mine .mt-dot, .map-war .map-region { animation: none; }
