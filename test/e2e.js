@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { ONLINE_WINDOW_MS, isOnline, formatLastSeenId, onlineStatus } from '../src/game.js';
+import { ONLINE_WINDOW_MS, isOnline, formatLastSeenId, onlineStatus, xpForLevel } from '../src/game.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -2939,12 +2939,19 @@ async function main() {
   check('Event hari 8: Festival Rakyat (XP shift +50%)', r.data.worldEvent?.key === 'festival', JSON.stringify(r.data.worldEvent));
   setEnergyO(m1Id, 100);
   dbS6.prepare('UPDATE citizens SET fatigue = 0, energy_spent_today = 0 WHERE id = ?').run(m1Id);
-  const xpBeforeO = (await M1.get('/api/me')).data.citizen.xp;
+  const meBeforeO = (await M1.get('/api/me')).data.citizen;
+  const xpBeforeO = meBeforeO.xp; const lvBeforeO = meBeforeO.level;
   const dblFest = (new Date().getUTCHours() + 7) % 24 === 0;
   r = await M1.post('/api/jobs/shift');
   const expectFestXp = Math.round(20 * (dblFest ? 2 : 1) * 1.5);
   check(`Festival: shift penuh XP ${expectFestXp} (+50%)`, r.status === 200 && r.data.xpGained === expectFestXp && r.data.festivalXp === true, `xpGained=${r.data.xpGained} festivalXp=${r.data.festivalXp}`);
-  check('Festival: XP warga bertambah sesuai', (await M1.get('/api/me')).data.citizen.xp === xpBeforeO + expectFestXp);
+  // addXp mereset xp sebesar ambang level saat naik level — ekspektasi harus
+  // memperhitungkan itu (cek lama gagal bila shift ini melewati ambang, mis.
+  // saat jam double-XP 00:00-00:59 WIB: XP terakumulasi lebih banyak).
+  const meAfterO = (await M1.get('/api/me')).data.citizen;
+  const xpExpectO = meAfterO.level === lvBeforeO ? xpBeforeO + expectFestXp
+    : meAfterO.level === lvBeforeO + 1 ? xpBeforeO + expectFestXp - xpForLevel(lvBeforeO) : -1;
+  check('Festival: XP warga bertambah sesuai', meAfterO.xp === xpExpectO, `level ${lvBeforeO}->${meAfterO.level} xp ${xpBeforeO}->${meAfterO.xp} harap=${xpExpectO}`);
   // Badai: perjalanan +5 menit.
   setDayO(15);
   r = await M1.get('/api/me');
