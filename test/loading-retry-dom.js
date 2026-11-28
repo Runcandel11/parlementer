@@ -1,4 +1,4 @@
-// Parlementer — tes DOM timeout + retry + error state halaman (v5.7.9).
+// Parlementer — tes DOM timeout + retry + error state halaman (v5.7.13).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) api() me-retry GET yang gagal (2x, backoff) lalu berhasil —
 //       halaman Aktivitas akhirnya tampil (bukan macet di skeleton).
@@ -9,7 +9,7 @@
 //       server sudah pulih → konten tampil.
 //   (4) Load normal tetap tampil seperti biasa (tanpa error).
 //   (5) POST tidak di-retry otomatis (cek statis — hindari double-submit).
-//   (6) /api/world tetap 200 + versi 5.7.9 setelah paralelisasi query.
+//   (6) /api/world tetap 200 + versi 5.7.13 setelah paralelisasi query.
 // Waktu dipercepat lewat window.__API_TIMEOUT_MS__ /
 // window.__API_RETRY_DELAYS_MS__ (hook khusus tes di app.js).
 // Jalankan: node test/loading-retry-dom.js
@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-loading-retry-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.9';
+const EXPECTED_VERSION = '5.7.13';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -154,7 +154,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domRetry@test.local', password: 'rahasia123', username: 'warga_retry' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 5.7.9 + field lengkap', r.data.version === EXPECTED_VERSION && typeof r.data.population === 'number' && Array.isArray(r.data.feed), `version=${r.data.version}`);
+    check('API /api/world: versi 5.7.13 + field lengkap', r.data.version === EXPECTED_VERSION && typeof r.data.population === 'number' && Array.isArray(r.data.feed), `version=${r.data.version}`);
 
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;
