@@ -1,5 +1,6 @@
 // API kewargaan Parlementer: negara, partai, parlemen, pemilu, perang, pers, chat, DM.
 import { sql, one, run, tx, forUpdate, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, markChronicleDone } from './db.js';
+import { treatyBlocksWar } from './api-alliances.js';
 import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp } from './util.js';
 import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, PARLIAMENT_MAJORITY, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS } from './game.js';
 
@@ -181,6 +182,10 @@ export async function checkWarTarget(t, attackerCountry, region) {
   const targetCountry = await t.one('SELECT * FROM country WHERE id = ?', [region.country_id]);
   if (!targetCountry) throw Object.assign(new Error('Negara pemilik wilayah tidak ditemukan.'), { status: 400 });
   if (await areAllied(t, attackerCountry.id, targetCountry.id)) throw Object.assign(new Error(`${countryDisplayName(targetCountry)} adalah sekutu negaramu — negara aliansi tidak bisa diserang.`), { status: 400 });
+  // v6.0.0 (Squad I): blokir perang treaty web — se-aliansi, NAP /
+  // pertahanan bersama, dan protektorat (lihat api-alliances.js).
+  const treatyBlock = await treatyBlocksWar(t, attackerCountry.id, targetCountry.id);
+  if (treatyBlock) throw Object.assign(new Error(treatyBlock), { status: 400 });
   const active = await t.one("SELECT id FROM wars WHERE region_id = ? AND status = 'active'", [region.id]);
   if (active) throw Object.assign(new Error('Sudah ada perang aktif di wilayah ini.'), { status: 400 });
   return targetCountry;
@@ -338,7 +343,10 @@ export function registerCivic(app) {
   // Dua negara bersekutu tidak bisa saling serang (lihat declareCountryWar).
   // Presiden mengusulkan ke negara lain; presiden negara target menerima
   // atau menolak; presiden salah satu pihak bisa membubarkan kapan saja.
-  app.get('/api/alliances', authRequired, citizenRequired, r(async (req, res) => {
+  // v6.0.0 (Squad I): namespace /api/alliances kini milik aliansi bernama
+  // multi-negara (api-alliances.js); endpoint bilateral v5.7.0 ini pindah
+  // ke /api/country-alliances (perilaku sama, hanya path berubah).
+  app.get('/api/country-alliances', authRequired, citizenRequired, r(async (req, res) => {
     const country = await getMyCountry({ one }, req.citizen);
     if (!country) return res.json({ alliances: [] });
     const rows = await sql(
@@ -368,7 +376,7 @@ export function registerCivic(app) {
     res.json({ ok: true, allianceId: ins.id });
   }));
 
-  app.post('/api/alliances/:id/respond', authRequired, citizenRequired, r(async (req, res) => {
+  app.post('/api/country-alliances/:id/respond', authRequired, citizenRequired, r(async (req, res) => {
     const { accept } = req.body || {};
     const row = await one('SELECT * FROM country_alliances WHERE id = ?', [req.params.id]);
     if (!row) return res.status(404).json({ error: 'Usulan aliansi tidak ditemukan.' });
@@ -388,7 +396,7 @@ export function registerCivic(app) {
     }
   }));
 
-  app.post('/api/alliances/:id/dissolve', authRequired, citizenRequired, r(async (req, res) => {
+  app.post('/api/country-alliances/:id/dissolve', authRequired, citizenRequired, r(async (req, res) => {
     const row = await one('SELECT * FROM country_alliances WHERE id = ?', [req.params.id]);
     if (!row) return res.status(404).json({ error: 'Aliansi tidak ditemukan.' });
     const myCountry = await getMyCountry({ one }, req.citizen);

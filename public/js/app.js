@@ -618,6 +618,7 @@ const NAV = [
   { group: 'POLITIK', items: [
     ['parties', 'Partai', '🚩'], ['parliament', 'Parlemen', '🏛'],
     ['elections', 'Pemilu', '🗳'], ['orgs', 'Organisasi', '🤝'],
+    ['alliances', 'Aliansi', '🏰'],
   ]},
   { group: 'PERANG', items: [
     ['military', 'Militer', '⚔️'], ['war', 'Perang Tanah Air', '🛡️'], ['war-world', 'Perang Dunia', '🔥'],
@@ -971,7 +972,7 @@ const PAGE_BG = {
   admin: 'city', market: 'market', global: 'market', fx: 'market',
   jobs: 'factory', companies: 'factory', map: 'map', regions: 'map',
   country: 'city', stats: 'city', contracts: 'convoy',
-  parties: 'parliament', parliament: 'parliament', elections: 'parliament',
+  parties: 'parliament', parliament: 'parliament', elections: 'parliament', alliances: 'parliament',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', orgs: 'convoy',
@@ -3359,6 +3360,7 @@ ROUTES.country = async () => {
     ${d.alliances?.length ? d.alliances.map((a) => `<div class="kv"><span class="k">${esc(a.otherName)}</span><span class="v">${a.status === 'active' ? '✅ Sekutu' : a.outgoing ? '⏳ Menunggu jawaban' : '📩 Usulan masuk'} ${a.status === 'active' ? `<button class="btn-danger btn-sm" data-ally-dissolve="${a.id}">BUBARKAN</button>` : !a.outgoing && a.status === 'pending' ? `<button class="btn-gold btn-sm" data-ally-respond="${a.id}|yes">TERIMA</button> <button class="btn-danger btn-sm" data-ally-respond="${a.id}|no">TOLAK</button>` : ''}</span></div>`).join('') : '<p class="muted">Belum ada aliansi.</p>'}
     ${d.isPresident ? `<label style="margin-top:10px">USULKAN ALIANSI KE NEGARA<select id="ally-target">${d.countries.filter((x) => x.id !== c.id).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
     <button class="btn-gold btn-sm" id="btn-ally">USULKAN ALIANSI</button>` : '<p class="muted small">Hanya presiden yang bisa mengusulkan aliansi.</p>'}
+    <p class="muted small"><a href="#/alliances" style="color:var(--gold)">Aliansi bernama, Treaty Web & Bank Bersama →</a></p>
   </div>
   <div class="panel"><h3>⚔️ PERANG ANTAR-NEGARA</h3>
     <p class="muted small">Menang perang = wilayah target DIJAJAH negaramu. Kalah = wilayah tetap milik negara asal. Tidak bisa menyerang sekutu.</p>
@@ -3521,12 +3523,12 @@ ROUTES.country = async () => {
   });
   $$('[data-ally-respond]').forEach((b) => b.onclick = async () => {
     const [id, ans] = b.dataset.allyRespond.split('|');
-    try { await post(`/api/alliances/${id}/respond`, { accept: ans === 'yes' }); toast(ans === 'yes' ? 'Aliansi disetujui!' : 'Usulan aliansi ditolak.'); route(); }
+    try { await post(`/api/country-alliances/${id}/respond`, { accept: ans === 'yes' }); toast(ans === 'yes' ? 'Aliansi disetujui!' : 'Usulan aliansi ditolak.'); route(); }
     catch (e) { toast(e.message); }
   });
   $$('[data-ally-dissolve]').forEach((b) => b.onclick = async () => {
     if (!confirm('Bubarkan aliansi ini? Kedua negara bisa saling serang lagi.')) return;
-    try { await post(`/api/alliances/${b.dataset.allyDissolve}/dissolve`, {}); toast('Aliansi dibubarkan.'); route(); }
+    try { await post(`/api/country-alliances/${b.dataset.allyDissolve}/dissolve`, {}); toast('Aliansi dibubarkan.'); route(); }
     catch (e) { toast(e.message); }
   });
   $('#btn-ally')?.addEventListener('click', async () => {
@@ -4894,6 +4896,163 @@ ROUTES.orgs = async () => {
     });
     $$('[data-filter]').forEach((x) => x.classList.remove('active'));
     b.classList.add('active');
+  });
+};
+
+// ---------- ALIANSI & TREATY WEB (v6.0.0, Squad I) ----------
+// Aliansi = blok bernama berisi beberapa negara (pemimpin = negara pendiri).
+// Treaty web = perjanjian publik antar-negara/antar-aliansi (NAP,
+// pertahanan bersama, protektorat). Bank bersama = kas aliansi dari iuran
+// sukarela, grant hanya oleh presiden negara pemimpin, semua gerakan kas
+// tercatat di log transparan yang terlihat semua anggota.
+ROUTES.alliances = async (arg) => {
+  const data = await api('/api/alliances');
+  const tr = await api('/api/treaties');
+  const countries = data.isPresident ? (await api('/api/countries')).countries : [];
+  const myAl = data.myAlliance;
+  const myDetail = myAl ? await api('/api/alliances/' + myAl.id) : null;
+  const detail = arg ? await api('/api/alliances/' + arg) : null;
+  const treatyCard = (t) => {
+    const mine = (p) => (p.type === 'country' && p.id === data.myCountryId) || (p.type === 'alliance' && myAl && p.id === myAl.id);
+    const party = mine(t.a) || mine(t.b);
+    return `<div class="card"><h4>${esc(t.kindLabel)}</h4>
+      <p class="muted small">${esc(t.a.name)} ↔ ${esc(t.b.name)} · ${t.status === 'active' ? '✅ AKTIF' : '⏳ Menunggu jawaban'}</p>
+      ${t.status === 'pending' && party ? `<div class="row"><button class="btn-gold btn-sm" data-treaty-respond="${t.id}|yes">TERIMA</button><button class="btn-danger btn-sm" data-treaty-respond="${t.id}|no">TOLAK</button></div>` : ''}
+      ${t.status === 'active' && party ? `<button class="btn-ghost btn-sm" data-treaty-dissolve="${t.id}">Bubarkan Perjanjian</button>` : ''}
+      </div>`;
+  };
+  const memberRow = (m, d) => `<div class="kv"><span class="k">${esc(m.countryName)}${m.isLeader ? ' 👑 Pemimpin' : ''}${m.status === 'pending' ? (m.invited ? ' 📩 Undangan menunggu jawaban' : ' ⏳ Lamaran menunggu jawaban') : ''}</span><span class="v">
+    ${m.status === 'pending' && d.isLeader && !m.invited ? `<button class="btn-gold btn-sm" data-member-respond="${d.alliance.id}|${m.countryId}|yes">TERIMA</button> <button class="btn-danger btn-sm" data-member-respond="${d.alliance.id}|${m.countryId}|no">TOLAK</button>` : ''}
+    ${m.status === 'pending' && m.invited && m.countryId === data.myCountryId ? `<button class="btn-gold btn-sm" data-member-respond="${d.alliance.id}|${m.countryId}|yes">TERIMA UNDANGAN</button> <button class="btn-danger btn-sm" data-member-respond="${d.alliance.id}|${m.countryId}|no">TOLAK</button>` : ''}
+    ${m.status === 'member' && d.isLeader && !m.isLeader ? `<button class="btn-ghost btn-sm" data-member-transfer="${d.alliance.id}|${m.countryId}">Jadikan Pemimpin</button> <button class="btn-danger btn-sm" data-member-kick="${d.alliance.id}|${m.countryId}">Keluarkan</button>` : ''}
+    </span></div>`;
+  $('#page').innerHTML = page('ALIANSI & TREATY WEB', 'Blok negara, perjanjian publik, dan kas bersama — diplomasi di dalam game.', `
+  ${detail ? `<div class="panel"><h3>🤝 ${esc(detail.alliance.name)} <span class="chip">${esc(detail.alliance.tag)}</span></h3>
+    <p class="muted small">${esc(detail.alliance.description || 'Tanpa deskripsi.')} · 👑 Pemimpin: ${esc(detail.alliance.leaderCountryName)} · Pendiri: ${esc(detail.alliance.founderCountryName)}</p>
+    <h4 style="margin-top:10px">NEGARA ANGGOTA (${detail.members.filter((m) => m.status === 'member').length})</h4>
+    ${detail.members.map((m) => memberRow(m, detail)).join('')}
+    ${detail.isLeader ? `<div style="margin-top:10px"><label>UNDANG NEGARA<select id="invite-target">${countries.filter((c) => !detail.members.some((m) => m.countryId === c.id)).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label>
+    <button class="btn-gold btn-sm" id="btn-invite" data-alliance="${detail.alliance.id}">UNDANG</button></div>` : ''}
+    ${detail.isMember && !detail.isLeader ? `<button class="btn-danger btn-sm" id="btn-leave" data-alliance="${detail.alliance.id}" style="margin-top:10px">Keluar dari Aliansi</button>` : ''}
+    ${detail.isLeader ? `<button class="btn-danger btn-sm" id="btn-dissolve" data-alliance="${detail.alliance.id}" style="margin-top:10px">Bubarkan Aliansi</button>` : ''}
+    ${detail.bank ? `<h4 style="margin-top:14px">🏦 BANK BERSAMA — Kas: ${fmt(detail.bank.gold)} emas · ${fmt(detail.bank.usd)} USD</h4>
+    <p class="muted small">Iuran sukarela warga negara anggota. Grant hanya oleh presiden negara pemimpin. Semua gerakan kas tercatat di bawah — transparan untuk semua anggota.</p>
+    <div class="row"><input id="bank-gold" type="number" min="0" placeholder="Emas" style="max-width:120px"><input id="bank-usd" type="number" min="0" placeholder="USD" style="max-width:140px"><input id="bank-note" placeholder="Catatan (opsional)" style="flex:1"><button class="btn-gold btn-sm" id="btn-contribute" data-alliance="${detail.alliance.id}">IURAN</button></div>
+    ${detail.isLeader ? `<div class="row" style="margin-top:8px"><input id="grant-user" placeholder="Nama warga penerima" style="flex:1"><input id="grant-gold" type="number" min="0" placeholder="Emas" style="max-width:120px"><input id="grant-usd" type="number" min="0" placeholder="USD" style="max-width:140px"><input id="grant-note" placeholder="Catatan grant" style="flex:1"><button class="btn-gold btn-sm" id="btn-grant" data-alliance="${detail.alliance.id}">GRANT</button></div>` : ''}
+    <h4 style="margin-top:12px">📜 LOG KAS (transparan)</h4>
+    ${detail.bankLog.length ? detail.bankLog.map((l) => `<div class="kv"><span class="k">${l.kind === 'contribute' ? '➕ Iuran' : '➖ Grant'} — ${esc(l.citizenName)}${l.note ? ` — “${esc(l.note)}”` : ''}</span><span class="v">${l.amountGold ? fmt(l.amountGold) + ' emas' : ''}${l.amountGold && l.amountUsd ? ' + ' : ''}${l.amountUsd ? fmt(l.amountUsd) + ' USD' : ''} · ${fmtDate(l.createdAt)}</span></div>`).join('') : '<p class="muted">Belum ada gerakan kas.</p>'}` : '<p class="muted small">Kas & log aliansi hanya terlihat anggota.</p>'}
+    <h4 style="margin-top:14px">📜 PERJANJIAN ALIANSI INI</h4>
+    ${detail.treaties.length ? detail.treaties.map(treatyCard).join('') : '<p class="muted">Belum ada perjanjian.</p>'}
+    <div style="margin-top:10px"><button class="btn-ghost btn-sm" data-goto="#/alliances">← Semua Aliansi</button></div>
+  </div>` : ''}
+  ${myAl && !detail ? `<div class="panel"><h3>🏰 ALIANSIKU — ${esc(myAl.name)} <span class="chip">${esc(myAl.tag)}</span></h3>
+    <p class="muted small">👑 Pemimpin: ${esc(myAl.leaderCountryName)} · 👥 ${myAl.memberCount} negara: ${myAl.members.map((m) => esc(m.countryName)).join(', ')}</p>
+    <button class="btn-gold btn-sm" data-goto="#/alliances/${myAl.id}">LIHAT DETAIL & BANK</button>
+  </div>` : ''}
+  ${data.myPending.length && !detail ? `<div class="panel"><h3>📩 LAMARAN / UNDANGAN MENUNGGU</h3>
+    ${data.myPending.map((p) => `<div class="kv"><span class="k">${esc(p.allianceName)} — ${p.invited ? 'undangan untuk negaramu' : 'lamaranmu menunggu jawaban'}</span><span class="v">${p.invited ? `<button class="btn-gold btn-sm" data-member-respond="${p.allianceId}|${data.myCountryId}|yes">TERIMA</button> <button class="btn-danger btn-sm" data-member-respond="${p.allianceId}|${data.myCountryId}|no">TOLAK</button>` : '⏳'}</span></div>`).join('')}
+  </div>` : ''}
+  ${data.isPresident && !myAl && !data.myPending.length ? `<div class="panel"><h3>➕ DIRIKAN ALIANSI — 50 emas</h3>
+    <p class="muted small">Kamu presiden — negaramu jadi pemimpin + anggota pertama. Negara se-aliansi tidak bisa saling serang.</p>
+    <div class="row"><input id="ally-name" placeholder="Nama aliansi (3–40 huruf)"><input id="ally-tag" placeholder="Tag (2–6 huruf/angka)" style="max-width:180px"><button class="btn-gold" id="btn-create-ally">DIRIKAN</button></div>
+    <input id="ally-desc" placeholder="Deskripsi singkat (opsional)" style="margin-top:8px">
+  </div>` : ''}
+  ${!detail ? `<div class="panel"><h3>🌍 DAFTAR ALIANSI PUBLIK (${data.alliances.length})</h3>
+    ${data.alliances.length ? data.alliances.map((a) => `<div class="card"><h4>${esc(a.name)} <span class="chip">${esc(a.tag)}</span></h4>
+      <p class="muted small">👑 ${esc(a.leaderCountryName)} · 👥 ${a.memberCount} negara: ${a.members.map((m) => esc(m.countryName)).join(', ') || '—'}</p>
+      ${a.description ? `<p class="muted small">${esc(a.description)}</p>` : ''}
+      <div class="row"><button class="btn-ghost btn-sm" data-goto="#/alliances/${a.id}">LIHAT DETAIL</button>
+      ${data.isPresident && !myAl && !data.myPending.length ? `<button class="btn-gold btn-sm" data-ally-join="${a.id}">LAMAR GABUNG</button>` : ''}
+      ${myAl?.id === a.id ? '<span class="chip teal">✓ Aliansimu</span>' : ''}</div>
+      </div>`).join('') : emptyState('🤝', 'Belum ada aliansi', 'Dunia masih baru. Dirikan aliansi pertama!')}
+  </div>` : ''}
+  <div class="panel"><h3>📜 TREATY WEB PUBLIK (${tr.treaties.length})</h3>
+    <p class="muted small">NAP = tidak bisa saling serang. Pertahanan Bersama = sekutu pertahanan. Protektorat = pihak pertama melindungi pihak kedua — pihak lain tidak bisa menyerang yang dilindungi. Semua perjanjian terlihat semua orang.</p>
+    ${tr.treaties.length ? tr.treaties.map(treatyCard).join('') : '<p class="muted">Belum ada perjanjian.</p>'}
+    ${(() => {
+      if (!data.isPresident) return '<p class="muted small">Hanya presiden yang bisa mengusulkan perjanjian.</p>';
+      const fromParties = [{ type: 'country', id: data.myCountryId, name: 'Negaraku' }];
+      if (myAl && myDetail?.isLeader) fromParties.push({ type: 'alliance', id: myAl.id, name: `Aliansi ${myAl.name}` });
+      const targets = [
+        ...countries.filter((c) => c.id !== data.myCountryId).map((c) => ({ type: 'country', id: c.id, name: c.name })),
+        ...data.alliances.filter((a) => a.id !== myAl?.id).map((a) => ({ type: 'alliance', id: a.id, name: `${a.name} [${a.tag}]` })),
+      ];
+      if (!targets.length) return '<p class="muted small">Butuh pihak lain untuk berjanji.</p>';
+      return `<div class="card" style="margin-top:10px"><h4>USULKAN PERJANJIAN</h4>
+      <label>DARI<select id="treaty-from">${fromParties.map((p) => `<option value="${p.type}:${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+      <label>JENIS<select id="treaty-kind"><option value="nap">Pakta Non-Agresi</option><option value="defense">Pertahanan Bersama</option><option value="protectorate">Protektorat (aku melindungi target)</option></select></label>
+      <label>KE<select id="treaty-to">${targets.map((p) => `<option value="${p.type}:${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+      <button class="btn-gold" id="btn-treaty">USULKAN PERJANJIAN</button></div>`;
+    })()}
+  </div>`);
+  $('#btn-create-ally')?.addEventListener('click', async () => {
+    try { await post('/api/alliances', { name: $('#ally-name').value.trim(), tag: $('#ally-tag').value.trim(), description: $('#ally-desc').value.trim() }); toast('Aliansi didirikan!'); await refreshMe(); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-ally-join]').forEach((b) => b.onclick = async () => {
+    try { await post(`/api/alliances/${b.dataset.allyJoin}/join`, {}); toast('Lamaran dikirim ke pemimpin aliansi.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-member-respond]').forEach((b) => b.onclick = async () => {
+    const [al, cid, ans] = b.dataset.memberRespond.split('|');
+    try { await post(`/api/alliances/${al}/members/${cid}/respond`, { accept: ans === 'yes' }); toast(ans === 'yes' ? 'Diterima — selamat bergabung!' : 'Ditolak.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-member-kick]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Keluarkan negara ini dari aliansi?')) return;
+    const [al, cid] = b.dataset.memberKick.split('|');
+    try { await post(`/api/alliances/${al}/kick`, { country_id: Number(cid) }); toast('Negara dikeluarkan dari aliansi.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-member-transfer]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Alihkan kepemimpinan aliansi ke negara ini?')) return;
+    const [al, cid] = b.dataset.memberTransfer.split('|');
+    try { await post(`/api/alliances/${al}/transfer`, { country_id: Number(cid) }); toast('Kepemimpinan dialihkan.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $('#btn-invite')?.addEventListener('click', async () => {
+    try { await post(`/api/alliances/${$('#btn-invite').dataset.alliance}/invite`, { country_id: Number($('#invite-target').value) }); toast('Undangan dikirim ke presiden negara target.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $('#btn-leave')?.addEventListener('click', async () => {
+    if (!confirm('Keluar dari aliansi ini? Negaramu bisa diserang lagi oleh mantan sekutu.')) return;
+    try { await post(`/api/alliances/${$('#btn-leave').dataset.alliance}/leave`, {}); toast('Kamu keluar dari aliansi.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $('#btn-dissolve')?.addEventListener('click', async () => {
+    if (!confirm('Bubarkan aliansi ini? Semua anggota + perjanjian aliansi ikut bubar. Kas harus kosong dulu.')) return;
+    try { await post(`/api/alliances/${$('#btn-dissolve').dataset.alliance}/dissolve`, {}); toast('Aliansi dibubarkan.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $('#btn-contribute')?.addEventListener('click', async () => {
+    try {
+      const r = await post(`/api/alliances/${$('#btn-contribute').dataset.alliance}/bank/contribute`, { gold: Number($('#bank-gold').value) || 0, usd: Number($('#bank-usd').value) || 0, note: $('#bank-note').value.trim() });
+      toast(`Iuran diterima! Kas kini ${fmt(r.bank.gold)} emas · ${fmt(r.bank.usd)} USD.`); route();
+    } catch (e) { toast(e.message); }
+  });
+  $('#btn-grant')?.addEventListener('click', async () => {
+    try {
+      const r = await post(`/api/alliances/${$('#btn-grant').dataset.alliance}/bank/grant`, { username: $('#grant-user').value.trim(), gold: Number($('#grant-gold').value) || 0, usd: Number($('#grant-usd').value) || 0, note: $('#grant-note').value.trim() });
+      toast(`Grant terkirim ke ${r.recipient}!`); route();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-treaty-respond]').forEach((b) => b.onclick = async () => {
+    const [id, ans] = b.dataset.treatyRespond.split('|');
+    try { await post(`/api/treaties/${id}/respond`, { accept: ans === 'yes' }); toast(ans === 'yes' ? 'Perjanjian disetujui — kini aktif!' : 'Usulan perjanjian ditolak.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-treaty-dissolve]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Bubarkan perjanjian ini?')) return;
+    try { await post(`/api/treaties/${b.dataset.treatyDissolve}/dissolve`, {}); toast('Perjanjian dibubarkan.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $('#btn-treaty')?.addEventListener('click', async () => {
+    try {
+      const [fromType, fromId] = $('#treaty-from').value.split(':');
+      const [toType, toId] = $('#treaty-to').value.split(':');
+      await post('/api/treaties', { kind: $('#treaty-kind').value, from_type: fromType, from_id: Number(fromId), to_type: toType, to_id: Number(toId) });
+      toast('Usulan perjanjian dikirim!'); route();
+    } catch (e) { toast(e.message); }
   });
 };
 

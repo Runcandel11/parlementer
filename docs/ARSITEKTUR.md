@@ -346,9 +346,16 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (`country_alliances`, pasangan terurut a < b + UNIQUE, status
   pending/active): presiden mengusulkan (`POST
   /api/countries/:id/ally`), presiden target menerima/menolak
-  (`POST /api/alliances/:id/respond`), salah satu presiden bisa
-  membubarkan (`POST /api/alliances/:id/dissolve`); negara sekutu TIDAK
-  bisa diserang (`checkWarTarget` menolak 400). **Dijajah:** penyerang
+  (`POST /api/country-alliances/:id/respond` — v6.0.0: pindah dari
+  `/api/alliances/...` karena namespace itu kini milik aliansi bernama),
+  salah satu presiden bisa
+  membubarkan (`POST /api/country-alliances/:id/dissolve`); negara sekutu TIDAK
+  bisa diserang (`checkWarTarget` menolak 400). **v6.0.0 — aliansi bernama
+  multi-negara + treaty web + bank bersama** (lihat §5): blok bernama
+  berisi beberapa negara (`alliances` + `alliance_members`), treaty publik
+  NAP/pertahanan bersama/protektorat (`alliance_treaties`) yang ikut
+  memblokir perang lewat `treatyBlocksWar`, dan kas bersama dengan log
+  transparan (`alliance_bank_log`). **Dijajah:** penyerang
   menang perang antar-negara → wilayah itu `occupied_by` = negara
   penyerang, `occupied_from` = negara asal, `country_id` TETAP negara
   asal; pajak pasar wilayah jajahan mengalir ke kas negara penjajah
@@ -701,6 +708,30 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `login-fail:<email>` di `rate_limits` tiap boot (idempotent, fail-open).
   Batas in-memory 30/menit/IP di `src/app.js` TETAP (lapis lama, bukan
   kunci per akun — bukan yang dicabut).
+- **Aliansi multi-negara + treaty web + bank bersama (v6.0.0, 29 Nov 2026,
+  Squad I).** Modul baru `src/api-alliances.js` (halaman `#/alliances`,
+  menu POLITIK). **Aliansi** = blok bernama berisi beberapa NEGARA
+  (pemimpin = negara pendiri; 1 negara hanya di 1 aliansi; buat = presiden
+  + 50 emas; gabung lewat lamaran yang disetujui pemimpin atau undangan
+  pemimpin; keluar/kick/alih pimpinan/bubar — bubar mensyaratkan kas
+  kosong). **Treaty web** (`GET /api/treaties` publik untuk warga login):
+  NAP, pertahanan bersama, protektorat — antar-negara ATAU antar-aliansi;
+  efek nyata di `checkWarTarget` (`treatyBlocksWar`): se-aliansi, NAP/
+  pertahanan bersama, dan protektorat (hanya pelindung boleh menyerang
+  yang dilindungi) memblokir deklarasi perang. **Bank bersama:** iuran
+  sukarela warga negara anggota (emas/USD dari saldo sendiri) → grant
+  hanya presiden negara pemimpin ke warga negara anggota; SETIAP gerakan
+  kas tercatat di `alliance_bank_log` dan terlihat semua anggota
+  (transparan, pelajaran skandal curi kas eRepublik). **Migrasi skema
+  33→34 (SEMENTARA — parent tentukan nomor final saat merge)**
+  `migrateV6Alliances`: 4 tabel baru (`alliances`, `alliance_members`,
+  `alliance_treaties`, `alliance_bank_log`) — SENGAJA hanya di fungsi
+  migrasi, TIDAK di `schema()` (aturan pg-mem: CREATE kedua pada tabel
+  yang sudah ada membuat pg-mem crash). **Endpoint bilateral v5.7.0
+  pindah namespace** supaya `/api/alliances` jadi milik aliansi bernama:
+  `GET /api/alliances`, `POST /api/alliances/:id/respond|dissolve` →
+  `/api/country-alliances/...` (perilaku sama; halaman Negara + e2e [40]
+  ikut pindah path).
 - **Usulan parlemen hanya MP + pemilu parlemen pertama dibuka sekarang
   (v5.7.4, 28 Nov 2026, perintah pemilik 20:01 WIB — PRIORITAS).**
   `POST /api/parliament/law`, `/war-motion`, `/name` kini menolak 403 bila

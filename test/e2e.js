@@ -4157,11 +4157,11 @@ async function main() {
   r = await D.post(`/api/countries/${targetCountryId}/ally`, {});
   check('Presiden mengusulkan aliansi (200)', r.status === 200 && !!r.data.allianceId, `status=${r.status} ${r.data.error || ''}`);
   const allyId = r.data.allianceId;
-  r = await M6.post(`/api/alliances/${allyId}/respond`, { accept: true });
+  r = await M6.post(`/api/country-alliances/${allyId}/respond`, { accept: true });
   check('Presiden target menyetujui aliansi (200)', r.status === 200 && r.data.status === 'active', `status=${r.status} ${JSON.stringify(r.data)}`);
   r = await D.post('/api/wars/declare', { region_id: targetRegionId });
   check('Menyerang negara sekutu ditolak (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
-  r = await D.post(`/api/alliances/${allyId}/dissolve`, {});
+  r = await D.post(`/api/country-alliances/${allyId}/dissolve`, {});
   check('Presiden membubarkan aliansi (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
 
   // --- (c) Menang perang -> wilayah DIJAJAH.
@@ -4743,6 +4743,219 @@ async function main() {
   BR3.extraHeaders = { 'X-Forwarded-For': '203.0.113.99' };
   r = await BR3.post('/api/auth/login', { email: 'warga1@test.local', password: 'rahasia123' });
   check('Akun lain tetap bisa login', r.status === 200 && r.data.ok, `status=${r.status}`);
+  // [47] v6.0.0 — Aliansi multi-negara + Treaty Web + Bank Bersama (Squad I).
+  // Alur penuh: dirikan aliansi (50 emas) → lamaran + persetujuan → treaty
+  // NAP memblokir perang → bubar NAP → perang bisa jalan → se-aliansi
+  // memblokir perang → protektorat memblokir perang → bank: iuran + grant
+  // + log transparan (anggota bisa lihat, bukan anggota tidak) → keluar /
+  // gabung ulang / kick / undangan / alih pimpinan / bubar (kas harus kosong).
+  // Ditaruh setelah [46] (paling akhir) supaya 5 akun uji tidak menggeser
+  // hitungan populasi / ID publik seksi-seksi sebelumnya.
+  console.log('\n[47] v6.0.0 — Aliansi & Treaty Web + Bank Bersama');
+  const db47 = new DatabaseSync(DB_PATH);
+  // Akhir run hampir semua wilayah sudah bernegara (bebas tinggal ~1) —
+  // [47] seksi terakhir, jadi bebaskan 4 wilayah via DB untuk 4 negara uji.
+  // (Membebaskan wilayah tidak mengubah kewarganegaraan AL: mereka warga
+  // baru tanpa negara; home_region mereka disetel ke wilayah bebas ini.)
+  const claimed47 = db47.prepare('SELECT id FROM regions WHERE country_id IS NOT NULL ORDER BY id LIMIT 4').all();
+  check('Ada 4 wilayah bernegara untuk dibebaskan bagi [47]', claimed47.length === 4, `bernegara=${claimed47.length}`);
+  for (const rg of claimed47) db47.prepare('UPDATE regions SET country_id = NULL WHERE id = ?').run(rg.id);
+  const freeRegions47 = db47.prepare('SELECT id FROM regions WHERE country_id IS NULL ORDER BY id').all();
+  check('Ada ≥4 wilayah merdeka untuk 4 negara uji aliansi', freeRegions47.length >= 4, `bebas=${freeRegions47.length}`);
+  const AL1 = new Client(); const AL2 = new Client(); const AL3 = new Client(); const AL4 = new Client(); const AL0 = new Client();
+  // IP berbeda per akun (pola [23b]/[28]/[5b]): batas daftar 20/IP/24 jam —
+  // tanpa ini 5 pendaftaran [47] melewati kuota 20 dari 127.0.0.1 ([22] = #20).
+  AL1.extraHeaders = { 'X-Forwarded-For': '127.0.0.81' };
+  AL2.extraHeaders = { 'X-Forwarded-For': '127.0.0.82' };
+  AL3.extraHeaders = { 'X-Forwarded-For': '127.0.0.83' };
+  AL4.extraHeaders = { 'X-Forwarded-For': '127.0.0.84' };
+  AL0.extraHeaders = { 'X-Forwarded-For': '127.0.0.85' };
+  r = await AL1.post('/api/auth/register', { email: 'al1@test.local', password: 'rahasia123', username: 'pres_al1' });
+  check('Daftar pres_al1', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await AL2.post('/api/auth/register', { email: 'al2@test.local', password: 'rahasia123', username: 'pres_al2' });
+  check('Daftar pres_al2', r.status === 200 && r.data.ok);
+  r = await AL3.post('/api/auth/register', { email: 'al3@test.local', password: 'rahasia123', username: 'pres_al3' });
+  check('Daftar pres_al3', r.status === 200 && r.data.ok);
+  r = await AL4.post('/api/auth/register', { email: 'al4@test.local', password: 'rahasia123', username: 'pres_al4' });
+  check('Daftar pres_al4', r.status === 200 && r.data.ok);
+  r = await AL0.post('/api/auth/register', { email: 'al0@test.local', password: 'rahasia123', username: 'warga_al0' });
+  check('Daftar warga_al0 (bukan presiden)', r.status === 200 && r.data.ok);
+  const al1Id = (await AL1.get('/api/me')).data.citizen.id;
+  const al2Id = (await AL2.get('/api/me')).data.citizen.id;
+  const al3Id = (await AL3.get('/api/me')).data.citizen.id;
+  const al4Id = (await AL4.get('/api/me')).data.citizen.id;
+  const al0Id = (await AL0.get('/api/me')).data.citizen.id;
+  const reg47 = [freeRegions47[0].id, freeRegions47[1].id, freeRegions47[2].id, freeRegions47[3].id];
+  db47.prepare('UPDATE citizens SET level = 10, gold = 500, home_region_id = ? WHERE id = ?').run(reg47[0], al1Id);
+  db47.prepare('UPDATE citizens SET level = 10, gold = 500, home_region_id = ? WHERE id = ?').run(reg47[1], al2Id);
+  db47.prepare('UPDATE citizens SET level = 10, gold = 500, home_region_id = ? WHERE id = ?').run(reg47[2], al3Id);
+  db47.prepare('UPDATE citizens SET level = 10, gold = 500, home_region_id = ? WHERE id = ?').run(reg47[3], al4Id);
+  r = await AL1.post('/api/countries', { name: 'Negara Alfa', ideology: 'Konservatisme', system: 'presidensial' });
+  check('AL1 mendirikan negara Alfa', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const c1 = r.data.countryId;
+  r = await AL2.post('/api/countries', { name: 'Negara Beta', ideology: 'Konservatisme', system: 'presidensial' });
+  check('AL2 mendirikan negara Beta', r.status === 200 && !!r.data.countryId);
+  const c2 = r.data.countryId;
+  r = await AL3.post('/api/countries', { name: 'Negara Gamma', ideology: 'Konservatisme', system: 'presidensial' });
+  check('AL3 mendirikan negara Gamma', r.status === 200 && !!r.data.countryId);
+  const c3 = r.data.countryId;
+  r = await AL4.post('/api/countries', { name: 'Negara Delta', ideology: 'Konservatisme', system: 'presidensial' });
+  check('AL4 mendirikan negara Delta', r.status === 200 && !!r.data.countryId);
+  const c4 = r.data.countryId;
+  db47.prepare("UPDATE country SET name = 'Negara Alfa', president_id = ? WHERE id = ?").run(al1Id, c1);
+  db47.prepare("UPDATE country SET name = 'Negara Beta', president_id = ? WHERE id = ?").run(al2Id, c2);
+  db47.prepare("UPDATE country SET name = 'Negara Gamma', president_id = ? WHERE id = ?").run(al3Id, c3);
+  db47.prepare("UPDATE country SET name = 'Negara Delta', president_id = ? WHERE id = ?").run(al4Id, c4);
+  // Menteri Pertahanan untuk uji blokir perang (AL2/AL3/AL4).
+  db47.prepare('UPDATE country SET minister_defense = ? WHERE id = ?').run(al2Id, c2);
+  db47.prepare('UPDATE country SET minister_defense = ? WHERE id = ?').run(al3Id, c3);
+  db47.prepare('UPDATE country SET minister_defense = ? WHERE id = ?').run(al4Id, c4);
+  const capC1 = db47.prepare('SELECT id FROM regions WHERE country_id = ?').get(c1).id;
+  const capC3 = db47.prepare('SELECT id FROM regions WHERE country_id = ?').get(c3).id;
+  r = await AL1.get('/api/world');
+  check('API /api/world: versi 6.0.0', r.data.version === '6.0.0', `version=${r.data.version}`);
+
+  // --- (a) Buat aliansi + validasi.
+  r = await AL0.post('/api/alliances', { name: 'Pakta Tes', tag: 'TES', description: 'x' });
+  check('Bukan presiden tidak bisa dirikan aliansi (400/403)', r.status === 400 || r.status === 403, `status=${r.status}`);
+  r = await AL1.post('/api/alliances', { name: 'PK', tag: 'MERD', description: 'x' });
+  check('Nama aliansi <3 karakter ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await AL1.post('/api/alliances', { name: 'Pakta Merdeka', tag: 'M', description: 'Aliansi uji' });
+  check('Tag aliansi <2 karakter ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await AL1.post('/api/alliances', { name: 'Pakta Merdeka', tag: 'MERD', description: 'Aliansi uji' });
+  check('AL1 mendirikan aliansi Pakta Merdeka (200)', r.status === 200 && !!r.data.allianceId, `status=${r.status} ${r.data.error || ''}`);
+  const alId = r.data.allianceId;
+  check('Biaya dirikan aliansi 50 emas (400 → 350, sudah dikurangi 100 biaya dirikan negara)', (await AL1.get('/api/me')).data.citizen.gold === 350);
+  r = await AL1.post('/api/alliances', { name: 'Pakta Lain', tag: 'LAIN', description: 'x' });
+  check('Negara sudah beraliansi tidak bisa dirikan lagi (400)', r.status === 400, `status=${r.status}`);
+  r = await AL2.post('/api/alliances', { name: 'Pakta Merdeka', tag: 'XXXX', description: 'x' });
+  check('Nama aliansi duplikat ditolak (400)', r.status === 400, `status=${r.status}`);
+
+  // --- (b) Lamaran + persetujuan + daftar publik.
+  r = await AL2.post(`/api/alliances/${alId}/join`, {});
+  check('AL2 melamar gabung aliansi (200)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await AL2.post(`/api/alliances/${alId}/join`, {});
+  check('Lamaran ganda ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await AL3.post(`/api/alliances/${alId}/join`, {});
+  check('AL3 melamar gabung aliansi (200)', r.status === 200 && r.data.ok);
+  r = await AL3.post('/api/alliances', { name: 'Pakta Gamma', tag: 'GAMM', description: 'x' });
+  check('Negara berstatus pending tidak bisa dirikan aliansi (400)', r.status === 400, `status=${r.status}`);
+  r = await AL2.post(`/api/alliances/${alId}/members/${c2}/respond`, { accept: true });
+  check('Bukan pemimpin tidak bisa menyetujui lamaran (403)', r.status === 403, `status=${r.status}`);
+  r = await AL1.post(`/api/alliances/${alId}/members/${c2}/respond`, { accept: true });
+  check('AL1 menyetujui lamaran AL2 (200)', r.status === 200 && r.data.status === 'member', `status=${r.status} ${JSON.stringify(r.data)}`);
+  r = await AL1.post(`/api/alliances/${alId}/members/${c3}/respond`, { accept: false });
+  check('AL1 menolak lamaran AL3 (200)', r.status === 200 && r.data.status === 'rejected', `status=${r.status}`);
+  r = await AL1.get('/api/alliances');
+  check('Daftar publik: 1 aliansi, 2 negara anggota', r.data.alliances.length === 1 && r.data.alliances[0].memberCount === 2, `n=${r.data.alliances.length} members=${r.data.alliances[0]?.memberCount}`);
+  check('Daftar publik: aliansiku terdeteksi', !!r.data.myAlliance && r.data.myAlliance.id === alId);
+  check('AL3 tidak punya aliansi setelah ditolak', (await AL3.get('/api/alliances')).data.myAlliance === null);
+
+  // --- (c) Treaty NAP antar-negara memblokir perang, lalu dibuka lagi.
+  r = await AL3.post('/api/treaties', { kind: 'nap', from_type: 'country', from_id: c3, to_type: 'country', to_id: c1 });
+  check('AL3 mengusulkan NAP Gamma→Alfa (200)', r.status === 200 && !!r.data.treatyId, `status=${r.status} ${r.data.error || ''}`);
+  const napId = r.data.treatyId;
+  r = await AL3.post('/api/treaties', { kind: 'nap', from_type: 'country', from_id: c3, to_type: 'country', to_id: c1 });
+  check('Usulan NAP duplikat ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await AL2.post(`/api/treaties/${napId}/respond`, { accept: true });
+  check('Presiden pihak ketiga tidak bisa menjawab NAP (403)', r.status === 403, `status=${r.status}`);
+  r = await AL3.post('/api/treaties', { kind: 'defense', from_type: 'country', from_id: c3, to_type: 'country', to_id: c3 });
+  check('Treaty dengan diri sendiri ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await AL1.post(`/api/treaties/${napId}/respond`, { accept: true });
+  check('AL1 menyetujui NAP (200)', r.status === 200 && r.data.status === 'active', `status=${r.status}`);
+  r = await AL3.get('/api/treaties');
+  check('Treaty web publik: 1 NAP aktif tercatat', r.data.treaties.length === 1 && r.data.treaties[0].status === 'active' && r.data.treaties[0].kind === 'nap', JSON.stringify(r.data.treaties));
+  r = await AL3.post('/api/wars/declare', { region_id: capC1 });
+  check('Serang negara NAP ditolak (400)', r.status === 400 && /Non-Agresi/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+  r = await AL1.post(`/api/treaties/${napId}/dissolve`, {});
+  check('AL1 membubarkan NAP (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await AL3.post('/api/wars/declare', { region_id: capC1 });
+  check('Setelah NAP bubar, deklarasi perang lolos (200)', r.status === 200 && !!r.data.warId, `status=${r.status} ${r.data.error || ''}`);
+
+  // --- (d) Se-aliansi tidak bisa saling serang.
+  r = await AL2.post('/api/wars/declare', { region_id: capC1 });
+  check('Serang negara se-aliansi ditolak (400)', r.status === 400 && /aliansi/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+
+  // --- (e) Protektorat: hanya pelindung boleh menyerang yang dilindungi.
+  r = await AL1.post('/api/treaties', { kind: 'protectorate', from_type: 'alliance', from_id: alId, to_type: 'country', to_id: c3 });
+  check('AL1 mengusulkan protektorat aliansi→Gamma (200)', r.status === 200 && !!r.data.treatyId, `status=${r.status} ${r.data.error || ''}`);
+  const protId = r.data.treatyId;
+  r = await AL3.post(`/api/treaties/${protId}/respond`, { accept: true });
+  check('AL3 menerima protektorat (200)', r.status === 200 && r.data.status === 'active', `status=${r.status}`);
+  r = await AL4.post('/api/wars/declare', { region_id: capC3 });
+  check('Serang negara protektorat (bukan pelindung) ditolak (400)', r.status === 400 && /protektorat/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+  r = await AL1.post(`/api/treaties/${protId}/dissolve`, {});
+  check('AL1 membubarkan protektorat (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await AL4.post('/api/wars/declare', { region_id: capC3 });
+  check('Setelah protektorat bubar, deklarasi perang lolos (200)', r.status === 200 && !!r.data.warId, `status=${r.status} ${r.data.error || ''}`);
+  // Treaty yang dijawab dari sisi ALIANSI (bukan negara): NAP negara→aliansi.
+  r = await AL4.post('/api/treaties', { kind: 'nap', from_type: 'country', from_id: c4, to_type: 'alliance', to_id: alId });
+  check('AL4 mengusulkan NAP Delta→aliansi (200)', r.status === 200 && !!r.data.treatyId, `status=${r.status} ${r.data.error || ''}`);
+  const napAlId = r.data.treatyId;
+  r = await AL2.post(`/api/treaties/${napAlId}/respond`, { accept: true });
+  check('Anggota aliansi biasa tidak bisa menjawab (403 — hanya pemimpin)', r.status === 403, `status=${r.status}`);
+  r = await AL1.post(`/api/treaties/${napAlId}/respond`, { accept: true });
+  check('AL1 (presiden negara pemimpin) menyetujui NAP aliansi (200)', r.status === 200 && r.data.status === 'active', `status=${r.status}`);
+  r = await AL4.post(`/api/treaties/${napAlId}/dissolve`, {});
+  check('AL4 membubarkan NAP aliansi (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+
+  // --- (f) Bank bersama: iuran + grant + log transparan.
+  r = await AL3.post(`/api/alliances/${alId}/bank/contribute`, { gold: 10, usd: 0 });
+  check('Bukan anggota tidak bisa iuran (403)', r.status === 403, `status=${r.status}`);
+  r = await AL1.post(`/api/alliances/${alId}/bank/contribute`, { gold: 10, usd: 100, note: 'iuran pertama' });
+  check('AL1 iuran 10 emas + 100 USD (200)', r.status === 200 && r.data.bank.gold === 10 && r.data.bank.usd === 100, `status=${r.status} ${JSON.stringify(r.data)}`);
+  r = await AL2.post(`/api/alliances/${alId}/bank/contribute`, { gold: 5, usd: 0, note: 'iuran beta' });
+  check('AL2 iuran 5 emas (200)', r.status === 200 && r.data.bank.gold === 15 && r.data.bank.usd === 100, `status=${r.status}`);
+  check('Saldo AL1 setelah iuran: 340 emas, 400 USD', (await AL1.get('/api/me')).data.citizen.gold === 340 && (await AL1.get('/api/me')).data.citizen.usd === 400);
+  r = await AL2.post(`/api/alliances/${alId}/bank/grant`, { username: 'pres_al2', gold: 1, usd: 0 });
+  check('Bukan pemimpin tidak bisa grant (403)', r.status === 403, `status=${r.status}`);
+  r = await AL1.post(`/api/alliances/${alId}/bank/grant`, { username: 'pres_al2', gold: 20, usd: 0, note: 'kebanyakan' });
+  check('Grant melebihi kas ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await AL1.post(`/api/alliances/${alId}/bank/grant`, { username: 'pres_al2', gold: 5, usd: 50, note: 'bantuan perang' });
+  check('AL1 grant 5 emas + 50 USD ke AL2 (200)', r.status === 200 && r.data.bank.gold === 10 && r.data.bank.usd === 50, `status=${r.status} ${JSON.stringify(r.data)}`);
+  check('Saldo AL2 setelah grant: 400 emas, 550 USD', (await AL2.get('/api/me')).data.citizen.gold === 400 && (await AL2.get('/api/me')).data.citizen.usd === 550);
+  r = await AL1.get(`/api/alliances/${alId}`);
+  check('Detail aliansi: log kas 3 baris (2 iuran + 1 grant)', r.data.bankLog.length === 3, `log=${r.data.bankLog.length}`);
+  check('Log kas: grant tercatat dengan catatan', r.data.bankLog.some((l) => l.kind === 'grant' && l.note === 'bantuan perang' && l.amountGold === 5 && l.amountUsd === 50), JSON.stringify(r.data.bankLog));
+  check('Log kas: iuran tercatat dengan nama penyumbang', r.data.bankLog.some((l) => l.kind === 'contribute' && l.citizenName === 'pres_al1' && l.amountGold === 10), JSON.stringify(r.data.bankLog));
+  r = await AL3.get(`/api/alliances/${alId}`);
+  check('Bukan anggota: kas + log disembunyikan (null/[])', r.data.bank === null && r.data.bankLog.length === 0, `bank=${JSON.stringify(r.data.bank)} log=${r.data.bankLog.length}`);
+
+  // --- (g) Keluar / gabung ulang / kick / undangan / alih pimpinan / bubar.
+  r = await AL1.post(`/api/alliances/${alId}/leave`, {});
+  check('Negara pemimpin tidak bisa keluar (400)', r.status === 400, `status=${r.status}`);
+  r = await AL2.post(`/api/alliances/${alId}/leave`, {});
+  check('AL2 keluar aliansi (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await AL1.get('/api/alliances');
+  check('Anggota tinggal 1 setelah AL2 keluar', r.data.alliances[0].memberCount === 1, `members=${r.data.alliances[0]?.memberCount}`);
+  r = await AL2.post(`/api/alliances/${alId}/join`, {});
+  check('AL2 melamar lagi (200)', r.status === 200 && r.data.ok);
+  r = await AL1.post(`/api/alliances/${alId}/members/${c2}/respond`, { accept: true });
+  check('AL1 menyetujui lamaran ulang AL2 (200)', r.status === 200 && r.data.status === 'member');
+  r = await AL2.post(`/api/alliances/${alId}/invite`, { country_id: c3 });
+  check('Bukan pemimpin tidak bisa mengundang (403)', r.status === 403, `status=${r.status}`);
+  r = await AL1.post(`/api/alliances/${alId}/kick`, { country_id: c2 });
+  check('AL1 mengeluarkan (kick) AL2 (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await AL1.post(`/api/alliances/${alId}/invite`, { country_id: c2 });
+  check('AL1 mengundang Beta kembali (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await AL2.post(`/api/alliances/${alId}/members/${c2}/respond`, { accept: true });
+  check('AL2 menerima undangan (200)', r.status === 200 && r.data.status === 'member', `status=${r.status}`);
+  r = await AL1.post(`/api/alliances/${alId}/transfer`, { country_id: c2 });
+  check('AL1 mengalihkan kepemimpinan ke Beta (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await AL1.post(`/api/alliances/${alId}/dissolve`, {});
+  check('Mantan pemimpin tidak bisa membubarkan (403)', r.status === 403, `status=${r.status}`);
+  r = await AL2.post(`/api/alliances/${alId}/dissolve`, {});
+  check('Bubar ditolak selagi kas berisi (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  r = await AL2.post(`/api/alliances/${alId}/bank/grant`, { username: 'pres_al1', gold: 10, usd: 50, note: 'kosongkan kas' });
+  check('Pemimpin baru mengosongkan kas via grant (200)', r.status === 200 && r.data.bank.gold === 0 && r.data.bank.usd === 0, `status=${r.status} ${JSON.stringify(r.data)}`);
+  r = await AL2.post(`/api/alliances/${alId}/dissolve`, {});
+  check('AL2 membubarkan aliansi (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await AL1.get('/api/alliances');
+  check('Daftar aliansi kosong setelah bubar', r.data.alliances.length === 0, `n=${r.data.alliances.length}`);
+  r = await AL1.get('/api/treaties');
+  check('Treaty web kosong setelah semua dibubarkan', r.data.treaties.length === 0, `n=${r.data.treaties.length}`);
+  db47.close();
+
   setDayO(1);
 
   dbS6.close();

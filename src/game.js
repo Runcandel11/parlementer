@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '5.7.17';
+export const VERSION = '6.0.0';
 
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
@@ -871,6 +871,42 @@ export const COUNTRY_FORM_COST_GOLD = 100;
 export const COUNTRY_JOIN_MIN_LEVEL = 5;
 export const COUNTRY_JOIN_VOTE_DAYS = 3;
 export const COUNTRY_JOIN_MIN_YES = 3;
+
+// --- Aliansi multi-negara + treaty web + bank bersama (v6.0.0, Squad I) ---
+// Aliansi = blok bernama berisi beberapa NEGARA (bukan warga) — pemimpinnya
+// negara pendiri (leader_country_id); negara anggota bergabung lewat
+// lamaran yang disetujui pemimpin aliansi, atau undangan pemimpin yang
+// diterima presiden negara target. Satu negara hanya boleh di SATU aliansi
+// (mencegah jaring pengaman ganda yang membingungkan blokir perang).
+// Efek nyata: negara se-aliansi tidak bisa saling serang (lihat
+// treatyBlocksWar di api-alliances.js, dipakai checkWarTarget api-civic).
+export const ALLIANCE_NAME_MIN = 3;
+export const ALLIANCE_NAME_MAX = 40;
+export const ALLIANCE_TAG_MIN = 2;
+export const ALLIANCE_TAG_MAX = 6;
+export const ALLIANCE_CREATE_COST_GOLD = 50;
+export const ALLIANCE_MAX_MEMBERS = 10;
+// Treaty web publik (v6.0.0): perjanjian antar-negara ATAU antar-aliansi.
+// 'nap' = pakta non-agresi (tidak bisa saling serang); 'defense' =
+// pertahanan bersama (tidak bisa saling serang + tampil sebagai sekutu
+// pertahanan); 'protectorate' = protektorat — pihak A (pelindung) melindungi
+// pihak B; siapa pun kecuali pelindung tidak bisa menyerang pihak yang
+// dilindungi. Semua treaty terlihat semua orang (GET /api/treaties publik
+// untuk warga yang login) — diplomasi di dalam game, bukan cuma Discord.
+export const TREATY_KINDS = {
+  nap: { label: 'Pakta Non-Agresi', desc: 'Kedua pihak tidak bisa saling serang.' },
+  defense: { label: 'Pertahanan Bersama', desc: 'Sekutu pertahanan — kedua pihak tidak bisa saling serang.' },
+  protectorate: { label: 'Protektorat', desc: 'Pihak pertama melindungi pihak kedua; pihak lain tidak bisa menyerang yang dilindungi.' },
+};
+// Bank bersama aliansi (v6.0.0): iuran sukarela warga negara anggota (emas
+// dan/atau USD dari saldo sendiri) → kas aliansi; hanya presiden negara
+// pemimpin aliansi yang bisa memberi grant/bantuan perang ke warga negara
+// anggota — SETIAP gerakan tercatat di alliance_bank_log dan terlihat
+// semua anggota (pelajaran skandal curi kas eRepublik: log transparan).
+export const ALLIANCE_BANK_CONTRIBUTE_MIN_GOLD = 1;
+export const ALLIANCE_BANK_CONTRIBUTE_MAX_GOLD = 10000;
+export const ALLIANCE_BANK_CONTRIBUTE_MAX_USD = 100000;
+export const ALLIANCE_BANK_GRANT_NOTE_MAX = 140;
 // Jadwal pemilu pertama sebuah negara baru: presiden 7 hari setelah
 // didirikan; parlemen paling cepat saat parlemen dibuka (28 Nov 2026 20:00 WIB),
 // atau 3 hari setelah didirikan bila negara itu baru dibentuk sesudahnya.

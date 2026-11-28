@@ -1398,6 +1398,7 @@ export async function initDb() {
     await migrateV571Columns(t);
     await migrateV576ChronicleLevel5(t);
     await migrateV5710ParliamentFirstElection(t);
+    await migrateV6Alliances(t);
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
     // dan rollback, penanda ikut batal — cold start berikutnya mengulang
@@ -1476,7 +1477,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'alliances', 'alliance_members', 'alliance_treaties', 'alliance_bank_log'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -1493,7 +1494,9 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 33;
+// v6.0.0 (Squad I): angka 34 SEMENTARA — parent/agen merge menentukan
+// nomor final saat merge (antrean 5.7.x juga berebut 34).
+const SCHEMA_VERSION = 34;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2372,6 +2375,77 @@ export async function migrateV5710ParliamentFirstElection(t) {
   else await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [PARLIAMENT_FIRST_ELECTION_NOW_KEY, JSON.stringify(summary)]);
   console.log(`[migrasi parliament-first-now] dimajukan=${summary.movedCount} sudah-sekarang=${summary.alreadyNow} dilewati-punya-closed=${summary.skippedHasClosed} target=${new Date(target).toISOString()}`);
   return summary;
+}
+
+// v6.0.0 (Squad I) — Aliansi multi-negara + treaty web + bank bersama.
+// SATU migrasi squad ini: 4 tabel baru (alliances, alliance_members,
+// alliance_treaties, alliance_bank_log). SENGAJA HANYA DI SINI, TIDAK di
+// schema() di atas: aturan pg-mem (lihat komentar chat_read di bawah) —
+// CREATE TABLE kedua pada tabel yang sudah ada membuat pg-mem crash,
+// sementara schema() + migrasi jalan berurutan dalam SATU initDb — tabel
+// yang ada di keduanya akan ter-CREATE dua kali. initDb jalur lambat
+// (DB baru/lama) selalu memanggil migrasi ini; jalur cepat (versi sudah
+// cocok) tidak memanggil apa pun, jadi CREATE hanya jalan sekali per DB.
+// Idempotent: CREATE TABLE IF NOT EXISTS + nomor skema SEMENTARA 34
+// (parent/agen merge menentukan nomor final saat merge).
+export async function migrateV6Alliances(t) {
+  const id = idPk(isPg ? 'pg' : 'sqlite');
+  // Aliansi = blok bernama berisi beberapa NEGARA. founder_country_id =
+  // negara pendiri; leader_country_id = negara pemimpin (bisa dialihkan).
+  // bank_gold/bank_usd = kas bersama (iuran sukarela → grant pimpinan).
+  await t.exec(`CREATE TABLE IF NOT EXISTS alliances (
+  id ${id},
+  name TEXT NOT NULL UNIQUE,
+  tag TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  founder_country_id INTEGER NOT NULL REFERENCES country(id),
+  leader_country_id INTEGER NOT NULL REFERENCES country(id),
+  bank_gold REAL NOT NULL DEFAULT 0,
+  bank_usd REAL NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL
+)`);
+  // Keanggotaan aliansi per NEGARA (bukan per warga). status 'pending' =
+  // lamaran menunggu persetujuan pemimpin aliansi, atau undangan pemimpin
+  // menunggu jawaban presiden negara target (invited=1). Satu negara
+  // hanya di satu aliansi — dicek di API (baris pending di aliansi lain
+  // ikut diblokir), UNIQUE di sini mencegah dua baris di aliansi yang sama.
+  await t.exec(`CREATE TABLE IF NOT EXISTS alliance_members (
+  alliance_id INTEGER NOT NULL REFERENCES alliances(id),
+  country_id INTEGER NOT NULL REFERENCES country(id),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','member')),
+  invited INTEGER NOT NULL DEFAULT 0,
+  joined_at BIGINT NOT NULL,
+  UNIQUE(alliance_id, country_id)
+)`);
+  // Treaty web publik: perjanjian antar-negara ATAU antar-aliansi
+  // (a_type/a_id vs b_type/b_id). kind 'nap'/'defense' simetris (pasangan
+  // disimpan terurut di kode); 'protectorate' berarah — a melindungi b
+  // (jangan dibalik). status 'pending' (menunggu pihak target) / 'active'.
+  await t.exec(`CREATE TABLE IF NOT EXISTS alliance_treaties (
+  id ${id},
+  kind TEXT NOT NULL CHECK (kind IN ('nap','defense','protectorate')),
+  a_type TEXT NOT NULL CHECK (a_type IN ('country','alliance')),
+  a_id INTEGER NOT NULL,
+  b_type TEXT NOT NULL CHECK (b_type IN ('country','alliance')),
+  b_id INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','active')),
+  proposer_id INTEGER NOT NULL REFERENCES citizens(id),
+  created_at BIGINT NOT NULL
+)`);
+  // Log transparan kas aliansi (pelajaran skandal curi kas eRepublik):
+  // SETIAP gerakan kas — iuran ('contribute') maupun grant pimpinan
+  // ('grant') — tercatat dengan warga, jumlah, catatan, waktu. Terlihat
+  // semua anggota aliansi; tidak pernah dihapus.
+  await t.exec(`CREATE TABLE IF NOT EXISTS alliance_bank_log (
+  id ${id},
+  alliance_id INTEGER NOT NULL REFERENCES alliances(id),
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  kind TEXT NOT NULL CHECK (kind IN ('contribute','grant')),
+  amount_gold REAL NOT NULL DEFAULT 0,
+  amount_usd REAL NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL
+)`);
 }
 
 // Jejak baca chat (v5.4.0): tabel chat_read untuk lencana pesan belum dibaca
