@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '5.7.5';
+export const VERSION = '5.7.8';
 
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
@@ -883,6 +883,9 @@ export const PARLIAMENT_ELECTION_DELAY_DAYS = 3;
 // mengubah satu tidak ikut mengubah yang lain.
 export const ELECTION_VOTE_DAYS = 3;
 export const ELECTION_VOTE_MS = ELECTION_VOTE_DAYS * DAY_MS;
+// v5.7.8: gerbang USIA memilih DIHAPUS (semua warga bisa memilih, anti-
+// curang lewat deteksi IP). Konstanta di bawah dipertahankan hanya untuk
+// kompatibilitas — tidak lagi dipakai server mana pun.
 export const ELECTION_VOTE_MIN_AGE_DAYS = 3;
 export const ELECTION_VOTE_MIN_AGE_MS = ELECTION_VOTE_MIN_AGE_DAYS * DAY_MS;
 // Pemilu parlemen berulang tiap 30 hari (siklusnya, bukan masa voting).

@@ -100,12 +100,12 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.5', world.version === '5.7.5', `version=${world.version}`);
+    check('API /api/world: versi 5.7.8', world.version === '5.7.8', `version=${world.version}`);
 
     // --- (1) Fungsi murni: satu sumber kebenaran (Tahap 7) ---
     const g = await import('../src/game.js');
     check('DAY_MS = 86400000 (sehari)', g.DAY_MS === 86400000, `DAY_MS=${g.DAY_MS}`);
-    check('ELECTION_VOTE_MS = 3 hari; usia minimal memilih juga 3 hari (konstanta terpisah)', g.ELECTION_VOTE_MS === 3 * g.DAY_MS && g.ELECTION_VOTE_MIN_AGE_MS === 3 * g.DAY_MS && g.ELECTION_VOTE_MS === g.ELECTION_VOTE_MIN_AGE_MS, `${g.ELECTION_VOTE_MS}/${g.ELECTION_VOTE_MIN_AGE_MS}`);
+    check('ELECTION_VOTE_MS = 3 hari; gerbang usia memilih DIHAPUS v5.7.8 (konstanta pensiun, tidak dipakai server)', g.ELECTION_VOTE_MS === 3 * g.DAY_MS, `${g.ELECTION_VOTE_MS}`);
     check('trainCooldownMs(1,0)=120000 (2 mnt, tanpa Pendidikan)', g.trainCooldownMs(1, 0) === 120000, `${g.trainCooldownMs(1, 0)}`);
     check('trainCooldownMs(1,1)=114000 (−5% Pendidikan LV 1)', g.trainCooldownMs(1, 1) === 114000, `${g.trainCooldownMs(1, 1)}`);
     check('trainCooldownMs(1,10)=60000 (diskon mentok −50%)', g.trainCooldownMs(1, 10) === 60000, `${g.trainCooldownMs(1, 10)}`);
