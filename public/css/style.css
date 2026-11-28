@@ -374,6 +374,9 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .page h2 { font-size: 26px; margin: 4px 0 2px; }
 .page-sub { color: var(--muted); margin-bottom: 14px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+/* Kartu izin notifikasi push (v5.7.5): banner di dashboard — dibedakan
+   dengan garis emas supaya langsung terlihat saat pertama buka game. */
+.push-card { border: 1px solid var(--gold-bright); }
 .panel h3 { font-size: 17px; margin-bottom: 10px; color: var(--gold-bright); }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .panel-head h3 { margin: 0; }

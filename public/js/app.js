@@ -537,6 +537,136 @@ function soundEnabled() {
 function setSoundEnabled(on) {
   try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch { /* abaikan */ }
 }
+
+// ---------- NOTIFIKASI PUSH (v5.7.5, Web Push) ----------
+// Aturan tampil kartu izin (perintah pemilik 28 Nov 2026 21:16 WIB):
+//   - Kartu MUNCUL OTOMATIS di dashboard saat pemain pertama kali buka
+//     game setelah fitur live — untuk SEMUA pemain (baru + lama, sistem
+//     baru). Kriteria tampil: push didukung browser + izin browser belum
+//     diputuskan/ditolak + belum langganan + belum mengetuk "NANTI" 3×
+//     + "NANTI" terakhir sudah > 1 hari lalu.
+//   - Prompt ASLI browser (Notification.requestPermission + subscribe)
+//     HANYA dipanggil saat pemain mengetuk "AKTIFKAN NOTIFIKASI" — aturan
+//     browser: prompt asli butuh gestur user, tidak boleh muncul otomatis
+//     saat load. Kartu game-nya yang muncul otomatis; prompt browser-nya
+//     menyusul setelah ketukan.
+//   - "NANTI SAJA": tutup kartu; tampil lagi di login berikutnya setelah
+//     1 hari. Setelah 3× NANTI, berhenti tampil otomatis (hanya via
+//     Pengaturan). Keadaan tunda disimpan di localStorage per perangkat
+//     (izin push memang per-browser) — bukan di server.
+//   - Bila pemain MENOLAK di prompt browser (denied): kartu tidak pernah
+//     tampil otomatis lagi; Pengaturan hanya menampilkan status + cara
+//     mengaktifkan manual (ikon gembok di address bar → izin situs).
+const PUSH_SNOOZE_KEY = 'parlementer_push_snooze';
+const PUSH_SNOOZE_MAX = 3;
+const PUSH_SNOOZE_MS = 24 * 60 * 60 * 1000;
+function pushSupported() {
+  return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+}
+function getPushSnooze() {
+  try { return JSON.parse(localStorage.getItem(PUSH_SNOOZE_KEY) || 'null') || { count: 0, lastAt: 0 }; }
+  catch { return { count: 0, lastAt: 0 }; }
+}
+function setPushSnooze(s) {
+  try { localStorage.setItem(PUSH_SNOOZE_KEY, JSON.stringify(s)); } catch { /* abaikan */ }
+}
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = window.atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+// Alur aktifkan (dipanggil HANYA dari ketukan tombol — prompt browser
+// butuh gestur user). Mengembalikan {ok:true} atau {ok:false, reason}.
+async function enablePushNotifications() {
+  if (!pushSupported()) return { ok: false, reason: 'unsupported' };
+  let status;
+  try { status = await api('/api/push/status'); }
+  catch (e) { return { ok: false, reason: 'error', message: e.message }; }
+  if (!status.configured) return { ok: false, reason: 'not-configured' };
+  if (status.subscribed) return { ok: true, already: true };
+  let reg;
+  try { reg = await navigator.serviceWorker.register('/sw.js'); }
+  catch (e) { return { ok: false, reason: 'error', message: 'Gagal mendaftarkan service worker: ' + e.message }; }
+  let permission = Notification.permission;
+  if (permission === 'default') {
+    try { permission = await Notification.requestPermission(); }
+    catch (e) { return { ok: false, reason: 'error', message: e.message }; }
+  }
+  if (permission !== 'granted') return { ok: false, reason: permission === 'denied' ? 'denied' : 'dismissed' };
+  let sub;
+  try {
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(status.vapidPublicKey) });
+  } catch (e) { return { ok: false, reason: 'error', message: 'Gagal berlangganan push: ' + e.message }; }
+  const subJson = typeof sub.toJSON === 'function' ? sub.toJSON() : sub;
+  try { await post('/api/push/subscribe', { endpoint: subJson.endpoint, keys: subJson.keys }); }
+  catch (e) { return { ok: false, reason: 'error', message: e.message }; }
+  return { ok: true };
+}
+async function disablePushNotifications() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    if (sub) { try { await sub.unsubscribe(); } catch { /* abaikan */ } }
+  } catch { /* abaikan — tetap hapus di server */ }
+  try { await post('/api/push/unsubscribe', {}); }
+  catch (e) { return { ok: false, reason: 'error', message: e.message }; }
+  return { ok: true };
+}
+// Kartu izin otomatis di dashboard (lihat aturan di atas). Dipanggil
+// fire-and-forget setelah dashboard dirender; gagal diam-diam (jangan
+// ganggu dashboard bila API/status bermasalah).
+async function maybeShowPushCard() {
+  const slot = document.querySelector('#push-card');
+  if (!slot || !pushSupported()) return;
+  if (Notification.permission === 'denied') return;
+  const snooze = getPushSnooze();
+  if (snooze.count >= PUSH_SNOOZE_MAX) return;
+  if (snooze.lastAt && Date.now() - snooze.lastAt < PUSH_SNOOZE_MS) return;
+  let status;
+  try { status = await api('/api/push/status'); } catch { return; }
+  if (!status.configured || status.subscribed) return;
+  slot.innerHTML = `<div class="panel push-card">
+    <div class="panel-head"><h3>🔔 NYALAKAN NOTIFIKASI</h3></div>
+    <p class="muted small" style="margin:0 0 10px">Dapat kabar perang, pemilu, dan pengingat main — bahkan saat game ditutup. Kalau kamu offline 3 jam, game akan mengingatkanmu.</p>
+    <div class="row"><button class="btn-gold" id="btn-push-enable" type="button">🔔 AKTIFKAN NOTIFIKASI</button>
+    <button class="btn-ghost" id="btn-push-later" type="button">NANTI SAJA</button></div>
+  </div>`;
+  $('#btn-push-later').onclick = () => {
+    const s = getPushSnooze();
+    const next = (s.count || 0) + 1;
+    setPushSnooze({ count: next, lastAt: Date.now() });
+    slot.innerHTML = '';
+    toast(next >= PUSH_SNOOZE_MAX
+      ? 'Oke — kartu tidak akan muncul lagi. Notifikasi bisa diaktifkan di Pengaturan.'
+      : 'Oke, diingatkan lagi besok.');
+  };
+  $('#btn-push-enable').onclick = async () => {
+    const btn = $('#btn-push-enable');
+    if (btn) btn.disabled = true;
+    const res = await enablePushNotifications();
+    if (res.ok) {
+      slot.innerHTML = '';
+      toast(res.already ? 'Notifikasi sudah aktif.' : 'Notifikasi aktif — kamu akan menerima kabar penting game.');
+    } else if (res.reason === 'denied') {
+      slot.innerHTML = '';
+      toast('Notifikasi ditolak di browser. Aktifkan manual lewat ikon gembok di address bar bila berubah pikiran.');
+    } else if (res.reason === 'not-configured') {
+      toast('Notifikasi push belum diaktifkan di server.');
+      if (btn) btn.disabled = false;
+    } else if (res.reason === 'unsupported') {
+      toast('Browser ini tidak mendukung notifikasi push.');
+      if (btn) btn.disabled = false;
+    } else if (res.reason === 'dismissed') {
+      if (btn) btn.disabled = false;
+    } else {
+      toast(res.message || 'Gagal mengaktifkan notifikasi.');
+      if (btn) btn.disabled = false;
+    }
+  };
+}
 let __audioCtx = null;
 function playTap() {
   if (!soundEnabled()) return;
@@ -2202,6 +2332,7 @@ ROUTES.dashboard = async () => {
       ? '<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen sudah dibuka — buka halaman Parlemen untuk ikut memilih UU.</p>'
       : `<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen dibuka ${fmtCountdown(Number(ME.parliamentOpensAt) - Date.now())} lagi — sambil menunggu, naikkan level, kerja, dan gabung partai.</p>`}
   </div>
+  <div id="push-card"></div>
   ${ME.activeWars.length ? `<div class="panel"><h3>⚔️ SEDANG TERJADI</h3>
     ${ME.activeWars.map((w) => `<div class="kv"><span class="k">${esc(w.name)}</span><span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)}</span></div>`).join('')}
     <button class="btn-gold btn-sm" data-goto="#/war">Lihat Perang</button></div>` : ''}
@@ -2591,6 +2722,9 @@ ROUTES.dashboard = async () => {
       }).join('') : '<p class="muted">Belum ada bangunan. Konvoi berjalan kosong.</p>');
   }).catch(() => { const el = $('#dash-convoy-body'); if (el) el.innerHTML = '<p class="muted">Gagal memuat konvoi.</p>'; });
   await Promise.allSettled([fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy]);
+  // Kartu izin notifikasi push (v5.7.5): muncul otomatis bila pemain belum
+  // memutuskan — lihat maybeShowPushCard(). Fire-and-forget.
+  maybeShowPushCard().catch(() => {});
 };
 
 // Alias pendek '#/dash' → dashboard (dipakai tes modal-dom + tautan
@@ -3006,6 +3140,7 @@ ROUTES['reset-password'] = async () => {
 ROUTES.settings = async () => {
   const c = ME.citizen;
   const blocked = await api('/api/chat/blocked').catch(() => ({ blocked: [] }));
+  const pushStatus = await api('/api/push/status').catch(() => ({ configured: false }));
   $('#page').innerHTML = page('PENGATURAN', '', `
   <div class="panel"><h3>📝 IDENTITAS</h3>
     <label>BIOGRAFI (maks 1000 karakter)<textarea id="set-bio" rows="3">${esc(c.bio || '')}</textarea></label>
@@ -3028,6 +3163,15 @@ ROUTES.settings = async () => {
   <div class="panel"><h3>🎵 MUSIK LATAR</h3>
     <p class="muted small">Musik di halaman Musik (MP3-mu + lagu tren TikTok). Tersimpan di perangkat ini; bila dimatikan, pemutaran berhenti.</p>
     <button class="btn-gold" id="btn-music-toggle">${musicEnabled() ? '🎵 Musik latar: NYALA — ketuk untuk mematikan' : '🔇 Musik latar: MATI — ketuk untuk menyalakan'}</button>
+  </div>
+  <div class="panel"><h3>🔔 NOTIFIKASI PUSH</h3>
+    ${(() => {
+      if (!pushSupported()) return '<p class="muted small">Browser ini tidak mendukung notifikasi push (coba Chrome/Firefox terbaru).</p>';
+      if (!pushStatus.configured) return '<p class="muted small">Notifikasi push belum diaktifkan di server — segera hadir.</p>';
+      if (Notification.permission === 'denied') return '<p class="muted small">Notifikasi diblokir di browser ini. Cara mengaktifkan manual: ketuk ikon gembok di address bar → Izin situs → Notifikasi → Izinkan, lalu muat ulang game.</p>';
+      if (pushStatus.subscribed) return '<p class="muted small">✅ Aktif — kamu akan menerima kabar perang, pemilu, dan pengingat main, bahkan saat game ditutup.</p><button class="btn-gold" id="btn-push-toggle">🔕 MATIKAN NOTIFIKASI</button>';
+      return '<p class="muted small">Belum aktif. Dapat kabar perang, pemilu, dan pengingat main — bahkan saat game ditutup.</p><button class="btn-gold" id="btn-push-toggle">🔔 AKTIFKAN NOTIFIKASI</button>';
+    })()}
   </div>
   <div class="panel"><h3>🎓 TUTORIAL AWAL</h3>
     <p class="muted small">Putar ulang tur pengenalan game untuk pemain baru.</p>
@@ -3061,6 +3205,22 @@ ROUTES.settings = async () => {
     $('#btn-music-toggle').textContent = on ? '🎵 Musik latar: NYALA — ketuk untuk mematikan' : '🔇 Musik latar: MATI — ketuk untuk menyalakan';
     toast(on ? 'Musik latar dinyalakan.' : 'Musik latar dimatikan.');
   };
+  $('#btn-push-toggle')?.addEventListener('click', async () => {
+    const btn = $('#btn-push-toggle');
+    if (btn) btn.disabled = true;
+    const wasOn = !!pushStatus.subscribed;
+    const res = wasOn ? await disablePushNotifications() : await enablePushNotifications();
+    if (res.ok) {
+      toast(wasOn ? 'Notifikasi push dimatikan.' : 'Notifikasi aktif — kamu akan menerima kabar penting game.');
+      await refreshMe(); route();
+    } else if (res.reason === 'denied') {
+      toast('Notifikasi ditolak di browser.');
+      route();
+    } else {
+      toast(res.message || 'Gagal mengubah notifikasi.');
+      if (btn) btn.disabled = false;
+    }
+  });
   $('#btn-rename').onclick = async () => {
     try { await post('/api/profile/rename', { name: $('#set-name').value.trim() }); toast('Nama berhasil diganti.'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }

@@ -5036,7 +5036,25 @@ async function main() {
   // ke kas negara. Ditaruh sebelum [47] (anti-kunci) supaya 2 akun uji
   // baru di sini tidak menggeser hitungan populasi/ID yang di-assert
   // seksi-seksi sebelumnya — sama seperti alasan [47] ditaruh terakhir.
-  console.log('\n[46] v6.0.6 — Dilema Harian: 1 isu/hari, sekali pilih, efek emas/XP + kas negara');
+  console.log('\n[46] v6.0.6 — Dilema Harian: 1 isu/hari, sekali pilih, efek emas/XP + kas negara');  console.log('\n[56] v6.0.20 — Notifikasi push: status/subscribe/unsubscribe tanpa VAPID (not configured) + sw.js');
+  const PU = new Client();
+  r = await PU.get('/api/push/status');
+  check('Status push tanpa login 401', r.status === 401, `status=${r.status}`);
+  // Pakai LV (terdaftar di [44]) — daftar akun baru di akhir suite kena
+  // rate limit register 429 per IP, jadi JANGAN daftar akun baru di sini.
+  r = await LV.get('/api/push/status');
+  check('Status: tanpa VAPID → configured:false + subscribed:false', r.status === 200 && r.data.configured === false && r.data.subscribed === false && r.data.vapidPublicKey === null, JSON.stringify(r.data));
+  r = await LV.post('/api/push/subscribe', { endpoint: 'https://fcm.googleapis.com/fcm/send/e2e', keys: { p256dh: 'a'.repeat(87), auth: 'b'.repeat(22) } });
+  check('Subscribe tanpa VAPID → 503 not configured', r.status === 503, `status=${r.status}`);
+  r = await LV.post('/api/push/unsubscribe', {});
+  check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await LV.get('/api/world');
+  check('API /api/world: versi 5.7.5', r.data.version === '5.7.5', `version=${r.data.version}`);
+  const swRes = await fetch(BASE + '/sw.js');
+  const swText = await swRes.text();
+  check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
+  check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
+
   setDayO(1);
   // Klien uji pakai X-Forwarded-For sendiri (seperti [47]) supaya tidak
   // menabrak batas in-memory 30/menit/IP di app.js.

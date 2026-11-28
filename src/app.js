@@ -18,6 +18,7 @@ import { registerCs } from './api-cs.js';
 import { registerAppeals } from './api-appeals.js';
 import { registerPasswordReset } from './api-password-reset.js';
 import { registerIssues } from './api-issues.js';
+import { registerPush } from './api-push.js';
 import { getUserIdFromReq } from './util.js';
 import { maybeTick, ensureElections } from './tick.js';
 import { maybeAutoWork } from './auto-work.js';
@@ -146,6 +147,7 @@ export function createApp() {
   registerAppeals(app);
   registerPasswordReset(app);
   registerIssues(app);
+  registerPush(app);
 
   // Mode SQLite (tes + lokal): jangan sajikan skrip iklan eksternal ke jsdom.
   // Suite DOM memuat index.html lewat jsdom (resources: 'usable',

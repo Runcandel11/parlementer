@@ -369,6 +369,9 @@ CREATE TABLE IF NOT EXISTS citizens (
   credit_score INTEGER NOT NULL DEFAULT 100,
   credit_updated_at BIGINT NOT NULL DEFAULT 0,
   last_seen_at BIGINT NOT NULL DEFAULT 0,
+  -- Notifikasi push (v5.7.5): jam terakhir pengingat offline dikirim
+  -- (epoch ms; 0 = belum pernah) — cooldown maks 1 pengingat/hari.
+  last_offline_notif_at BIGINT NOT NULL DEFAULT 0,
   gold REAL NOT NULL DEFAULT 50 CHECK (gold >= 0),
   usd REAL NOT NULL DEFAULT 500 CHECK (usd >= 0),
   attr_str INTEGER NOT NULL DEFAULT 0,
@@ -1050,6 +1053,19 @@ CREATE TABLE IF NOT EXISTS notifications (
   is_read INTEGER NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL
 );
+-- Notifikasi push (v5.7.5, Web Push): satu baris per endpoint browser.
+-- Satu warga boleh punya beberapa endpoint (HP + laptop); endpoint UNIK
+-- supaya langganan yang sama tidak terduplikasi. p256dh/auth = kunci
+-- enkripsi push (base64url, dari PushSubscription.toJSON()).
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id ${id},
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS dms (
   id ${id},
   from_id INTEGER NOT NULL REFERENCES citizens(id),
@@ -1467,6 +1483,7 @@ export async function initDb() {
     await migratePremiumSales(t);
     await migrateV5713RegionEducation(t);
     await migrateV578CsColumns(t);
+    await migrateV579PushColumns(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1546,7 +1563,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -2351,6 +2368,22 @@ async function migrateV571Columns(t) {
   };
   await addCol('chat_messages', 'party_id', 'INTEGER');
   await addCol('citizens', 'total_goods_usd', 'REAL NOT NULL DEFAULT 0');
+}
+
+// Notifikasi push (v5.7.5, skema 33): tabel push_subscriptions sudah dibuat
+// oleh schema() (CREATE TABLE IF NOT EXISTS jalan juga untuk DB lama);
+// migrasi ini hanya menambah kolom cooldown + indeksnya.
+async function migrateV579PushColumns(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('citizens', 'last_offline_notif_at', 'BIGINT NOT NULL DEFAULT 0');
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_push_subs_citizen ON push_subscriptions(citizen_id)');
 }
 
 // v5.7.3 (skema 31 → 32) — Backfill tugas Kronik 'level5' ("Capai Level 5",
