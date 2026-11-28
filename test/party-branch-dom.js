@@ -20,7 +20,7 @@ const DB_PATH = '/tmp/parlementer-party-branch-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const EXPECTED_VERSION = '6.0.16';
+const EXPECTED_VERSION = '6.0.17';
 let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
