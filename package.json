@@ -47,6 +47,7 @@
     "test:topbar": "node test/topbar-dom.js",
     "test:share": "node test/share-dom.js",
     "test:tutorial": "node test/tutorial-dom.js",
+    "test:ambient-bg": "node test/ambient-bg-dom.js",
     "test:conversion": "node test/conversion-dom.js",
     "test:password-reset": "node test/password-reset-dom.js",
     "test:party": "node test/party-dom.js",
@@ -57,7 +58,8 @@
     "test:economy-tabs": "node test/economy-tabs-dom.js",
     "test:compression": "node test/compression.js",
     "test:load": "node scripts/loadtest.mjs",
-    "test:recovery": "node scripts/recovery-test.mjs"
+    "test:recovery": "node scripts/recovery-test.mjs",
+    "test:gold-delta": "node test/gold-delta-dom.js"
   },
   "type": "module",
   "version": "1.0.0"

@@ -4713,7 +4713,6 @@ async function main() {
   check('Populasi wilayah kunjungan TIDAK menghitung NM45 (bukan warga domisili)',
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
   db45.close();
-
   setDayO(1);
 
   dbS6.close();
