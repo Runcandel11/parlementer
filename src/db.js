@@ -676,6 +676,7 @@ CREATE TABLE IF NOT EXISTS parties (
   tag TEXT NOT NULL,
   ideology TEXT NOT NULL DEFAULT 'Konservatif',
   leader_id INTEGER NOT NULL REFERENCES citizens(id),
+  region_id INTEGER REFERENCES regions(id),
   type TEXT NOT NULL DEFAULT 'open',
   seats INTEGER NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL
@@ -684,6 +685,7 @@ CREATE TABLE IF NOT EXISTS party_members (
   party_id INTEGER NOT NULL REFERENCES parties(id),
   citizen_id INTEGER NOT NULL REFERENCES citizens(id),
   role TEXT NOT NULL DEFAULT 'member',
+  region_id INTEGER REFERENCES regions(id),
   joined_at BIGINT NOT NULL,
   UNIQUE(party_id, citizen_id)
 );
@@ -809,6 +811,10 @@ CREATE TABLE IF NOT EXISTS election_votes (
   -- dari keduanya terisi per baris.
   candidate_id INTEGER,
   party_id INTEGER,
+  -- IP pemilih saat memberi suara (v5.7.8, deteksi voting ganda): diisi
+  -- dari req.ip (X-Forwarded-For + trust proxy). NULL untuk suara lama
+  -- (sebelum fitur ini) — baris tanpa IP dilewati deteksi.
+  ip TEXT,
   UNIQUE(election_id, citizen_id)
 );
 -- Petisi pembuka pemilu parlemen (v5.7.0, Tugas 6): dukungan warga agar
@@ -820,7 +826,26 @@ CREATE TABLE IF NOT EXISTS election_petitions (
   region_id INTEGER NOT NULL REFERENCES regions(id),
   citizen_id INTEGER NOT NULL REFERENCES citizens(id),
   created_at BIGINT NOT NULL,
+  -- IP pendukung saat mendukung petisi (v5.7.8, deteksi voting ganda) —
+  -- sama seperti election_votes.ip (NULL untuk dukungan lama).
+  ip TEXT,
   UNIQUE(election_id, citizen_id)
+);
+-- Peringatan / ban otomatis dari deteksi IP voting ganda (v5.7.8):
+-- satu baris per pelanggaran yang terdeteksi. status 'warned' =
+-- pelanggaran pertama (suara tetap dihitung); 'banned' = pelanggaran
+-- berulang → akun dibanned (mesin ban yang sudah ada, bisa banding).
+-- choice = label pilihan yang diduplikasi, mis. 'vote:candidate_id:2',
+-- 'vote:party_id:3', 'petition:region_id:5'.
+CREATE TABLE IF NOT EXISTS vote_ip_warnings (
+  id ${id},
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  ip TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  election_id INTEGER NOT NULL,
+  choice TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'warned',
+  created_at BIGINT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS wars (
   id ${id},
@@ -1409,6 +1434,9 @@ export async function initDb() {
     await migrateV571Columns(t);
     await migrateV576ChronicleLevel5(t);
     await migrateV5710ParliamentFirstElection(t);
+    await migrateV5714VoteIp(t);
+    await migratePartyBranches(t);
+    await migrateV6Friends(t);
     await migrateV6DailyColumns(t);
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1488,7 +1516,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -1505,7 +1533,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 33;
+const SCHEMA_VERSION = 37;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2194,11 +2222,10 @@ async function migrateFirstShiftColumn(t) {
   }
 }
 
-// Streak klaim harian (v6.0.0, Squad D): kolom citizens.claim_streak.
-// SATU-SATUNYA migrasi squad ini; nomor skema final ditentukan parent
-// saat merge (jangan hardcode di sini — fungsi ini dipanggil dari daftar
-// migrasi initDb seperti migrasi lain). Pola sama seperti
-// migrateFirstShiftColumn di atas.
+// Streak klaim harian (v6.0.4, Squad D): kolom citizens.claim_streak —
+// skema 37. SATU-SATUNYA migrasi squad ini (didaftarkan di initDb
+// setelah migrateV6Friends). Pola sama seperti migrateFirstShiftColumn
+// di atas.
 async function migrateV6DailyColumns(t) {
   if (isPg) {
     await t.exec('ALTER TABLE citizens ADD COLUMN IF NOT EXISTS claim_streak INTEGER NOT NULL DEFAULT 0');
@@ -2398,6 +2425,108 @@ export async function migrateV5710ParliamentFirstElection(t) {
   else await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [PARLIAMENT_FIRST_ELECTION_NOW_KEY, JSON.stringify(summary)]);
   console.log(`[migrasi parliament-first-now] dimajukan=${summary.movedCount} sudah-sekarang=${summary.alreadyNow} dilewati-punya-closed=${summary.skippedHasClosed} target=${new Date(target).toISOString()}`);
   return summary;
+}
+
+// Migrasikan kolom IP voting (v5.7.8, deteksi voting ganda) untuk database
+// lama: election_votes.ip + election_petitions.ip. Idempotent: kolom yang
+// sudah ada tidak disentuh. Tabel vote_ip_warnings dibuat lewat schema()
+// (CREATE TABLE IF NOT EXISTS) yang jalan di transaksi migrasi yang sama.
+async function migrateV5714VoteIp(t) {
+  if (isPg) {
+    await t.exec('ALTER TABLE election_votes ADD COLUMN IF NOT EXISTS ip TEXT');
+    await t.exec('ALTER TABLE election_petitions ADD COLUMN IF NOT EXISTS ip TEXT');
+  } else {
+    const vCols = await t.sql('PRAGMA table_info(election_votes)');
+    if (!new Set(vCols.map((c) => c.name)).has('ip')) await t.exec('ALTER TABLE election_votes ADD COLUMN ip TEXT');
+    const pCols = await t.sql('PRAGMA table_info(election_petitions)');
+    if (!new Set(pCols.map((c) => c.name)).has('ip')) await t.exec('ALTER TABLE election_petitions ADD COLUMN ip TEXT');
+  }
+}
+
+
+// v5.7.25 (skema 34 -> 35) — Partai bercabang per wilayah: wilayah asal partai
+// (parties.region_id) + cabang tempat anggota bergabung
+// (party_members.region_id). Backfill idempotent bermarker (pola
+// wage_rollback_2026_11_28): partai lama ← wilayah ketua saat ini
+// (fallback kewarganegaraan/ home_region_id); anggota lama ← wilayah
+// anggota saat ini (fallback home_region_id). Run ke-2 dilewati lewat
+// penanda — nilai yang sudah terisi tidak pernah diubah (WHERE ... IS NULL).
+// Catatan: backfill memakai wilayah anggota SAAT INI — riwayat gabung tidak
+// tersimpan, jadi anggota lama yang sudah pindah wilayah tercatat di cabang
+// wilayahnya sekarang, bukan wilayah saat ia dulu bergabung.
+const PARTY_BRANCHES_KEY = 'party_branches_2026_11_28';
+
+export async function migratePartyBranches(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('parties', 'region_id', 'INTEGER REFERENCES regions(id)');
+  await addCol('party_members', 'region_id', 'INTEGER REFERENCES regions(id)');
+  const done = await t.one('SELECT value FROM db_meta WHERE key = ?', [PARTY_BRANCHES_KEY]);
+  if (done) {
+    console.log('[migrasi party-branches] sudah pernah jalan — dilewati.');
+    return { skipped: true };
+  }
+  // Backfill per baris (loop JS, BUKAN subquery berkorelasi): pg-mem tidak
+  // bisa resolve `parties.leader_id` di dalam subquery UPDATE (pg-test +
+  // xp-rollback crash "column parties.leader_id does not exist"), sementara
+  // Postgres asli bisa — loop ini jalan di ketiganya (pg-mem, Postgres,
+  // SQLite). Caveat tetap: wilayah diambil dari data warga SAAT INI.
+  let partiesBackfilled = 0;
+  const nullParties = await t.sql('SELECT id, leader_id FROM parties WHERE region_id IS NULL');
+  for (const p of nullParties) {
+    const leader = await t.one('SELECT region_id, home_region_id FROM citizens WHERE id = ?', [p.leader_id]);
+    const r = leader?.region_id ?? leader?.home_region_id;
+    if (r !== null && r !== undefined) {
+      await t.run('UPDATE parties SET region_id = ? WHERE id = ?', [r, p.id]);
+      partiesBackfilled++;
+    }
+  }
+  let membersBackfilled = 0;
+  const nullMembers = await t.sql('SELECT party_id, citizen_id FROM party_members WHERE region_id IS NULL');
+  for (const m of nullMembers) {
+    const c = await t.one('SELECT region_id, home_region_id FROM citizens WHERE id = ?', [m.citizen_id]);
+    const r = c?.region_id ?? c?.home_region_id;
+    if (r !== null && r !== undefined) {
+      await t.run('UPDATE party_members SET region_id = ? WHERE party_id = ? AND citizen_id = ?', [r, m.party_id, m.citizen_id]);
+      membersBackfilled++;
+    }
+  }
+  const summary = { partiesBackfilled, membersBackfilled };
+  await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [PARTY_BRANCHES_KEY, JSON.stringify(summary)]);
+  console.log(`[migrasi party-branches] partai diisi=${summary.partiesBackfilled} anggota diisi=${summary.membersBackfilled}`);
+  return summary;
+}
+
+// Teman & Sosial (v6.0.3, Squad C): tabel friendships — permintaan teman
+// mutual (kedua belah pihak setuju). Pasangan disimpan terurut (a < b) +
+// UNIQUE supaya tidak ada baris ganda dua arah (pola country_alliances);
+// requested_by = citizen yang mengirim permintaan (tetap tersimpan meski
+// pasangan terurut); status 'pending' (menunggu jawaban) | 'accepted'
+// (berteman). Tolak / batal / hapus teman = DELETE baris (tanpa status
+// 'declined' — jejak tidak diperlukan). Tabel dibuat DI SINI, bukan di
+// schema() di atas: schema() jalan SEBELUM migrasi di initDb yang sama,
+// jadi CREATE kedua akan menabrak batasan pg-mem #3 (lihat komentar
+// chat_read di bawah). Migrasi skema 35 -> 36 (SCHEMA_VERSION dinaikkan
+// saat merge ke 6.0.3).
+export async function migrateV6Friends(t) {
+  await t.exec(`CREATE TABLE IF NOT EXISTS friendships (
+    citizen_a_id INTEGER NOT NULL REFERENCES citizens(id),
+    citizen_b_id INTEGER NOT NULL REFERENCES citizens(id),
+    requested_by INTEGER NOT NULL REFERENCES citizens(id),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted')),
+    created_at BIGINT NOT NULL,
+    responded_at BIGINT NOT NULL DEFAULT 0,
+    UNIQUE(citizen_a_id, citizen_b_id)
+  )`);
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_friendships_a ON friendships(citizen_a_id)');
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_friendships_b ON friendships(citizen_b_id)');
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_friendships_requested ON friendships(requested_by, status)');
 }
 
 // Jejak baca chat (v5.4.0): tabel chat_read untuk lencana pesan belum dibaca

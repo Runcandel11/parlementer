@@ -92,6 +92,10 @@ export function registerAdmin(app) {
   // SAMA dengan sumbernya di tempat lain, dengan definisi yang SAMA:
   // total pemain = COUNT(users); baru hari ini = created_at >= awal hari
   // ini (UTC, definisi hari yang sama dengan statistik share: todayStr);
+  // tren 7 hari = pendaftaran per hari UTC 7 hari terakhir (termasuk hari
+  // ini) dari users.created_at — dikelompokkan per hari di JS supaya
+  // SQL-nya tetap sama di SQLite (e2e) dan Postgres (live) tanpa fungsi
+  // tanggal khusus DB;
   // premium aktif = premium_until > sekarang; banned = is_banned = 1;
   // total emas/Rupiah = SUM(citizens.gold/usd); pemain per wilayah =
   // COUNT(citizens) per regions.name lewat region_id SAAT INI (LEFT JOIN
@@ -110,6 +114,25 @@ export function registerAdmin(app) {
       `SELECT r.name AS name, COUNT(c.id) AS players
        FROM regions r LEFT JOIN citizens c ON c.region_id = r.id
        GROUP BY r.id, r.name ORDER BY players DESC, r.name ASC`);
+    // Tren pendaftaran 7 hari (v5.7.13, Lane 15 — inovasi dari pola
+    // "new players / daily trend" di dashboard analitik game: Analyse
+    // (https://analyse.net/en/product) menampilkan pemain baru + kurva
+    // harian, dan NationStates (https://browsergames.top/blog/nation-building-browser-games/)
+    // menampilkan counter "dibuat hari ini" di homepage-nya. Satu query
+    // ambil created_at 7 hari terakhir, lalu dikelompokkan per hari UTC
+    // di JS (bucket ke-i = hari ke-i dari 7 hari terakhir, indeks 6 =
+    // hari ini). Hanya-baca, tanpa migrasi skema.
+    const weekStart = dayStart - 6 * 86400000;
+    const recentRegs = await sql('SELECT created_at FROM users WHERE created_at >= ?', [weekStart]);
+    const newByDay = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(dayStart - i * 86400000);
+      newByDay.push({ day: d.toISOString().slice(0, 10), count: 0 });
+    }
+    for (const r of recentRegs) {
+      const idx = Math.floor((Number(r.created_at) - weekStart) / 86400000);
+      if (idx >= 0 && idx < 7) newByDay[idx].count++;
+    }
     res.json({
       day: todayStr(),
       totalPlayers: Number(totalRow.n),
@@ -118,6 +141,7 @@ export function registerAdmin(app) {
       premiumActive: Number(premRow.n),
       totalGold: Number(sums.gold),
       totalUsd: Number(sums.usd),
+      newByDay,
       byRegion: byRegion.map((x) => ({ name: x.name, players: Number(x.players) })),
     });
   }));
@@ -205,11 +229,24 @@ export function registerAdmin(app) {
   }));
 
   // ---------- LOG ADMIN ----------
+  // Deteksi IP voting (v5.7.8): daftar peringatan + ban otomatis dari
+  // sistem deteksi voting ganda — admin memeriksa sebelum ban manual.
+  app.get('/api/admin/vote-warnings', authRequired, admin, r(async (req, res) => {
+    const rows = await sql(`SELECT w.*, u.username AS username FROM vote_ip_warnings w
+      JOIN citizens c ON c.id = w.citizen_id JOIN users u ON u.id = c.user_id
+      ORDER BY w.created_at DESC LIMIT 100`, []);
+    res.json({ warnings: rows.map((w) => ({
+      id: w.id, citizenId: w.citizen_id, username: w.username, ip: w.ip,
+      kind: w.kind, electionId: w.election_id, choice: w.choice,
+      status: w.status, createdAt: w.created_at,
+    })) });
+  }));
+
   app.get('/api/admin/actions', authRequired, admin, r(async (req, res) => {
     const rows = await sql(
       `SELECT a.*, au.username AS admin_name, tu.username AS target_name
        FROM admin_actions a
-       JOIN users au ON au.id = a.admin_id
+       LEFT JOIN users au ON au.id = a.admin_id
        JOIN users tu ON tu.id = a.target_id
        ORDER BY a.created_at DESC LIMIT 100`);
     res.json({ actions: rows });

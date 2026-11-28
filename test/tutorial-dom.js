@@ -12,6 +12,13 @@
 //   (5) "Lihat Tutorial Lagi" di Buku Panduan (#/book) membuka ulang
 //       overlay (replay); menutupnya tidak mengubah tutorial_done (tetap 1).
 //   (6) Tombol replay yang sama ada di Pengaturan (#/settings).
+//   (7) Regresi: pemain baru yang masuk lewat deep link (bukan dashboard)
+//       TIDAK dibajak — overlay tidak muncul di halaman lain, dan baru
+//       muncul begitu ia sampai di dashboard.
+//   (8) v5.7.13 (saran Vrix): tombol ✕ menutup permanen — klik ✕ menandai
+//       tutorial_done = 1 di server; login ulang → overlay TIDAK muncul.
+//   (9) v5.7.13: klik latar modal (backdrop) juga menutup permanen —
+//       tutorial_done = 1; login ulang → overlay TIDAK muncul lagi.
 // Jalankan: node test/tutorial-dom.js  (atau: npm run test:tutorial)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -22,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3475;
 const DB_PATH = '/tmp/parlementer-tutorial-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.0';
+const EXPECTED_VERSION = '6.0.4';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -97,7 +104,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.4', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Warga baru: overlay muncul otomatis saat login pertama.
     const jar = makeJar();
@@ -195,6 +202,40 @@ async function main() {
     dom2.window.location.hash = '#/dashboard';
     await sleep(900);
     check('Pindah ke dashboard: overlay muncul (tertunda, bukan hilang)', tutVisible(dom2));
+    dom2.window.close(); dom2 = null;
+
+    // --- (8) v5.7.13: tombol ✕ menutup permanen (saran Vrix).
+    const jar4 = makeJar();
+    const r4 = await api(jar4, '/api/auth/register', { email: 'domTut4@test.local', password: 'rahasia123', username: 'warga_tut4' });
+    check('Daftar warga_tut4 (API)', r4.status === 200 && r4.data.ok);
+    dom2 = await bootDom(BASE + '/#/dashboard', jar4);
+    check('Warga baru 4: overlay muncul', tutVisible(dom2));
+    check('Warga baru 4: tombol ✕ (#tutorial-close) ada + terlihat',
+      !!dom2.window.document.querySelector('#tutorial-close'));
+    dom2.window.document.querySelector('#tutorial-close').click();
+    await sleep(700);
+    check('Tutup ✕: overlay tertutup', !tutVisible(dom2));
+    const me4 = (await api(jar4, '/api/me')).data.citizen;
+    check('Tutup ✕: /api/me tutorial_done = 1', me4?.tutorial_done === 1, `tutorial_done=${me4?.tutorial_done}`);
+    dom2.window.close(); dom2 = null;
+    dom2 = await bootDom(BASE + '/#/dashboard', jar4);
+    check('Login ulang warga 4: overlay TIDAK muncul lagi setelah ditutup ✕', !tutVisible(dom2));
+    dom2.window.close(); dom2 = null;
+
+    // --- (9) v5.7.13: klik latar modal (backdrop) juga menutup permanen.
+    const jar5 = makeJar();
+    const r5 = await api(jar5, '/api/auth/register', { email: 'domTut5@test.local', password: 'rahasia123', username: 'warga_tut5' });
+    check('Daftar warga_tut5 (API)', r5.status === 200 && r5.data.ok);
+    dom2 = await bootDom(BASE + '/#/dashboard', jar5);
+    check('Warga baru 5: overlay muncul', tutVisible(dom2));
+    dom2.window.document.querySelector('#tutorial-modal').click();
+    await sleep(700);
+    check('Klik latar: overlay tertutup', !tutVisible(dom2));
+    const me5 = (await api(jar5, '/api/me')).data.citizen;
+    check('Klik latar: /api/me tutorial_done = 1', me5?.tutorial_done === 1, `tutorial_done=${me5?.tutorial_done}`);
+    dom2.window.close(); dom2 = null;
+    dom2 = await bootDom(BASE + '/#/dashboard', jar5);
+    check('Login ulang warga 5: overlay TIDAK muncul lagi setelah klik latar', !tutVisible(dom2));
     dom2.window.close(); dom2 = null;
   } finally {
     if (dom) dom.window.close();
