@@ -201,7 +201,7 @@ Alur e2e: daftar → login → klaim (+5 emas/+50 USD/+40 XP) → latih → lama
 kerja ADMIN → shift (**dibayar 44× Besi Mentah**, setara ~48,40 USD; USD tidak
 berubah) → pasar (jual/beli, pajak 2%) → makan → valas (cetak 1 emas = 10 USD)
 
-Hasil terakhir (28 Nov 2026, v5.7.10 "Kunci brute-force login", Lane 14): **21 cek baru e2e seksi [46] hijau (10 gagal → ke-11 429, password benar saat terkunci 429, akun lain tidak ikut terkunci, login sukses mereset hitungan), topbar-dom 31/31 lolos** — 3 cek "Parlemen terkunci" yang kedaluwarsa di run lokal lama sudah diganti versi sadar-waktu + MP-aware dari master saat sinkron. Full suite menyusul di GitHub Actions (20 job).
+Hasil terakhir (28 Nov 2026, v5.7.11 "Kunci brute-force login", Lane 14): **21 cek baru e2e seksi [46] hijau (10 gagal → ke-11 429, password benar saat terkunci 429, akun lain tidak ikut terkunci, login sukses mereset hitungan), topbar-dom 31/31 lolos** — 3 cek "Parlemen terkunci" yang kedaluwarsa di run lokal lama sudah diganti versi sadar-waktu + MP-aware dari master saat sinkron. Full suite menyusul di GitHub Actions (20 job).
 
 Hasil terakhir (28 Nov 2026, v5.7.10 "Checklist Onboarding Hidup", Lane 9, Freya Andersen): **chat-dom 87/87 lolos, 0 gagal (4 cek baru: label progres, bilah 0%, aria progressbar, baris dinamis tanpa tanggal kedaluwarsa)** — full suite menyusul di GitHub Actions (parent memantau run-nya). Panel MULAI DI SINI di dashboard kini punya bilah progres emas + label "X dari 3 langkah selesai" + baris parlemen dinamis (tidak ada lagi teks hardcode kedaluwarsa). Hasil v5.7.9 sebelumnya: ringkasan analitik panel admin (Lane 15).
 di dashboard saat login pertama pemain baru (tutorial_done = 0, tersimpan di server; warga lama
