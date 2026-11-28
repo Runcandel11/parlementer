@@ -350,6 +350,7 @@ export function registerCore(app) {
     res.json({ ok: true, user: { id: result.userId, publicId: publicId(result.userId), email: email.toLowerCase(), username, referralCode: result.myCode } });
   }));
 
+
   app.post('/api/auth/login', r(async (req, res) => {
     const { email, password } = req.body || {};
     if (!isValidEmail(email) || !password) return res.status(400).json({ error: 'Email dan password wajib diisi.' });
