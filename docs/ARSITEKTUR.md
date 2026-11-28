@@ -593,7 +593,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   17 baris batang + batang teramai 100% + non-admin tidak melihat panel).
   Suite terdampak hijau lokal: e2e 1330/1330, admin-overview-dom 23/23,
   profile-admin-dom 58/58; full suite menyusul di GitHub Actions.
-- **Tren Pendaftaran 7 Hari v5.7.15 (28 Nov 2026, Lane 15 — Yuki Tanaka,
+- **Tren Pendaftaran 7 Hari v5.7.17 (28 Nov 2026, Lane 15 — Yuki Tanaka,
   inovasi; perintah bos 22:44 WIB "suruh seluruh agen yang nganggur cari
   ide dan terapkan", antrean Lane 15 kosong):** panel 📊 RINGKASAN kini
   punya grafik kedua "Pendaftaran 7 hari terakhir" di bawah "Pemain per
@@ -616,7 +616,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   7 baris DOM + jumlah 7 hari + baris hari ini + batang teramai 100%).
   Suite terdampak hijau lokal: e2e 1353/1353, admin-overview-dom 28/28;
   full suite menyusul di GitHub Actions. **TABRAKAN VERSI: branch ini
-  dinomori ulang ke v5.7.15 saat merge (master sudah 5.7.14).**
+  dinomori ulang ke v5.7.17 saat merge (master sudah 5.7.16).**
 - **Checklist onboarding hidup v5.7.10 (28 Nov 2026, Freya Andersen —
   Lane 9, poles berkelanjutan):** panel "MULAI DI SINI" di dashboard
   kini punya bilah progres emas (`.bar.gold.starter-progress`, isi
@@ -689,6 +689,30 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   klaim Babak III +25 emas, 2× ditolak) + pg-verify [33] (migrasi 31→32:
   lv11+lv5 di-backfill, lv4+lv1 tidak, lv7 yang sudah ditandai tidak
   didobel, penanda + ringkasan JSON, idempotensi).
+- **Kunci brute-force login v5.7.16 (28 Nov 2026, Lane 14 — Keamanan &
+  Anti-Cheat; audit celah):** `POST /api/auth/login` sebelumnya HANYA
+  dilindungi batas in-memory 30/menit/IP di `src/app.js` — di serverless
+  (Vercel) batas itu per instance, jadi penyerang yang menyebar request
+  ke banyak instance + memutar IP bisa menebak password satu akun tanpa
+  batas. Kini: 10 kegagalan login / 15 menit PER AKUN (email, lowercase)
+  → 429 "Terlalu banyak percobaan login yang gagal. Coba lagi dalam
+  15 menit." — dicek SEBELUM verifikasi password, jadi password benar pun
+  ditolak selama jendela kunci berjalan; login sukses mereset hitungan.
+  Hitungan memakai tabel `rate_limits` yang sudah ada (DB-backed, tanpa
+  migrasi skema) lewat helper baru `getRateLimitCount` (peek tanpa
+  menambah) + `resetRateLimit` di `src/rate-limit.js`; `checkRateLimit`
+  yang sudah ada dipakai untuk menambah hitungan gagal (fail-open bila DB
+  error, hasil tetap 400). Email tak dikenal TIDAK dihitung (tidak ada akun
+  yang dilindungi; tidak mengisi tabel dengan kunci sampah). Ambang 10/15
+  menit mengikuti OWASP Authentication Cheat Sheet ("count failures
+  against the account, not the source IP") + NCSC 5–10 percobaan;
+  langit-langit NIST SP 800-63B-4 adalah 100. Batas in-memory per IP tetap
+  jadi lapis kedua (anti-spraying: satu password ke banyak akun).
+  Trade-off yang diterima: akun banned yang terkunci ikut tertunda 15 menit
+  sebelum bisa mengajukan banding (banding tidak hilang, hanya tertunda);
+  pemulihan normal lewat alur Lupa Password (v5.5.0). Dicek e2e [46]
+  (10×400 → ke-11 429; password benar saat terkunci 429; akun lain tetap
+  login; 3 gagal → sukses → 9 gagal tetap 400 → ke-11 429).
 - **Usulan parlemen hanya MP + pemilu parlemen pertama dibuka sekarang
   (v5.7.4, 28 Nov 2026, perintah pemilik 20:01 WIB — PRIORITAS).**
   `POST /api/parliament/law`, `/war-motion`, `/name` kini menolak 403 bila
@@ -749,6 +773,19 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
+- **Latar ambient v5.7.15 (28 Nov 2026, poles Lane 8 — antrean kosong,
+  perintah pemilik 18:12 WIB "terus poles game"):** `body` memakai 3
+  lapis radial-gradient bernuansa palet game (emas rgba(217,164,65,.07),
+  teal rgba(45,212,191,.05), navy rgba(38,68,120,.10)) di atas `--bg`,
+  `background-size: 200% 200%` + animasi `ambient-drift` 28 dtk
+  ease-in-out infinite; keyframe 0% = 100% (loop tanpa sambungan),
+  50% bergeser. CSS murni, tanpa JS, tanpa ubah aturan main; alpha
+  ≤ 0,10 supaya teks tetap kontras (panel solid menutupi sebagian
+  besar layar). `prefers-reduced-motion: reduce` mematikan animasi
+  (latar kembali datar). Referensi: motion-background skill
+  (claudepluginhub.com/skills/iart-ai-motion-design-skills/motion-background).
+  Dicek ambient-bg-dom (11): versi 5.7.15, CSS disajikan, 3 lapis +
+  warna palet, loop mulus, alpha ≤ 0,10, reduced-motion.
 - **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
   middleware `compression` (paket npm `compression` ^1.8.2, threshold
   1 KB default) dipasang paling awal di `createApp()` (src/app.js) —
@@ -792,8 +829,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   parlemen belum penuh 15/45 + chip Kosong; fungsi murni: kosong semua
   + 31/29 + baris 8+13+17+22) + cek baru e2e [28c] (`partySeats`
   NUSA 40 + MUDA 20 = 60 terisi; merge ke master 28 Nov 2026
-  sebagai v5.7.11).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
-  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
+  sebagai v5.7.11).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
   `share_clicks` (UNIQUE owner+IP+hari) — jejak klik link share, satu
   sumber kebenaran untuk statistik pemilik + admin; `citizens.share_code`
