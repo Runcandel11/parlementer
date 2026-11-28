@@ -116,7 +116,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 | Hari dunia | `getWorldDay(t?)` (`db.js`) | semua handler yang butuh event dunia |
 | Jeda latihan | `trainCooldownMs(newLevel, eduLevel)` (`game.js`) | handler latih, `/api/me` |
 | Jendela voting pemilu | `ELECTION_VOTE_MS` (`game.js`) | pemilu, tick |
-| Usia warga minimum untuk memilih | `ELECTION_VOTE_MIN_AGE_MS` (`game.js`) | pemilu (aturan BERBEDA dari jendela voting — jangan digabung) |
+| Usia warga minimum untuk memilih | `ELECTION_VOTE_MIN_AGE_MS` (`game.js`) | DIHAPUS v5.7.20 — semua warga bisa memilih (termasuk Level 1); konstanta pensiun, tidak dipakai server mana pun; anti-curang diganti deteksi IP (lihat §5) |
 | TTL penawaran valas | `FX_OFFER_TTL_MS` (`game.js`) | valas |
 | Biaya pemberontakan | `REBEL_COST` / `REBEL_COST_CAPITAL` (`game.js`) | pemberontakan |
 | Durasi perang | `WAR_DURATION_MS` (`game.js`) | perang |
@@ -692,7 +692,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   bilah 0%, aria progressbar, baris dinamis tanpa tanggal kedaluwarsa);
   cek lama yang menegaskan tanggal hardcode itu ikut diubah karena
   batch ini mengubah barisnya.
-- **Mosi parlemen di dashboard v5.7.19 (28 Nov 2026, Lane 5 — Elena Kovács, inovasi; perintah pemilik 22:44 WIB "suruh seluruh agen yang nganggur cari ide dan terapkan"):** dashboard sebelumnya HANYA menampilkan UU yang sedang divoting (panel "UU SEDANG DIVOTING" dari `ME.votingLaws`) — mosi perang (penentu perang!) dan mosi nama (penentu nama negara) tidak pernah terlihat kecuali pemain membuka halaman Parlemen. Kini panel yang sama menjadi "🗳 SEDANG DIVOTING" dan ikut menampilkan mosi perang (`⚔️ Mosi perang ke <negara target> (<wilayah>) — X Ya / Y Tidak`) + mosi nama (`🏷️ Mosi nama negara: "<nama>" — X Ya / Y Tidak`), lengkap dengan tombol "Buka Parlemen". Inspirasi: eRepublik — kongres mengusulkan dan memvoting UU, deklarasi perang (Natural Enemy), dan lain-lain (rujukan: en.wikipedia.org/wiki/ERepublik) — voting sepenting perang sebelumnya tidak terlihat di beranda Parlementer. Mekanisme: `GET /api/me` kini mengirim `votingMotions: [{kind: 'war'|'name', id, yes, no, endsAt, target, region, proposer}]` — satu query `UNION ALL` atas `war_motions` + `name_motions` (status 'voting', `ends_at` > sekarang, hanya negara pemain; target perang = `COALESCE(nama negara target, 'Belum Dinamai')`, target nama = nama yang diusulkan) di `src/api-core.js`, tanpa migrasi skema, tanpa ubah aturan main — murni tampilan + satu field API baca-saja. Panel tampil bila ada UU ATAU mosi (`(ME.votingMotions || [])` defensif). Dicek suite DOM baru `test/voting-motions-dom.js` (**19/19 hijau**: /api/me berisi mosi perang + mosi nama; panel + skor tampil; pemain tanpa negara kosong + panel absen; mosi kedaluwarsa hilang dari API + dashboard setelah `refreshMe()`) + 3 cek baru e2e (votingMotions kosong di awal; mosi nama + mosi perang muncul di /api/me saat diusulkan) — **e2e 1353/1353 hijau** (diukur saat klaim 5.7.13; re-bump mekanis ke 5.7.15 oleh run 22:52 karena master bergerak ke 5.7.14 — Lane 2 animasi emas, 1cb95a7). **Batch Koran DIBATALKAN bos 28 Nov 22:50 WIB** (bukan lagi BLOCKED — batal).
+- **Mosi parlemen di dashboard v5.7.21 (28 Nov 2026, Lane 5 — Elena Kovács, inovasi; perintah pemilik 22:44 WIB "suruh seluruh agen yang nganggur cari ide dan terapkan"):** dashboard sebelumnya HANYA menampilkan UU yang sedang divoting (panel "UU SEDANG DIVOTING" dari `ME.votingLaws`) — mosi perang (penentu perang!) dan mosi nama (penentu nama negara) tidak pernah terlihat kecuali pemain membuka halaman Parlemen. Kini panel yang sama menjadi "🗳 SEDANG DIVOTING" dan ikut menampilkan mosi perang (`⚔️ Mosi perang ke <negara target> (<wilayah>) — X Ya / Y Tidak`) + mosi nama (`🏷️ Mosi nama negara: "<nama>" — X Ya / Y Tidak`), lengkap dengan tombol "Buka Parlemen". Inspirasi: eRepublik — kongres mengusulkan dan memvoting UU, deklarasi perang (Natural Enemy), dan lain-lain (rujukan: en.wikipedia.org/wiki/ERepublik) — voting sepenting perang sebelumnya tidak terlihat di beranda Parlementer. Mekanisme: `GET /api/me` kini mengirim `votingMotions: [{kind: 'war'|'name', id, yes, no, endsAt, target, region, proposer}]` — satu query `UNION ALL` atas `war_motions` + `name_motions` (status 'voting', `ends_at` > sekarang, hanya negara pemain; target perang = `COALESCE(nama negara target, 'Belum Dinamai')`, target nama = nama yang diusulkan) di `src/api-core.js`, tanpa migrasi skema, tanpa ubah aturan main — murni tampilan + satu field API baca-saja. Panel tampil bila ada UU ATAU mosi (`(ME.votingMotions || [])` defensif). Dicek suite DOM baru `test/voting-motions-dom.js` (**19/19 hijau**: /api/me berisi mosi perang + mosi nama; panel + skor tampil; pemain tanpa negara kosong + panel absen; mosi kedaluwarsa hilang dari API + dashboard setelah `refreshMe()`) + 3 cek baru e2e (votingMotions kosong di awal; mosi nama + mosi perang muncul di /api/me saat diusulkan) — **e2e 1353/1353 hijau** (diukur saat klaim 5.7.13; re-bump mekanis ke 5.7.15 oleh run 22:52 karena master bergerak ke 5.7.14 — Lane 2 animasi emas, 1cb95a7). **Batch Koran DIBATALKAN bos 28 Nov 22:50 WIB** (bukan lagi BLOCKED — batal).
 - **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
   Halvorsen, poles berkelanjutan; antrean Lane 10 kosong):** chat + DM
   kini mengelompokkan pesan beruntun ala WhatsApp/Discord/Telegram
@@ -918,7 +918,63 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   parlemen belum penuh 15/45 + chip Kosong; fungsi murni: kosong semua
   + 31/29 + baris 8+13+17+22) + cek baru e2e [28c] (`partySeats`
   NUSA 40 + MUDA 20 = 60 terisi; merge ke master 28 Nov 2026
-  sebagai v5.7.11).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
+  sebagai v5.7.11).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
+
+- **Hak pilih Level 1 + deteksi IP voting (v5.7.20, perintah pemilik 28 Nov
+  2026 21:36 WIB):** (1) Gerbang voting DIHAPUS — `canVote = true` untuk
+  semua warga termasuk Level 1, tanpa syarat umur akun, untuk vote pemilu
+  (presiden + parlemen) DAN dukung petisi pembuka pemilu. Nominasi calon
+  presiden (hanya kepala partai) TIDAK berubah; presiden sistem
+  Parlementer tetap dipilih MP saja. `ELECTION_VOTE_MIN_AGE_MS`
+  dipertahankan sebagai konstanta pensiun (tidak dipakai server). Subtitle
+  halaman Pemilu + baris "Hak pilih" + fallback petisi diperbarui.
+  (2) **Penangkapan IP:** `req.ip` dari Express `trust proxy: 1`
+  (`src/app.js:28`) — di belakang nginx, `req.ip` = IP asli pemain dari
+  `X-Forwarded-For` (bukan 127.0.0.1). Tanpa ini semua pemain terlihat
+  satu IP dan deteksi akan salah massal. IP disimpan per suara/dukungan
+  (`election_votes.ip`, `election_petitions.ip`, NULL untuk baris lama —
+  baris tanpa IP dilewati deteksi). **Migrasi skema 33→34**
+  `migrateV5714VoteIp` (idempotent, dual-dialek) + tabel baru
+  `vote_ip_warnings`. (3) **Aturan deteksi** (`checkVoteIpFraud`,
+  `src/api-civic.js`, dipanggil SETELAH suara tercatat — suara selalu
+  dihitung, deteksi tidak pernah menggagalkan vote; kegagalan deteksi
+  ditelan supaya vote aman): 2+ akun BERBEDA dari 1 IP publik yang sama
+  yang memberi pilihan yang SAMA (pemilu yang sama + kandidat/partai yang
+  sama, atau petisi yang sama + wilayah yang sama) = sinyal voting ganda.
+  IP loopback/privat/`unknown` dilewati — server tidak bisa membedakan
+  pengguna di baliknya (semua klien tes lokal berbagi 127.0.0.1; di
+  produksi nginx selalu meneruskan IP publik asli). **Semua warga yang
+  terlibat dalam pasangan duplikat diproses** (bukan hanya yang terakhir
+  memilih) supaya akun pertama tidak lolos begitu saja. Pelanggaran
+  PERTAMA per warga = PERINGATAN (notifikasi dalam game + baris
+  `vote_ip_warnings` status `warned` + log `admin_actions`
+  `vote_fraud_warn` oleh `admin_id = 0`/SISTEM). Pelanggaran BERIKUTNYA
+  (di pemilu/petisi lain) = BAN (mesin ban yang sudah ada: `users.is_banned
+  = 1` + `banned_reason` "Voting ganda…", log `vote_fraud_ban`, notifikasi
+  ban; banding tetap bisa lewat `POST /api/appeals` — pemain banned
+  dikecualikan dari middleware penjaga banned untuk jalur banding).
+  Pemain 1 akun TIDAK MUNGKIN terdeteksi (butuh 2+ akun berbeda).
+  **Risiko/false-positive yang diketahui:** satu rumah/kantor/sekolah
+  yang berbagi WiFi = satu IP publik — dua orang serumah yang memilih
+  sama akan sama-sama kena peringatan di pemilu pertama, dan sama-sama
+  kena BAN bila mengulang di pemilu berikutnya; satu-satunya jalan pulih
+  adalah banding (admin meninjau). Ini sesuai perintah pemilik
+  ("1 IP voting yang sama, kena peringatan, lakukan lagi, baru di ban").
+  (4) **Admin:** `GET /api/admin/vote-warnings` (adminOnly, 100 terbaru)
+  + halaman `#/admin/vote-warnings` ("🕵️ Deteksi IP", tab di Panel
+  Admin) — daftar peringatan/ban + IP + pilihan yang diduplikasi, untuk
+  ditinjau sebelum ban manual. `GET /api/admin/actions` memakai
+  `LEFT JOIN users au` supaya log sistem (`admin_id = 0`) tidak hilang
+  dari daftar (dulu `JOIN` biasa menyembunyikannya); client menampilkan
+  `admin_name || 'SISTEM'`. Dicek e2e [46] (Level 1 vote + petisi;
+  IP tersimpan dari XFF; 2 akun 1 IP vote sama → peringatan + suara tetap
+  dihitung + tidak dibanned; IP berbeda → tanpa peringatan; pelanggaran
+  kedua → ban + banding bisa; endpoint admin 6 baris) + pg-verify [35]
+  (migrasi 33→34: kolom `ip` nullable + tabel `vote_ip_warnings` +
+  status default `warned` + idempotensi) + vote-ip-dom.js (Pemilu Level 1
+  di UI + panel admin Deteksi IP).
+- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
+  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
   `share_clicks` (UNIQUE owner+IP+hari) — jejak klik link share, satu
   sumber kebenaran untuk statistik pemilik + admin; `citizens.share_code`
