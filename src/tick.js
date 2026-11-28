@@ -2,9 +2,9 @@
 // Dipanggil otomatis saat ada request (cek tanggal) + interval 10 menit.
 // Aman di Render free (tanpa cron eksternal): tick jalan saat ada yang membuka game.
 import { sql, one, run, getParliamentOpensAt } from './db.js';
-import { declareCountryWar } from './api-civic.js';
+import { declareCountryWar, parliamentPetitionNeeded, notifyCountry } from './api-civic.js';
 import { fmtRp } from './util.js';
-import { DAILY_PRODUCTION, PRODUCTION_INPUT, MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER } from './game.js';
+import { DAILY_PRODUCTION, PRODUCTION_INPUT, MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER } from './game.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
 
@@ -65,21 +65,24 @@ export async function ensureElections() {
 }
 
 // Petisi pembuka pemilu parlemen (v5.7.0, Tugas 6): terpenuhi bila
-// MASING-MASING wilayah negara itu punya >= PARLIAMENT_PETITION_PER_REGION
-// pendukung. Dukungan dihitung dari election_petitions; pendukung yang
-// sudah pindah kewarganegaraan tidak lagi dihitung (JOIN home_region_id).
-// CATATAN: wilayah yang total warganya < 5 tidak akan pernah memenuhi
-// petisi — pemilu parlemen negara itu tidak bisa dibuka sampai wilayah
-// tersebut punya cukup warga (aturan pemilik).
+// MASING-MASING wilayah negara itu punya >= ambang pendukung — 3 untuk
+// pemilu parlemen PERTAMA, 5 untuk siklus berikutnya (v6.0.0, lihat
+// parliamentPetitionNeeded di api-civic.js). Dukungan dihitung dari
+// election_petitions; pendukung yang sudah pindah kewarganegaraan tidak
+// lagi dihitung (JOIN home_region_id).
+// CATATAN: wilayah yang total warganya < ambang tidak akan pernah
+// memenuhi petisi — pemilu parlemen negara itu tidak bisa dibuka sampai
+// wilayah tersebut punya cukup warga (aturan pemilik).
 export async function parliamentPetitionMet(election) {
   if (!election?.country_id) return false;
   const regions = await sql('SELECT id FROM regions WHERE country_id = ?', [election.country_id]);
   if (!regions.length) return false;
+  const needed = await parliamentPetitionNeeded(election.country_id);
   for (const r of regions) {
     const row = await one(
       `SELECT COUNT(*) AS n FROM election_petitions ep JOIN citizens c ON c.id = ep.citizen_id AND c.home_region_id = ep.region_id
        WHERE ep.election_id = ? AND ep.region_id = ?`, [election.id, r.id]);
-    if ((row?.n || 0) < PARLIAMENT_PETITION_PER_REGION) return false;
+    if ((row?.n || 0) < needed) return false;
   }
   return true;
 }
@@ -214,6 +217,7 @@ export async function runDailyTick() {
   // Parlemen (v5.7.0, Tugas 6): pemilu parlemen HANYA dibuka bila petisi
   // terpenuhi di SEMUA wilayah negara itu DAN parlemen sudah buka
   // (28 Nov 2026 20:00 WIB). Pemilu presiden TIDAK kena gate ini.
+  // (v6.0.0) Saat pemilu parlemen DIBUKA, beri tahu semua warga negara itu.
   const parOpensAt = await getParliamentOpensAt();
   const due = await sql("SELECT * FROM elections WHERE status = 'scheduled' AND opens_at <= ?", [now]);
   for (const e of due) {
@@ -222,6 +226,11 @@ export async function runDailyTick() {
       if (!(await parliamentPetitionMet(e))) continue;
     }
     await run("UPDATE elections SET status = 'open' WHERE id = ?", [e.id]);
+    if (e.type === 'parliament' && e.country_id) {
+      const cName = (await one('SELECT name FROM country WHERE id = ?', [e.country_id]))?.name || COUNTRY_NAME_PLACEHOLDER;
+      await notifyCountry(e.country_id, 'POLITIK', 'Pemilu parlemen dibuka!',
+        `Pemilu parlemen ${cName} resmi dibuka — daftarkan partaimu dan pilih! Pemungutan suara berlangsung 3 hari.`);
+    }
   }
   const closing = await sql("SELECT * FROM elections WHERE status = 'open' AND closes_at <= ?", [now]);
   for (const e of closing) {
@@ -553,10 +562,28 @@ export async function runDailyTick() {
   return { ticked: true, day: after.day };
 }
 
+// Perang yang dideklarasikan langsung presiden (v6.0.0 "Buka Politik")
+// aktif 24 jam setelah deklarasi (status 'declared' → 'active').
+// Sengaja DI LUAR runDailyTick: tick harian hanya jalan 1×/hari, jadi
+// perang bisa telat aktif sampai 24 jam. Fungsi ini ringan + idempotent
+// (UPDATE bersyarat) sehingga aman dipanggil tiap request lewat
+// maybeTick — perang aktif sedekat mungkin dengan 24 jam setelah
+// deklarasi, dan pemberitahuan "perang dimulai" terkirim sekali.
+export async function activateDeclaredWars() {
+  const now = Date.now();
+  const due = await sql("SELECT * FROM wars WHERE status = 'declared' AND created_at <= ?", [now - WAR_DECLARE_NOTICE_MS]);
+  for (const w of due) {
+    const upd = await run("UPDATE wars SET status = 'active' WHERE id = ? AND status = 'declared'", [w.id]);
+    if (!upd.changes) continue;
+    await notifyAll('PERANG', `Perang ${w.name} dimulai!`,
+      `${w.attacker_label} vs ${w.defender_label} — masa pemberitahuan 24 jam berakhir, perang atas ${w.name} kini aktif. Bertempurlah di garis depan!`);
+  }
+}
+
 let ticking = false;
 export async function maybeTick() {
   if (ticking) return;
   ticking = true;
-  try { await runDailyTick(); } catch (e) { console.error('[tick] gagal:', e.message); }
+  try { await runDailyTick(); await activateDeclaredWars(); } catch (e) { console.error('[tick] gagal:', e.message); }
   finally { ticking = false; }
 }

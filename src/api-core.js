@@ -2,7 +2,7 @@
 // pasar, valas, peta, inventaris, konvoi, misi, kronik, pencapaian, notifikasi, profil, toko.
 import crypto from 'node:crypto';
 import { hashPassword, verifyPassword } from './bcrypt-pool.js';
-import { sql, one, run, tx, forUpdate, generateReferralCode, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, missionClaimedKeys, insertMissionClaim, chronicleDoneKeys, chronicleClaimedChapters, insertChronicleClaim, markChronicleDone, isPg } from './db.js';
+import { sql, one, run, tx, forUpdate, generateReferralCode, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, bumpMissionValue, missionClaimedKeys, insertMissionClaim, chronicleDoneKeys, chronicleClaimedChapters, insertChronicleClaim, markChronicleDone, isPg } from './db.js';
 import {
   signToken, cookieOptions, COOKIE_NAME, authRequired, citizenRequired,
   loadCitizen, isValidEmail, isValidUsername, todayStr, publicId,
@@ -14,8 +14,8 @@ import { dbRateLimit } from './rate-limit.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf } from './api-civic.js';
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
-  xpForLevel, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, formatCooldownMs, foodEnergy,
-  energyCapFor, DAILY_MISSIONS, DAILY_CLAIM, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
+  xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, formatCooldownMs, foodEnergy,
+  energyCapFor, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   DAILY_PRODUCTION, PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
@@ -24,7 +24,7 @@ import {
   PRICE_BAND, WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
   MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor,
   DAY_MS, FX_OFFER_TTL_MS, REBEL_COST, REBEL_COST_CAPITAL, REBEL_CAPITAL_NAME, WAR_DURATION_MS,
-  ONLINE_WINDOW_MS, onlineStatus,
+  ONLINE_WINDOW_MS, onlineStatus, INACTIVE_AFTER_MS,
   ADINPLAY_PROPERTY_ID, AD_REWARD_GOLD, AD_TOKEN_TTL_MS, AD_MIN_INTERVAL_MS,
   ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_DAILY_CAP, BANNER_VIEW_MS,
   SHARE_GOLD_PER_CLICK, SHARE_MAX_GOLD_PER_DAY, SHARE_MAX_CLICKS_PER_DAY, SHARE_CODE_CHARS,
@@ -45,6 +45,15 @@ export function registerCore(app) {
     xp += amount;
     const leveled = [];
     while (xp >= xpForLevel(level)) { xp -= xpForLevel(level); level += 1; leveled.push(level); }
+    // Emas naik level (v5.7.3): 5 × level BARU per level yang dilewati
+    // (Lv2 = 10, Lv3 = 15, ...). Grant atomik dalam UPDATE yang sama
+    // dengan naik level — satu statement, tidak bisa setengah jalan.
+    // Hanya level-up SETELAH batch ini live yang diganjar; level yang
+    // sudah dicapai sebelumnya tidak mendapat apa-apa (tidak ada grant
+    // dari migrasi/skema — db.js hanya mengoreksi XP lama, bukan naik level).
+    const goldBonus = leveled.reduce((s, lv) => s + levelUpGoldFor(lv), 0);
+    if (goldBonus > 0) await run('UPDATE citizens SET level = ?, xp = ?, gold = gold + ? WHERE id = ?', [level, xp, goldBonus, citizen.id]);
+    else await run('UPDATE citizens SET level = ?, xp = ? WHERE id = ?', [level, xp, citizen.id]);
     await run('UPDATE citizens SET level = ?, xp = ? WHERE id = ?', [level, xp, citizen.id]);
     // Kronik 'level5' (v5.7.3): tandai selesai saat warga MENCAPAI level 5 —
     // >= 5, bukan == 5, karena satu addXp bisa melompati beberapa level
@@ -55,7 +64,7 @@ export function registerCore(app) {
     // ada satu pun situs penanda, jadi Babak III stuck 3/4 selamanya.
     if (citizen.level < 5 && level >= 5) await chronicleDone(citizen, 'level5');
     for (const lv of leveled) {
-      await notify(citizen.id, 'SISTEM', 'Naik Level!', `Selamat! Kamu mencapai Level ${lv}.`);
+      await notify(citizen.id, 'SISTEM', 'Naik Level!', `Selamat! Kamu mencapai Level ${lv}. +${levelUpGoldFor(lv)} emas.`);
       if (lv === 5 && citizen.user_id) {
         const u = await one('SELECT referred_by FROM users WHERE id = ?', [citizen.user_id]);
         if (u?.referred_by) {
@@ -429,8 +438,24 @@ export function registerCore(app) {
     // arrivesAt/remainingMs dipakai hitung mundur di UI. Bila jam tiba
     // sudah lewat, settleTravel di loadCitizen sudah menyelesaikan
     // kedatangan — penjaga > Date.now() di sini hanya pengaman.
+    // v5.7.3 — dashboard butuh rute + progres: fromRegionName = wilayah
+    // saat ini (region_id BELUM berubah selama travel — baru pindah saat
+    // tiba) dan totalMs = durasi penuh perjalanan, dihitung ulang dari
+    // rumus yang sama seperti saat travel dimulai (travelMinutesFor +
+    // +5 mnt bila event dunia hari ini Badai Besar — POST /api/regions/
+    // travel memakai rumus yang sama). Progres = 1 − remaining/total.
+    // Catatan: bila hari dunia berganti di tengah perjalanan (sangat
+    // jarang — travel hanya hitungan menit), totalMs bisa bergeser 5 mnt
+    // dan progres sedikit meleset; tampilan saja, bukan aturan main.
+    const worldRow = await one('SELECT * FROM world WHERE id = 1');
     const travel = c.travel_to_region_id && c.travel_arrives_at > Date.now()
-      ? { toRegionId: c.travel_to_region_id, toRegionName: (await one('SELECT name FROM regions WHERE id = ?', [c.travel_to_region_id]))?.name || '', arrivesAt: c.travel_arrives_at, remainingMs: Math.max(0, c.travel_arrives_at - Date.now()) }
+      ? await (async () => {
+        const toRegionName = (await one('SELECT name FROM regions WHERE id = ?', [c.travel_to_region_id]))?.name || '';
+        const stormExtra = worldEventFor(worldRow?.day || 1).key === 'badai' ? 5 : 0;
+        const totalMs = Math.max(1, (travelMinutesFor(region?.name, toRegionName) + stormExtra) * 60000);
+        const remainingMs = Math.max(0, c.travel_arrives_at - Date.now());
+        return { toRegionId: c.travel_to_region_id, toRegionName, fromRegionName: region?.name || '', arrivesAt: c.travel_arrives_at, remainingMs, totalMs, progress: Math.min(1, Math.max(0, 1 - remainingMs / totalMs)) };
+      })()
       : null;
     const parliamentOpensAt = await getParliamentOpensAt();
     const party = c.party_id ? await one('SELECT id, name, tag FROM parties WHERE id = ?', [c.party_id]) : null;
@@ -440,13 +465,34 @@ export function registerCore(app) {
     // notifikasi) — kalau tidak, pengumuman baru tidak menyalakan lencana.
     const unreadAnn = await one('SELECT COUNT(*) AS n FROM announcements a WHERE NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = a.id AND r.citizen_id = ?)', [c.id]);
     const unreadDm = await one('SELECT COUNT(*) AS n FROM dms WHERE to_id = ? AND is_read = 0', [c.id]);
-    const world = await one('SELECT * FROM world WHERE id = 1');
+    const world = worldRow;
     const population = await one('SELECT COUNT(*) AS n FROM citizens');
     const activeWars = await sql("SELECT w.*, r.name AS region_name FROM wars w JOIN regions r ON r.id = w.region_id WHERE w.status = 'active' ORDER BY w.created_at DESC");
     // UU yang sedang divoting HANYA dari negaraku (redesain dunia).
     // Tanpa negara: tidak ada UU yang bisa divoting.
     const votingLaws = country
       ? await sql("SELECT l.*, u.username AS proposer FROM laws l JOIN citizens c ON c.id = l.proposer_id JOIN users u ON u.id = c.user_id WHERE l.country_id = ? AND l.status = 'voting' AND l.ends_at > ? ORDER BY l.ends_at ASC", [country.id, Date.now()])
+      : [];
+    // Mosi perang + mosi nama yang sedang divoting, HANYA dari negaraku.
+    // v5.7.15 (Lane 5, inovasi dari eRepublik — di sana kongres mengusulkan
+    // + memvoting UU, deklarasi perang (Natural Enemy), dsb.): sebelumnya
+    // dashboard HANYA menampilkan UU, padahal mosi perang (penentu perang!)
+    // dan mosi nama (penentu nama negara) sama pentingnya — pemain yang
+    // tidak membuka halaman Parlemen tidak pernah tahu ada voting berjalan.
+    // Bentuk: { kind: 'war'|'name', id, yes, no, endsAt, target, region, proposer }.
+    // target = nama negara target (perang) atau nama yang diusulkan (nama).
+    const votingMotions = country
+      ? await sql(
+        `SELECT 'war' AS kind, m.id, m.yes, m.no, m.ends_at, COALESCE(c2.name, 'Belum Dinamai') AS target, r.name AS region, u.username AS proposer
+         FROM war_motions m JOIN citizens cc ON cc.id = m.proposer_id JOIN users u ON u.id = cc.user_id
+         JOIN regions r ON r.id = m.region_id LEFT JOIN country c2 ON c2.id = m.target_country_id
+         WHERE m.country_id = ? AND m.status = 'voting' AND m.ends_at > ?
+         UNION ALL
+         SELECT 'name' AS kind, m.id, m.yes, m.no, m.ends_at, m.name AS target, NULL AS region, u.username AS proposer
+         FROM name_motions m JOIN citizens cc ON cc.id = m.proposer_id JOIN users u ON u.id = cc.user_id
+         WHERE m.country_id = ? AND m.status = 'voting' AND m.ends_at > ?
+         ORDER BY ends_at ASC`,
+        [country.id, Date.now(), country.id, Date.now()])
       : [];
     const isPremium = c.premium_until > Date.now();
     // Batas energi & biaya latihan yang berlaku SAAT INI (Tahap 4):
@@ -532,7 +578,7 @@ export function registerCore(app) {
       party, job,
       unread: Number(unread.n) + Number(unreadAnn.n), unreadDm: Number(unreadDm.n),
       world, population: Number(population.n), onlineCount: await countOnline(),
-      activeWars, votingLaws,
+      activeWars, votingLaws, votingMotions,
       xpNext: xpForLevel(c.level),
       // Iklan berhadiah (v4.4.0): klien perlu tahu apakah AdinPlay aktif +
       // hadiah per iklan — Property ID bukan rahasia (tampil di sumber
@@ -558,6 +604,11 @@ export function registerCore(app) {
 
   app.post('/api/claim', authRequired, citizenRequired, r(async (req, res) => {
     const today = todayStr();
+    // Streak klaim harian (v6.0.0, Squad D): klaim kemarin (UTC) → streak
+    // +1; bolong sehari → reset ke 1. Hadiah emas naik hari 1–7
+    // (claimStreakGold: 5→11 emas), mentok hari ke-7. Bonus anggaran/
+    // ideologi (+2) tetap di atasnya seperti sebelumnya.
+    const yesterday = todayStr(new Date(Date.now() - 86400000));
     // Atomik: kunci baris warga + UPDATE bersyarat (last_claim_date <> hari
     // ini) + cek changes — dua request paralel, hanya satu yang berhasil.
     // Anggaran pasokan (Tahap 5): bila anggaran 'claim' sedang berlaku,
@@ -570,13 +621,15 @@ export function registerCore(app) {
       const budgetBonus = budgetActive(country) === 'claim' ? 2 : 0;
       const ideologyBonus = ideologyDef(country?.ideology).claimBonus;
       const bonus = Math.max(budgetBonus, ideologyBonus);
-      const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ? WHERE id = ? AND last_claim_date <> ?', [DAILY_CLAIM.gold + bonus, DAILY_CLAIM.usd, today, req.citizen.id, today]);
+      const streak = row.last_claim_date === yesterday ? (row.claim_streak || 0) + 1 : 1;
+      const streakGold = claimStreakGold(streak);
+      const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ?, claim_streak = ? WHERE id = ? AND last_claim_date <> ?', [streakGold + bonus, DAILY_CLAIM.usd, today, streak, req.citizen.id, today]);
       if (!upd.changes) throw Object.assign(new Error('Pasokan hari ini sudah diambil. Kembali besok.'), { status: 400 });
-      return { row, bonus };
+      return { row, bonus, streak, streakGold };
     });
     await addXp(locked.row, DAILY_CLAIM.xp);
     await chronicleDone(locked.row, 'claim');
-    res.json({ ok: true, reward: { gold: DAILY_CLAIM.gold + locked.bonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0 });
+    res.json({ ok: true, reward: { gold: locked.streakGold + locked.bonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0, claimStreak: locked.streak, streakDay: Math.min(7, locked.streak) });
   }));
 
   // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
@@ -824,6 +877,8 @@ export function registerCore(app) {
     });
     await addXp(done.row, 20);
     await chronicleDone(done.row, 'train');
+    // Misi harian v6.0.0 (Squad D): latihan berhasil +1 progres 'train'.
+    await bumpMissionValue(null, req.citizen.id, 'train');
     const newLevel = done.row[col] + 1;
     // Jeda setelah latihan memakai Pendidikan SETELAH latihan ini (bila
     // yang dilatih adalah Pendidikan, level barunya yang berlaku).
@@ -923,18 +978,28 @@ export function registerCore(app) {
   }));
 
   // ---------- MISI HARIAN ----------
+  // v6.0.0 (Squad D): tiap hari dunia tampil 4 dari pool 9 misi
+  // (dailyMissionsFor — rotasi deterministik per hari dunia). Progres
+  // 'energy'/'bread' dibaca dari kolom citizens; 'chat' + 6 misi baru
+  // (shift/trade/train/travel/read/vote) dari mission_progress — diisi
+  // event handler masing-masing (bumpMissionValue) dan direset tick harian.
+  async function missionProgressFor(t, c, key) {
+    if (key === 'energy') return c.energy_spent_today || 0;
+    if (key === 'bread') return c.bread_today || 0;
+    return missionValue(t, c.id, key);
+  }
   app.get('/api/missions', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
-    // (Tahap 7) Progres 'chat' + daftar klaim dibaca dari tabel relasional;
-    // 'energy'/'bread' dibaca dari kolom citizens (sumber kebenarannya).
-    const chat = await missionValue(null, c.id, 'chat');
+    const worldDay = await getWorldDay();
+    const todays = dailyMissionsFor(worldDay);
     const claimed = await missionClaimedKeys(null, c.id);
     res.json({
-      missions: DAILY_MISSIONS.map((d) => ({
+      worldDay,
+      missions: await Promise.all(todays.map(async (d) => ({
         ...d,
-        progress: d.key === 'energy' ? (c.energy_spent_today || 0) : d.key === 'bread' ? (c.bread_today || 0) : chat,
+        progress: await missionProgressFor(null, c, d.key),
         claimed: claimed.includes(d.key),
-      })),
+      }))),
     });
   }));
 
@@ -942,11 +1007,12 @@ export function registerCore(app) {
     const { key } = req.body || {};
     const d = DAILY_MISSIONS.find((x) => x.key === key);
     if (!d) return res.status(400).json({ error: 'Misi tidak dikenal.' });
+    const todays = dailyMissionsFor(await getWorldDay());
+    if (!todays.some((x) => x.key === key)) return res.status(400).json({ error: 'Misi ini bukan misi hari ini.' });
     // Atomik: kunci baris warga, baca progres segar, klaim sekali saja.
     await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
-      const chat = await missionValue(t, c.id, 'chat');
-      const progress = key === 'energy' ? (c.energy_spent_today || 0) : key === 'bread' ? (c.bread_today || 0) : chat;
+      const progress = await missionProgressFor(t, c, key);
       if (progress < d.target) throw Object.assign(new Error('Misi belum selesai.'), { status: 400 });
       const claimed = await missionClaimedKeys(t, c.id);
       if (claimed.includes(key)) throw Object.assign(new Error('Hadiah misi ini sudah diklaim.'), { status: 400 });
@@ -1028,17 +1094,34 @@ export function registerCore(app) {
   }));
 
   // ---------- PENCAPAIAN ----------
+  // v6.0.0 (Squad D): 3 medali butuh agregat, bukan kolom warga — dihitung
+  // di sini (media_mogul = total views artikel; party_founder = pernah
+  // memimpin partai; diplomat = jumlah voting pemilu/UU/anggaran).
+  async function achievementProgressFor(c, key) {
+    if (key === 'media_mogul') {
+      const row = await one('SELECT COALESCE(SUM(views),0) AS n FROM articles WHERE author_id = ?', [c.id]);
+      return Number(row?.n || 0);
+    }
+    if (key === 'party_founder') {
+      const row = await one('SELECT 1 AS x FROM parties WHERE leader_id = ? LIMIT 1', [c.id]);
+      return row ? 1 : 0;
+    }
+    if (key === 'diplomat') {
+      const row = await one('SELECT (SELECT COUNT(*) FROM election_votes WHERE citizen_id = ?) + (SELECT COUNT(*) FROM law_votes WHERE citizen_id = ?) + (SELECT COUNT(*) FROM budget_votes WHERE citizen_id = ?) AS n', [c.id, c.id, c.id]);
+      return Number(row?.n || 0);
+    }
+    return achievementProgress(c, key);
+  }
   app.get('/api/achievements', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
     const claimed = await sql('SELECT akey FROM achievements WHERE citizen_id = ? AND claimed = 1', [c.id]);
     const claimedSet = new Set(claimed.map((x) => x.akey));
+    const list = await Promise.all(ACHIEVEMENTS.map(async (a) => {
+      const progress = await achievementProgressFor(c, a.key);
+      return { ...a, progress, claimed: claimedSet.has(a.key), ready: progress >= a.target && !claimedSet.has(a.key) };
+    }));
     res.json({
-      achievements: ACHIEVEMENTS.map((a) => ({
-        ...a,
-        progress: achievementProgress(c, a.key),
-        claimed: claimedSet.has(a.key),
-        ready: achievementProgress(c, a.key) >= a.target && !claimedSet.has(a.key),
-      })),
+      achievements: list,
       totalGold: ACHIEVEMENTS.reduce((s, a) => s + a.reward, 0),
     });
   }));
@@ -1051,12 +1134,57 @@ export function registerCore(app) {
     // — dua klaim paralel hanya satu yang mengembalikan baris (changes=1).
     await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
-      if (achievementProgress(c, key) < a.target) throw Object.assign(new Error('Pencapaian belum tercapai.'), { status: 400 });
+      if ((await achievementProgressFor(c, key)) < a.target) throw Object.assign(new Error('Pencapaian belum tercapai.'), { status: 400 });
       const ins = await t.run('INSERT INTO achievements (citizen_id, akey, claimed) VALUES (?,?,1) ON CONFLICT (citizen_id, akey) DO NOTHING RETURNING citizen_id', [c.id, key]);
       if (!ins.changes) throw Object.assign(new Error('Hadiah sudah diklaim.'), { status: 400 });
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [a.reward, c.id]);
     });
     res.json({ ok: true, reward: a.reward });
+  }));
+
+  // ---------- SELAMA KAMU PERGI + SENSUS DUNIA (v6.0.0, Squad D) ----------
+  // GET /api/away?since=<epoch ms>: agregasi read-only sejak kunjungan
+  // terakhir klien (localStorage `parlementer_last_visit`, dikirim klien;
+  // tanpa `since` = 24 jam terakhir). Tanpa migrasi — membaca notifikasi,
+  // DM, penjualan pasar, perang, dan pemilu yang sudah tercatat.
+  // GET /api/census: ranking dari data yang ada (terkaya, terkuat, paling
+  // aktif koran, paling banyak begadang, paling rajin kerja, paling banyak
+  // dagang) — kompetisi tanpa combat, hampir tanpa biaya.
+  app.get('/api/away', authRequired, citizenRequired, r(async (req, res) => {
+    const c = req.citizen;
+    const since = Math.max(0, Number(req.query.since) || (Date.now() - 86400000));
+    const notifs = await sql('SELECT id, category, title, content, created_at FROM notifications WHERE citizen_id = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 20', [c.id, since]);
+    const unread = await one('SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND is_read = 0', [c.id]);
+    const dms = await sql('SELECT d.id, d.content, d.created_at, u.username AS from_name FROM dms d JOIN citizens dc ON dc.id = d.from_id JOIN users u ON u.id = dc.user_id WHERE d.to_id = ? AND d.created_at >= ? ORDER BY d.created_at DESC LIMIT 10', [c.id, since]);
+    const sales = await one('SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS total FROM market_tx WHERE seller_id = ? AND created_at >= ?', [c.id, since]);
+    const myCountry = await getMyCountry({ one }, c);
+    const wars = myCountry ? await sql("SELECT id, status, created_at FROM wars WHERE (attacker_country_id = ? OR defender_country_id = ?) AND created_at >= ? ORDER BY created_at DESC LIMIT 5", [myCountry.id, myCountry.id, since]) : [];
+    const elections = await sql('SELECT id, status, created_at FROM elections WHERE created_at >= ? ORDER BY created_at DESC LIMIT 5', [since]);
+    const mentions = await sql("SELECT cm.id, cm.content, cm.created_at, u.username AS from_name FROM chat_messages cm JOIN citizens cc ON cc.id = cm.citizen_id JOIN users u ON u.id = cc.user_id WHERE cm.content LIKE ? AND cm.created_at >= ? AND cm.citizen_id <> ? ORDER BY cm.created_at DESC LIMIT 10", [`%${c.username || ''}%`, since, c.id]);
+    res.json({
+      since,
+      unreadNotifications: Number(unread?.n || 0),
+      notifications: notifs,
+      dms,
+      sales: { count: Number(sales?.n || 0), total: Number(sales?.total || 0) },
+      wars, elections, mentions,
+    });
+  }));
+
+  app.get('/api/census', authRequired, citizenRequired, r(async (req, res) => {
+    const top = async (q, limit = 5) => sql(q, [limit]);
+    const richest = await top(`SELECT u.username, c.gold, c.usd, c.level FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.gold + c.usd / 18300 DESC LIMIT ?`);
+    const strongest = await top(`SELECT u.username, c.attr_str, c.level, c.total_damage FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.attr_str DESC, c.total_damage DESC LIMIT ?`);
+    const press = await top(`SELECT u.username, COALESCE(SUM(a.views),0) AS views, COUNT(a.id) AS articles FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN articles a ON a.author_id = c.id WHERE u.is_banned = 0 GROUP BY c.id, u.username HAVING COUNT(a.id) > 0 ORDER BY views DESC LIMIT ?`);
+    // "Paling banyak begadang": pesan chat jam 00:00–04:59 (waktu server).
+    // Jam dihitung per dialek: SQLite strftime vs Postgres EXTRACT.
+    const nightHour = isPg
+      ? `EXTRACT(HOUR FROM to_timestamp(cm.created_at / 1000)) < 5`
+      : `CAST(strftime('%H', datetime(cm.created_at / 1000, 'unixepoch')) AS INTEGER) < 5`;
+    const nightOwls = await top(`SELECT u.username, COUNT(*) AS n FROM chat_messages cm JOIN citizens c ON c.id = cm.citizen_id JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND ${nightHour} GROUP BY u.username ORDER BY n DESC LIMIT ?`);
+    const workers = await top(`SELECT u.username, c.shifts FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.shifts DESC LIMIT ?`);
+    const traders = await top(`SELECT u.username, c.trades_completed FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.trades_completed DESC LIMIT ?`);
+    res.json({ richest, strongest, press, nightOwls, workers, traders });
   }));
 
   // ---------- AKTIVITAS SAYA (Tahap 3, §7) ----------
@@ -1409,6 +1537,9 @@ export function registerCore(app) {
       if (festivalXp) xpGained = Math.round(xpGained * 1.5);
       await addXp(c, xpGained);
       if (spent.full) await chronicleDone(c, 'shift');
+      // Misi harian v6.0.0 (Squad D): tiap giliran kerja yang berhasil
+      // (penuh atau sebagian) +1 progres misi 'shift'.
+      await bumpMissionValue(null, c.id, 'shift');
       return { xpGained, doubleXp: isDoubleXpHour(), festivalXp };
     }
     // Akhiran catatan XP: jam ganda dan/atau festival (keduanya bisa aktif
@@ -2099,6 +2230,9 @@ export function registerCore(app) {
       // Reputasi dagang (Tahap 6): transaksi selesai menambah 1 hitungan
       // untuk pembeli DAN penjual.
       await t.run('UPDATE citizens SET trades_completed = trades_completed + 1 WHERE id IN (?, ?)', [buyer.id, seller.id]);
+      // Misi harian v6.0.0 (Squad D): pembelian berhasil +1 progres 'trade'
+      // untuk pembeli (penjual mendapat progresnya saat pasang penawaran).
+      await bumpMissionValue(t, buyer.id, 'trade');
       // Tahap 4: pola bolak-balik mencurigakan dicatat untuk ditinjau admin.
       await checkWashTrade(t, buyer.id, seller.id, offer.commodity_id);
       return { total, sellerReceives, currency };
@@ -2129,6 +2263,8 @@ export function registerCore(app) {
       return o.id;
     });
     await chronicleDone(req.citizen, 'sell');
+    // Misi harian v6.0.0 (Squad D): pasang penawaran jual +1 progres 'trade'.
+    await bumpMissionValue(null, req.citizen.id, 'trade');
     res.json({ ok: true, offerId });
   }));
 
@@ -2260,6 +2396,10 @@ export function registerCore(app) {
       await t.run('UPDATE citizens SET purchases = purchases + 1 WHERE id = ?', [buyer.id]);
       // Reputasi dagang (Tahap 6): transaksi selesai +1 untuk keduanya.
       await t.run('UPDATE citizens SET trades_completed = trades_completed + 1 WHERE id IN (?, ?)', [buyer.id, seller.id]);
+      // Misi harian v6.0.0 (Squad D): jual ke order beli +1 progres 'trade'
+      // untuk penjual DAN pembeli (transaksi selesai untuk keduanya).
+      await bumpMissionValue(t, seller.id, 'trade');
+      await bumpMissionValue(t, buyer.id, 'trade');
       await checkWashTrade(t, buyer.id, seller.id, order.commodity_id);
       return { total: gross, sellerReceives, currency, filled: order.qty_filled + q, qty: order.qty };
     });
@@ -2531,6 +2671,8 @@ export function registerCore(app) {
       await t.run('UPDATE citizens SET travel_to_region_id = ?, travel_arrives_at = ? WHERE id = ?', [target.id, arrivesAt, locked.id]);
     });
     await chronicleDone(c, 'travel');
+    // Misi harian v6.0.0 (Squad D): perjalanan dimulai +1 progres 'travel'.
+    await bumpMissionValue(null, c.id, 'travel');
     res.json({ ok: true, region: target.name, travelMinutes: minutes, arrivesAt, inTransit: true });
   }));
 
@@ -2683,6 +2825,23 @@ export function registerCore(app) {
     res.json({ packages: SHOP_PACKAGES, premium: SHOP_PREMIUM, perks: PREMIUM_PERKS, waUrl: WA_TOPUP_URL });
   }));
 
+  // ---------- KESEHATAN API (v5.7.14, inovasi backend Lane 1) ----------
+  // Endpoint publik tanpa login — dipakai monitoring/uptime check (VPS,
+  // status page) untuk memastikan server + database hidup tanpa harus
+  // login atau memuat halaman game. Pola "ping" ala API NationStates
+  // (shard `ping`: 1 bila API hidup) + endpoint status publik ala Torn:
+  // hanya-baca, tanpa data pemain, tanpa secret, tanpa efek samping.
+  // Bila DB tidak merespons → 503 agar monitor langsung tahu server
+  // tidak sehat (bukan 200 palsu). Dikecualikan dari penjaga banned di
+  // src/app.js (sama seperti /api/world) supaya selalu menjawab.
+  app.get('/api/health', r(async (req, res) => {
+    let dbOk = false;
+    try { const row = await one('SELECT 1 AS ok'); dbOk = Number(row?.ok) === 1; } catch {}
+    const body = { ok: dbOk, version: VERSION, uptimeSeconds: Math.floor(process.uptime()), db: dbOk ? 'ok' : 'error' };
+    if (!dbOk) return res.status(503).json(body);
+    res.json(body);
+  }));
+
   // Cache /api/world 30 detik (Tahap 5 — lag): isinya (hari, populasi,
   // jumlah wilayah, jumlah online) berubah lambat — populasi hanya berubah
   // saat ada pendaftaran/perjalanan, dan angka online ikut ter-cache 30
@@ -2780,6 +2939,24 @@ export function registerCore(app) {
     const topParties = await sql(`SELECT p.id, p.name, p.tag, COUNT(pm.citizen_id) AS members
       FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id
       GROUP BY p.id, p.name, p.tag ORDER BY members DESC, p.name ASC LIMIT 3`);
+    // (v5.7.3) 10 warga paling aktif + warga lama tidak aktif — HANYA
+    // dari citizens.last_seen_at (tidak ada penghitung sesi/jumlah
+    // login di DB, jadi "paling aktif" didefinisikan sebagai terakhir
+    // terlihat PALING BARU; online = dalam ONLINE_WINDOW_MS, satu
+    // definisi via onlineStatus). Tidak aktif = last_seen_at sudah ≥ 7
+    // hari (INACTIVE_AFTER_MS) atau 0 (belum pernah tercatat). Akun
+    // banned dikecualikan (pola yang sama seperti countOnline).
+    // Definisi ini dicatat di docs/ARSITEKTUR.md.
+    const topOnline = (await sql(`SELECT u.username, c.level, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+      FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND c.last_seen_at > 0
+      ORDER BY c.last_seen_at DESC LIMIT 10`))
+      .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
+    const inactive = (await sql(`SELECT u.username, c.level, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+      FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND (c.last_seen_at = 0 OR c.last_seen_at <= ?)
+      ORDER BY c.last_seen_at ASC LIMIT 10`, [Date.now() - INACTIVE_AFTER_MS]))
+      .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     // Kartu wilayahku (dashboard): skor kota, peringkat, infrastruktur,
     // kapasitas, bonus sumber daya, dukungan pemberontakan aktif.
     const myRegion = await one(`SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
@@ -2821,7 +2998,7 @@ export function registerCore(app) {
         population: Number(population.n), regions: Number(regionsN.n),
         countries: Number(countriesN.n), freeRegions: Number(freeRegions.n),
       },
-      topLevel, topRegions, topParties, fullList,
+      topLevel, topRegions, topParties, topOnline, inactive, fullList,
       myRegion: { ...myRegion, rank: Number(rankRow.n) + 1, warActive: Number(warActive.n) > 0, mySupport: Number(mySupport.n) > 0, countryCitizens: Number(myCountryCitizens.n) },
     });
   }));

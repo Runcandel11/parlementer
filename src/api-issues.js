@@ -1,4 +1,4 @@
-// API Dilema Harian (v6.0.0, Squad E — ala NationStates).
+// API Dilema Harian (v6.0.5, Squad E — ala NationStates).
 // Satu isu kebijakan per hari dunia, dari pool statis DAILY_ISSUES
 // (src/game.js); rotasi deterministik (hari-1) % pool, jadi semua warga
 // melihat isu yang sama di hari yang sama. Tiap warga boleh memilih

@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.0';
+export const VERSION = '6.0.5';
 
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
@@ -252,6 +252,24 @@ export const FX_OFFER_TTL_MS = 72 * DAY_MS;
 // level*5 giliran penuh). Migrasi v14 mengalikan XP tersimpan pemain lama
 // ×20 agar progres mereka tidak hilang.
 export function xpForLevel(level) { return level * 100; }
+
+// Emas tiap naik level (v5.7.15, saran tiket ronde 17:46 WIB): setiap naik
+// level, pemain mendapat emas = 5 × level BARU (Lv2 = 10, Lv3 = 15,
+// Lv4 = 20, ...). Hanya untuk level-up SETELAH batch ini live — TIDAK
+// berlaku surut (grant terjadi di addXp saat level naik, bukan dari level
+// yang sudah dicapai). Satu sumber: addXp di api-core.js.
+export const LEVEL_UP_GOLD_PER_LEVEL = 5;
+export function levelUpGoldFor(newLevel) { return LEVEL_UP_GOLD_PER_LEVEL * newLevel; }
+
+// Biaya ganti nama + singkatan partai (v5.7.15): 50 emas per perubahan
+// (satu panggilan rename = satu perubahan, nama dan/atau singkatan).
+export const PARTY_RENAME_COST_GOLD = 50;
+
+// Ambang "lama tidak aktif" (v5.7.15, saran tiket ronde 17:46 WIB):
+// warga yang last_seen_at-nya sudah ≥ 7 hari (atau 0 = belum pernah
+// tercatat) masuk daftar tidak aktif di Statistik. Satu sumber dengan
+// ONLINE_WINDOW_MS (5 menit) — definisi ini dicatat di docs/ARSITEKTUR.md.
+export const INACTIVE_AFTER_MS = 7 * DAY_MS;
 
 export function xpGainForShift() { return 20; }
 
@@ -413,13 +431,44 @@ export const WAR_DURATION_MS = DAY_MS;
 export const DAILY_CLAIM = { gold: 5, usd: 50, xp: 40 };
 
 // --- Misi harian (masing-masing +10 emas saat diklaim) ---
+// v6.0.0 (Squad D "Harian Hidup"): pool 9 misi (3 lama + 6 baru: shift,
+// jual/beli pasar, latihan, travel, baca artikel, vote); tiap hari dunia
+// tampil 4 misi — rotasi deterministik: jendela 4 misi berurutan yang
+// bergeser 1 posisi per hari dunia, jadi tiap misi muncul 4 dari 9 hari.
+// Hari dunia 1 menampilkan 4 misi pertama (energy, bread, chat, shift)
+// supaya tes regresi misi lama tetap hijau.
 export const DAILY_MISSIONS = [
   { key: 'energy', label: 'Habiskan 500 energi', target: 500, reward: 10 },
   { key: 'bread', label: 'Makan jatah roti harian (10)', target: 10, reward: 10 },
   { key: 'chat', label: 'Tulis 5 pesan obrolan', target: 5, reward: 10 },
+  { key: 'shift', label: 'Kerjakan 1 giliran kerja', target: 1, reward: 10 },
+  { key: 'trade', label: 'Jual atau beli 1 barang di pasar', target: 1, reward: 10 },
+  { key: 'train', label: 'Latih 1 atribut', target: 1, reward: 10 },
+  { key: 'travel', label: 'Bepergian ke wilayah lain', target: 1, reward: 10 },
+  { key: 'read', label: 'Baca 1 artikel koran', target: 1, reward: 10 },
+  { key: 'vote', label: 'Ikut 1 voting (pemilu / UU / anggaran)', target: 1, reward: 10 },
 ];
+export const DAILY_MISSIONS_PER_DAY = 4;
+export function dailyMissionsFor(worldDay) {
+  const day = Math.max(1, Math.round(Number(worldDay) || 1));
+  const start = (day - 1) % DAILY_MISSIONS.length;
+  const out = [];
+  for (let i = 0; i < DAILY_MISSIONS_PER_DAY; i++) out.push(DAILY_MISSIONS[(start + i) % DAILY_MISSIONS.length]);
+  return out;
+}
 
-// --- Dilema harian (v6.0.0, Squad E — ala NationStates) ---
+// --- Streak klaim harian (v6.0.0, Squad D) ---
+// Hadiah emas klaim naik per hari beruntun (hari 1–7, lalu mentok di 11):
+// hari 1 = 5 emas (DAILY_CLAIM.gold) + bonus di bawah; bolong sehari =
+// streak reset ke 1. Bonus TIDAK menumpuk dengan bonus anggaran/ideologi
+// (+2 emas) — itu bonus terpisah di handler klaim.
+export const CLAIM_STREAK_BONUS = [0, 1, 2, 3, 4, 5, 6];
+export function claimStreakGold(streak) {
+  const s = Math.max(1, Math.min(7, Math.round(Number(streak) || 1)));
+  return DAILY_CLAIM.gold + CLAIM_STREAK_BONUS[s - 1];
+}
+
+// --- Dilema harian (v6.0.5, Squad E — ala NationStates) ---
 // Pool statis isu kebijakan: 1 isu tampil per hari dunia, rotasi
 // deterministik (hari-1) % jumlah isu, jadi semua pemain melihat isu yang
 // sama di hari yang sama. Tiap isu 2–3 pilihan; efek per pilihan:
@@ -649,6 +698,17 @@ export const ACHIEVEMENTS = [
   { key: 'buy_1', cat: 'PEMBELIAN DILAKUKAN', label: '1 pembelian di pasar', target: 1, reward: 10 },
   { key: 'buy_25', cat: 'PEMBELIAN DILAKUKAN', label: '25 pembelian di pasar', target: 25, reward: 25 },
   { key: 'buy_250', cat: 'PEMBELIAN DILAKUKAN', label: '250 pembelian di pasar', target: 250, reward: 100 },
+  // --- Medali profil v6.0.0 (Squad D): dari data yang sudah ada, hadiah
+  // emas SEKALI saja per lencana (klaim via /api/achievements/claim yang
+  // sudah ada — UNIQUE citizen+akey mencegah klaim ganda). Progres
+  // 'media_mogul'/'party_founder'/'diplomat' dihitung server di
+  // /api/achievements (butuh query agregat, bukan kolom warga).
+  { key: 'war_hero', cat: 'MEDALI', label: 'Pahlawan Perang — 5.000 total kerusakan perang', target: 5000, reward: 50 },
+  { key: 'hard_worker', cat: 'MEDALI', label: 'Pekerja Keras — 30 giliran kerja', target: 30, reward: 25 },
+  { key: 'media_mogul', cat: 'MEDALI', label: 'Media Mogul — 1.000 pembaca artikelmu', target: 1000, reward: 100 },
+  { key: 'party_founder', cat: 'MEDALI', label: 'Pendiri Partai — dirikan sebuah partai', target: 1, reward: 50 },
+  { key: 'diplomat', cat: 'MEDALI', label: 'Diplomat — ikut 3 voting (pemilu/UU/anggaran)', target: 3, reward: 25 },
+  { key: 'veteran', cat: 'MEDALI', label: 'Veteran — 30 hari di dunia', target: 30, reward: 50 },
 ];
 
 export function achievementProgress(citizen, key) {
@@ -657,6 +717,9 @@ export function achievementProgress(citizen, key) {
   if (key.startsWith('law_')) return citizen.laws_proposed;
   if (key.startsWith('recruit_')) return citizen.recruits;
   if (key.startsWith('buy_')) return citizen.purchases;
+  if (key === 'war_hero') return citizen.total_damage || 0;
+  if (key === 'hard_worker') return citizen.shifts || 0;
+  if (key === 'veteran') return citizen.created_at ? Math.floor((Date.now() - citizen.created_at) / 86400000) : 0;
   return 0;
 }
 
@@ -969,7 +1032,16 @@ export const NAME_MOTION_VOTE_DAYS = 7;
 // negara butuh minimal 5 warga pendukung (level >= 5 + usia akun >= 3
 // hari — syarat yang sama dengan hak pilih) sebelum pemilu parlemen
 // negara itu dibuka tick. Pemilu presiden TIDAK kena gate ini.
+// (v6.0.0, "Buka Politik"): pemilu parlemen PERTAMA sebuah negara hanya
+// butuh 3 pendukung per wilayah (PARLIAMENT_PETITION_FIRST) — ambang 5
+// tetap berlaku untuk siklus berikutnya (lihat parliamentPetitionNeeded
+// di api-civic.js — pembeda: ada/tidaknya pemilu parlemen 'closed').
 export const PARLIAMENT_PETITION_PER_REGION = 5;
+export const PARLIAMENT_PETITION_FIRST = 3;
+// Pemberitahuan deklarasi perang langsung presiden (v6.0.0): perang yang
+// dideklarasikan presiden selagi 0 kursi parlemen terisi baru AKTIF 24
+// jam setelah deklarasi (status 'declared' sampai tick mengaktifkannya).
+export const WAR_DECLARE_NOTICE_MS = DAY_MS;
 // Nama negara: pendiri TIDAK memilih nama lagi (v5.7.0) — negara baru
 // dibuat tanpa nama (NULL) dan nama ditetapkan parlemen lewat mosi.
 // Placeholder tampil di semua tempat yang merender nama negara.
