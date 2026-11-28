@@ -1616,7 +1616,7 @@ async function main() {
   const ver36b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
   check('Idempotent: versi tetap 36', ver36b.rows[0]?.value === '38', `value=${ver36b.rows[0]?.value}`);
 
-  console.log('\n[37] v6.0.3 — Teman & Sosial: tabel friendships (skema 36)');
+  console.log('\n[37] v6.0.5 — Teman & Sosial: tabel friendships (skema 36)');
   // Paksa migrasi penuh skema 36: hapus tabel + turunkan versi.
   await pool.query('DROP TABLE IF EXISTS friendships');
   await pool.query("UPDATE db_meta SET value = '36' WHERE key = 'schema_version'");
@@ -1633,7 +1633,7 @@ async function main() {
   const ver37b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
   check('Idempotent: versi tetap 36', ver37b.rows[0]?.value === '38', `value=${ver37b.rows[0]?.value}`);
 
-  console.log('\n[38] v6.0.4 — Harian Hidup: kolom citizens.claim_streak (skema 37)');
+  console.log('\n[38] v6.0.5 — Harian Hidup: kolom citizens.claim_streak (skema 37)');
   // Paksa migrasi penuh skema 37: hapus kolom + turunkan versi.
   await pool.query('ALTER TABLE citizens DROP COLUMN IF EXISTS claim_streak');
   await pool.query("UPDATE db_meta SET value = '36' WHERE key = 'schema_version'");

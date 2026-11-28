@@ -95,8 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.5';
-
+export const VERSION = '6.0.6';
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
 // aktif: menu menampilkan "segera hadir" dan TIDAK ada iklan yang
@@ -468,7 +467,7 @@ export function claimStreakGold(streak) {
   return DAILY_CLAIM.gold + CLAIM_STREAK_BONUS[s - 1];
 }
 
-// --- Dilema harian (v6.0.5, Squad E — ala NationStates) ---
+// --- Dilema harian (v6.0.6, Squad E — ala NationStates) ---
 // Pool statis isu kebijakan: 1 isu tampil per hari dunia, rotasi
 // deterministik (hari-1) % jumlah isu, jadi semua pemain melihat isu yang
 // sama di hari yang sama. Tiap isu 2–3 pilihan; efek per pilihan:
@@ -940,6 +939,13 @@ export function worldEventFor(day) {
 export function worldEventEndsDay(day) {
   const d = Math.max(1, Number(day) || 1);
   return (Math.floor((d - 1) / 7) + 1) * 7;
+}
+// Event minggu BERIKUTNYA (v5.7.5 — "Event Dunia Hidup"): supaya dashboard
+// bisa menampilkan pratinjau event yang akan datang, tanpa menebak rotasi
+// di klien. Rotasi deterministik yang sama seperti worldEventFor.
+export function worldEventNext(day) {
+  const d = Math.max(1, Number(day) || 1);
+  return WORLD_EVENTS[(Math.floor((d - 1) / 7) + 1) % WORLD_EVENTS.length];
 }
 
 // --- Batas harga wajar (Tahap 4) ---

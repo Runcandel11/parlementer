@@ -2386,7 +2386,7 @@ const PARLIAMENT_FIRST_ELECTION_NOW_KEY = 'parliament_first_election_now_2026_11
 // closes_at baris yang sudah ada — tidak membuat pemilu ganda
 // (ensureElections juga mendedupe scheduled/open). Idempotent via penanda
 // db_meta; baris yang opens_at-nya sudah <= target dibiarkan.
-// Dilema harian (v6.0.5, Squad E): buat tabel issue_picks di DB lama.
+// Dilema harian (v6.0.6, Squad E): buat tabel issue_picks di DB lama.
 // Satu pilihan per warga per hari dunia; UNIQUE(citizen_id, day) membuat
 // pilih ganda mustahil di level database. issue_id = id isu di DAILY_ISSUES
 // (game.js) yang tampil hari itu; option_id = pilihan yang diambil;

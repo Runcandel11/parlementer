@@ -1,4 +1,4 @@
-// Parlementer — tes DOM Teman & Sosial v6.0.3 (jsdom + server sungguhan).
+// Parlementer — tes DOM Teman & Sosial v6.0.5 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma API):
 //   (1) Profil sendiri: panel 👥 TEMAN tampil (awal: "Belum ada teman")
 //       + input tambah teman;
@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3474);
 const DB_PATH = testDbPath('/tmp/parlementer-friends-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.5';
+const EXPECTED_VERSION = '6.0.6';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -99,7 +99,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.5', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.6', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar(); const jarB = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'teman-a-dom@test.local', password: 'rahasia123', username: 'teman_a_dom' });

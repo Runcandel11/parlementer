@@ -672,6 +672,21 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   kelas `job-card` + `--i` per kartu, ADMIN tanpa meter, CSS keyframes/
   stagger/hover/reduced-motion, meter 0% di kartu gabungan 0/12, meter 50%
   + label di 'Kerja Uji' 2/4 setelah 2 warga melamar).
+- **Peta hidup (dibangun sebagai v5.7.3, di-merge sebagai v5.7.18, 28 Nov 2026, poles berkelanjutan Lane 4 —
+  perintah pemilik 18:12 WIB; antrean Lane 4 kosong):** murni visual,
+  tidak mengubah aturan main/data/harga. Referensi: maplibrary.org "9
+  Map Animation Techniques" (zoom 300–500ms ease-in-out, pulsing
+  location marker) + expertbeacon.com (SVG pulse). (1) Penanda KAMU di
+  peta besar punya cincin denyut `.map-you-pulse` (SVG circle, keyframes
+  scale 1→2,4 + opacity .65→0, 2 detik, `transform-box: fill-box`). (2)
+  Zoom peta bertransisi `#big-map { transition: width .45s ease-in-out }`
+  (sebelumnya loncat instan 100→150→220%). (3) `.map-region` transisi
+  fill/stroke .25s + `.map-region-g` transisi opacity .3s (pencarian
+  meredup halus). (4) Titik "kamu" di ubin PETA LANGSUNG dashboard
+  (`.map-tile.mine .mt-dot`) berdenyut pelan (keyframes
+  `map-dot-pulse`). (5) `prefers-reduced-motion: reduce` mematikan
+  semua animasi/transisi peta. Dicek map-dom (8) (denyut sepusat dengan
+  cincin KAMU + semua aturan CSS ada).
 - **Tempo gerak bersama + micro-interactions v5.7.6 (28 Nov 2026, poles
   berkelanjutan Lane 3 — antrean kosong; perintah pemilik 18:12 WIB
   "terus poles game"):** CSS saja, tanpa perubahan aturan main. Token
@@ -835,6 +850,37 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `tutorial_done = 1` + login ulang diam; klik latar menutup +
   `tutorial_done = 1` + login ulang diam).
 - **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
+- **Event Dunia Hidup v5.7.5 (28 Nov 2026, Lane 12 — Natalia Ivanova,
+  poles berkelanjutan — antrean lane kosong):** panel EVENT DUNIA di
+  dashboard selama ini statis (nama + efek saja) — pemain tidak tahu event
+  berakhir kapan dan apa event berikutnya. Sekarang: helper baru
+  `worldEventNext(day)` di `src/game.js` (rotasi deterministik yang sama
+  seperti `worldEventFor`); `/api/me` + `/api/world` mengirim `endsDay`
+  (dari `worldEventEndsDay` yang sudah ada tapi belum pernah dikirim ke
+  klien) + `next` (event minggu berikutnya) di dalam objek event; panel
+  `#dash-event` (`public/js/app.js`) menampilkan bilah progres minggu
+  (memakai `.bar.gold` yang sudah ada, `Hari ke X dari 7`, lebar
+  X/7×100%), hitung mundur (`berganti dalam N hari (hari H)` / `berganti
+  besok` / `hari terakhir — berganti besok` di hari ke-7), dan pratinjau
+  event berikutnya (ikon + nama + efek); ikon event berdenyut halus
+  (`eventPulse` 2,4 dtk, `public/css/style.css`, dihormati
+  `prefers-reduced-motion`). Bila field baru belum ada (ME lama/cache),
+  panel tetap tampil seperti sebelumnya (fallback defensif). TIDAK ubah
+  efek/aturan event, TIDAK ubah harga/payout, tanpa migrasi skema (tetap
+  32). Referensi pola (poles dari internet, bukan karangan): countdown +
+  progress bar event mingguan ala Arc Raiders weekly trials — timer hitung
+  mundur sampai refresh + progress bar
+  (https://www.facebook.com/ZLaner/posts/pfbid0ci7oxp2jV8vR92gCK2UXmwgmXGGDtWZWSMDMx6jC2MB3XzxsirzrPMGWc1VTZvLyl)
+  dan prinsip Timer UNaIVERSE — server hanya mempublikasikan momen
+  berakhir, klien yang menghitung mundur
+  (https://docs.unaiverse.io/gui-kit/components/timer/). Dicek e2e (3 cek
+  baru: endsDay 7 + next Festival di hari 1, /api/world ikut membawa
+  endsDay + next, endsDay 49 + next Festival di hari 43) + stage6-dom
+  (4 cek baru: progres minggu, hitung mundur, pratinjau event berikut,
+  bilah .event-progress).
+- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent
+  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai
+  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
   penanda sama sekali. **`level5`:** ditandai di `addXp` (src/api-core.js)
   saat warga pertama kali melewati level 5 (`level lama < 5 && level baru
   >= 5` — `>=`, bukan `==`, karena satu addXp bisa melompati level) +
@@ -896,7 +942,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `login-fail:<email>` di `rate_limits` tiap boot (idempotent, fail-open).
   Batas in-memory 30/menit/IP di `src/app.js` TETAP (lapis lama, bukan
   kunci per akun — bukan yang dicabut).
-- **Dilema Harian v6.0.5 (29 Nov 2026, Squad E — ala NationStates):**
+- **Dilema Harian v6.0.6 (29 Nov 2026, Squad E — ala NationStates):**
   pool statis 14 isu (`DAILY_ISSUES` di `src/game.js`, `issueForDay(day)`
   = rotasi deterministik `(hari-1) % 14`); 1 isu per hari dunia, 2–3
   pilihan; `GET /api/issues/today` + `POST /api/issues/pick`

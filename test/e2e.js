@@ -2964,8 +2964,10 @@ async function main() {
   setDayO(1);
   r = await M1.get('/api/me');
   check('Event hari 1: Panen Raya (upah ADMIN +20%)', r.data.worldEvent?.key === 'panen' && r.data.worldEvent?.name === 'Panen Raya', JSON.stringify(r.data.worldEvent));
+  check('Event hari 1: endsDay 7 + event berikutnya Festival Rakyat', r.data.worldEvent?.endsDay === 7 && r.data.worldEvent?.next?.key === 'festival' && r.data.worldEvent?.next?.name === 'Festival Rakyat', JSON.stringify(r.data.worldEvent));
   r = await M1.get('/api/world');
   check('/api/world ikut membawa event minggu ini', r.data.event?.key === 'panen', JSON.stringify(r.data.event));
+  check('/api/world: event ikut membawa endsDay + next', r.data.event?.endsDay === 7 && r.data.event?.next?.key === 'festival', JSON.stringify(r.data.event));
   // Panen: upah ADMIN +20% — bandingkan effectiveQty vs pay_qty dasar.
   const jobsRespO = (await M1.get('/api/jobs')).data;
   const jobsM1 = jobsRespO.jobs;
@@ -3050,6 +3052,7 @@ async function main() {
   setDayO(43);
   r = await M1.get('/api/me');
   check('Event hari 43: kembali Panen Raya (rotasi 6 minggu)', r.data.worldEvent?.key === 'panen', JSON.stringify(r.data.worldEvent));
+  check('Event hari 43: endsDay 49 + berikutnya tetap Festival Rakyat', r.data.worldEvent?.endsDay === 49 && r.data.worldEvent?.next?.key === 'festival', JSON.stringify(r.data.worldEvent));
 
   // --- (g) Pajak penjual di wilayah taklukan mengalir ke panglima perang.
   setDayO(1); // panen — tarif normal 2%, bukan minggu booming
@@ -4978,13 +4981,13 @@ async function main() {
   check('Detail partai: anggota yang pindah ke wilayah merdeka bukan MP (is_mp false)', mR2b?.is_mp === false, `is_mp=${mR2b?.is_mp}`);
   db47.close();
 
-  // [46] v6.0.5 — Dilema Harian (Squad E, ala NationStates): pool statis
+  // [46] v6.0.6 — Dilema Harian (Squad E, ala NationStates): pool statis
   // 14 isu, 1 isu per hari dunia (rotasi deterministik), 2–3 pilihan,
   // sekali pilih per warga per hari; hadiah emas/XP kecil + efek kecil
   // ke kas negara. Ditaruh sebelum [47] (anti-kunci) supaya 2 akun uji
   // baru di sini tidak menggeser hitungan populasi/ID yang di-assert
   // seksi-seksi sebelumnya — sama seperti alasan [47] ditaruh terakhir.
-  console.log('\n[46] v6.0.5 — Dilema Harian: 1 isu/hari, sekali pilih, efek emas/XP + kas negara');
+  console.log('\n[46] v6.0.6 — Dilema Harian: 1 isu/hari, sekali pilih, efek emas/XP + kas negara');
   setDayO(1);
   // Klien uji pakai X-Forwarded-For sendiri (seperti [47]) supaya tidak
   // menabrak batas in-memory 30/menit/IP di app.js.
@@ -5441,12 +5444,12 @@ async function main() {
     `partai=${legacyRow2?.region_id} anggota=${legacyMember2?.region_id}`);
   db44c.close();
 
-  // [51] v6.0.3 — Teman & Sosial (Squad C): permintaan mutual, daftar
+  // [51] v6.0.5 — Teman & Sosial (Squad C): permintaan mutual, daftar
   // teman di profil, indikator online, DM cepat ke teman. Ditaruh PALING
   // AKHIR (seperti [46]) supaya 3 akun uji tidak menggeser hitungan
   // populasi / ID publik yang di-assert seksi-seksi sebelumnya. Klien uji
   // pakai X-Forwarded-For sendiri (batas 20 pendaftaran/IP/24 jam).
-  console.log('\n[51] v6.0.3 — Teman: kirim/terima permintaan, daftar + online, DM cepat');
+  console.log('\n[51] v6.0.5 — Teman: kirim/terima permintaan, daftar + online, DM cepat');
   const FR1 = new Client(); const FR2 = new Client(); const FR3 = new Client();
   for (const c of [FR1, FR2, FR3]) c.extraHeaders = { 'X-Forwarded-For': '203.0.113.47' };
   r = await FR1.post('/api/auth/register', { email: 'teman1@test.local', password: 'rahasia123', username: 'warga_teman1' });
@@ -5459,7 +5462,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.5', r.version === '6.0.5', `version=${r.version}`);
+  check('Versi dunia 6.0.6', r.version === '6.0.6', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -5537,7 +5540,7 @@ async function main() {
 
   setDayO(1);
 
-  console.log('\n[52] v6.0.4 — Harian Hidup (Squad D): rotasi misi, streak klaim, away, sensus, medali');
+  console.log('\n[52] v6.0.5 — Harian Hidup (Squad D): rotasi misi, streak klaim, away, sensus, medali');
   const V6 = new Client();
   // IP sendiri (pola seksi lain): daftar di akhir suite dari IP default
   // bisa menabrak batas in-memory 30/menit/IP → 429.

@@ -1344,6 +1344,16 @@ ROUTES.dashboard = async () => {
   // DATA NYATA yang sama seperti centang langkahnya.
   const starterDoneCount = (stepWorkDone ? 1 : 0) + (stepBreadDone ? 1 : 0) + (stepPartyDone ? 1 : 0);
   const starterPct = Math.round((starterDoneCount / 3) * 100);
+// v5.7.5 ("Event Dunia Hidup"): progres minggu event dunia — hari ke-x
+  // dari 7 + hitung mundur sampai berganti + pratinjau event berikutnya.
+  // Semua angka dari server (/api/me: endsDay + next); klien hanya hitung
+  // posisi dalam minggu dari ME.world.day. Bila field baru belum ada
+  // (ME lama/cache), panel tetap tampil seperti sebelumnya.
+  const evDay = ME.world?.day || 1;
+  const evEndsDay = ME.worldEvent?.endsDay || 0;
+  const evDayInWeek = ((evDay - 1) % 7) + 1;
+  const evDaysLeft = evEndsDay ? Math.max(0, evEndsDay - evDay) : 0;
+  const evChangeLabel = !evEndsDay ? '' : evDaysLeft === 0 ? `hari terakhir — berganti besok (hari ${evEndsDay})` : evDaysLeft === 1 ? `berganti besok (hari ${evEndsDay})` : `berganti dalam ${evDaysLeft} hari (hari ${evEndsDay})`;
   $('#page').innerHTML = page('DASHBOARD', `Hari ${ME.world.day} · Populasi dunia: ${fmt(ME.population)} warga · <span title="Pemain aktif dalam 5 menit terakhir">🟢 ${fmt(ME.onlineCount ?? 0)} online</span>`, `
   <div class="panel" id="dash-starter">
     <div class="panel-head"><h3>🧭 MULAI DI SINI — 3 LANGKAH PERTAMA</h3><button class="btn-gold btn-sm" type="button" data-goto="#/book">📖 CARA MAIN</button></div>
@@ -1368,9 +1378,12 @@ ROUTES.dashboard = async () => {
       ? `<div class="kv"><span class="k">⚔️ Mosi perang ke ${esc(m.target)} (${esc(m.region || '')})</span><span class="v">${m.yes} Ya / ${m.no} Tidak</span></div>`
       : `<div class="kv"><span class="k">🏷️ Mosi nama negara: “${esc(m.target)}”</span><span class="v">${m.yes} Ya / ${m.no} Tidak</span></div>`).join('')}
     <button class="btn-gold btn-sm" data-goto="#/parliament">Buka Parlemen</button></div>` : ''}
-  ${ME.worldEvent ? `<div class="panel" id="dash-event"><h3>${esc(ME.worldEvent.icon)} EVENT DUNIA: ${esc(ME.worldEvent.name).toUpperCase()}</h3>
+  ${ME.worldEvent ? `<div class="panel" id="dash-event"><h3><span class="event-icon" aria-hidden="true">${esc(ME.worldEvent.icon)}</span> EVENT DUNIA: ${esc(ME.worldEvent.name).toUpperCase()}</h3>
     <p class="muted small">${esc(ME.worldEvent.desc)}</p>
-    <div class="kv"><span class="k">Efek minggu ini</span><span class="v gold-text">${esc(ME.worldEvent.effect)}</span></div></div>` : ''}
+    <div class="kv"><span class="k">Efek minggu ini</span><span class="v gold-text">${esc(ME.worldEvent.effect)}</span></div>
+    ${evEndsDay ? `<div class="bar gold event-progress" role="progressbar" aria-valuenow="${evDayInWeek}" aria-valuemin="0" aria-valuemax="7" aria-label="Minggu event: hari ke ${evDayInWeek} dari 7"><i style="width:${Math.round(evDayInWeek / 7 * 100)}%"></i></div>
+    <div class="kv"><span class="k">Minggu ini</span><span class="v">Hari ke ${evDayInWeek} dari 7 · ${evChangeLabel}</span></div>` : ''}
+    ${ME.worldEvent.next ? `<div class="kv"><span class="k">Berikutnya</span><span class="v">${esc(ME.worldEvent.next.icon)} ${esc(ME.worldEvent.next.name)} — ${esc(ME.worldEvent.next.effect)}</span></div>` : ''}</div>` : ''}
   ${ME.military ? `<div class="panel" id="dash-military">
     <div class="panel-head"><h3>⚔️ MILITER</h3><button class="btn-text gold" type="button" data-goto="#/military">KELOLA ›</button></div>
     <div class="kv"><span class="k">Kekuatan</span><span class="v">${ME.military.power} · Kerusakan perang ×${ME.military.mult}</span></div>
@@ -1556,7 +1569,7 @@ ROUTES.dashboard = async () => {
       catch (e) { toast(e.message); }
     });
   }).catch(() => { const el = $('#dash-missions'); if (el) el.innerHTML = `<h3>🎯 MISI HARIAN</h3><p class="muted">Gagal memuat misi. <button class="btn-text gold" type="button" data-reload="1">Muat Ulang</button></p>`; });
-  // Dilema harian (v6.0.5, Squad E): 1 isu per hari dunia, 2–3 pilihan;
+  // Dilema harian (v6.0.6, Squad E): 1 isu per hari dunia, 2–3 pilihan;
   // sekali pilih per hari. Efek emas/XP + kas negara kecil — angka efek
   // tidak ditampilkan sebelum memilih (pemain memilih dari isi kebijakan).
   const fillIssues = api('/api/issues/today').then((d) => {
@@ -3458,7 +3471,7 @@ ROUTES.map = async () => {
           </g>`;
         }).join('')}
         ${countryLabels}
-        ${mineXY ? `<g class="map-you" data-region-id="${data.mine}"><circle class="map-you-ring" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-dot" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="7"></circle><text class="map-you-label" x="${mineXY[0].toFixed(1)}" y="${(mineXY[1] - 22).toFixed(1)}">📍 KAMU</text></g>` : ''}
+        ${mineXY ? `<g class="map-you" data-region-id="${data.mine}"><circle class="map-you-pulse" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-ring" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-dot" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="7"></circle><text class="map-you-label" x="${mineXY[0].toFixed(1)}" y="${(mineXY[1] - 22).toFixed(1)}">📍 KAMU</text></g>` : ''}
       </svg>
       <div class="map-vignette" aria-hidden="true"></div>
       <div class="map-overlay map-overlay-tl">
