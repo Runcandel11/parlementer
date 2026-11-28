@@ -4714,14 +4714,14 @@ async function main() {
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
   db45.close();
 
-  // [46] v5.7.12 — Kunci brute-force login (Lane 14) — ditaruh PALING AKHIR
+  // [46] v5.7.13 — Kunci brute-force login (Lane 14) — ditaruh PALING AKHIR
   // supaya 2 akun uji (warga_brute, warga_reset) tidak menggeser hitungan
   // populasi / ID publik yang di-assert seksi-seksi sebelumnya: 10 gagal / 15 menit
   // per email (DB-backed, bukan per IP — penyerang yang memutar IP tetap
   // terkunci). Klien uji pakai X-Forwarded-For sendiri (dua IP berbeda
   // untuk dua alur) supaya tidak menabrak batas in-memory 30/menit/IP
   // di app.js — batas itu lapis kedua, bukan yang sedang diuji.
-  console.log('\n[46] v5.7.12 — Kunci brute-force login (10 gagal / 15 menit per akun)');
+  console.log('\n[46] v5.7.13 — Kunci brute-force login (10 gagal / 15 menit per akun)');
   const BR = new Client();
   BR.extraHeaders = { 'X-Forwarded-For': '203.0.113.99' };
   r = await BR.post('/api/auth/register', { email: 'warga_brute@test.local', password: 'rahasia123', username: 'warga_brute' });
