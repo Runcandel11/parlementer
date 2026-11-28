@@ -468,6 +468,23 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
+- **Tempo gerak bersama + micro-interactions v5.7.6 (28 Nov 2026, poles
+  berkelanjutan Lane 3 — antrean kosong; perintah pemilik 18:12 WIB
+  "terus poles game"):** CSS saja, tanpa perubahan aturan main. Token
+  `--motion-*` di `:root` (`tap 100ms, pop 150ms, hover 200ms,
+  card 300ms, ease-out cubic-bezier(0.22,1,0.36,1)` — skala dari skill
+  motion-and-hover-polish, awesomeskills.dev, MIT) menggantikan angka
+  durasi acak di blok polish Tahap 4 (pageIn/popIn/toastIn, transisi
+  tombol, popover). `.card` / `.offer-card` terangkat tipis saat hover
+  di desktop (`translateY(-2px)` + border emas redup + bayangan;
+  `.card.selected` dikecualikan supaya cincin emasnya tidak tertimpa).
+  Isi bar (`.bar > i`, energi/XP/dll) dan segmen energi (`.energy-segs i`)
+  berubah dengan transisi halus. Layar login punya latar hidup:
+  lapisan cahaya emas `::before` di `.auth-view` melayang pelan
+  (`authDrift` 14s alternate). Semua animasi/transisi baru dimatikan
+  oleh `prefers-reduced-motion`. Dicek motion-dom (26) — token,
+  pemakaian token, hover kartu, transisi bar/segmen, keyframes
+  authDrift, reduced-motion; tanpa migrasi skema (tetap 31).
 - **Background kontekstual per halaman v5.7.4 (28 Nov 2026):** tiap halaman
   diberi gambar latar sesuai konteksnya (perintah pemilik 17:48 WIB —
   halaman Perang di screenshot pemilik terpotong-potong pita-pita + area
@@ -494,12 +511,13 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (tetap 31). Dicek `test/backgrounds-dom.js` (53 cek: semua route terpetakan
   + semua file ada + semua gambar 200 image/jpeg + latar & hero berganti
   per halaman + fallback city + CSS fixed/cover/overlay). **Perbaikan tes
-  (v5.7.4):** 3 cek e2e [6b] soal parlemen terkunci kini sadar-waktu
-  (`Date.now() >= 1795870800000`) — cek hardcode "terkunci" kedaluwarsa
+  (v5.7.5):** 3 cek e2e [6b] soal parlemen terkunci kini deterministik —
+  skenario menggeser `parliament_opens_at` ke 1 jam ke depan di DB, cek
+  parlemen terkunci + usul UU/anggaran ditolak 403, lalu kembalikan ke
+  1795870800000 (pola [28e]); cek hardcode "terkunci" sebelumnya kedaluwarsa
   begitu jam buka parlemen (28 Nov 2026 20:00 WIB) lewat dan sempat
-  menggagalkan e2e 20:09 WIB (1298/1301); sesudah dibuka, cek yang sama
-  memastikan usul UU/anggaran TIDAK ditolak 403.
-- **Timeout + retry API & error state halaman v5.7.5 (28 Nov 2026,
+  menggagalkan e2e 20:09 WIB.
+- **Timeout + retry API & error state halaman v5.7.7 (28 Nov 2026,
   perintah pemilik 21:18 WIB + screenshot speedtest 419,66 Mbps/ping 6 ms
   vs halaman macet di skeleton):** akar — `api()` dulu `fetch` polos
   TANPA timeout: request yang menggantung (server restart saat auto-pull,
@@ -568,6 +586,66 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   klaim Babak III +25 emas, 2× ditolak) + pg-verify [33] (migrasi 31→32:
   lv11+lv5 di-backfill, lv4+lv1 tidak, lv7 yang sudah ditandai tidak
   didobel, penanda + ringkasan JSON, idempotensi).
+- **Usulan parlemen hanya MP + pemilu parlemen pertama dibuka sekarang
+  (v5.7.4, 28 Nov 2026, perintah pemilik 20:01 WIB — PRIORITAS).**
+  `POST /api/parliament/law`, `/war-motion`, `/name` kini menolak 403 bila
+  pengusul bukan anggota parlemen (`isMpCitizen`: partai pengusul punya
+  kursi di negara asal warga lewat `party_seats`); voting SUDAH MP-only
+  sebelumnya, pemakzulan SUDAH MP-only. **Anggaran
+  (`POST /api/country/budget`) ikut dibatasi MP** — Menteri Ekonomi yang
+  bukan MP tidak bisa mengusulkan (presiden bisa mengangkat MP jadi Menteri
+  Ekonomi); aliansi tetap presiden-saja (tidak divoting parlemen, tidak
+  diubah); deklarasi perang LANGSUNG oleh Kemenhan TETAP (desain eksplisit
+  v5.7.0 — hanya pengusulan mosi yang dibatasi). **Konsekuensi: sampai
+  pemilu parlemen pertama selesai + kursi dialokasikan, TIDAK ADA yang bisa
+  mengusulkan** (masa kosong) — pemilu pertama dipercepat untuk
+  mempersingkatnya. **Pemilu parlemen pertama:** `opens_at =
+  max(parOpensAt, now)` — di `POST /api/countries` (dulu `now + 3 hari`) +
+  di `ensureElections` (dulu `max(parOpensAt, now + 30 hari)`); siklus 30
+  hari HANYA untuk pemilu berikutnya (ada pemilu parlemen tertutup
+  sebelumnya). Petisi ≥5 pendukung/wilayah TETAP berlaku (gate pembukaan di
+  tick §3, bukan penjadwalan). Pemilu presiden tetap +7 hari (by design,
+  JANGAN diubah). **Migrasi skema 32→33**
+  `migrateV5710ParliamentFirstElection` (penanda
+  `parliament_first_election_now_2026_11_28`, idempotent): memajukan pemilu
+  parlemen `scheduled` yang `opens_at`-nya masih di masa depan ke
+  `max(parOpensAt, now)` (closes = opens + 3 hari) HANYA untuk negara yang
+  belum pernah punya pemilu parlemen tertutup; negara yang sudah tertutup
+  dilewati. Migrasi sengaja TANPA subquery berkorelasi (2 query sederhana +
+  saring di JS) karena pg-mem di test/pg-test.js tidak bisa menyelesaikan
+  referensi `elections.country_id` dari subquery (crash ColumnNotFound —
+  di Postgres/SQLite asli query itu jalan). Efek live: pemilu parlemen "Belum Dinamai" (Kepri) pindah dari
+  02 Des 2026 ke ~saat deploy, lalu dibuka tick berikutnya begitu petisinya
+  5/5 (saat deploy masih 0/5). **Tampilan jadwal:** `GET /api/country` +
+  `GET /api/parliament` kini mengembalikan `nextElection` (pemilu
+  scheduled/open terdekat negara pemanggil); halaman Negara menampilkan
+  baris "Pemilu Berikutnya" (mis. "Parlemen — 29 Nov 2026") + tautan ke
+  Pemilu; halaman Parlemen menampilkan tanggal di kartu "Pemilu
+  Berikutnya"; halaman Pemilu SUDAH menampilkan `opens_at` + panel petisi
+  per wilayah (n/5) + tombol Dukung — diverifikasi, tidak diduplikasi.
+  **Anomali Diktator (DICATAT, bukan bug):** halaman Pemilu bilang sistem
+  Diktator "tidak punya pemilu presiden otomatis" tapi ada pemilu presiden
+  SCHEDULED 05–08 Des — baris itu sah: `POST /api/countries` menjadwalkan
+  pemilu presiden SEKALI saat pendirian untuk mengisi jabatan yang kosong
+  (presiden belum ada), sementara teks halaman soal pemilu OTOMATIS berkala
+  (`systemDef.autoPresidentElection = false`); baris TIDAK dihapus.
+  **Populasi wilayah (perbaikan definisi):** `GET /api/regions`,
+  `GET /api/regions/:id`, dan dashboard `myRegion` menghitung `population`
+  dari `home_region_id` (kewarganegaraan), bukan `region_id` (lokasi saat
+  ini) — sebelumnya peta menampilkan 42 (semua yang sedang berada di Kepri)
+  sementara halaman Negara 37 (warga domisili); definisi domisili yang
+  benar adalah home-based (konsisten dengan demografi detail wilayah "warga
+  yang berdomisili"). **Catatan laporan browser 28 Nov 18:28 WIB:** string
+  "Belum dijadwalkan" TIDAK ADA di kode — halaman Negara dulu memang tidak
+  menampilkan jadwal pemilu sama sekali (bukan teks itu). Dicek e2e [45]
+  (bukan-MP 403 di 4 jalur usulan; MP sukses + bayar 5 emas UU; nama
+  duplikat 400; pendirian negara baru → parlemen ≈ sekarang + presiden +7
+  hari; pemilu berikutnya +30 hari tepat 1; nextElection di /api/country +
+  /api/parliament; populasi home-based) + pg-verify [34] (migrasi 32→33:
+  pemilu pertama dimajukan, negara yang sudah tertutup dilewati, penanda +
+  ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
+  Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
+  panel petisi 0/5 + Dukung → 1/5).
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
