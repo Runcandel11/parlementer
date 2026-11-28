@@ -743,6 +743,13 @@ export function worldEventEndsDay(day) {
   const d = Math.max(1, Number(day) || 1);
   return (Math.floor((d - 1) / 7) + 1) * 7;
 }
+// Event minggu BERIKUTNYA (v5.7.5 — "Event Dunia Hidup"): supaya dashboard
+// bisa menampilkan pratinjau event yang akan datang, tanpa menebak rotasi
+// di klien. Rotasi deterministik yang sama seperti worldEventFor.
+export function worldEventNext(day) {
+  const d = Math.max(1, Number(day) || 1);
+  return WORLD_EVENTS[(Math.floor((d - 1) / 7) + 1) % WORLD_EVENTS.length];
+}
 
 // --- Batas harga wajar (Tahap 4) ---
 // Harga jual/order beli ditolak bila di luar 0,25×–4× median harga transaksi
