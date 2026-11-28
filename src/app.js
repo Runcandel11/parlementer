@@ -10,6 +10,7 @@ import express from 'express';
 import { initDb, isPg, one } from './db.js';
 import { registerCore } from './api-core.js';
 import { registerCivic } from './api-civic.js';
+import { registerSocial } from './api-social.js';
 import { registerMilitary } from './api-military.js';
 import { registerAdmin } from './api-admin.js';
 import { registerAppeals } from './api-appeals.js';
@@ -124,6 +125,7 @@ export function createApp() {
 
   registerCore(app);
   registerCivic(app);
+  registerSocial(app);
   registerMilitary(app);
   registerAdmin(app);
   registerAppeals(app);

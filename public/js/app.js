@@ -1886,6 +1886,15 @@ ROUTES.profile = async (username) => {
   const name = username || ME.citizen.username;
   const p = await api('/api/profile/' + encodeURIComponent(name));
   const pr = p.profile;
+  const isSelf = pr.user_id === ME.citizen.user_id;
+  // Teman (v6.0.3): daftar + status pertemanan dengan warga yang dilihat.
+  // Gagal muat teman tidak boleh menggagalkan halaman profil.
+  let fr = { friends: [], incoming: [], outgoing: [] };
+  try { fr = await api('/api/friends'); } catch { /* tanpa teman tetap tampil */ }
+  const friendStatus = isSelf ? 'self'
+    : fr.friends.some((f) => f.citizen_id === pr.citizen_id) ? 'friend'
+    : fr.incoming.some((f) => f.citizen_id === pr.citizen_id) ? 'incoming'
+    : fr.outgoing.some((f) => f.citizen_id === pr.citizen_id) ? 'outgoing' : 'none';
   $('#page').innerHTML = page('BERKAS WARGA', '', `
   <div class="profile-hero ${pr.country_name ? '' : 'free'}">
     ${pr.country_name ? '' : '<span class="hero-q" aria-hidden="true">?</span>'}
@@ -1924,7 +1933,18 @@ ROUTES.profile = async (username) => {
       <button class="btn-gold btn-sm" id="btn-save-profile-bio" type="button" style="margin-top:6px">Simpan Biografi</button>
     </div>` : ''}
   </div>
-  ${pr.user_id !== ME.citizen.user_id ? `<button class="btn-gold" data-goto="#/messages/${pr.citizen_id}" type="button" style="margin-bottom:12px">💬 Chat dengan ${esc(pr.username)}</button>` : ''}
+  ${!isSelf ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+    ${friendStatus === 'friend' ? `<button class="btn-gold" data-goto="#/messages/${pr.citizen_id}" type="button">💬 Chat dengan ${esc(pr.username)}</button><button class="btn-ghost btn-sm" data-friend-remove="${esc(pr.username)}" type="button">👥 Hapus Teman</button>`
+    : friendStatus === 'incoming' ? `<span class="chip">👥 ${esc(pr.username)} ingin berteman denganmu</span><button class="btn-gold btn-sm" data-friend-accept="${esc(pr.username)}" type="button">✔ Terima Pertemanan</button><button class="btn-ghost btn-sm" data-friend-decline="${esc(pr.username)}" type="button">✖ Tolak</button>`
+    : friendStatus === 'outgoing' ? `<span class="chip">⏳ Permintaan teman terkirim</span><button class="btn-ghost btn-sm" data-friend-cancel="${esc(pr.username)}" type="button">Batalkan Permintaan</button>`
+    : `<button class="btn-gold" data-friend-add="${esc(pr.username)}" type="button">➕ Tambah Teman</button><button class="btn-gold" data-goto="#/messages/${pr.citizen_id}" type="button">💬 Chat dengan ${esc(pr.username)}</button>`}
+  </div>` : ''}
+  ${isSelf ? `<div class="panel" id="friends-panel"><h3>👥 TEMAN (${fr.friends.length})</h3>
+    ${fr.incoming.length ? `<p class="small" style="margin:8px 0 4px"><b>Permintaan masuk (${fr.incoming.length})</b></p>${fr.incoming.map((f) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(f.username)}" style="cursor:pointer" title="Lihat profil ${esc(f.username)}">${esc(f.username)}</span> <span class="muted small">Lv ${f.level}</span></span><span class="v"><button class="btn-gold btn-sm" data-friend-accept="${esc(f.username)}" type="button">✔ Terima</button> <button class="btn-ghost btn-sm" data-friend-decline="${esc(f.username)}" type="button">Tolak</button></span></div>`).join('')}` : ''}
+    ${fr.friends.length ? fr.friends.map((f) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(f.username)}" style="cursor:pointer" title="Lihat profil ${esc(f.username)}">${esc(f.username)}</span> <span class="muted small">Lv ${f.level}${f.region_name ? ' · ' + esc(f.region_name) : ''}</span> ${f.online ? '<span class="online-badge">● Online</span>' : `<span class="muted small">${esc(f.last_seen_label || '')}</span>`}</span><span class="v"><button class="btn-gold btn-sm" data-goto="#/messages/${f.citizen_id}" type="button">💬 DM</button> <button class="btn-ghost btn-sm" data-friend-remove="${esc(f.username)}" type="button">Hapus</button></span></div>`).join('') : '<p class="muted small">Belum ada teman. Tambah teman dari profil warga lain atau lewat nama di bawah.</p>'}
+    ${fr.outgoing.length ? `<p class="small" style="margin:8px 0 4px"><b>Menunggu jawaban (${fr.outgoing.length})</b></p>${fr.outgoing.map((f) => `<div class="kv"><span class="k">${esc(f.username)} <span class="muted small">Lv ${f.level}</span></span><span class="v"><button class="btn-ghost btn-sm" data-friend-cancel="${esc(f.username)}" type="button">Batalkan</button></span></div>`).join('')}` : ''}
+    <div style="display:flex;gap:6px;margin-top:10px"><input id="friend-add-input" type="text" placeholder="Nama warga…" style="flex:1" maxlength="24"><button class="btn-gold btn-sm" id="btn-friend-add-by-name" type="button">➕ Tambah</button></div>
+  </div>` : ''}
   ${pr.referral ? `<div class="panel"><h3>🔗 KODE REFERRAL</h3>
     <div class="kv"><span class="k">Kode referralmu</span><span class="v"><b>${esc(pr.referral.code)}</b> <button class="btn-gold btn-sm" id="btn-copy-ref" type="button">Salin</button></span></div>
     <div class="kv"><span class="k">Link ajakan</span><span class="v small">${esc(location.origin + '/?ref=' + pr.referral.code)}</span></div>
@@ -1969,6 +1989,27 @@ ROUTES.profile = async (username) => {
   // Tombol UNDANG TEMAN di panel referral profil (UI batch 2).
   const inviteBtn = $('#btn-invite-profile');
   if (inviteBtn && pr.referral) inviteBtn.onclick = () => openReferralModal(pr.referral.code);
+
+  // Aksi teman (v6.0.3): tambah/terima/tolak/batal/hapus — satu handler
+  // untuk semua tombol [data-friend-*] di halaman profil.
+  document.querySelectorAll('[data-friend-add],[data-friend-accept],[data-friend-decline],[data-friend-cancel],[data-friend-remove]').forEach((btn) => {
+    btn.onclick = async () => {
+      const d = btn.dataset;
+      const endpoint = d.friendAdd ? '/api/friends/request' : d.friendAccept ? '/api/friends/accept' : d.friendDecline ? '/api/friends/decline' : d.friendCancel ? '/api/friends/cancel' : '/api/friends/remove';
+      const username = d.friendAdd || d.friendAccept || d.friendDecline || d.friendCancel || d.friendRemove;
+      const msg = d.friendAdd ? 'Permintaan teman terkirim.' : d.friendAccept ? `Kamu dan ${username} sekarang berteman!` : d.friendDecline ? 'Permintaan teman ditolak.' : d.friendCancel ? 'Permintaan teman dibatalkan.' : `${username} dihapus dari daftar teman.`;
+      try { await post(endpoint, { username }); toast(msg); route(); }
+      catch (e) { toast(e.message); }
+    };
+  });
+  // Tambah teman lewat nama (panel TEMAN di profil sendiri).
+  const friendAddByNameBtn = $('#btn-friend-add-by-name');
+  if (friendAddByNameBtn) friendAddByNameBtn.onclick = async () => {
+    const username = ($('#friend-add-input')?.value || '').trim();
+    if (!username) { toast('Tulis nama warga dulu.'); return; }
+    try { await post('/api/friends/request', { username }); toast('Permintaan teman terkirim.'); route(); }
+    catch (e) { toast(e.message); }
+  };
 
   // Edit BIO langsung dari profil sendiri (saran Vincent, tiket #9) —
   // tanpa lewat Pengaturan. Simpan lalu muat ulang halaman profil.

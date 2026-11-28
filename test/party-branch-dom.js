@@ -1,4 +1,4 @@
-// Parlementer — tes DOM partai bercabang per wilayah v6.0.3 (jsdom + server sungguhan).
+// Parlementer — tes DOM partai bercabang per wilayah v6.0.4 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma API):
 //   (1) Daftar partai dilihat dari Riau: kartu partai tampil
 //       "Partai Cabang cabang Kepulauan Riau"; panel PARTAIMU sama;
@@ -20,7 +20,7 @@ const DB_PATH = '/tmp/parlementer-party-branch-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const EXPECTED_VERSION = '6.0.3';
+const EXPECTED_VERSION = '6.0.4';
 let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -97,7 +97,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.3', world.version === '6.0.3', `version=${world.version}`);
+    check('API /api/world: versi 6.0.4', world.version === '6.0.4', `version=${world.version}`);
 
     const jarL = makeJar(); const jarM = makeJar();
     let r = await api(jarL, '/api/auth/register', { email: 'ketua-cabang-dom@test.local', password: 'rahasia123', username: 'ketua_cabang_dom' });

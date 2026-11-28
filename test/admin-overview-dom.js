@@ -1,5 +1,5 @@
-// Parlementer — tes DOM ringkasan analitik Panel Admin (v6.0.3, Lane 15;
-// v6.0.3: + tren pendaftaran 7 hari — newByDay di API + grafik batang
+// Parlementer — tes DOM ringkasan analitik Panel Admin (v6.0.4, Lane 15;
+// v6.0.4: + tren pendaftaran 7 hari — newByDay di API + grafik batang
 // "Pendaftaran 7 hari terakhir" di panel).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) API: GET /api/admin/overview (admin) mengembalikan total pemain,
@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-admin-overview-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.3';
+const EXPECTED_VERSION = '6.0.4';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -99,7 +99,7 @@ async function main() {
     check('Akun bootstrap menjadi admin', r.data.user.is_admin === true, `is_admin=${r.data.user.is_admin}`);
 
     r = await api(jarADM, '/api/world');
-    check('API /api/world: versi 6.0.3', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.4', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (1) API overview ---
     r = await api(jarADM, '/api/admin/overview');
     const ov = r.data;
