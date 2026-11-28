@@ -4714,7 +4714,7 @@ async function main() {
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
   db45.close();
 
-  console.log('\n[46] v5.7.8 — Hak pilih Level 1 + deteksi IP voting (peringatan -> ban)');
+  console.log('\n[46] v5.7.18 — Hak pilih Level 1 + deteksi IP voting (peringatan -> ban)');
   const db46 = new DatabaseSync(DB_PATH);
   const now46 = Date.now();
   // --- (a) Petisi: dua warga Level 1 dari 1 IP mendukung petisi yang sama.

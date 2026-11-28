@@ -106,7 +106,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 | Hari dunia | `getWorldDay(t?)` (`db.js`) | semua handler yang butuh event dunia |
 | Jeda latihan | `trainCooldownMs(newLevel, eduLevel)` (`game.js`) | handler latih, `/api/me` |
 | Jendela voting pemilu | `ELECTION_VOTE_MS` (`game.js`) | pemilu, tick |
-| Usia warga minimum untuk memilih | `ELECTION_VOTE_MIN_AGE_MS` (`game.js`) | DIHAPUS v5.7.16 — semua warga bisa memilih (termasuk Level 1); konstanta pensiun, tidak dipakai server mana pun; anti-curang diganti deteksi IP (lihat §5) |
+| Usia warga minimum untuk memilih | `ELECTION_VOTE_MIN_AGE_MS` (`game.js`) | DIHAPUS v5.7.18 — semua warga bisa memilih (termasuk Level 1); konstanta pensiun, tidak dipakai server mana pun; anti-curang diganti deteksi IP (lihat §5) |
 | TTL penawaran valas | `FX_OFFER_TTL_MS` (`game.js`) | valas |
 | Biaya pemberontakan | `REBEL_COST` / `REBEL_COST_CAPITAL` (`game.js`) | pemberontakan |
 | Durasi perang | `WAR_DURATION_MS` (`game.js`) | perang |
@@ -783,7 +783,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   NUSA 40 + MUDA 20 = 60 terisi; merge ke master 28 Nov 2026
   sebagai v5.7.11).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
 
-- **Hak pilih Level 1 + deteksi IP voting (v5.7.16, perintah pemilik 28 Nov
+- **Hak pilih Level 1 + deteksi IP voting (v5.7.18, perintah pemilik 28 Nov
   2026 21:36 WIB):** (1) Gerbang voting DIHAPUS — `canVote = true` untuk
   semua warga termasuk Level 1, tanpa syarat umur akun, untuk vote pemilu
   (presiden + parlemen) DAN dukung petisi pembuka pemilu. Nominasi calon

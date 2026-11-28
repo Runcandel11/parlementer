@@ -1,4 +1,4 @@
-// Parlementer — tes DOM v5.7.8: hak pilih Level 1 + deteksi IP voting.
+// Parlementer — tes DOM v5.7.18: hak pilih Level 1 + deteksi IP voting.
 // Membuktikan di UI (bukan cuma API):
 //   (1) Halaman Pemilu (#/elections): warga Level 1 (baru daftar, tanpa
 //       edit DB) melihat subtitle "Semua warga bisa memilih", baris Hak
@@ -95,7 +95,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.8', world.version === '5.7.8', `version=${world.version}`);
+    check('API /api/world: versi 5.7.18', world.version === '5.7.18', `version=${world.version}`);
 
     // Pendiri negara (Level 10 + emas via DB — syarat mendirikan negara).
     const jarF = makeJar();

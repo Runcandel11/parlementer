@@ -1533,7 +1533,7 @@ async function main() {
   await pool.query('DELETE FROM elections WHERE country_id IN (999090, 999091)');
   await pool.query('DELETE FROM country WHERE id IN (999090, 999091)');
 
-  console.log('\n[35] v5.7.8 — Deteksi IP voting: migrasi skema 34 (kolom ip + tabel vote_ip_warnings)');
+  console.log('\n[35] v5.7.18 — Deteksi IP voting: migrasi skema 34 (kolom ip + tabel vote_ip_warnings)');
   // Paksa migrasi skema 34: turunkan versi ke 33.
   await pool.query("UPDATE db_meta SET value = '33' WHERE key = 'schema_version'");
   await initDb();
