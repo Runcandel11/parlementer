@@ -690,14 +690,16 @@ const NAV = [
     ['country', 'Negara', '🏛'], ['stats', 'Statistik', '📊'],
   ]},
   { group: 'EKONOMI', items: [
-    ['market', 'Pasar', '🏪'], ['global', 'Pasar Global', '🌐'], ['fx', 'Valas', '⇄'],
+    ['market', 'Ekonomi', '🏪'], ['global', 'Pasar Global', '🌐'], ['fx', 'Valas', '⇄'],
     ['jobs', 'Pekerjaan', '💼'], ['companies', 'Perusahaan', '🏭'], ['contracts', 'Kontrak', '📜'],
     ['ads', 'Nonton Iklan', '🎬'], ['share', 'Bagikan Link', '🔗'],
   ]},
   { group: 'KOMUNITAS', items: [
     ['press', 'Pers', '📰'], ['newspaper', 'Dirikan Koran', '✏️'],
-    ['messages', 'Pesan', '✉️'], ['chat', 'Obrolan', '💬'],
     ['discord', 'Discord', '🎮', DISCORD_URL],
+  ]},
+  { group: 'SOSIAL', items: [
+    ['messages', 'Pesan', '✉️'], ['chat', 'Obrolan', '💬'],
   ]},
   { group: 'POLITIK', items: [
     ['parties', 'Partai', '🚩'], ['parliament', 'Parlemen', '🏛'],
@@ -719,7 +721,7 @@ const NAV = [
 const BOTTOM_NAV = [
   ['dashboard', 'Dashboard', '▦'],
   ['jobs', 'Pekerjaan', '💼'],
-  ['market', 'Pasar', '🏪'],
+  ['market', 'Ekonomi', '🏪'],
   ['chat', 'Obrolan', '💬'],
   ['profile', 'Profil', '👤'],
 ];
@@ -1244,7 +1246,7 @@ const TASK_HINTS = {
   train: 'Latih satu atribut di bawah ini — biayanya beberapa emas.',
   eat: 'Ketuk salah satu kartu MAKANAN di bawah untuk mengisi energi.',
   map: 'Buka Peta Dunia dari menu dan lihat wilayah-wilayah yang ada.',
-  market: 'Buka Pasar Lokal dari menu dan lihat-lihat barang yang dijual.',
+  market: 'Buka Ekonomi dari menu dan lihat-lihat barang yang dijual.',
   country: 'Buka halaman Negara dari menu.',
 };
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
@@ -1300,7 +1302,7 @@ ROUTES.dashboard = async () => {
     <p class="muted small" style="margin:6px 0 4px"><span id="starter-progress-label">${starterDoneCount} dari 3 langkah selesai</span></p>
     <div class="bar gold starter-progress" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${starterDoneCount}" aria-label="Progres langkah awal"><i id="starter-progress-fill" style="width:${starterPct}%"></i></div>
     <div class="kv"><span class="k">${stepWorkDone ? '✅' : '⬜'} <b>1. Kerja</b> — lamar pekerjaan ADMIN di menu Pekerjaan, lalu tekan KERJAKAN SATU GILIRAN</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/jobs">Buka Pekerjaan ›</button></span></div>
-    <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> <b>2. Beli roti &amp; makan</b> — beli Makanan di Pasar Global, makan biar energi penuh</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/market">Buka Pasar ›</button></span></div>
+    <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> <b>2. Beli roti &amp; makan</b> — beli Makanan di Pasar Global, makan biar energi penuh</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/market">Buka Ekonomi ›</button></span></div>
     <div class="kv"><span class="k">${stepPartyDone ? '✅' : '⬜'} <b>3. Gabung partai</b> — atau pindah wilayah lewat Peta</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parties">Buka Partai ›</button></span></div>`}
     ${ME.parliamentOpen
       ? '<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen sudah dibuka — buka halaman Parlemen untuk ikut memilih UU.</p>'
@@ -1350,7 +1352,7 @@ ROUTES.dashboard = async () => {
     </button>
     <div class="stat-block">
       <div class="stat-head"><span class="lbl">🌾 MAKANAN</span><span class="muted">Sisa roti hari ini ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10}</span></div>
-      <div class="food-grid" id="dash-food" style="margin-top:10px"><p class="muted small">Memuat…</p></div>
+      <div class="food-grid" id="dash-food" style="margin-top:10px"><span class="visually-hidden">Memuat…</span><div class="skel skel-tile"></div><div class="skel skel-tile"></div><div class="skel skel-tile"></div><div class="skel skel-tile"></div><div class="skel skel-tile"></div></div>
       <p class="muted small" style="margin-top:8px">Ketuk kartu untuk makan. Batas ${c.breadLimit || 10} roti per hari.</p>
     </div>
     <div class="stat-block">
@@ -1390,24 +1392,24 @@ ROUTES.dashboard = async () => {
   </div>
   <div class="panel" id="dash-map">
     <div class="panel-head"><h3>🗺️ PETA LANGSUNG</h3><button class="btn-text gold" type="button" data-goto="#/map">BUKA PETA ›</button></div>
-    <div class="map-tiles" id="dash-map-tiles"><p class="muted small">Memuat…</p></div>
+    <div class="map-tiles" id="dash-map-tiles"><span class="visually-hidden">Memuat…</span><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div></div>
   </div>
   <div class="panel" id="dash-numbers">
     <h3>🌍 DUNIA HARI INI</h3>
-    <div class="stat-grid" id="dash-numbers-grid"><div class="stat-cell"><div class="stat-label">Memuat…</div><div class="stat-num">—</div></div></div>
+    <div class="stat-grid" id="dash-numbers-grid"><span class="visually-hidden">Memuat…</span><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div></div>
   </div>
   <div class="panel" id="dash-region">
     <h3>📍 WILAYAHKU</h3>
-    <div id="dash-region-body"><p class="muted small">Memuat…</p></div>
+    <div id="dash-region-body"><div role="status" aria-label="Memuat kartu wilayah"><span class="visually-hidden">Memuat…</span><div class="skel skel-h" style="width:35%"></div><div class="skel skel-p"></div><div class="skel skel-p" style="width:80%"></div><div class="skel skel-p" style="width:65%"></div></div></div>
   </div>
   <div class="panel" id="dash-inv">
     <h3>📦 INVENTARIS</h3>
-    <div class="inv-grid" id="dash-inv-grid"><p class="muted small">Memuat…</p></div>
+    <div class="inv-grid" id="dash-inv-grid"><span class="visually-hidden">Memuat…</span><div class="skel skel-inv"></div><div class="skel skel-inv"></div><div class="skel skel-inv"></div></div>
     <p class="muted small" style="margin-top:8px">Sisa roti hari ini: ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10} · <button class="btn-text gold" type="button" data-goto="#/inventory" style="padding:0">Lihat Semua ›</button></p>
   </div>
   <div class="panel" id="dash-convoy">
     <div class="panel-head"><h3>🚚 KONVOI</h3><button class="btn-text gold" type="button" data-goto="#/convoy">KELOLA ›</button></div>
-    <div id="dash-convoy-body"><p class="muted small">Memuat…</p></div>
+    <div id="dash-convoy-body"><div role="status" aria-label="Memuat konvoi"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel skel-p" style="width:50%"></div></div></div>
   </div>
   <div class="panel">
     <h3>💪 LATIHAN</h3>
@@ -1423,11 +1425,11 @@ ROUTES.dashboard = async () => {
   </div>
   <div class="panel" id="dash-missions">
     <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
-    <p class="muted">Memuat…</p>
+    <div role="status" aria-label="Memuat misi harian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div></div>
   </div>
   ${kronikHidden ? '' : `<div class="panel" id="kronik-card">
     <div class="panel-head"><h3>📖 KRONIKMU</h3></div>
-    <p class="muted">Memuat…</p>
+    <div role="status" aria-label="Memuat kronik"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel" style="height:10px"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-h" style="width:60%"></div></div>
   </div>`}
   <div class="panel"><h3>🤝 KOMUNITAS</h3>
     <p class="muted">Ngobrol dengan pemain lain, tanya jawab, dan kabar update game — gabung server Discord Parlementer.</p>
@@ -2593,7 +2595,7 @@ function marketPage(scope) {
     const money = (v) => scope === 'global' ? fmt(v, 2) + ' emas' : fmtRp(v);
     const curLabel = scope === 'global' ? 'emas' : 'Rp';
     const priceInputUsd = (input) => scope === 'global' ? Number(input.value) : rpToUsd(Number(input.value));
-    $('#page').innerHTML = page(scope === 'global' ? 'PASAR GLOBAL' : 'PASAR',
+    $('#page').innerHTML = page(scope === 'global' ? 'PASAR GLOBAL' : 'EKONOMI',
       scope === 'global' ? 'Perdagangan antarnegara dalam EMAS · pajak impor 2%' : 'Pasar lokal — barang diperdagangkan dalam Rupiah', `
     <div class="stat-grid">
       <div class="stat-cell"><div class="stat-label">📋 Penawaran Terbuka</div><div class="stat-num">${fmt(data.stats.offers)}</div><div class="stat-sub">di ${data.commodities.length} komoditas</div></div>
@@ -4000,6 +4002,7 @@ ROUTES.parties = async (arg) => {
       <div class="kv"><span class="k">${esc(data.mine.display_name || data.mine.name)} [${esc(data.mine.tag)}]</span><span class="v">${esc(data.mine.ideology)} · ${data.mine.seats} kursi</span></div>
       <p class="muted small">Ketua: ${esc(data.mine.leader_name)}</p>
       <button class="btn-ghost btn-sm" data-goto="#/parties/${data.mine.id}" style="margin-top:6px">Lihat Detail & Member Partai</button>
+      <button class="btn-gold btn-sm" data-goto="#/chat/partai" style="margin-top:6px">💬 CHAT PARTAI</button>
       ${data.pending.length ? `<h3 style="margin-top:12px">📥 LAMARAN MASUK</h3>
         ${data.pending.map((p) => `<div class="kv"><span class="k">${esc(p.username)}${p.is_home ? ' <span class="muted small">· Markas</span>' : p.region_name ? ` <span class="muted small">· cabang ${esc(p.region_name)}</span>` : ''}</span><span class="v"><button class="btn-gold btn-sm" data-approve="${p.citizen_id}">Setujui</button> <button class="btn-ghost btn-sm" data-reject="${p.citizen_id}">Tolak</button></span></div>`).join('')}` : ''}
       <button class="btn-ghost btn-sm" data-leave="${data.mine.id}" style="margin-top:10px">Keluar dari Partai</button>`
@@ -4084,6 +4087,7 @@ async function partyDetail(id) {
     <div class="kv"><span class="k">Jenis</span><span class="v">${p.type === 'open' ? 'Terbuka — gabung langsung' : p.type === 'application' ? 'Lewat Lamaran' : 'Tertutup'}</span></div>
     <div class="kv"><span class="k">Anggota</span><span class="v">${p.members} warga · ${p.seats} kursi di parlemen negaramu</span></div>
     ${d.myRole ? `<p class="muted small">Jabatanmu: ${PARTY_ROLE_LABEL[d.myRole] || d.myRole}</p>` : ''}
+    ${(d.myRole === 'leader' || d.myRole === 'secretary' || d.myRole === 'member') ? `<button class="btn-gold btn-sm" data-goto="#/chat/partai" style="margin-top:6px">💬 CHAT PARTAI</button>` : ''}
     ${!d.myRole ? `<button class="btn-gold btn-sm" data-join="${p.id}">${p.type === 'application' ? 'KIRIM LAMARAN' : 'GABUNG'}</button>` : ''}
     ${d.myRole === 'pending' ? `<p class="muted small">Lamaranmu sedang menunggu persetujuan ketua/sekretaris.</p>` : ''}
     <button class="btn-ghost btn-sm" id="btn-share-party" style="margin-top:6px">🔗 Bagikan ke Obrolan</button>
@@ -4882,7 +4886,16 @@ ROUTES.newspaper = async () => {
 };
 
 // ---------- CHAT ----------
-const CHAT_TABS = [['global', 'GLOBAL'], ['indonesia', 'INDONESIA'], ['wilayah', 'WILAYAH']];
+// Tab chat (v5.7.16, Lane 10 — Chat Partai): tab PARTAI hanya muncul bila
+// warga berpartai (ME.party). Dibuat fungsi, bukan konstanta, karena
+// keanggotaan partai bisa berubah tanpa reload penuh halaman.
+function chatTabs() {
+  const tabs = [['global', 'GLOBAL'], ['indonesia', 'INDONESIA'], ['wilayah', 'WILAYAH']];
+  // ME bisa null (tamu belum login) — guard rute memanggil chatTabs()
+  // sebelum login, jadi jangan sentuh ME.party tanpa cek.
+  if (ME && ME.party) tabs.push(['partai', 'PARTAI']);
+  return tabs;
+}
 // Status auto-scroll chat (Perbaikan 1 — laporan Orang_solo): auto-scroll
 // ke bawah HANYA bila pengguna sudah di dekat bawah (atau saat muat awal).
 // Bila sedang membaca pesan lama ke atas, posisi dipertahankan dan tombol
@@ -4933,6 +4946,8 @@ function chatTabKeyFor(room) {
   if (room === 'global') return 'global';
   if (room === 'indonesia') return 'indonesia';
   if (room && room.startsWith('region_')) return 'wilayah';
+  // Chat partai (v5.7.16, Lane 10): ruangan party_<id> → lencana tab PARTAI.
+  if (room && room.startsWith('party_')) return 'partai';
   return null;
 }
 async function markChatRead(room, force) {
@@ -5066,6 +5081,19 @@ ROUTES.chat = async (sub) => {
   let subLabel = 'Kirim pesan ke dunia...';
   if (sub === 'indonesia') { room = 'indonesia'; title = 'OBROLAN INDONESIA'; subLabel = 'Kirim pesan ke seluruh Indonesia...'; }
   else if (sub === 'wilayah') { room = 'region_' + ME.region.id; title = 'OBROLAN WILAYAH'; subLabel = 'Kirim pesan ke warga ' + (ME.region?.name || 'wilayahmu') + '...'; }
+  else if (sub === 'partai') {
+    // Chat partai (v5.7.16, Lane 10): ruangan party_<id partainya sendiri>.
+    // Tanpa partai → dilempar ke daftar partai; server juga menolak 404
+    // bila ruangan dipaksa (validateRoom memeriksa citizens.party_id).
+    if (!ME.party) { toast('Kamu belum berpartai. Gabung partai dulu untuk membuka Chat Partai.'); location.hash = '#/parties'; return; }
+    room = 'party_' + ME.party.id; title = 'OBROLAN PARTAI'; subLabel = 'Hanya anggota ' + (ME.party.name || 'partaimu') + ' yang bisa membaca dan menulis di sini.';
+  }
+  else if (sub && sub.startsWith('party_')) {
+    // Tautan langsung #/chat/party_<id>: hanya partainya sendiri; partai
+    // lain → dilempar ke tab PARTAI.
+    if (!ME.party || ME.party.id !== Number(sub.slice(6))) { location.hash = '#/chat/partai'; return; }
+    room = sub; title = 'OBROLAN PARTAI'; subLabel = 'Hanya anggota ' + (ME.party.name || 'partaimu') + ' yang bisa membaca dan menulis di sini.';
+  }
   else if (sub === 'parliament') { room = 'parliament'; title = 'RUANG SIDANG'; subLabel = 'Hanya anggota parlemen, menteri, dan presiden yang bisa menulis.'; }
   else if (sub && sub.startsWith('war_')) {
     room = sub;
@@ -5082,15 +5110,15 @@ ROUTES.chat = async (sub) => {
   // layar — isinya dibungkus .chat-column (kolom sempit di tengah, panel
   // berbingkai). Lencana pesan belum dibaca diambil dulu supaya tab langsung
   // tampil dengan jumlahnya; gagal diam-diam (tab tetap tampil tanpa angka).
-  let chatUnread = { global: 0, indonesia: 0, wilayah: 0 };
+  let chatUnread = { global: 0, indonesia: 0, wilayah: 0, partai: 0 };
   try { const u = await api('/api/chat/unread'); if (u.unread) chatUnread = u.unread; } catch {}
   $('#page').innerHTML = page('', '', `
   <div class="chat-column">
   <div class="chat-tabs">
-    ${CHAT_TABS.map(([r, label]) => {
+    ${chatTabs().map(([r, label]) => {
       const n = chatUnread[r] || 0;
       const badge = n > 0 ? `<span class="chat-count">${n > 99 ? '+99' : n}</span>` : '';
-      return `<button class="tab chat-tab ${room === r || (r === 'wilayah' && room.startsWith('region_')) ? 'active' : ''}" data-room="${r}" data-goto="#/chat${r === 'global' ? '' : '/' + r}">${label}${badge}</button>`;
+      return `<button class="tab chat-tab ${room === r || (r === 'wilayah' && room.startsWith('region_')) || (r === 'partai' && room.startsWith('party_')) ? 'active' : ''}" data-room="${r}" data-goto="#/chat${r === 'global' ? '' : '/' + r}">${label}${badge}</button>`;
     }).join('')}
   </div>
   ${room === 'global' ? `<details class="panel chat-faq" open style="margin-top:10px"><summary style="cursor:pointer"><b>❓ PERTANYAAN YANG SERING DITANYA</b> <span class="muted small">— klik untuk buka/tutup</span></summary>
@@ -5746,6 +5774,6 @@ route = function () {
   if (slug === 'press' && arg && !isNaN(Number(arg))) { renderArticle(Number(arg)).catch((e) => { $('#page').innerHTML = `<div class="panel"><p>${esc(e.message)}</p></div>`; }); return; }
   if (slug === 'press' && arg === 'league') { ROUTES['press/league'](); return; }
   if (slug === 'press' && arg === 'new') { ROUTES['press/new'](); return; }
-  if (slug === 'chat' && arg && !CHAT_TABS.some(([r]) => r === arg) && arg !== 'parliament' && !arg.startsWith('war_')) { location.hash = '#/chat'; return; }
+  if (slug === 'chat' && arg && !chatTabs().some(([r]) => r === arg) && arg !== 'parliament' && arg !== 'partai' && !arg.startsWith('war_') && !arg.startsWith('party_')) { location.hash = '#/chat'; return; }
   _route();
 };

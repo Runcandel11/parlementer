@@ -1562,7 +1562,7 @@ async function main() {
 
   check('Idempotent: versi tetap 35', ver32b.rows[0]?.value === '35', `value=${ver32b.rows[0]?.value}`);
 
-  console.log('\n[36] v5.7.23 — Partai bercabang: kolom region_id + backfill wilayah lama (skema 35)');
+  console.log('\n[36] v5.7.25 — Partai bercabang: kolom region_id + backfill wilayah lama (skema 35)');
   await pool.query('DELETE FROM party_members WHERE party_id = 999062');
   await pool.query('DELETE FROM parties WHERE id = 999062');
   await pool.query('DELETE FROM citizens WHERE id IN (999060, 999061)');
@@ -1576,7 +1576,7 @@ async function main() {
   await pool.query(`INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, region_id, home_region_id, created_at) VALUES
     (999060, 999060, 10, 0, 100, 200, 500, $1, $1, 0),
     (999061, 999061, 5, 0, 100, 50, 500, $2, $2, 0)`, [riau33, jakarta33]);
-  // Partai + anggota LAMA tanpa wilayah (seolah dibuat sebelum v5.7.23).
+  // Partai + anggota LAMA tanpa wilayah (seolah dibuat sebelum v5.7.25).
   await pool.query(`INSERT INTO parties (id, name, tag, ideology, leader_id, region_id, type, seats, created_at)
     VALUES (999062, 'Partai Lama', 'LMA', 'Konservatif', 999060, NULL, 'open', 0, 0)`);
   await pool.query(`INSERT INTO party_members (party_id, citizen_id, role, region_id, joined_at) VALUES

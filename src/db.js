@@ -2418,7 +2418,7 @@ async function migrateV5714VoteIp(t) {
 }
 
 
-// v5.7.23 (skema 34 -> 35) — Partai bercabang per wilayah: wilayah asal partai
+// v5.7.25 (skema 34 -> 35) — Partai bercabang per wilayah: wilayah asal partai
 // (parties.region_id) + cabang tempat anggota bergabung
 // (party_members.region_id). Backfill idempotent bermarker (pola
 // wage_rollback_2026_11_28): partai lama ← wilayah ketua saat ini
