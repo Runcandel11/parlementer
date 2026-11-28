@@ -535,6 +535,56 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   begitu jam buka parlemen (28 Nov 2026 20:00 WIB) lewat dan sempat
   menggagalkan e2e 20:09 WIB (1298/1301); sesudah dibuka, cek yang sama
   memastikan usul UU/anggaran TIDAK ditolak 403.
+- **Ringkasan Analitik Panel Admin v5.7.9 (28 Nov 2026, Lane 15 — poles
+  berkelanjutan, antrean kosong):** Panel Admin selama ini langsung daftar
+  pemain + log — tidak ada gambaran sekilas. Kini ada panel 📊 RINGKASAN di
+  atas daftar: 6 kartu KPI (Total Pemain, Baru Hari Ini, Premium Aktif,
+  Banned, Total Emas Beredar, Total Rupiah Beredar — pakai `.stat-grid` /
+  `.stat-cell` yang sudah ada) + satu grafik batang "Pemain per wilayah"
+  (17 baris, batang mulai dari nol, skala sama = lebar relatif terhadap
+  wilayah teramai, label nama + jumlah langsung di tiap baris, transisi
+  lebar 0,6 dtk + `prefers-reduced-motion`). Referensi desain: KPI cards di
+  atas + satu chart perbandingan (bar, sumbu mulai nol, skala bersama) —
+  https://learn.benibix.com/learn/design-data-viz/dashboard-design-basics
+  dan https://thevarsity.in/analytics-dashboard-design. Data dari endpoint
+  baru HANYA-BACA `GET /api/admin/overview` (adminOnly; non-admin 403,
+  tanpa login 401): total = COUNT(users); baru hari ini = created_at >=
+  awal hari UTC (definisi hari yang sama dengan statistik share:
+  `todayStr()`); premium aktif = premium_until > sekarang; banned =
+  is_banned = 1; total emas/Rupiah = SUM(citizens.gold/usd); pemain per
+  wilayah = COUNT(citizens) per regions.name lewat region_id SAAT INI
+  (LEFT JOIN supaya wilayah kosong tetap tampil 0). Semua angka dari tabel
+  yang SAMA dengan sumbernya di tempat lain — tidak ada definisi kedua,
+  tidak ada aksi ubah, tanpa migrasi skema (tetap 33). Dicek e2e [14] (7
+  cek baru: 403/401, total 12 + baru 12 + banned 0, premium ≥ 1, emas/Rupiah
+  > 0, jumlah per wilayah = 12, total emas naik tepat +25 setelah grant)
+  + `test/admin-overview-dom.js` baru (23 cek: API overview + 6 kartu KPI +
+  17 baris batang + batang teramai 100% + non-admin tidak melihat panel).
+  Suite terdampak hijau lokal: e2e 1330/1330, admin-overview-dom 23/23,
+  profile-admin-dom 58/58; full suite menyusul di GitHub Actions.
+- **Checklist onboarding hidup v5.7.10 (28 Nov 2026, Freya Andersen —
+  Lane 9, poles berkelanjutan):** panel "MULAI DI SINI" di dashboard
+  kini punya bilah progres emas (`.bar.gold.starter-progress`, isi
+  `#starter-progress-fill`, `role="progressbar"` + `aria-valuenow`) +
+  label "X dari 3 langkah selesai" di atas 3 langkah — hitungan dari
+  DATA NYATA yang sama seperti centang langkahnya (sudah kerja / sudah
+  punya roti / sudah berpartai). Pola checklist + bilah progres di
+  atasnya adalah pola onboarding terkuat menurut riset UX (goal-gradient
+  effect; sumber: fullstory.com/blog/user-onboarding-checklist/ dan
+  kompassify.com/blog/onboarding-progress-bar-guide). Bilah ikut
+  bergerak live saat inventaris termuat dan roti ditemukan
+  (`fillInventory` memperbarui label + lebar isi + aria; panel tetap
+  mengecil jadi ucapan selamat saat 3/3 — peralihan itu terjadi saat
+  route berikutnya, sama seperti pola centang roti v5.7.1). Animasi
+  lebar 0,5 dtk, diam bila `prefers-reduced-motion`. Sekalian diperbaiki
+  di panel yang sama: baris parlemen hardcode "malam ini 28 Nov jam
+  20.00 WIB" sudah kedaluwarsa sejak parlemen dibuka — kini dinamis
+  dari `ME.parliamentOpen` / `ME.parliamentOpensAt` ("Parlemen sudah
+  dibuka — ..." bila sudah dibuka, countdown bila belum). Tanpa migrasi
+  skema (tetap 33). Dicek `test/chat-dom.js` [M] (+4 cek: label progres,
+  bilah 0%, aria progressbar, baris dinamis tanpa tanggal kedaluwarsa);
+  cek lama yang menegaskan tanggal hardcode itu ikut diubah karena
+  batch ini mengubah barisnya.
 - **Pengelompokan pesan beruntun v5.7.5 (28 Nov 2026, Lane 10 — Ingrid
   Halvorsen, poles berkelanjutan; antrean Lane 10 kosong):** chat + DM
   kini mengelompokkan pesan beruntun ala WhatsApp/Discord/Telegram
@@ -558,9 +608,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   lanjutan). Catatan tes: [J2] sempat gagal karena race `route()` ganda
   di [J] (daftar tampak kosong — pola yang sama sudah didokumentasikan di
   komentar [G]); diperbaiki dengan navigasi ulang via hash saja.
-- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent
-  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai
-  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
+- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
   penanda sama sekali. **`level5`:** ditandai di `addXp` (src/api-core.js)
   saat warga pertama kali melewati level 5 (`level lama < 5 && level baru
   >= 5` — `>=`, bukan `==`, karena satu addXp bisa melompati level) +
@@ -737,3 +785,80 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   benar, wilayah pindah ke pemberontak, efek UU diterapkan, kas
   berkurang tepat). **Alur pemain baru** end-to-end (daftar → klaim →
   lamar ADMIN → shift → jual → beli → chat) lolos tanpa hambatan.
+
+## 9. Tes paralel per lane (v5.7.4, 28 Nov 2026 — atasi bottleneck lock tes)
+
+- **Masalah:** semua perintah tes memakai resource TETAP yang sama (e2e
+  port 3456 + `/tmp/parlementer-e2e.db`; pg-verify/pg-concurrency database
+  `parlementer_test` + port 3466/3467; beberapa suite DOM berbagi port
+  3471/3472), sehingga full suite (~2700 tes, ~16 menit) harus antre
+  satu-satu lewat `flock /tmp/parl-test.lock`. Dengan 8 lane + agen langsung
+  + verifikasi parent, antrean mencapai 10–30 menit.
+- **Solusi:** semua resource tes bisa diatur lewat env — helper
+  `test/test-env.js` (satu-satunya tempat logika env berada; file tes hanya
+  memanggil `testPort(base)` / `testDbPath(path)` / `pgDatabaseUrl()`).
+  `TEST_LANE=N` (0–99) menurunkan: offset port = N×100 (stride 100; blok
+  port satu full suite = 3456–3475), suffix path SQLite = `-laneN`, database
+  Postgres = `parlementer_test_laneN`. Default (tanpa env) = nilai lama
+  persis (backward compatible). Override eksplisit (menang atas turunan):
+  `TEST_PORT_OFFSET`, `TEST_DB_SUFFIX`, `TEST_PG_DB`, `TEST_E2E_PORT`,
+  `TEST_E2E_DB`, `DATABASE_URL` (sudah ada, menang untuk pg).
+- **Setup sekali (superuser Postgres lokal):**
+  `CREATE DATABASE parlementer_test_lane1 OWNER parlementer_test;`
+  (dan lane2, dst.). Tanpa DB lane, pg-verify/pg-concurrency lane itu gagal
+  connect — sengaja, supaya tidak diam-diam memakai DB default.
+- **Batas yang dicatat jujur:** CPU VM parent cuma ~1,5 core — target
+  realistis **2–3 full suite barengan**, bukan 8. Dua full suite paralel
+  terbukti hijau (proof v5.7.9, lihat bawah). `pg-test` (pg-mem),
+  `xp-rollback` (pg-mem) dan `ssl-warning` (URL dummy tak terjangkau) tidak
+  memakai resource bersama — tidak diubah. `scripts/loadtest.mjs` dan
+  `scripts/recovery-test.mjs` bukan bagian full suite — tidak diubah.
+- **Aturan lock tetap berlaku sampai parent mengubah body cron lane:**
+  suite yang memakai resource DEFAULT tetap harus dibungkus
+  `flock /tmp/parl-test.lock`. Tanpa flock hanya untuk run dengan TEST_LANE
+  berbeda (resource disjoint by construction) — pengecualian ini dipakai
+  pertama kali untuk proof v5.7.9. JANGAN menjalankan dua run dengan
+  TEST_LANE yang sama tanpa flock (port + DB + path SQLite-nya sama persis).
+- **Proof v5.7.9** (28 Nov 2026, script
+  `hidden_files/v579-fullsuite-lane.sh`; log /tmp tidak permanen, angka
+  ringkas di sini): **3× full suite HIJAU pada kode final** — lane 1
+  (TEST_LANE=1, tanpa flock) **2756/2756, 10 mnt 20 dtk** (13:31:05–13:41:25
+  UTC); lane 2 (TEST_LANE=2, tanpa flock) **2757/2757, 10 mnt 14 dtk**
+  (13:31:05–13:41:19 UTC) — keduanya jalan BERSAMAAN (overlap penuh) tanpa
+  tabrakan; lane 0 (default, tanpa env, di bawah flock) **2756/2756, 9 mnt
+  43 dtk** (13:34:01–13:43:44 UTC). Rincian per suite (sama di ketiganya):
+  e2e 1323 (lane 2: 1324 — lihat catatan ±1 di bawah), pg-verify 296,
+  pg-test 46, pg-concurrency 38, DOM 998 (modal 155, chat 82, party 32,
+  ticket 56, offside 24, ui-batch2 53, dst.), xp-rollback 49, ssl 6.
+  **Total e2e 1323 vs 1324 BUKAN regresi:** satu check e2e [22q] hanya
+  jalan bila kas negara ≥50 emas sebelum tick (`if (budExpected ===
+  'passed')`, test/e2e.js:3148) — kas itu hasil pendapatan acak selama run,
+  jadi total e2e memang 1323–1324 (sudah begitu sebelum batch ini: lane 2c
+  1324 sebelum fix e2e).
+- **Tiga temuan selama proof (semua diperbaiki di batch ini, BUKAN di
+  luar brief):** (1) **Port 3659 terlarang fetch** — chat-dom lane 2
+  (3459+200) masuk daftar "forbidden port" WHATWG: server bisa listen,
+  tapi fetch()/browser menolak ("bad port"); testPort() kini menggeser
+  port turunan yang terlarang +20 (3659 → 3679, di celah setelah blok lane,
+  offset terjaga). (2) **Jendela tunggu start server 10 detik terlalu
+  ketat** saat dua suite start server bersamaan di 1,5 CPU — dilebarkan
+  ke 30 detik (120×250ms) di 11 suite DOM (bukan perubahan asersi).
+  (3) **Bom-waktu parlemen 28 Nov 20:00 WIB** — begitu parlemen dibuka,
+  6 checks yang menegaskan "parlemen masih terkunci / countdown tampil"
+  (e2e [6b] 3 checks, offside-dom 2, ui-batch2-dom 1) gagal permanen di
+  SEMUA run (serial maupun paralel). Kini sadar-jam: sebelum dibuka checks
+  lama; sesudah dibuka checks perilaku pasca-buka (parliamentOpen=true,
+  usul lolos gate kunci → 400 'belum bernegara', banner tersembunyi).
+  Jumlah checks tetap sama. **Catatan untuk v5.7.10 (usul MP-only):**
+  bila cek MP disisipkan SEBELUM cek negara di usul UU, dua ekspektasi
+  400 pasca-buka di e2e [6b] harus disesuaikan.
+- **Merge v5.7.8** (28 Nov 2026, agen merge #2): branch v579-test-parallel
+  di-merge ke master v5.7.7 (Lane 11) menjadi v5.7.8 — penyesuaian catatan di
+  atas SUDAH dilakukan di merge ini: e2e [6b] memakai skenario kunci
+  deterministik master (parliament_opens_at diset 1 jam ke depan di DB,
+  lalu dikembalikan ke 1795870800000) yang sadar MP-only — usul UU/anggaran
+  non-MP sesudah dibuka kini 403, bukan 400. Konflik merge (17 file): semua
+  file tes ambil versi master kecuali countdown offside-dom.js +
+  ui-batch2-dom.js yang memakai fix v5.7.9 (lebih lengkap: offside 2 cek
+  pasca-buka — banner tersembunyi + tidak lagi menyebut tanggal buka).
+  Tanpa perubahan aturan main; skema tetap 33.
