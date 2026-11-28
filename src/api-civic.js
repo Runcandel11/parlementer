@@ -831,6 +831,47 @@ export function registerCivic(app) {
     res.json({ ok: true, ...out });
   }));
 
+  // ---------- PARTAI BERCABANG (v5.7.25) ----------
+  // Partai punya wilayah asal (parties.region_id = wilayah ketua saat
+  // mendirikan); di wilayah lain partai tampil sebagai cabang:
+  // "PDI cabang Riau" untuk pemain yang berada di Riau, "PDI" polos untuk
+  // pemain yang berada di wilayah asal. Keanggotaan dicatat per cabang
+  // (party_members.region_id = wilayah anggota saat gabung); pindah
+  // wilayah tidak mengubah cabang. Kursi parlemen TIDAK terpengaruh cabang.
+  async function regionNameMap() {
+    const rows = await sql('SELECT id, name FROM regions');
+    return new Map(rows.map((r) => [Number(r.id), r.name]));
+  }
+  function viewerRegionIdOf(citizen) {
+    return citizen.region_id || citizen.home_region_id || null;
+  }
+  // Nama tampil partai untuk pemain yang melihat: cabang bila wilayah
+  // pemain saat ini berbeda dari wilayah asal partai.
+  function partyDisplayFields(party, viewerRegionId, regionsById) {
+    const homeId = party.region_id == null ? null : Number(party.region_id);
+    const homeName = homeId == null ? null : (regionsById.get(homeId) || null);
+    const viewerId = viewerRegionId == null ? null : Number(viewerRegionId);
+    const viewerName = viewerId == null ? null : (regionsById.get(viewerId) || null);
+    const isBranch = homeId != null && viewerId != null && homeId !== viewerId;
+    return {
+      display_name: isBranch && viewerName ? `${party.name} cabang ${viewerName}` : party.name,
+      home_region_id: homeId,
+      home_region_name: homeName,
+      branch_region_id: viewerId,
+      branch_region_name: viewerName,
+    };
+  }
+  // Cabang tiap anggota (daftar member): wilayah tempat ia bergabung.
+  function memberBranchFields(member, partyHomeRegionId, regionsById) {
+    const rid = member.region_id == null ? null : Number(member.region_id);
+    const homeId = partyHomeRegionId == null ? null : Number(partyHomeRegionId);
+    return {
+      region_id: rid,
+      region_name: rid == null ? null : (regionsById.get(rid) || null),
+      is_home: rid != null && homeId != null && rid === homeId,
+    };
+  }
+
   // ---------- PARTAI ----------
   app.get('/api/parties', authRequired, citizenRequired, r(async (req, res) => {
     // Kursi dihitung PER NEGARA (party_seats) — angka yang ditampilkan
@@ -846,7 +887,7 @@ export function registerCivic(app) {
     const myCountry = await getMyCountry({ one }, req.citizen);
     const countryId = myCountry?.id || -1;
     const rows = await sql(
-      `SELECT p.id, p.name, p.tag, p.ideology, p.leader_id, p.type, p.created_at,
+      `SELECT p.id, p.name, p.tag, p.ideology, p.leader_id, p.region_id, p.type, p.created_at,
         u.username AS leader_name,
         (SELECT COUNT(*) FROM party_members WHERE party_id = p.id) AS members,
         COALESCE((SELECT seats FROM party_seats WHERE party_id = p.id AND country_id = ?), 0) AS seats
@@ -855,7 +896,7 @@ export function registerCivic(app) {
       [countryId]);
     const mine = req.citizen.party_id
       ? await one(
-        `SELECT p.id, p.name, p.tag, p.ideology, p.leader_id, p.type, p.created_at,
+        `SELECT p.id, p.name, p.tag, p.ideology, p.leader_id, p.region_id, p.type, p.created_at,
           u.username AS leader_name,
           COALESCE((SELECT seats FROM party_seats WHERE party_id = p.id AND country_id = ?), 0) AS seats
          FROM parties p JOIN citizens c ON c.id = p.leader_id JOIN users u ON u.id = c.user_id WHERE p.id = ?`,
@@ -868,9 +909,19 @@ export function registerCivic(app) {
     // Pemilu untuk nominasi calon presiden oleh kepala partai (redesain
     // dunia) dan halaman detail partai (v5.6.0).
     const members = mine ? await sql(
-      `SELECT pm.citizen_id, pm.role, u.username FROM party_members pm JOIN citizens c ON c.id = pm.citizen_id JOIN users u ON u.id = c.user_id
+      `SELECT pm.citizen_id, pm.role, pm.region_id, u.username FROM party_members pm JOIN citizens c ON c.id = pm.citizen_id JOIN users u ON u.id = c.user_id
        WHERE pm.party_id = ? AND pm.role IN ('leader','secretary','member') ORDER BY u.username`, [mine.id]) : [];
-    res.json({ parties: rows, mine, pending, members });
+    // v5.7.25 — nama tampil bercabang + cabang tiap anggota/lamaran.
+    const regionsById = await regionNameMap();
+    const viewerRegion = viewerRegionIdOf(req.citizen);
+    const withDisplay = (p) => ({ ...p, ...partyDisplayFields(p, viewerRegion, regionsById) });
+    const withMemberBranch = (m, homeId) => ({ ...m, ...memberBranchFields(m, homeId, regionsById) });
+    res.json({
+      parties: rows.map(withDisplay),
+      mine: mine ? withDisplay(mine) : null,
+      pending: pending.map((x) => withMemberBranch(x, mine?.region_id)),
+      members: members.map((m) => withMemberBranch(m, mine?.region_id)),
+    });
   }));
 
   // ---------- MANAJEMEN PARTAI (v5.6.0) ----------
@@ -892,7 +943,7 @@ export function registerCivic(app) {
   // pending hanya terlihat oleh ketua/sekretaris partai itu.
   app.get('/api/parties/:id', authRequired, citizenRequired, r(async (req, res) => {
     const p = await one(
-      `SELECT p.id, p.name, p.tag, p.ideology, p.leader_id, p.type, p.created_at,
+      `SELECT p.id, p.name, p.tag, p.ideology, p.leader_id, p.region_id, p.type, p.created_at,
         u.username AS leader_name,
         (SELECT COUNT(*) FROM party_members WHERE party_id = p.id) AS members
        FROM parties p JOIN citizens c ON c.id = p.leader_id JOIN users u ON u.id = c.user_id WHERE p.id = ?`,
@@ -904,7 +955,7 @@ export function registerCivic(app) {
     // punya kursi di parlemen NEGARANYA (kewarganegaraan = wilayah asal)
     // — rumus yang sama seperti isMpCitizen(), per member.
     const members = (await sql(
-      `SELECT pm.citizen_id, pm.role, pm.joined_at, u.username,
+      `SELECT pm.citizen_id, pm.role, pm.region_id, pm.joined_at, u.username,
         EXISTS (SELECT 1 FROM party_seats ps JOIN regions r2 ON r2.country_id = ps.country_id
                 WHERE ps.party_id = pm.party_id AND r2.id = c.home_region_id AND ps.seats > 0) AS is_mp
        FROM party_members pm
@@ -914,11 +965,20 @@ export function registerCivic(app) {
       [p.id])).map((m) => ({ ...m, is_mp: !!Number(m.is_mp) }));
     const myRole = await partyRoleOf(p.id, req.citizen.id);
     const pending = (myRole === 'leader' || myRole === 'secretary') ? await sql(
-      `SELECT pm.citizen_id, pm.joined_at, u.username FROM party_members pm
+      `SELECT pm.citizen_id, pm.region_id, pm.joined_at, u.username FROM party_members pm
        JOIN citizens c ON c.id = pm.citizen_id JOIN users u ON u.id = c.user_id
        WHERE pm.party_id = ? AND pm.role = 'pending' ORDER BY pm.joined_at`,
       [p.id]) : [];
-    res.json({ party: { ...p, seats: Number(seatsRow?.seats) || 0 }, members, pending, myRole });
+    // v5.7.25 — nama tampil bercabang + cabang tiap anggota/lamaran.
+    const regionsById = await regionNameMap();
+    const viewerRegion = viewerRegionIdOf(req.citizen);
+    const withMemberBranch = (m) => ({ ...m, ...memberBranchFields(m, p.region_id, regionsById) });
+    res.json({
+      party: { ...p, seats: Number(seatsRow?.seats) || 0, ...partyDisplayFields(p, viewerRegion, regionsById) },
+      members: members.map(withMemberBranch),
+      pending: pending.map(withMemberBranch),
+      myRole,
+    });
   }));
 
   // Angkat/copot sekretaris — HANYA ketua. Target harus anggota biasa
@@ -953,12 +1013,15 @@ export function registerCivic(app) {
     const taken = await one('SELECT id FROM parties WHERE name = ? OR tag = ?', [name, tag]);
     if (taken) return res.status(400).json({ error: 'Nama atau singkatan partai sudah dipakai.' });
     // Atomik: kunci baris warga + potong 50 emas bersyarat di dalam tx.
+    // v5.7.25 — wilayah asal partai = wilayah pendiri saat ini (fallback
+    // kewarganegaraan); ketua tercatat sebagai anggota cabang wilayah asal.
+    const homeRegion = c.region_id || c.home_region_id || null;
     const partyId = await tx(async (t) => {
       await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);
       const p = await t.run(
-        'INSERT INTO parties (name, tag, ideology, leader_id, type, seats, created_at) VALUES (?,?,?,?,?,0,?) RETURNING id',
-        [name, tag, ['Progresif', 'Konservatif', 'Sosialis'].includes(ideology) ? ideology : 'Konservatif', c.id, ['open', 'application', 'closed'].includes(type) ? type : 'open', Date.now()]);
-      await t.run('INSERT INTO party_members (party_id, citizen_id, role, joined_at) VALUES (?,?,?,?) RETURNING party_id', [p.id, c.id, 'leader', Date.now()]);
+        'INSERT INTO parties (name, tag, ideology, leader_id, region_id, type, seats, created_at) VALUES (?,?,?,?,?,?,0,?) RETURNING id',
+        [name, tag, ['Progresif', 'Konservatif', 'Sosialis'].includes(ideology) ? ideology : 'Konservatif', c.id, homeRegion, ['open', 'application', 'closed'].includes(type) ? type : 'open', Date.now()]);
+      await t.run('INSERT INTO party_members (party_id, citizen_id, role, region_id, joined_at) VALUES (?,?,?,?,?) RETURNING party_id', [p.id, c.id, 'leader', homeRegion, Date.now()]);
       const upd = await t.run('UPDATE citizens SET gold = gold - 50, party_id = ? WHERE id = ? AND gold >= 50', [p.id, c.id]);
       if (!upd.changes) throw Object.assign(new Error('Mendirikan partai butuh 50 emas.'), { status: 400 });
       return p.id;
@@ -974,18 +1037,30 @@ export function registerCivic(app) {
     if (c.party_id) return res.status(400).json({ error: 'Kamu sudah berpartai. Keluar dulu dari partaimu.' });
     if (p.type === 'closed') return res.status(400).json({ error: 'Partai ini tertutup, tidak menerima anggota.' });
     const role = p.type === 'application' ? 'pending' : 'member';
+    // v5.7.25 — gabung selalu ke cabang wilayah pelamar saat ini (fallback
+    // kewarganegaraan); cabang tercatat saat gabung/melamar dan tidak
+    // berubah bila pelamar pindah wilayah atau lamarannya disetujui.
+    const branchRegion = c.region_id || c.home_region_id || null;
     // Atomik: kunci baris warga + cek ulang party_id di dalam tx, lalu
     // INSERT ... ON CONFLICT DO NOTHING — dua join paralel (ke partai yang
     // sama atau berbeda) hanya satu yang berhasil.
     const joined = await tx(async (t) => {
       const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);
       if (locked.party_id) throw Object.assign(new Error('Kamu sudah berpartai. Keluar dulu dari partaimu.'), { status: 400 });
-      const ins = await t.run('INSERT INTO party_members (party_id, citizen_id, role, joined_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING RETURNING party_id', [p.id, c.id, role, Date.now()]);
+      const ins = await t.run('INSERT INTO party_members (party_id, citizen_id, role, region_id, joined_at) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING party_id', [p.id, c.id, role, branchRegion, Date.now()]);
       if (!ins.changes) throw Object.assign(new Error('Kamu sudah menjadi anggota partai ini.'), { status: 400 });
       if (role === 'member') await t.run('UPDATE citizens SET party_id = ? WHERE id = ?', [p.id, c.id]);
       return true;
     });
-    if (joined) await chronicleDone(c, 'party');
+    if (joined) {
+      await chronicleDone(c, 'party');
+      // Nama cabang untuk notifikasi + respons (contoh: "PDI cabang Riau").
+      const regionsById = await regionNameMap();
+      const displayName = partyDisplayFields(p, branchRegion, regionsById).display_name;
+      if (role === 'member') await notify(c.id, 'PARTAI', 'Bergabung dengan partai', `Kamu bergabung dengan partai ${displayName}.`);
+      res.json({ ok: true, role, display_name: displayName });
+      return;
+    }
     res.json({ ok: true, role });
   }));
 
@@ -999,7 +1074,11 @@ export function registerCivic(app) {
     if (!m) return res.status(404).json({ error: 'Lamaran tidak ditemukan.' });
     await run("UPDATE party_members SET role = 'member' WHERE party_id = ? AND citizen_id = ?", [p.id, citizen_id]);
     await run('UPDATE citizens SET party_id = ? WHERE id = ?', [p.id, citizen_id]);
-    await notify(citizen_id, 'PARTAI', 'Lamaranmu disetujui', `Kamu resmi bergabung dengan partai ${p.name}.`);
+    // v5.7.25 — notifikasi memakai nama cabang pelamar (cabang tercatat
+    // saat melamar dan tidak berubah saat disetujui).
+    const regionsById = await regionNameMap();
+    const displayName = partyDisplayFields(p, m.region_id, regionsById).display_name;
+    await notify(citizen_id, 'PARTAI', 'Lamaranmu disetujui', `Kamu resmi bergabung dengan partai ${displayName}.`);
     res.json({ ok: true });
   }));
 
@@ -2043,10 +2122,11 @@ export function registerCivic(app) {
   }));
 
   // Lencana pesan belum dibaca di tab chat (v5.4.0, ala Parlementum):
-  // jumlah pesan di tiap ruangan tab (global / indonesia / wilayah sendiri)
-  // yang lebih baru dari terakhir dibaca warga — tanpa pesan sendiri dan
-  // tanpa pesan dari warga yang diblokir (sama seperti filter daftar chat).
-  // Tanpa baris chat_read = belum pernah dibaca → semua pesan dihitung.
+  // jumlah pesan di tiap ruangan tab (global / indonesia / wilayah sendiri
+  // / partai sendiri — v5.7.16) yang lebih baru dari terakhir dibaca warga
+  // — tanpa pesan sendiri dan tanpa pesan dari warga yang diblokir (sama
+  // seperti filter daftar chat). Tanpa baris chat_read = belum pernah
+  // dibaca → semua pesan dihitung.
   // HARUS terdaftar SEBELUM GET /api/chat/:room (alasan sama seperti
   // /api/chat/blocked di atas).
   app.get('/api/chat/unread', authRequired, citizenRequired, r(async (req, res) => {
@@ -2055,6 +2135,9 @@ export function registerCivic(app) {
       ['indonesia', 'indonesia'],
       ['region_' + req.citizen.region_id, 'wilayah'],
     ];
+    // Chat partai (v5.7.16, Lane 10): ruangan party_<id> hanya bila warga
+    // berpartai — lencana pesan belum dibaca ikut tab PARTAI.
+    if (req.citizen.party_id) rooms.push(['party_' + req.citizen.party_id, 'partai']);
     const reads = await sql('SELECT room, last_read_at FROM chat_read WHERE citizen_id = ?', [req.citizen.id]);
     const lastRead = Object.fromEntries(reads.map((x) => [x.room, Number(x.last_read_at) || 0]));
     const unread = {};
@@ -2069,11 +2152,14 @@ export function registerCivic(app) {
   }));
 
   // Tandai ruangan sudah dibaca (v5.4.0): dipanggil client saat membuka
-  // ruangan / saat pesan baru terlihat di bawah. Hanya tiga ruangan tab —
-  // ruangan sidang/perang bukan tab dan tidak punya lencana.
+  // ruangan / saat pesan baru terlihat di bawah. Hanya ruangan tab
+  // (global / indonesia / wilayah / partai sendiri — v5.7.16) — ruangan
+  // sidang/perang bukan tab dan tidak punya lencana.
   app.post('/api/chat/read', authRequired, citizenRequired, r(async (req, res) => {
     const room = String(req.body?.room || '');
     const allowed = ['global', 'indonesia', 'region_' + req.citizen.region_id];
+    // Chat partai (v5.7.16, Lane 10): hanya ruangan partainya sendiri.
+    if (req.citizen.party_id) allowed.push('party_' + req.citizen.party_id);
     if (!allowed.includes(room)) return res.status(400).json({ error: 'Ruangan tidak dikenal.' });
     const now = Date.now();
     await run(`INSERT INTO chat_read (citizen_id, room, last_read_at) VALUES (?,?,?)
@@ -2108,6 +2194,8 @@ export function registerCivic(app) {
         (SELECT name FROM parties WHERE id = m.party_id) AS party_name,
         (SELECT tag FROM parties WHERE id = m.party_id) AS party_tag_shared,
         (SELECT type FROM parties WHERE id = m.party_id) AS party_type,
+        (SELECT region_id FROM parties WHERE id = m.party_id) AS party_home_region_id,
+        (SELECT r.name FROM parties pp JOIN regions r ON r.id = pp.region_id WHERE pp.id = m.party_id) AS party_home_region_name,
         (SELECT COUNT(*) FROM party_members WHERE party_id = m.party_id AND role != 'pending') AS party_members
        FROM chat_messages m JOIN citizens c ON c.id = m.citizen_id JOIN users u ON u.id = c.user_id
        LEFT JOIN parties p ON p.id = c.party_id`;
@@ -2125,7 +2213,19 @@ export function registerCivic(app) {
         [room, req.citizen.id]);
       rows.reverse(); // tampil tetap kronologis (lama → baru)
     }
-    res.json({ room, title: roomTitle(room), messages: rows.map((m) => ({ ...m, isPremium: m.premium_until > Date.now() })) });
+    // v5.7.25 — nama partai di kartu undangan memakai display name bercabang
+    // (wilayah asal partai vs wilayah pembaca saat ini).
+    const regionsById = await regionNameMap();
+    const viewerRegion = viewerRegionIdOf(req.citizen);
+    res.json({ room, title: roomTitle(room), messages: rows.map((m) => {
+      let partyName = m.party_name;
+      if (m.party_id && m.party_name && m.party_home_region_id != null && viewerRegion != null
+        && Number(m.party_home_region_id) !== Number(viewerRegion)) {
+        const viewerName = regionsById.get(Number(viewerRegion));
+        if (viewerName) partyName = `${m.party_name} cabang ${viewerName}`;
+      }
+      return { ...m, party_name: partyName, isPremium: m.premium_until > Date.now() };
+    }) });
   }));
 
   app.post('/api/chat/report', authRequired, citizenRequired, r(async (req, res) => {
