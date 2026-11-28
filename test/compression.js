@@ -1,8 +1,8 @@
-// Parlementer — tes kompresi gzip respons (v5.7.16, poles backend).
+// Parlementer — tes kompresi gzip respons (poles backend, versi ikut src/game.js).
 // Memverifikasi middleware `compression` di src/app.js:
 //   [1] JSON API besar + aset statis JS dikirim gzip bila klien mengirim
 //       Accept-Encoding: gzip (hemat bandwidth, load lebih cepat);
-//   [2] isi yang didekompres tetap utuh (JSON valid, versi 5.7.18);
+//   [2] isi yang didekompres tetap utuh (JSON valid, versi = VERSION src/game.js);
 //   [3] tanpa Accept-Encoding: gzip, respons dikirim apa adanya;
 //   [4] gambar (sudah terkompres) TIDAK dikompres ulang;
 //   [5] header Vary: Accept-Encoding ada (cache proxy tidak salah sajikan).
@@ -15,6 +15,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { VERSION } from '../src/game.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -88,12 +89,12 @@ async function main() {
     check('GET /api/world + gzip: Content-Encoding gzip (di atas threshold 1 KB)', worldGzip.headers['content-encoding'] === 'gzip', `plain=${worldPlain.body.length} byte enc=${worldGzip.headers['content-encoding'] || '-'}`);
     let worldJson = null;
     try { worldJson = JSON.parse(gunzipSync(worldGzip.body).toString('utf8')); } catch {}
-    check('GET /api/world + gzip: JSON terdekompres valid, versi 5.7.18', worldJson !== null && worldJson.version === '5.7.18', `version=${worldJson?.version}`);
+    check(`GET /api/world + gzip: JSON terdekompres valid, versi ${VERSION}`, worldJson !== null && worldJson.version === VERSION, `version=${worldJson?.version}`);
   } else {
     check('GET /api/world di bawah threshold: tidak dikompres (hemat CPU)', !worldGzip.headers['content-encoding'], `plain=${worldPlain.body.length} byte`);
     let worldJson = null;
     try { worldJson = JSON.parse(worldPlain.body.toString('utf8')); } catch {}
-    check('GET /api/world: JSON valid, versi 5.7.18', worldJson !== null && worldJson.version === '5.7.18', `version=${worldJson?.version}`);
+    check(`GET /api/world: JSON valid, versi ${VERSION}`, worldJson !== null && worldJson.version === VERSION, `version=${worldJson?.version}`);
   }
 
   // [3] Gambar tidak dikompres ulang.
