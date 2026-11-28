@@ -763,3 +763,13 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   Jumlah checks tetap sama. **Catatan untuk v5.7.10 (usul MP-only):**
   bila cek MP disisipkan SEBELUM cek negara di usul UU, dua ekspektasi
   400 pasca-buka di e2e [6b] harus disesuaikan.
+- **Merge v5.7.7** (28 Nov 2026, agen merge #2): branch v579-test-parallel
+  di-merge ke master v5.7.6 (Lane 3) menjadi v5.7.7 — penyesuaian catatan di
+  atas SUDAH dilakukan di merge ini: e2e [6b] memakai skenario kunci
+  deterministik master (parliament_opens_at diset 1 jam ke depan di DB,
+  lalu dikembalikan ke 1795870800000) yang sadar MP-only — usul UU/anggaran
+  non-MP sesudah dibuka kini 403, bukan 400. Konflik merge (17 file): semua
+  file tes ambil versi master kecuali countdown offside-dom.js +
+  ui-batch2-dom.js yang memakai fix v5.7.9 (lebih lengkap: offside 2 cek
+  pasca-buka — banner tersembunyi + tidak lagi menyebut tanggal buka).
+  Tanpa perubahan aturan main; skema tetap 33.
