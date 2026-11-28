@@ -10,7 +10,7 @@
 //   (4) TIDAK ada skrip AdinPlay yang dimuat saat ID kosong;
 //   (5) POST /api/ads/start ditolak 503 saat iklan belum aktif;
 //   (6) /api/me melaporkan ads.enabled=false + rewardGold 30;
-//   (7) VERSI: /api/world melaporkan 5.7.15;
+//   (7) VERSI: /api/world melaporkan 5.7.16;
 //   (8) Banner (slot kosong): /api/me melaporkan banner.enabled=false +
 //       rewardGold 15 + dailyCap 10 + viewMs 10000; halaman #/ads
 //       menampilkan panel banner + placeholder "belum tersedia" + TIDAK
@@ -102,7 +102,7 @@ async function main() {
 
     // (7) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 5.7.17', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jar = makeJar(BASE);
     const r = await api(jar, '/api/auth/register', { email: 'domAds@test.local', password: 'rahasia123', username: 'warga_ads' });

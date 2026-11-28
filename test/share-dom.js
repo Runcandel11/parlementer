@@ -93,7 +93,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 5.7.17', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Warga baru, boot dashboard.
     const jar = makeJar();
