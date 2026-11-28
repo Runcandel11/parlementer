@@ -1600,3 +1600,59 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ui-batch2-dom.js yang memakai fix v5.7.9 (lebih lengkap: offside 2 cek
   pasca-buka — banner tersembunyi + tidak lagi menyebut tanggal buka).
   Tanpa perubahan aturan main; skema tetap 33.
+
+## 10. Musik (v6.0.12, 29 Nov 2026)
+
+- **Menu #/music** (entri "🎵 MUSIK" di grup KOMUNITAS drawer; bottom
+  nav tetap 5 tab + Menu). Dua sumber lagu, satu pemutar yang sama:
+  (1) **MP3 pemain sendiri** — import dari perangkat via file picker
+  (`accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac"`, multi-pilih);
+  (2) **Lagu tren TikTok yang disediakan admin** — daftar statis di
+  kode (`TRENDING_MUSIC` di `public/js/app.js`, tanggal kurasi
+  `TRENDING_CURATED = '28 Nov 2026'`), dua kelompok sesuai permintaan
+  pemain LIO ("lagu DJ sama yang galau", "lagunya admin yang sediain"):
+  🎧 DJ / Remix dan 💔 Galau, masing-masing 7 lagu (total 14).
+- **TIDAK ADA upload ke server** (tidak ada endpoint `/api/music`):
+  lagu pemain bersifat PRIBADI per perangkat — tanpa biaya
+  penyimpanan, tanpa risiko hak cipta lagu berlisensi. Jukebox bersama
+  (lagu yang diunggah bisa didengar pemain lain) adalah batch terpisah.
+- **Pemutaran tren = preview 30 detik legal dari iTunes Search API**
+  (gratis, tanpa kunci; `previewUrl` diverifikasi HEAD 200 pada
+  28 Nov 2026 untuk ke-14 lagu). Bukan file penuh, bukan unduhan —
+  streaming preview saja; lagu tanpa preview tampil dengan tautan
+  "Dengar di TikTok" (`tiktok.com/search?q=<judul artis>`), bukan
+  pemutar rusak. Label UI jelas: tren = "Preview 30 dtk", lagu pemain
+  = "MP3 kamu". Daftar tren diperbarui dengan mengedit `TRENDING_MUSIC`
+  + tanggal kurasi di batch berikut.
+- **Penyimpanan MP3: IndexedDB** (`parlementer_music`, store `tracks`,
+  keyPath `id`; blob audio + metadata nama/ukuran/urutan) — lagu tetap
+  ada setelah reload di perangkat yang sama. **Fallback:** bila
+  IndexedDB tidak tersedia (mode privat yang memblokirnya), store
+  memakai memori sesi — lagu bisa diputar selama sesi, hilang saat
+  refresh, pemain diminta memilih ulang file-nya. Sumber kebenaran
+  sesi = `Map` di memori; IndexedDB hanya persistensi.
+- **Batas per lagu 15 MB** (`MUSIC_MAX_BYTES`); file lebih besar
+  ditolak dengan pesan yang menyebut ukuran + batasnya. Validasi
+  decode lewat elemen `Audio` (`loadedmetadata`/`error`, timeout 5 dtk)
+  — TANPA gerbang tipe/ekstensi (pelajaran upload foto v4.6.0: picker
+  Android sering memberi `type` kosong); file yang tidak bisa
+  di-decode ditolak dengan pesan "bukan audio yang bisa diputar — pakai
+  MP3/WAV/OGG/M4A".
+- **Pemutar PERSISTEN:** satu elemen `Audio` dibuat sekali
+  (`MUSIC.audio`, di luar `#page`) — musik tidak berhenti saat pemain
+  pindah halaman; mini-player (`#music-mini`, di atas energy-bar /
+  bottom-nav) tetap terlihat saat memutar. Antrean gabungan
+  (`musicQueue()`): MP3 pemain dulu (urutan tambah), lalu lagu tren.
+  `ended` → lanjut otomatis ke lagu berikutnya.
+- **Aturan browser:** pemutaran HANYA dari ketukan pengguna (play /
+  tambah lagu) — tanpa autoplay saat load. Toggle "Musik latar" di
+  Pengaturan (`localStorage 'parlementer_music'`; off = hentikan
+  pemutaran) + volume terakhir tersimpan
+  (`localStorage 'parlementer_music_volume'`, default 0.7). Animasi
+  denyut "sedang diputar" dimatikan bila `prefers-reduced-motion`.
+- **Tes:** `test/music-dom.js` (port 3477, DB sendiri). jsdom tidak
+  punya IndexedDB maupun decoder audio → `window.Audio` diganti
+  `FakeAudio` (simulasi loadedmetadata/error, durasi 180 dtk MP3 /
+  30 dtk preview, helper `__tick`), `URL.createObjectURL` di-stub, dan
+  store diuji lewat jalur fallback memori (jalur yang sama dengan
+  browser yang memblokir IndexedDB).

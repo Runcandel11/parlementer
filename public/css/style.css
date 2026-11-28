@@ -1342,3 +1342,30 @@ body {
    slot belum dikonfigurasi / iklan belum terisi. */
 .ad-banner-slot { min-height: 100px; display: flex; align-items: center; justify-content: center; text-align: center; border: 1px dashed var(--line, #3a3f4a); border-radius: 10px; padding: 12px; margin: 10px 0; overflow: hidden; }
 .ad-banner-slot ins.adsbygoogle { width: 100%; }
+
+/* ---------- musik (v5.7.5) ---------- */
+/* Mini-player: bar kecil di atas energy-bar (desktop) / di atas bottom-nav
+   + energy-bar (HP). Tersembunyi bila tidak ada lagu (atribut hidden). */
+.music-mini { position: fixed; left: 50%; transform: translateX(-50%); bottom: 60px; z-index: 46; display: flex; align-items: center; gap: 8px; width: min(560px, calc(100% - 24px)); background: rgba(13, 21, 38, .97); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 10px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+@media (max-width: 899px) { .music-mini { bottom: calc(116px + env(safe-area-inset-bottom, 0px)); } }
+.music-mini[hidden] { display: none; }
+.music-mini-btn { background: none; border: none; color: var(--gold-bright); font-size: 18px; padding: 2px 4px; cursor: pointer; }
+.music-mini-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; cursor: pointer; }
+.music-mini-progress { position: absolute; left: 10px; right: 10px; bottom: 0; height: 3px; background: #1b2740; border-radius: 2px; overflow: hidden; }
+.music-mini-progress span { display: block; height: 100%; width: 0; background: var(--gold); }
+.music-badge { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--gold); border: 1px solid var(--line); border-radius: 8px; padding: 1px 6px; white-space: nowrap; }
+.music-row { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.music-row:last-child { border-bottom: none; }
+.music-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-playing .music-row-title { color: var(--gold-bright); }
+.music-playing .music-row-title::before { content: '♪ '; }
+.music-playing { animation: musicPulse 2s ease-in-out infinite; }
+@keyframes musicPulse { 0%, 100% { opacity: 1; } 50% { opacity: .82; } }
+.music-now-title { font-family: 'Oswald', sans-serif; font-size: 20px; color: var(--gold-bright); }
+.music-progress { height: 8px; background: #1b2740; border-radius: 4px; margin: 12px 0 4px; cursor: pointer; overflow: hidden; }
+.music-progress span { display: block; height: 100%; width: 0; background: var(--gold); }
+.music-times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.music-vol { margin-top: 10px; font-size: 13px; }
+.music-vol input[type="range"] { width: 180px; vertical-align: middle; }
+/* Hormat prefers-reduced-motion: denyut "sedang diputar" dimatikan. */
+@media (prefers-reduced-motion: reduce) { .music-playing { animation: none; } }

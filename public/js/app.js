@@ -346,6 +346,395 @@ function playThock() {
     sub.stop(t0 + 0.11);
   } catch { /* suara gagal: jangan ganggu permainan */ }
 }
+
+// ================= MUSIK (v5.7.5) =================
+// Menu #/music: (1) lagu MP3 pemain sendiri — dipilih dari perangkatnya,
+// disimpan sebagai blob di IndexedDB perangkat itu (TIDAK PERNAH diunggah
+// ke server: tanpa biaya penyimpanan, tanpa risiko hak cipta lagu
+// berlisensi); (2) lagu tren TikTok yang disediakan admin — daftar statis
+// di kode (dengan tanggal kurasi), diputar lewat preview 30 detik legal
+// dari iTunes Search API (gratis, tanpa kunci; bukan file penuh, bukan
+// unduhan — streaming preview saja). Bila preview suatu lagu tidak
+// ketemu, lagu itu tampil dengan tautan "Dengar di TikTok", bukan pemutar
+// yang rusak.
+// Kategori tren mengikuti permintaan pemain LIO (28 Nov 2026, via chat):
+// "lagu DJ sama yang galau" + "lagunya admin yang sediain" → dua kelompok
+// 🎧 DJ / Remix dan 💔 Galau, masing-masing 7 lagu.
+// Pemutar PERSISTEN: satu elemen Audio dibuat sekali (di luar #page) —
+// musik tidak berhenti saat pemain pindah halaman. Pemutaran HANYA dari
+// ketukan pengguna (browser melarang autoplay bersuara sebelum interaksi).
+// Satu antrean yang sama memutar MP3 pemain dan preview tren.
+// Batas per lagu 15 MB (hindari IndexedDB membengkak).
+// Fallback IndexedDB: bila tidak tersedia (mis. mode privat yang
+// memblokirnya), lagu tersimpan di memori saja — bisa diputar selama sesi,
+// hilang saat refresh, pemain diminta memilih ulang file-nya.
+const MUSIC_MAX_BYTES = 15 * 1024 * 1024;
+const MUSIC_ENABLED_KEY = 'parlementer_music';
+const MUSIC_VOLUME_KEY = 'parlementer_music_volume';
+const MUSIC_DB = 'parlementer_music';
+const MUSIC_STORE = 'tracks';
+const TRENDING_CURATED = '28 Nov 2026';
+// Daftar tren: semua previewUrl diverifikasi HEAD 200 pada 28 Nov 2026
+// (iTunes Search API, country=ID kecuali dicatat). Perbarui di batch
+// berikut bila tren berganti — tanggal kurasi ikut diperbarui.
+const TRENDING_MUSIC = [
+  { id: 'dj', label: '🎧 DJ / Remix', tracks: [
+    { title: 'Boom Clap', artist: 'Charli xcx', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/c4/c9/a6/c4c9a6d9-e2d4-74bb-44f8-2b59ba0d8625/mzaf_7854499606797496111.plus.aac.p.m4a' },
+    { title: 'Stereo Love', artist: 'Edward Maya & Vika Jigulina', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/bd/08/02/bd0802a2-3fdb-c3d8-91fe-30f3d49a3f4f/mzaf_3422423638098444278.plus.aac.p.m4a' },
+    { title: 'Gandeng Dua', artist: 'MasdanRimex', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/02/be/1b/02be1be4-27d9-adf9-9853-30dbc676c4de/mzaf_12421234258956905690.plus.aac.p.m4a' },
+    { title: 'Negoro Angin', artist: 'Wahyu DTX', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/af/a5/d1/afa5d10b-6ea7-68d2-c25b-22691038a166/mzaf_5217840775684381563.plus.aac.p.m4a' },
+    { title: 'Ramalama (Bang Bang)', artist: 'Róisín Murphy', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/92/5d/b5/925db500-e072-d26f-b3c2-26a7cf76c799/mzaf_1142569863162970932.plus.aac.p.m4a' },
+    { title: 'Soda Pop', artist: 'Saja Boys', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/9c/77/47/9c77475f-bbd8-a691-d45e-b759a8a52912/mzaf_7746732510469093884.plus.aac.p.m4a' },
+    { title: 'Golden', artist: 'HUNTR/X', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/4a/9d/a1/4a9da1c4-096f-8f45-4a3b-c883c45ca451/mzaf_3059921854949935161.plus.aac.p.m4a' },
+  ]},
+  { id: 'galau', label: '💔 Galau', tracks: [
+    { title: 'Terbelah Jadi Dua', artist: 'Gloria Jessica & Ade Govinda', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/c8/48/b9/c848b9c4-25b4-8c80-9f43-23e855ad925f/mzaf_258376326209799772.plus.aac.p.m4a' },
+    { title: 'Kok Masih Rindu?', artist: 'Mingse & Akbar Chalay', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/0a/70/3b/0a703b49-8790-7638-98ae-23dde5a628fc/mzaf_121778328052436634.plus.aac.p.m4a' },
+    { title: 'Berbagi Rasa', artist: 'Alves DOs Santos', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/bf/43/9f/bf439f34-0c74-2128-988a-41e6433df54c/mzaf_3959741303121499523.plus.aac.p.m4a' },
+    { title: 'Stop The Wedding!', artist: 'Ashe', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/f2/5b/f7/f25bf72b-3eaa-4f4e-76bd-00d5fd9ea2b9/mzaf_15368875546218592546.plus.aac.p.m4a' },
+    { title: 'Teh Hijau', artist: 'Tulus', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/88/fe/74/88fe7468-da1c-ad60-2080-f88563e38040/mzaf_5665775858853510745.plus.aac.p.m4a' },
+    { title: "Iqro'", artist: 'Raim Laode', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/33/94/07/3394075f-3def-721b-0d50-bdd91714e97e/mzaf_17153796042547154909.plus.aac.p.m4a' },
+    { title: 'kota ini tak sama tanpamu', artist: 'Nadhif Basalamah', preview: 'https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/2b/d8/ae/2bd8ae14-f573-9cf6-6174-a97635ae4087/mzaf_760508910811340009.plus.aac.p.m4a' },
+  ]},
+];
+function tiktokSearchUrl(title, artist) {
+  return 'https://www.tiktok.com/search?q=' + encodeURIComponent(title + ' ' + artist);
+}
+function fmtMusicSize(n) {
+  if (!Number.isFinite(n)) return '—';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+function fmtDur(s) {
+  if (!Number.isFinite(s) || s < 0) return '0:00';
+  return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+}
+
+// --- Penyimpanan lagu: sumber kebenaran sesi = Map di memori;
+// IndexedDB hanya persistensi. Bila IndexedDB tidak ada (jsdom di tes,
+// mode privat yang memblokirnya) → fallback memori.
+const musicTracks = new Map(); // id -> {id,name,size,type,addedAt,blob}
+let musicLoaded = false;
+let musicIdbPromise = null;
+function musicIdb() {
+  if (!('indexedDB' in window)) return Promise.resolve(null);
+  if (!musicIdbPromise) {
+    musicIdbPromise = new Promise((res) => {
+      let req;
+      try { req = window.indexedDB.open(MUSIC_DB, 1); } catch { res(null); return; }
+      req.onupgradeneeded = () => { try { req.result.createObjectStore(MUSIC_STORE, { keyPath: 'id' }); } catch {} };
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => res(null);
+    });
+  }
+  return musicIdbPromise;
+}
+async function musicInit() {
+  if (musicLoaded) return;
+  musicLoaded = true;
+  const db = await musicIdb();
+  if (!db) return; // fallback memori
+  try {
+    const rows = await new Promise((res, rej) => {
+      const tx = db.transaction(MUSIC_STORE, 'readonly');
+      const req = tx.objectStore(MUSIC_STORE).getAll();
+      req.onsuccess = () => res(req.result || []);
+      req.onerror = () => rej(req.error);
+    });
+    for (const r of rows) if (r && r.id) musicTracks.set(r.id, r);
+    if (location.hash === '#/music') renderMusicList();
+  } catch { /* IndexedDB gagal baca: jalan dengan memori */ }
+}
+async function musicStorePut(rec) {
+  musicTracks.set(rec.id, rec);
+  const db = await musicIdb();
+  if (!db) return;
+  try {
+    await new Promise((res, rej) => {
+      const tx = db.transaction(MUSIC_STORE, 'readwrite');
+      const req = tx.objectStore(MUSIC_STORE).put(rec);
+      req.onsuccess = () => res();
+      req.onerror = () => rej(req.error);
+    });
+  } catch { /* persistensi gagal: lagu tetap ada di memori sesi ini */ }
+}
+async function musicStoreDel(id) {
+  musicTracks.delete(id);
+  const db = await musicIdb();
+  if (!db) return;
+  try {
+    await new Promise((res, rej) => {
+      const tx = db.transaction(MUSIC_STORE, 'readwrite');
+      const req = tx.objectStore(MUSIC_STORE).delete(id);
+      req.onsuccess = () => res();
+      req.onerror = () => rej(req.error);
+    });
+  } catch { /* abaikan */ }
+}
+
+// --- Preferensi ---
+function musicEnabled() {
+  try { return localStorage.getItem(MUSIC_ENABLED_KEY) !== 'off'; } catch { return true; }
+}
+function setMusicEnabled(on) {
+  try { localStorage.setItem(MUSIC_ENABLED_KEY, on ? 'on' : 'off'); } catch {}
+  if (!on) musicPause();
+}
+function musicVolume() {
+  try {
+    const v = parseFloat(localStorage.getItem(MUSIC_VOLUME_KEY));
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.7;
+  } catch { return 0.7; }
+}
+function setMusicVolume(v) {
+  v = Math.min(1, Math.max(0, Number(v) || 0));
+  try { localStorage.setItem(MUSIC_VOLUME_KEY, String(v)); } catch {}
+  if (MUSIC.audio) MUSIC.audio.volume = v;
+  const slider = $('#music-volume');
+  if (slider) slider.value = String(v);
+}
+
+// --- Antrean + pemutar (satu elemen Audio, dibuat sekali, di luar #page) ---
+const MUSIC = { audio: null, index: -1, playing: false };
+const musicUrls = new Map(); // id lagu user -> object URL (dibuat malas)
+function musicTrendTracks() {
+  const out = [];
+  for (const g of TRENDING_MUSIC) for (const t of g.tracks) out.push({ kind: 'trend', id: 't:' + g.id + ':' + t.title, title: t.title, artist: t.artist, preview: t.preview, group: g.label });
+  return out;
+}
+function musicQueue() {
+  const user = [...musicTracks.values()].sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0))
+    .map((t) => ({ kind: 'user', id: t.id, title: t.name, artist: 'MP3 kamu', size: t.size }));
+  return [...user, ...musicTrendTracks()];
+}
+function musicCurrent() {
+  const q = musicQueue();
+  return (MUSIC.index >= 0 && MUSIC.index < q.length) ? q[MUSIC.index] : null;
+}
+function musicAudio() {
+  if (MUSIC.audio) return MUSIC.audio;
+  const a = new Audio();
+  a.volume = musicVolume();
+  a.preload = 'auto';
+  a.addEventListener('ended', () => musicNext(true));
+  a.addEventListener('error', () => {
+    const cur = musicCurrent();
+    if (cur) toast(`Tidak bisa memutar “${cur.title}” — coba lagu lain.`);
+    musicNext(true);
+  });
+  a.addEventListener('timeupdate', musicTickUI);
+  a.addEventListener('play', () => { MUSIC.playing = true; renderMusicMini(); renderMusicNowPlaying(); renderMusicList(); });
+  a.addEventListener('pause', () => { MUSIC.playing = false; renderMusicMini(); renderMusicNowPlaying(); renderMusicList(); });
+  MUSIC.audio = a;
+  return a;
+}
+function musicUserSrc(id) {
+  if (musicUrls.has(id)) return musicUrls.get(id);
+  const rec = musicTracks.get(id);
+  if (!rec || !rec.blob) return '';
+  let url = '';
+  try { url = URL.createObjectURL(rec.blob); } catch { url = ''; }
+  if (url) musicUrls.set(id, url);
+  return url;
+}
+function musicPlayAt(i) {
+  const q = musicQueue();
+  if (i < 0 || i >= q.length) return false;
+  if (!musicEnabled()) { toast('Musik latar dimatikan di Pengaturan — nyalakan dulu.'); return false; }
+  const item = q[i];
+  const src = item.kind === 'user' ? musicUserSrc(item.id) : item.preview;
+  if (!src) { toast('Lagu ini belum bisa diputar — pilih ulang filenya di halaman Musik.'); return false; }
+  MUSIC.index = i;
+  const a = musicAudio();
+  if (a.src !== src) a.src = src;
+  const p = a.play();
+  if (p && p.catch) p.catch(() => { /* autoplay diblokir: pengguna harus mengetuk play */ });
+  renderMusicMini(); renderMusicNowPlaying(); renderMusicList();
+  return true;
+}
+function musicPlayTrack(kind, id) {
+  const q = musicQueue();
+  const i = q.findIndex((t) => t.kind === kind && t.id === id);
+  if (i < 0) return false;
+  if (i === MUSIC.index && MUSIC.playing) { musicPause(); return true; }
+  return musicPlayAt(i);
+}
+function musicToggle() {
+  if (MUSIC.playing) musicPause();
+  else if (MUSIC.index >= 0) musicPlayAt(MUSIC.index);
+  else musicPlayAt(0);
+}
+function musicPause() {
+  if (MUSIC.audio) MUSIC.audio.pause();
+  MUSIC.playing = false;
+  renderMusicMini(); renderMusicNowPlaying(); renderMusicList();
+}
+function musicNext(auto) {
+  const q = musicQueue();
+  if (MUSIC.index + 1 < q.length) musicPlayAt(MUSIC.index + 1);
+  else {
+    if (MUSIC.audio) MUSIC.audio.pause();
+    MUSIC.playing = false;
+    renderMusicMini(); renderMusicNowPlaying(); renderMusicList();
+  }
+}
+function musicPrev() {
+  if (MUSIC.audio && MUSIC.audio.currentTime > 3) { MUSIC.audio.currentTime = 0; return; }
+  if (MUSIC.index > 0) musicPlayAt(MUSIC.index - 1);
+}
+function musicSeek(frac) {
+  const a = MUSIC.audio;
+  if (!a || !Number.isFinite(a.duration) || a.duration <= 0) return;
+  a.currentTime = Math.min(1, Math.max(0, frac)) * a.duration;
+  musicTickUI();
+}
+
+// --- Validasi file: ukuran dulu, lalu coba decode lewat elemen Audio
+// (browser yang memutuskan — TANPA gerbang tipe/ekstensi, mengikuti
+// pelajaran upload foto v4.6.0: picker Android sering memberi type kosong).
+function musicCanDecode(file) {
+  return new Promise((res) => {
+    let done = false;
+    const finish = (ok) => { if (!done) { done = true; res(ok); } };
+    try {
+      const a = new Audio();
+      let url = '';
+      try { url = URL.createObjectURL(file); } catch { finish(false); return; }
+      const to = setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} finish(false); }, 5000);
+      a.addEventListener('loadedmetadata', () => { clearTimeout(to); try { URL.revokeObjectURL(url); } catch {} finish(true); });
+      a.addEventListener('error', () => { clearTimeout(to); try { URL.revokeObjectURL(url); } catch {} finish(false); });
+      a.preload = 'metadata';
+      a.src = url;
+    } catch { finish(false); }
+  });
+}
+async function musicAddFiles(fileList) {
+  const files = [...(fileList || [])];
+  let added = 0;
+  const rejected = [];
+  for (const f of files) {
+    if (f.size > MUSIC_MAX_BYTES) { rejected.push(`${f.name}: terlalu besar (${fmtMusicSize(f.size)} — maks 15 MB)`); continue; }
+    const ok = await musicCanDecode(f);
+    if (!ok) { rejected.push(`${f.name}: bukan audio yang bisa diputar — pakai MP3/WAV/OGG/M4A`); continue; }
+    const id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    await musicStorePut({ id, name: (f.name || 'Lagu tanpa judul').replace(/\.[^.]+$/, ''), size: f.size, type: f.type || 'audio/mpeg', addedAt: Date.now(), blob: f });
+    added++;
+  }
+  if (added) toast(added + ' lagu ditambahkan ke playlist-mu.');
+  if (rejected.length) toast('Tidak bisa ditambahkan: ' + rejected.join(' · '));
+  renderMusicList(); renderMusicMini();
+  return { added, rejected };
+}
+async function musicDelete(id) {
+  const cur = musicCurrent();
+  if (cur && cur.kind === 'user' && cur.id === id) {
+    if (MUSIC.audio) MUSIC.audio.pause();
+    MUSIC.playing = false;
+    MUSIC.index = -1;
+  }
+  const url = musicUrls.get(id);
+  if (url) { try { URL.revokeObjectURL(url); } catch {} musicUrls.delete(id); }
+  await musicStoreDel(id);
+  toast('Lagu dihapus dari playlist-mu.');
+  renderMusicList(); renderMusicMini(); renderMusicNowPlaying();
+}
+
+// --- UI: mini-player + halaman ---
+function musicTickUI() {
+  const a = MUSIC.audio;
+  if (!a) return;
+  const pct = (Number.isFinite(a.duration) && a.duration > 0) ? (a.currentTime / a.duration) * 100 : 0;
+  const bar = $('#music-progress-fill');
+  if (bar) bar.style.width = pct + '%';
+  const cur = $('#music-time-cur');
+  if (cur) cur.textContent = fmtDur(a.currentTime);
+  const dur = $('#music-time-dur');
+  if (dur) dur.textContent = fmtDur(a.duration);
+  const mini = $('#music-mini-fill');
+  if (mini) mini.style.width = pct + '%';
+}
+function renderMusicMini() {
+  const el = $('#music-mini');
+  if (!el) return;
+  const cur = musicCurrent();
+  if (!cur || !MUSIC.audio) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = `<button class="music-mini-btn" id="music-mini-toggle" type="button" aria-label="${MUSIC.playing ? 'Jeda' : 'Putar'}">${MUSIC.playing ? '⏸' : '▶'}</button>
+    <span class="music-mini-title" data-goto="#/music">${esc(cur.title)} <span class="music-badge">${cur.kind === 'user' ? 'MP3 kamu' : 'Preview 30 dtk'}</span></span>
+    <button class="music-mini-btn" id="music-mini-next" type="button" aria-label="Lagu berikutnya">⏭</button>
+    <button class="music-mini-btn" id="music-mini-close" type="button" aria-label="Berhenti">✕</button>
+    <span class="music-mini-progress"><span id="music-mini-fill"></span></span>`;
+  $('#music-mini-toggle').onclick = () => musicToggle();
+  $('#music-mini-next').onclick = () => musicNext(false);
+  $('#music-mini-close').onclick = () => {
+    if (MUSIC.audio) MUSIC.audio.pause();
+    MUSIC.playing = false;
+    MUSIC.index = -1;
+    renderMusicMini(); renderMusicNowPlaying(); renderMusicList();
+  };
+  musicTickUI();
+}
+function renderMusicNowPlaying() {
+  const box = $('#music-now');
+  if (!box) return;
+  const cur = musicCurrent();
+  if (!cur) { box.innerHTML = '<p class="muted">Belum ada lagu yang diputar. Pilih lagu dari playlist-mu atau lagu tren di bawah.</p>'; return; }
+  box.innerHTML = `<div class="music-now-title">${esc(cur.title)}</div>
+    <div class="muted small">${esc(cur.artist)} · ${cur.kind === 'user' ? 'MP3 kamu' : 'Preview 30 dtk'}</div>
+    <div class="music-progress" id="music-progress"><span id="music-progress-fill"></span></div>
+    <div class="music-times"><span id="music-time-cur">0:00</span><span id="music-time-dur">0:00</span></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn-ghost" id="music-prev" type="button">⏮ Sebelumnya</button>
+      <button class="btn-gold" id="music-toggle" type="button">${MUSIC.playing ? '⏸ Jeda' : '▶ Putar'}</button>
+      <button class="btn-ghost" id="music-next" type="button">Berikutnya ⏭</button>
+    </div>
+    <div class="music-vol"><label>🔊 Volume <input type="range" id="music-volume" min="0" max="1" step="0.05" value="${musicVolume()}"></label></div>`;
+  $('#music-prev').onclick = () => musicPrev();
+  $('#music-toggle').onclick = () => musicToggle();
+  $('#music-next').onclick = () => musicNext(false);
+  $('#music-volume').oninput = (e) => setMusicVolume(e.target.value);
+  const prog = $('#music-progress');
+  prog.onclick = (e) => {
+    const r = prog.getBoundingClientRect();
+    if (r.width > 0) musicSeek((e.clientX - r.left) / r.width);
+  };
+  musicTickUI();
+}
+function renderMusicList() {
+  const box = $('#music-user-list');
+  if (!box) return;
+  const tracks = [...musicTracks.values()].sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+  if (!tracks.length) {
+    box.innerHTML = '<p class="muted">Belum ada lagu. Ketuk “+ Tambah MP3” dan pilih file MP3/WAV/OGG/M4A dari perangkatmu (maks 15 MB per lagu). Lagu tersimpan di perangkat ini saja.</p>';
+    return;
+  }
+  box.innerHTML = tracks.map((t) => {
+    const isCur = MUSIC.index >= 0 && musicCurrent()?.kind === 'user' && musicCurrent().id === t.id;
+    return `<div class="music-row${isCur && MUSIC.playing ? ' music-playing' : ''}">
+      <button class="btn-ghost btn-sm" data-music-kind="user" data-music-id="${esc(t.id)}" type="button">${isCur && MUSIC.playing ? '⏸' : '▶'}</button>
+      <span class="music-row-title">${esc(t.name)} <span class="music-badge">MP3 kamu</span></span>
+      <span class="muted small">${fmtMusicSize(t.size)}</span>
+      <button class="btn-ghost btn-sm" data-music-del="${esc(t.id)}" type="button" aria-label="Hapus lagu">🗑</button>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('[data-music-kind]').forEach((b) => { b.onclick = () => musicPlayTrack(b.dataset.musicKind, b.dataset.musicId); });
+  box.querySelectorAll('[data-music-del]').forEach((b) => { b.onclick = () => musicDelete(b.dataset.musicDel); });
+}
+function musicTrendHtml() {
+  return TRENDING_MUSIC.map((g) => `
+    <h4 style="margin:14px 0 8px">${esc(g.label)}</h4>
+    ${g.tracks.map((t) => {
+      const id = 't:' + g.id + ':' + t.title;
+      const isCur = MUSIC.index >= 0 && musicCurrent()?.kind === 'trend' && musicCurrent().id === id;
+      return `<div class="music-row${isCur && MUSIC.playing ? ' music-playing' : ''}">
+        <button class="btn-ghost btn-sm" data-music-kind="trend" data-music-id="${esc(id)}" type="button">${isCur && MUSIC.playing ? '⏸' : '▶'}</button>
+        <span class="music-row-title">${esc(t.title)} — ${esc(t.artist)} <span class="music-badge">Preview 30 dtk</span></span>
+        <a class="btn-ghost btn-sm" href="${tiktokSearchUrl(t.title, t.artist)}" target="_blank" rel="noopener">TikTok ↗</a>
+      </div>`;
+    }).join('')}`).join('');
+}
+
 // Navigasi tanpa inline onclick: CSP Tahap 2 (script-src 'self') memblokir
 // SEMUA handler inline, sehingga 50 tombol navigasi (TULIS ARTIKEL, Buka
 // Parlemen, kartu artikel, dsb.) mati di browser sungguhan — klik tidak
@@ -782,7 +1171,7 @@ const NAV = [
   ]},
   { group: 'KOMUNITAS', items: [
     ['press', 'Pers', '📰'], ['newspaper', 'Dirikan Koran', '✏️'],
-    ['discord', 'Discord', '🎮', DISCORD_URL],
+    ['music', 'Musik', '🎵'], ['discord', 'Discord', '🎮', DISCORD_URL],
   ]},
   { group: 'SOSIAL', items: [
     ['messages', 'Pesan', '✉️'], ['chat', 'Obrolan', '💬'],
@@ -1230,7 +1619,7 @@ const PAGE_BG = {
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
-  newspaper: 'press', chat: 'night', messages: 'night', orgs: 'convoy',
+  newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
   shop: 'shop', ads: 'shop', share: 'city', help: 'book', contact: 'book',
   book: 'book', 'reset-password': 'city',
   // v6.0.8 (Squad F): halaman 404 + alias '#/dash' (dashboard) dan
@@ -2371,6 +2760,10 @@ ROUTES.settings = async () => {
     <p class="muted small">Suara ketukan halus setiap kali menekan tombol. Preferensi tersimpan di perangkat ini.</p>
     <button class="btn-gold" id="btn-sound-toggle">${soundEnabled() ? '🔊 Suara: NYALA — ketuk untuk mematikan' : '🔇 Suara: MATI — ketuk untuk menyalakan'}</button>
   </div>
+  <div class="panel"><h3>🎵 MUSIK LATAR</h3>
+    <p class="muted small">Musik di halaman Musik (MP3-mu + lagu tren TikTok). Tersimpan di perangkat ini; bila dimatikan, pemutaran berhenti.</p>
+    <button class="btn-gold" id="btn-music-toggle">${musicEnabled() ? '🎵 Musik latar: NYALA — ketuk untuk mematikan' : '🔇 Musik latar: MATI — ketuk untuk menyalakan'}</button>
+  </div>
   <div class="panel"><h3>🎓 TUTORIAL AWAL</h3>
     <p class="muted small">Putar ulang tur pengenalan game untuk pemain baru.</p>
     <button class="btn-gold" type="button" data-replay-tutorial>▶ LIHAT TUTORIAL LAGI</button>
@@ -2396,6 +2789,12 @@ ROUTES.settings = async () => {
     $('#btn-sound-toggle').textContent = on ? '🔊 Suara: NYALA — ketuk untuk mematikan' : '🔇 Suara: MATI — ketuk untuk menyalakan';
     if (on) playTap();
     toast(on ? 'Suara ketukan dinyalakan.' : 'Suara ketukan dimatikan.');
+  };
+  $('#btn-music-toggle').onclick = () => {
+    const on = !musicEnabled();
+    setMusicEnabled(on);
+    $('#btn-music-toggle').textContent = on ? '🎵 Musik latar: NYALA — ketuk untuk mematikan' : '🔇 Musik latar: MATI — ketuk untuk menyalakan';
+    toast(on ? 'Musik latar dinyalakan.' : 'Musik latar dimatikan.');
   };
   $('#btn-rename').onclick = async () => {
     try { await post('/api/profile/rename', { name: $('#set-name').value.trim() }); toast('Nama berhasil diganti.'); await refreshMe(); route(); }
@@ -6354,7 +6753,37 @@ ROUTES.book = async () => {
   $$('[data-replay-tutorial]').forEach((b) => { b.onclick = () => showTutorial(); });
 };
 
-// ---------- MODAL LAPOR ----------
+// ---------- MUSIK (v5.7.5) ----------
+// Lagu MP3 pemain (import dari perangkat, tersimpan di IndexedDB —
+// TIDAK diunggah ke server) + lagu tren TikTok yang disediakan admin
+// (daftar statis, dua kategori 🎧 DJ / Remix dan 💔 Galau, preview
+// 30 detik legal dari iTunes). Satu pemutar persisten untuk keduanya.
+ROUTES.music = async () => {
+  await musicInit();
+  $('#page').innerHTML = page('🎵 MUSIK', 'Lagu MP3-mu + lagu tren TikTok — diputar di perangkatmu, tanpa diunggah ke server.', `
+  <div class="panel"><h3>🎧 SEDANG DIPUTAR</h3><div id="music-now"></div></div>
+  <div class="panel"><h3>🎵 LAGU KAMU (MP3)</h3>
+    <p class="muted small">Import lagu sendiri dari perangkatmu. Lagu tersimpan di perangkat ini saja (IndexedDB) — tidak diunggah ke server, tidak bisa didengar pemain lain.${('indexedDB' in window) ? '' : ' Perangkat ini tidak mendukung IndexedDB, jadi lagu hanya tersimpan selama sesi ini — pilih ulang filenya setelah refresh.'}</p>
+    <div class="row"><button class="btn-gold" id="music-add" type="button">+ Tambah MP3</button>
+    <button class="btn-ghost" id="music-toggle-enabled" type="button">${musicEnabled() ? '🔊 Musik latar: NYALA' : '🔇 Musik latar: MATI'}</button></div>
+    <input type="file" id="music-file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" multiple hidden>
+    <div id="music-user-list" style="margin-top:12px"></div>
+  </div>
+  <div class="panel"><h3>🔥 LAGU TREN TIKTOK</h3>
+    <p class="muted small">Disediakan admin — dikurasi ${TRENDING_CURATED}. Preview 30 detik (iTunes), bukan lagu penuh. Ketuk ▶ untuk dengar preview, atau “TikTok ↗” untuk cari lagu lengkapnya di TikTok.</p>
+    ${musicTrendHtml()}
+  </div>`);
+  $('#music-add').onclick = () => $('#music-file').click();
+  $('#music-file').onchange = (e) => { const files = e.target.files; e.target.value = ''; if (files && files.length) musicAddFiles(files); };
+  $('#music-toggle-enabled').onclick = (e) => {
+    const on = !musicEnabled();
+    setMusicEnabled(on);
+    e.target.textContent = on ? '🔊 Musik latar: NYALA' : '🔇 Musik latar: MATI';
+    toast(on ? 'Musik latar dinyalakan.' : 'Musik latar dimatikan.');
+  };
+  $('#page').querySelectorAll('[data-music-kind]').forEach((b) => { b.onclick = () => musicPlayTrack(b.dataset.musicKind, b.dataset.musicId); });
+  renderMusicNowPlaying(); renderMusicList(); renderMusicMini();
+};
 let reportMessageId = null;
 let reportReason = null;
 function openReport(messageId) {
