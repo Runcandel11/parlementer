@@ -54,6 +54,15 @@ export function registerCore(app) {
     const goldBonus = leveled.reduce((s, lv) => s + levelUpGoldFor(lv), 0);
     if (goldBonus > 0) await run('UPDATE citizens SET level = ?, xp = ?, gold = gold + ? WHERE id = ?', [level, xp, goldBonus, citizen.id]);
     else await run('UPDATE citizens SET level = ?, xp = ? WHERE id = ?', [level, xp, citizen.id]);
+    await run('UPDATE citizens SET level = ?, xp = ? WHERE id = ?', [level, xp, citizen.id]);
+    // Kronik 'level5' (v5.7.3): tandai selesai saat warga MENCAPAI level 5 —
+    // >= 5, bukan == 5, karena satu addXp bisa melompati beberapa level
+    // sekaligus (mis. XP 990 + 20 XP latihan = level 1 -> 5). Idempotent
+    // (markChronicleDone UNIQUE-safe); hanya saat pertama kali melewati
+    // ambang itu (level lama < 5) supaya tidak ada panggilan sia-sia di
+    // setiap addXp warga level 5+. Sebelum v5.7.3 kunci ini yatim: tidak
+    // ada satu pun situs penanda, jadi Babak III stuck 3/4 selamanya.
+    if (citizen.level < 5 && level >= 5) await chronicleDone(citizen, 'level5');
     for (const lv of leveled) {
       await notify(citizen.id, 'SISTEM', 'Naik Level!', `Selamat! Kamu mencapai Level ${lv}. +${levelUpGoldFor(lv)} emas.`);
       if (lv === 5 && citizen.user_id) {
@@ -1004,13 +1013,14 @@ export function registerCore(app) {
     res.json({ ok: true, reward: ch.reward });
   }));
 
-  // Kunjungan peta (v2.5.0): menandai tugas kronik 'map' selesai. Hanya
-  // kunci yang dikenal yang diterima; idempotent (chronicleDone sudah
-  // memeriksa duplikat).
+  // Kunjungan halaman (v2.5.0 'map', v5.7.3 'market'): menandai tugas
+  // kronik selesai. Hanya kunci yang dikenal yang diterima; idempotent
+  // (chronicleDone sudah memeriksa duplikat). 'market' yatim sebelum
+  // v5.7.3 — tidak ada penanda, jadi Babak I stuck 7/8 untuk semua pemain.
   app.post('/api/chronicle/visit', authRequired, citizenRequired, r(async (req, res) => {
     const { key } = req.body || {};
-    if (key !== 'map') return res.status(400).json({ error: 'Kunjungan tidak dikenal.' });
-    await chronicleDone(req.citizen, 'map');
+    if (key !== 'map' && key !== 'market') return res.status(400).json({ error: 'Kunjungan tidak dikenal.' });
+    await chronicleDone(req.citizen, key);
     res.json({ ok: true });
   }));
 
@@ -2450,7 +2460,7 @@ export function registerCore(app) {
   app.get('/api/regions', authRequired, citizenRequired, r(async (req, res) => {
     const rows = await sql(
       `SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
-        (SELECT COUNT(*) FROM citizens WHERE region_id = r.id) AS population,
+        (SELECT COUNT(*) FROM citizens WHERE home_region_id = r.id) AS population,
         (SELECT COUNT(*) FROM companies WHERE region_id = r.id) AS companies,
         (SELECT COUNT(*) FROM war_support WHERE region_id = r.id) AS rebellion,
         (SELECT u.username FROM citizens ci JOIN users u ON u.id = ci.user_id WHERE ci.id = r.controller_id) AS controller_name,
@@ -2472,7 +2482,7 @@ export function registerCore(app) {
   app.get('/api/regions/:id', authRequired, citizenRequired, r(async (req, res) => {
     const reg = await one(
       `SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
-        (SELECT COUNT(*) FROM citizens WHERE region_id = r.id) AS population,
+        (SELECT COUNT(*) FROM citizens WHERE home_region_id = r.id) AS population,
         (SELECT COUNT(*) FROM companies WHERE region_id = r.id) AS companies,
         (SELECT COUNT(*) FROM war_support WHERE region_id = r.id) AS rebellion,
         (SELECT u.username FROM citizens ci JOIN users u ON u.id = ci.user_id WHERE ci.id = r.controller_id) AS controller_name,
@@ -2815,7 +2825,7 @@ export function registerCore(app) {
     // Kartu wilayahku (dashboard): skor kota, peringkat, infrastruktur,
     // kapasitas, bonus sumber daya, dukungan pemberontakan aktif.
     const myRegion = await one(`SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
-      (SELECT COUNT(*) FROM citizens WHERE region_id = r.id) AS population,
+      (SELECT COUNT(*) FROM citizens WHERE home_region_id = r.id) AS population,
       (SELECT COUNT(*) FROM companies WHERE region_id = r.id) AS companies,
       (SELECT COUNT(*) FROM war_support WHERE region_id = r.id) AS rebellion
       FROM regions r LEFT JOIN country c ON c.id = r.country_id WHERE r.id = ?`, [req.citizen.region_id]);
