@@ -608,6 +608,21 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   lanjutan). Catatan tes: [J2] sempat gagal karena race `route()` ganda
   di [J] (daftar tampak kosong — pola yang sama sudah didokumentasikan di
   komentar [G]); diperbaiki dengan navigasi ulang via hash saja.
+- **Pop-up tutorial tak muncul lagi setelah ditutup v5.7.13 (28 Nov 2026,
+  Lane 9 — Freya Andersen; saran Vrix di Discord #general︲chat):**
+  overlay tutorial (v5.2.0) sudah punya penanda `citizens.tutorial_done`
+  — selesai/lewati menutup permanen — tapi pemain yang menutup tab /
+  me-refresh di tengah tutorial (flag tetap 0) melihat pop-up lagi di
+  setiap login, dan `finishTutorial` menelan gagal POST tanpa retry.
+  Perbaikan murni klien: tombol ✕ (`#tutorial-close`, gaya
+  `.drawer-close`) + klik latar modal sama-sama memanggil
+  `finishTutorial('close')` — menutup dengan cara apa pun = selesai;
+  `POST /api/tutorial/done` di-retry sekali bila gagal. Isi tutorial,
+  Kronik, dan checklist tidak berubah; buka manual tetap lewat "Lihat
+  Tutorial Lagi" di Buku Panduan / Pengaturan. Tanpa migrasi skema.
+  Dicek `test/tutorial-dom.js` 54/54 (12 cek baru: ✕ menutup +
+  `tutorial_done = 1` + login ulang diam; klik latar menutup +
+  `tutorial_done = 1` + login ulang diam).
 - **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
   penanda sama sekali. **`level5`:** ditandai di `addXp` (src/api-core.js)
   saat warga pertama kali melewati level 5 (`level lama < 5 && level baru
