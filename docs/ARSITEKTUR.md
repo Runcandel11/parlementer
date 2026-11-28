@@ -565,7 +565,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   1795870800000 (pola [28e]); cek hardcode "terkunci" sebelumnya kedaluwarsa
   begitu jam buka parlemen (28 Nov 2026 20:00 WIB) lewat dan sempat
   menggagalkan e2e 20:09 WIB.
-- **Timeout + retry API & error state halaman v5.7.16 (28 Nov 2026,
+- **Timeout + retry API & error state halaman v5.7.17 (28 Nov 2026,
   perintah pemilik 21:18 WIB + screenshot speedtest 419,66 Mbps/ping 6 ms
   vs halaman macet di skeleton):** akar — `api()` dulu `fetch` polos
   TANPA timeout: request yang menggantung (server restart saat auto-pull,

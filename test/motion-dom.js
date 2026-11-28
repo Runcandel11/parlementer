@@ -1,4 +1,4 @@
-// Parlementer — tes DOM tempo gerak bersama + micro-interactions (v5.7.16).
+// Parlementer — tes DOM tempo gerak bersama + micro-interactions (v5.7.17).
 // Membuktikan, dari file yang benar-benar disajikan server:
 //   (1) Token tempo gerak terdefinisi di :root (tap 100ms, pop 150ms,
 //       hover 200ms, card 300ms, ease-out cubic-bezier(0.22,1,0.36,1))
@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-motion-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.16';
+const EXPECTED_VERSION = '5.7.17';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -53,7 +53,7 @@ async function main() {
     if (!up) { console.log('[motion-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.16', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 5.7.17', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
