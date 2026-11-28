@@ -21,7 +21,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-ui-fluid-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.5';
+const EXPECTED_VERSION = '6.0.7';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -92,7 +92,7 @@ async function main() {
 
     // --- (1) VERSI ---
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 6.0.5', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.7', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) CSS POLISH (baca file, bukan computed style — jsdom tak berlayout) ---
     const css = fs.readFileSync(ROOT + 'public/css/style.css', 'utf8');
@@ -105,10 +105,10 @@ async function main() {
     check('CSS: @keyframes modalFade ada', css.includes('@keyframes modalFade'));
     check('CSS: .modal memakai animasi modalFade', /\.modal\s*\{[^}]*animation:\s*modalFade/.test(css));
     check('CSS: halaman masuk berjenjang (.page > *:nth-child(2) delay)', css.includes('.page > *:nth-child(2) { animation-delay: .03s; }'));
-    check('CSS: #big-map transisi transform .25s', /#big-map\s*\{[^}]*transition:\s*transform\s*\.25s/.test(css));
+    check('CSS: #big-map transisi transform .45s (zoom halus)', /#big-map\s*\{[^}]*transition:\s*transform\s*\.45s cubic-bezier/.test(css));
     check('CSS: .big-map-wrap touch-action none', /\.big-map-wrap\s*\{[^}]*touch-action:\s*none/.test(css));
     check('CSS: ubin wilayah pemain .mt-dot berdenyut (dotPulse)', css.includes('@keyframes dotPulse') && css.includes('.map-tile.mine .mt-dot'));
-    check('CSS: overlay peta (.map-overlay) ada', css.includes('.map-overlay { position: absolute;'));
+    check('CSS: toolbar peta (.map-toolbar) ada', css.includes('.map-toolbar {'));
     check('CSS: @keyframes warPulse ada (lapisan Perang)', css.includes('@keyframes warPulse'));
     check('CSS: panel peta full-bleed (margin -14px)', css.includes('margin-left: -14px'));
     check('CSS: laut gelap (#070b14)', css.includes('.map-ocean { fill: #070b14; }'));
@@ -138,9 +138,10 @@ async function main() {
     await sleep(1800);
     check('Peta: #big-map-wrap ada', !!document.querySelector('#big-map-wrap'));
     check('Peta: vignette overlay ada', !!document.querySelector('.map-vignette'));
-    check('Peta: cari di overlay kiri atas', !!document.querySelector('.map-overlay-tl #map-search'));
-    check('Peta: slider + Lokasi saya di overlay kanan atas', !!document.querySelector('.map-overlay-tr #map-zoom-slider') && !!document.querySelector('.map-overlay-tr #map-locate-me'));
-    check('Peta: panel Lapisan Peta di kiri bawah', !!document.querySelector('.map-overlay-bl #map-layer-politics'));
+    check('Peta: cari di toolbar bawah peta', !!document.querySelector('.map-toolbar #map-search'));
+    check('Peta: slider + Lokasi saya di toolbar bawah peta', !!document.querySelector('.map-toolbar #map-zoom-slider') && !!document.querySelector('.map-toolbar #map-locate-me'));
+    check('Peta: tombol Lapisan Peta di toolbar bawah peta', !!document.querySelector('.map-toolbar #map-layer-politics'));
+    check('Peta: TIDAK ada overlay mengambang di atas peta', !document.querySelector('.map-overlay'));
     check('Peta: penanda KAMU (.map-you) ada', !!document.querySelector('.map-you'));
     const panelTxt = document.querySelector('#map-panel-body')?.textContent || '';
     check('Peta: panel terisi (bukan "Memuat…")', panelTxt.length > 20 && !panelTxt.includes('Memuat…'), panelTxt.slice(0, 60));

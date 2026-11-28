@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3480;
 const DB_PATH = '/tmp/parlementer-route-flicker-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.5';
+const EXPECTED_VERSION = '6.0.7';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -141,7 +141,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domFlicker@test.local', password: 'rahasia123', username: 'warga_flicker' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 6.0.5', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.7', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;
@@ -158,12 +158,13 @@ async function main() {
     check('Dashboard: latar city.jpg', bgOf().includes('city.jpg'), bgOf());
     check('Render pertama: #app BELUM punya class routed (animasi masuk jalan)', !!appEl && !appEl.classList.contains('routed'));
 
-    // --- (B) Preload: semua 12 gambar latar diminta sekali setelah boot ---
+    // --- (B) Preload: semua 11 gambar latar diminta sekali setelah boot ---
     await sleep(1200);
     const srcs = window.__imgSrcs || [];
-    const bgNames = ['book', 'city', 'convoy', 'factory', 'map', 'market', 'night', 'parliament', 'press', 'profile', 'shop', 'war'];
+    // v6.0.7: 'map' TIDAK di-preload — PAGE_BG map = 'none' (tanpa latar).
+    const bgNames = ['book', 'city', 'convoy', 'factory', 'market', 'night', 'parliament', 'press', 'profile', 'shop', 'war'];
     const missingPreload = bgNames.filter((n) => !srcs.some((s) => s.includes(`/img/backgrounds/${n}.jpg`)));
-    check('Preload: 12 gambar latar diminta via new Image()', missingPreload.length === 0, missingPreload.join(',') || `${srcs.length} src tercatat`);
+    check('Preload: 11 gambar latar diminta via new Image()', missingPreload.length === 0, missingPreload.join(',') || `${srcs.length} src tercatat`);
 
     // --- (C) Latar sama (city → city): DOM latar TIDAK disentuh ---
     let bgMutations = 0;
@@ -216,7 +217,7 @@ async function main() {
     await go('#/war', 900);
     check('Perang: latar war.jpg', bgOf().includes('war.jpg'), bgOf());
     await go('#/map', 900);
-    check('Peta: latar map.jpg', bgOf().includes('map.jpg'), bgOf());
+    check('Peta: TANPA latar (none — peta SVG sendiri yang tampil)', bgOf() === '' && nextOf() === '', `bg=${bgOf()} next=${nextOf()}`);
     await go('#/dashboard', 900);
     check('Kembali ke dashboard: latar city.jpg', bgOf().includes('city.jpg'), bgOf());
     check('Akhir: #page-bg-next nonaktif (tidak ada fade nyangkut)', !!nextEl && !nextEl.classList.contains('on'));

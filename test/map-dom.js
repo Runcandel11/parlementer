@@ -1,7 +1,9 @@
 // Parlementer — tes DOM peta besar ala Parlamentum (v2.5.0).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) PETA GEOGRAFIS: SVG #big-map dengan 17 wilayah (.map-region-g)
-//       dari bentuk yang disederhanakan; wilayah TANPA negara tampil
+//   (1) PETA GEOGRAFIS (v6.0.7): SVG #big-map dengan 17 wilayah
+//       (.map-region-g) dari GeoJSON provinsi Indonesia ASLI yang
+//       disederhanakan (2630 titik; tiap wilayah bisa banyak poligon
+//       pulau); wilayah TANPA negara tampil
 //       kaca abu-abu (kelas free) + tanda "?" (.map-q), tanpa warna negara.
 //   (2) KAMU: penanda "📍 KAMU" (.map-you) ada di wilayah pemain saat ini.
 //   (3) KLIK: klik poligon wilayah memilihnya — panel bawah POLITIK ·
@@ -22,10 +24,11 @@
 //       mundur yang berdetak tiap detik sampai "sebentar lagi" — atau,
 //       sejak v5.7.18, ticker global me-render ulang peta saat tiba
 //       sehingga garis travel hilang (kedatangan tetap terverifikasi API).
-//   (10) WORLD DOMINION (v5.7.5, referensi Khalid 28 Nov 18:15 WIB):
+//   (10) WORLD DOMINION (v5.7.5, referensi Khalid 28 Nov 18:15 WIB;
+//       v6.0.7: kontrol PINDAH dari overlay ke toolbar di bawah peta):
 //       peta full-bleed (panel tanpa krom, laut gelap #070b14), kontrol
-//       overlay (cari kiri atas, zoom+slider+Reset+Lokasi saya kanan
-//       atas, panel Lapisan Peta kiri bawah), lapisan Politik/Populasi/
+//       di toolbar bawah peta (cari, zoom+slider+Reset+Lokasi saya,
+//       tombol Lapisan Peta), lapisan Politik/Populasi/
 //       Perang bisa dihidup-matikan, wilayah berperang aktif berdenyut
 //       merah + lencana ⚔️, tombol Lokasi saya menerbangkan kamera ke
 //       wilayah pemain (zoom 2×, marker di tengah).
@@ -35,6 +38,11 @@
 //       punya cincin denyut (.map-you-pulse); CSS peta berisi transisi
 //       zoom 0,45 detik, transisi wilayah, keyframes denyut, dan
 //       prefers-reduced-motion yang mematikan animasi.
+//   (12) PETA INDONESIA ASLI (v6.0.7): label anti-tumpuk (posisi label
+//       hasil resolveMapLabels — tidak ada dua label bertabrakan di
+//       zoom 1), label "BELUM DINAMAI" tidak pernah tampil sebagai
+//       label negara, label KAMU di bawah dot, tiap wilayah me-render
+//       semua cincin pulaunya, tanpa gambar latar peta kedua.
 // Jalankan: node test/map-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -177,7 +185,8 @@ async function main() {
     check('Peta hidup: denyut sepusat dengan cincin KAMU', !!pulse && !!ring && pulse.getAttribute('cx') === ring.getAttribute('cx') && pulse.getAttribute('cy') === ring.getAttribute('cy'), pulse ? `cx=${pulse.getAttribute('cx')} cy=${pulse.getAttribute('cy')}` : '');
     const cssHidup = fs.readFileSync(ROOT + 'public/css/style.css', 'utf8');
     check('Peta hidup: keyframes map-you-pulse ada di CSS', /@keyframes map-you-pulse/.test(cssHidup));
-    check('Peta hidup: #big-map transisi width 0,45 detik (zoom halus)', /#big-map \{[^}]*transition:\s*width \.45s ease-in-out/.test(cssHidup));
+    check('Peta hidup: #big-map transisi transform 0,45 detik (zoom halus)', /#big-map \{[^}]*transition:\s*transform \.45s cubic-bezier/.test(cssHidup));
+    check('Peta hidup: slider geser mematikan transisi (.map-sliding)', cssHidup.includes('.big-map-wrap.map-sliding #big-map { transition: none; }'));
     check('Peta hidup: .map-region transisi fill/stroke', /\.map-region \{[^}]*transition:[^}]*fill \.25s ease/.test(cssHidup));
     check('Peta hidup: .map-region-g transisi opacity (cari meredup halus)', /\.map-region-g \{[^}]*transition:\s*opacity \.3s ease/.test(cssHidup));
     check('Peta hidup: keyframes map-dot-pulse ada (ubin dashboard)', /@keyframes map-dot-pulse/.test(cssHidup));
@@ -364,9 +373,10 @@ check('Peta: kolom Cari wilayah ada (placeholder)', document.querySelector('#map
     // --- (10) WORLD DOMINION (v5.7.5): overlay + lapisan + Lokasi saya ---
     const wrap10 = document.querySelector('#big-map-wrap');
     const svg10 = document.querySelector('#big-map');
-    check('WD: kontrol cari ada di overlay kiri atas', !!document.querySelector('.map-overlay-tl #map-search'));
-    check('WD: slider + Lokasi saya ada di overlay kanan atas', !!document.querySelector('.map-overlay-tr #map-zoom-slider') && !!document.querySelector('.map-overlay-tr #map-locate-me'));
-    check('WD: panel Lapisan Peta ada di kiri bawah', !!document.querySelector('.map-overlay-bl #map-layer-politics') && !!document.querySelector('.map-overlay-bl #map-layer-pop') && !!document.querySelector('.map-overlay-bl #map-layer-war'));
+    check('WD: kontrol cari ada di toolbar bawah peta', !!document.querySelector('.map-toolbar #map-search'));
+    check('WD: slider + Lokasi saya ada di toolbar bawah peta', !!document.querySelector('.map-toolbar #map-zoom-slider') && !!document.querySelector('.map-toolbar #map-locate-me'));
+    check('WD: tombol Lapisan Peta ada di toolbar bawah peta', !!document.querySelector('.map-toolbar #map-layer-politics') && !!document.querySelector('.map-toolbar #map-layer-pop') && !!document.querySelector('.map-toolbar #map-layer-war'));
+    check('WD: TIDAK ada overlay mengambang di atas peta', !document.querySelector('.map-overlay'));
     check('WD: CSS punya @keyframes warPulse', css.includes('@keyframes warPulse'));
     check('WD: CSS panel peta full-bleed (margin -14px)', css.includes('margin-left: -14px'));
     check('WD: CSS laut gelap (#070b14)', css.includes('.map-ocean { fill: #070b14; }'));
@@ -438,6 +448,58 @@ check('Peta: kolom Cari wilayah ada (placeholder)', document.querySelector('#map
     document.querySelector('#map-layer-war')?.click();
     await sleep(200);
     check('WD: klik Perang lagi → lapisan aktif kembali', !!document.querySelector('#big-map-wrap')?.classList.contains('map-layer-war'));
+
+    // --- (12) PETA INDONESIA ASLI (v6.0.7): label anti-tumpuk + bentuk asli ---
+    document.querySelector('#map-zoom-reset')?.click();
+    await sleep(200);
+    const appJs = fs.readFileSync(ROOT + 'public/js/app.js', 'utf8');
+    check('Asli: PAGE_BG map/regions = none (tanpa gambar latar peta kedua)', /map: 'none', regions: 'none'/.test(appJs));
+    check('Asli: #page-bg tanpa gambar latar di halaman peta', !document.querySelector('#page-bg') || document.querySelector('#page-bg').style.backgroundImage === '');
+    check('Asli: SVG preserveAspectRatio meet', document.querySelector('#big-map')?.getAttribute('preserveAspectRatio') === 'xMidYMid meet');
+    check('Asli: wadah peta mengikuti rasio 1000/360 (tanpa letterbox)', css.includes('aspect-ratio: 1000 / 360'));
+    check('Asli: toolbar ada di bawah peta (di luar #big-map-wrap)', !!document.querySelector('.map-toolbar') && !document.querySelector('#big-map-wrap .map-toolbar'));
+    const polys = document.querySelectorAll('.map-region');
+    check('Asli: wilayah me-render banyak poligon pulau (>100)', polys.length > 100, `n=${polys.length}`);
+    const kepriPolys = document.querySelectorAll('.map-region-g[data-name="kepulauan riau"] .map-region').length;
+    check('Asli: Kepulauan Riau punya ≥10 poligon pulau (Batam/Bintan/Natuna)', kepriPolys >= 10, `n=${kepriPolys}`);
+    check('Asli: label "BELUM DINAMAI" tidak tampil sebagai label negara', ![...document.querySelectorAll('.map-country-label')].some((t) => (t.textContent || '').includes('BELUM DINAMAI')));
+    // Label anti-tumpuk: baca posisi x/y dari DOM + estimasi lebar teks
+    // (rumus sama dengan resolveMapLabels di app.js — kotak setinggi
+    // baris nama saja, y−10..y+4); tidak ada dua kotak label yang
+    // bertabrakan di zoom 1. jsdom tidak mengukur teks SVG (getBBox = 0)
+    // — ini cek terdekat yang bisa dilakukan di jsdom.
+    const labelBoxes = [];
+    const estW = (txt, px) => txt.length * px * 0.62 + txt.length * 0.5;
+    for (const el of document.querySelectorAll('.map-label')) {
+      const t = (el.textContent || '').trim();
+      const x = parseFloat(el.getAttribute('x') || '0');
+      const y = parseFloat(el.getAttribute('y') || '0');
+      const w = estW(t, 11);
+      labelBoxes.push({ t, x0: x - w / 2, x1: x + w / 2, y0: y - 10, y1: y + 4 });
+    }
+    const youLabel = document.querySelector('.map-you-label');
+    if (youLabel) {
+      const t = (youLabel.textContent || '').trim();
+      const x = parseFloat(youLabel.getAttribute('x') || '0');
+      const y = parseFloat(youLabel.getAttribute('y') || '0');
+      const w = estW(t, 12);
+      labelBoxes.push({ t, x0: x - w / 2, x1: x + w / 2, y0: y - 10, y1: y + 4 });
+    }
+    for (const el of document.querySelectorAll('.map-country-label')) {
+      const t = (el.textContent || '').trim();
+      const x = parseFloat(el.getAttribute('x') || '0');
+      const y = parseFloat(el.getAttribute('y') || '0');
+      const w = estW(t, 13);
+      labelBoxes.push({ t, x0: x - w / 2, x1: x + w / 2, y0: y - 10, y1: y + 4 });
+    }
+    const overlaps = [];
+    for (let i = 0; i < labelBoxes.length; i++) for (let j = i + 1; j < labelBoxes.length; j++) {
+      const a = labelBoxes[i], b = labelBoxes[j];
+      if (a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0) overlaps.push(`${a.t} × ${b.t}`);
+    }
+    check('Asli: tidak ada label bertabrakan di zoom 1 (estimasi lebar teks)', overlaps.length === 0, overlaps.join('; ') || `${labelBoxes.length} label dicek`);
+    const youDot = document.querySelector('.map-you-dot');
+    check('Asli: label KAMU di bawah dot (tidak menimpa label wilayah)', !!youLabel && !!youDot && parseFloat(youLabel.getAttribute('y')) > parseFloat(youDot.getAttribute('cy')), `labelY=${youLabel?.getAttribute('y')} dotCy=${youDot?.getAttribute('cy')}`);
   } finally {
     if (dom) dom.window.close();
     stop();

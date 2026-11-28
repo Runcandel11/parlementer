@@ -968,11 +968,12 @@ body {
   overflow: hidden;
   touch-action: none;
   cursor: grab;
+  aspect-ratio: 1000 / 360;
   background: radial-gradient(ellipse at 50% 30%, #0a0f1c 0%, #04060b 70%);
   border: 1px solid var(--line); border-left: none; border-right: none; border-radius: 0;
 }
 .big-map-wrap.map-panning { cursor: grabbing; }
-#big-map { display: block; width: 100%; height: auto; transition: width .45s ease-in-out; } /* zoom halus Lane 4 */
+#big-map { display: block; width: 100%; height: 100%; transition: transform .45s cubic-bezier(.22,.61,.36,1); } /* v6.0.6: zoom halus — transisi transform (bukan width), .45s supaya terasa bertahap */
 .map-ocean { fill: #070b14; }
 .map-bg-land { fill: #101a2e; stroke: #1c2a44; stroke-width: 1; }
 .map-sea {
@@ -1003,8 +1004,8 @@ body {
   paint-order: stroke; stroke: #0a0f1c; stroke-width: 3px;
 }
 .map-country-label {
-  font-family: 'Oswald', sans-serif; font-size: 15px; font-weight: 700;
-  fill: rgba(230,200,90,.85); letter-spacing: .35em; text-anchor: middle;
+  font-family: 'Oswald', sans-serif; font-size: 13px; font-weight: 700;
+  fill: rgba(230,200,90,.85); letter-spacing: .2em; text-anchor: middle;
   text-transform: uppercase; pointer-events: none;
   paint-order: stroke; stroke: #0a0f1c; stroke-width: 3px;
 }
@@ -1049,8 +1050,9 @@ body {
    HANYA transform + opacity demi 60fps di HP lemah (SitePoint/Kirupa:
    jangan animasikan left/top/width — itu memicu layout tiap frame).
    Aturan warna wilayah tidak berubah: tanpa negara = kaca abu-abu + "?". */
-#big-map { transition: transform .25s ease; transform-origin: 0 0; will-change: transform; }
+#big-map { transform-origin: 0 0; will-change: transform; }
 .big-map-wrap.map-panning #big-map { transition: none; }
+.big-map-wrap.map-sliding #big-map { transition: none; }
 .map-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.38) 100%); }
 .big-map-wrap.map-zoomed .map-label { font-size: 13px; }
 .big-map-wrap.map-zoomed .map-q { font-size: 22px; }
@@ -1079,18 +1081,18 @@ body {
    (Tahap 4) — satu blok saja supaya tidak tercecer. */
 
 /* --- World Dominion (referensi Khalid 28 Nov 18:15 WIB, screenshot peta
-   full-bleed): kontrol overlay kanan atas, cari kiri atas, panel Lapisan
-   Peta kiri bawah — semua di atas peta, bukan panel terpisah. --- */
-.map-overlay { position: absolute; z-index: 6; background: rgba(7,11,20,.85); border: 1px solid var(--glass-border); border-radius: 10px; padding: 8px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.map-overlay-tl { top: 10px; left: 10px; }
-.map-overlay-tl input { width: 200px; margin: 0; }
-.map-overlay-tl p { margin: 4px 0 0; }
-.map-overlay-tr { top: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; }
-.map-ctl-row { display: flex; gap: 6px; align-items: center; }
-.map-ctl-row .btn-ghost { min-width: 36px; }
-#map-zoom-slider { width: 120px; accent-color: var(--gold); margin: 0; }
-.map-overlay-bl { bottom: 10px; left: 10px; }
-.map-overlay-bl h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold-bright); }
+   full-bleed) — v6.0.6: kontrol PINDAH dari overlay mengambang ke
+   toolbar di bawah peta (perintah bos 02:52 WIB: panel menutupi peta).
+   Permukaan peta kini 100% bersih. --- */
+.map-toolbar {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 14px 4px;
+}
+.map-tools-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.map-toolbar #map-search { flex: 1; min-width: 160px; margin: 0; }
+.map-toolbar #map-search-count { margin: 0; }
+.map-toolbar #map-zoom-slider { flex: 1; min-width: 120px; max-width: 320px; }
+.map-tools-label { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold-bright); font-weight: 700; }
 .map-layers { display: flex; gap: 6px; flex-wrap: wrap; }
 .map-layers button { background: var(--glass-bg); border: 1px solid var(--glass-border); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
 .map-layers button.active { border-color: var(--gold); color: var(--gold-bright); box-shadow: 0 0 0 1px var(--gold); }
@@ -1104,9 +1106,8 @@ body {
 .big-map-wrap.map-layer-war .map-war .map-region { stroke: #ef4444; stroke-width: 2.5; animation: warPulse 1.4s ease-in-out infinite; }
 @keyframes warPulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .25; } }
 @media (max-width: 560px) {
-  .map-overlay-tl input { width: 150px; }
+  .map-toolbar #map-search { min-width: 120px; }
   #map-zoom-slider { width: 90px; }
-  .map-overlay-bl { max-width: 46vw; }
 }
 
 /* ---------- landing page (sebelum login) ---------- */

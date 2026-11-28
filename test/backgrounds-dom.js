@@ -1,11 +1,13 @@
 // Parlementer — tes DOM background kontekstual (v5.7.4).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) Setiap route di ROUTES punya entri di PAGE_BG (di-parse dari
-//       sumber app.js) dan setiap nilai PAGE_BG adalah file yang ada di
-//       public/img/backgrounds/ (JPEG, >10 KB).
+//       sumber app.js) dan setiap nilai PAGE_BG — kecuali 'none' —
+//       adalah file yang ada di public/img/backgrounds/ (JPEG, >10 KB).
+//       'none' hanya untuk map/regions (v6.0.7: halaman peta tanpa
+//       gambar latar — peta SVG-nya sendiri yang tampil).
 //   (2) Lapisan #page-bg ada di DOM; tiap pindah halaman, backgroundImage-nya
 //       berganti sesuai konteks (war → war.jpg, market → market.jpg,
-//       map → map.jpg, chat → night.jpg, parliament → parliament.jpg,
+//       map → TANPA latar, chat → night.jpg, parliament → parliament.jpg,
 //       dashboard → city.jpg); route tak dikenal jatuh ke city.jpg.
 //   (3) Banner .page-hero tampil di atas halaman (gambar yang sama dengan
 //       latar) dengan judul h2 di dalamnya.
@@ -26,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-backgrounds-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.5';
+const EXPECTED_VERSION = '6.0.7';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -89,8 +91,10 @@ async function main() {
   const missing = [...routeSlugs].filter((s) => !bgMap.has(s) && !bgMap.has(s.split('/')[0]));
   check('Statis: semua route punya entri PAGE_BG', missing.length === 0, missing.join(',') || `${routeSlugs.size} route terpetakan`);
   const bgDir = path.join(ROOT, 'public/img/backgrounds');
-  const files = [...new Set(bgMap.values())].sort();
-  check('Statis: 12 gambar latar berbeda di PAGE_BG', files.length === 12, files.join(','));
+  // v6.0.7: 'none' bukan file gambar — halaman peta sengaja tanpa latar.
+  const files = [...new Set(bgMap.values())].filter((f) => f !== 'none').sort();
+  check('Statis: 11 gambar latar berbeda di PAGE_BG (map = none sejak v6.0.7)', files.length === 11, files.join(','));
+  check("Statis: 'none' hanya untuk map/regions (tanpa latar)", [...bgMap.entries()].filter(([, v]) => v === 'none').every(([k]) => k === 'map' || k === 'regions'));
   for (const f of files) {
     const p = path.join(bgDir, f + '.jpg');
     const ok = fs.existsSync(p) && fs.statSync(p).size > 10 * 1024;
@@ -122,7 +126,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domBg@test.local', password: 'rahasia123', username: 'warga_bg' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 6.0.5', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.7', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (5) Semua gambar bisa diambil server ---
     for (const f of files) {
       const res = await fetch(`${BASE}/img/backgrounds/${f}.jpg`);
@@ -151,7 +155,8 @@ async function main() {
     check('Pasar: latar market.jpg', bgOf().includes('market.jpg'), bgOf());
     check('Pasar: hero market.jpg', heroOf().includes('market.jpg'));
     await go('#/map');
-    check('Peta: latar map.jpg', bgOf().includes('map.jpg'), bgOf());
+    check('Peta: TANPA latar (map.jpg dihapus — peta SVG sendiri yang tampil)', bgOf() === '', bgOf());
+    check('Peta: tanpa hero gambar (judul h2 polos)', !document.querySelector('.page-hero') && !!document.querySelector('#page h2'));
     await go('#/chat');
     check('Chat: latar night.jpg', bgOf().includes('night.jpg'), bgOf());
     await go('#/parliament');

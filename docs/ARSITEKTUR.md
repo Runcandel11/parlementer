@@ -1424,3 +1424,100 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ui-batch2-dom.js yang memakai fix v5.7.9 (lebih lengkap: offside 2 cek
   pasca-buka — banner tersembunyi + tidak lagi menyebut tanggal buka).
   Tanpa perubahan aturan main; skema tetap 33.
+
+## 10. Peta Indonesia Asli (v6.0.7, 29 Nov 2026 — perintah pemilik 00:43 + 02:52 WIB)
+
+Perintah: peta di game BUKAN Indonesia asli + panel-panel menimpa peta
+("peta nimpa", screenshot HP #/map: panel LAPISAN PETA mengambang menutupi
+peta, panel POLITIK · NEGARA menutupi bagian bawah peta, peta hanya kotak
+kecil di tengah). Ditambah temuan cek visual 02:51 WIB: zoom berfungsi
+tapi transisi terasa lompat satu langkah, bukan animasi bertahap.
+
+### Sumber bentuk wilayah
+- GeoJSON: `superpikar/indonesia-geojson`, file
+  `indonesia-province-simple.json`
+  (https://github.com/superpikar/indonesia-geojson) — 32 provinsi, 7.333
+  titik; menurut README repo itu, shapefile asal dari info-geospasial.com
+  (skala 1:250.000) yang disederhanakan lewat mapshaper.org
+  (Douglas-Peucker/Visvalingam). Data lama: nama provinsi masih ejaan lama
+  ("IRIAN JAYA", "DAERAH ISTIMEWA YOGYAKARTA", "PROBANTEN").
+- Proses (skrip proses di /tmp, tidak masuk repo — hasilnya di
+  `public/js/app.js` sebagai `MAP_SHAPES` + `MAP_BG_MALUKU`): Douglas-Peucker
+  toleransi 0,04° + bulatkan 2 desimal → 2.630 titik total; hanya cincin luar
+  (lubang diabaikan — tidak berarti pada skala ini); cincin diurutkan dari
+  yang terluas (`poly` = terluas, dipakai centroid + "?" + label negara).
+- Pemetaan provinsi → 17 wilayah game: Sumatera Utara = DI. Aceh + Sumatera
+  Utara; Sumatera Barat = Sumatera Barat + Riau daratan; Sumatera Selatan =
+  Jambi + Sumatera Selatan + Bengkulu + Lampung + Bangka Belitung; Kepulauan
+  Riau = cincin pulau Riau; Jakarta = DKI Jakarta; Jawa Barat = Jawa Barat +
+  Banten; Jawa Tengah = Jawa Tengah + DI Yogyakarta; Jawa Timur = Jawa Timur;
+  Bali, NTB, NTT = masing-masing provinsinya; Kalimantan Barat = Kalimantan
+  Barat; Kalimantan Selatan = Kalimantan Selatan + Kalimantan Tengah;
+  Kalimantan Timur = Kalimantan Timur (sudah termasuk Kalimantan Utara);
+  Sulawesi Selatan = Sulawesi Selatan + Sulawesi Tengah + Sulawesi Tenggara;
+  Sulawesi Utara = Sulawesi Utara + Gorontalo; Papua = Irian Jaya Barat +
+  Tengah + Timur. Maluku + Maluku Utara → daratan latar `MAP_BG_MALUKU`
+  (bukan wilayah game).
+- Riau dipisah berdasarkan centroid bujur cincin: ≥103,8 → Kepulauan Riau
+  (Batam, Bintan, Lingga, Natuna, Anambas), <103,8 → Sumatera Barat
+  (daratan Riau). Semua pulau Kepri (termasuk Natuna) ikut — geografi jujur,
+  pulau tampil sebagai poligon kecil, bukan lingkaran.
+- Keputusan yang patut dicatat: Kalimantan Tengah digabung ke Kalimantan
+  Selatan (data lama tidak punya Kalimantan Utara — wilayahnya sudah di
+  dalam Kalimantan Timur); Sulawesi Tengah + Tenggara digabung ke Sulawesi
+  Selatan; Gorontalo ke Sulawesi Utara; Banten ke Jawa Barat; DIY ke Jawa
+  Tengah; Aceh ke Sumatera Utara.
+- Render: tiap wilayah me-render SEMUA cincin (`shape.polys`); cincin
+  pertama membawa `<title>` + tabindex; `extra`/`sats` lama dihapus (pulau
+  Kepri kini poligon asli). Batas proyeksi lon 94–142 / lat 6..−11 tetap —
+  semua titik tervalidasi di dalamnya.
+
+### Label anti-tumpuk
+- `resolveMapLabels()` (public/js/app.js): lebar label diestimasi dari
+  panjang teks (Oswald uppercase ~0,62em/karakter + letter-spacing) karena
+  jsdom/browser tidak mengukur teks SVG sebelum render. Prioritas: KAMU >
+  wilayah pemain > populasi. Yang bertabrakan digeser vertikal
+  ±13/±26/±39px; posisi di-clamp ke viewBox (x 45–955, y 16–344). Nama
+  wilayah tidak pernah disembunyikan.
+- Label negara HANYA bila negara punya nama asli — "Belum Dinamai" tidak
+  dirender (tanda "?" + kaca abu-abu + panel POLITIK sudah menandakannya).
+  Label negara bernama digeser +34px di bawah blok label wilayah.
+- Label KAMU di BAWAH dot (y+30), bukan di atas (dulu menimpa label Kepri).
+- Kotak tabrakan hanya setinggi baris nama (y−10..y+4): baris populasi
+  (.map-pop) hanya tampil bila lapisan Populasi diaktifkan dan teksnya lebih
+  kecil/redup — bila lapisan itu aktif, baris populasi bisa duduk sangat
+  dekat dengan nama di bawahnya (keterbatasan yang didokumentasikan; lapisan
+  default mati). Di zoom ≥1,5 font label membesar (13px) sehingga estimasi
+  11px bisa kurang lega ~18%; geseran ±13px memberi cukup ruang cadangan.
+
+### Layout: tidak ada lagi yang menutupi peta
+- PAGE_BG map/regions = 'none' (applyPageBg: CURRENT_BG = null, kedua lapisan
+  latar dikosongkan) — map.jpg (peta Dunn 1794) tidak lagi dipakai di halaman
+  peta; file dibiarkan di repo (catatan di SOURCES.md), boleh dihapus
+  belakangan. Halaman peta juga tanpa hero gambar (page() merender h2 polos
+  bila CURRENT_BG null). preloadPageBgs() melewati 'none'.
+- Kontrol pindah dari overlay mengambang (.map-overlay, dihapus dari CSS) ke
+  toolbar .map-toolbar di BAWAH peta (cari, zoom −/slider/+, Reset, Lokasi
+  saya, tombol Lapisan Peta) — ID elemen dipertahankan supaya JS + tes tidak
+  berubah. Panel "MAU PINDAH KE JAKARTA?" pindah ke BAWAH panel peta
+  (sebelumnya di atas, mendorong peta ke bawah). Panel POLITIK · NEGARA tetap
+  di bawah peta — tidak lagi menutupi peta karena peta kini memenuhi lebar
+  konten.
+- Wadah peta: `aspect-ratio: 1000 / 360` (tinggi mengikuti lebar konten —
+  tanpa letterbox; sesuai asumsi clampCam: contentH = w×360/1000×k) + SVG
+  `preserveAspectRatio="xMidYMid meet"`. Di HP (wadah <600px) kamera awal
+  zoom 1,5 berpusat di wilayah pemain — peta langsung terlihat besar, bukan
+  strip kecil; desktop tetap zoom 1 (seluruh Indonesia terlihat).
+
+### Zoom: kenapa dulu terasa lompat
+- Temuan: transisi transform .25s (v5.7.5) terlalu singkat untuk terlihat
+  bertahap di screenshot/HP — plus ada aturan usang `#big-map { transition:
+  width .45s }` (zoom berbasis lebar, sudah tidak dipakai sejak kamera
+  transform) yang membingungkan. Perbaikan: SATU transisi `transform .45s
+  cubic-bezier(.22,.61,.36,1)`; slider digeser menambah kelas .map-sliding
+  (transisi mati selama digeser, langsung mengikuti jari; dilepas → transisi
+  aktif lagi). Drag/pinch tetap tanpa transisi (.map-panning).
+  prefers-reduced-motion tetap mematikan transisi peta.
+- Dicek: test/map-dom.js 109 cek (baru seksi 12: label anti-tumpuk + bentuk
+  asli), backgrounds-dom 53, route-flicker-dom 34, ui-fluid-dom 35. Tanpa
+  migrasi skema; 17 wilayah + semua data game tidak berubah.
