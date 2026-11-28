@@ -1,4 +1,4 @@
-// Parlementer — tes DOM tempo gerak bersama + micro-interactions (v5.7.12).
+// Parlementer — tes DOM tempo gerak bersama + micro-interactions (v5.7.6).
 // Membuktikan, dari file yang benar-benar disajikan server:
 //   (1) Token tempo gerak terdefinisi di :root (tap 100ms, pop 150ms,
 //       hover 200ms, card 300ms, ease-out cubic-bezier(0.22,1,0.36,1))
