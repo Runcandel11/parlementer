@@ -1188,7 +1188,7 @@ ROUTES.dashboard = async () => {
     </button>
     <div class="stat-block">
       <div class="stat-head"><span class="lbl">🌾 MAKANAN</span><span class="muted">Sisa roti hari ini ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10}</span></div>
-      <div class="food-grid" id="dash-food" style="margin-top:10px"><p class="muted small">Memuat…</p></div>
+      <div class="food-grid" id="dash-food" style="margin-top:10px"><span class="visually-hidden">Memuat…</span><div class="skel skel-tile"></div><div class="skel skel-tile"></div><div class="skel skel-tile"></div><div class="skel skel-tile"></div><div class="skel skel-tile"></div></div>
       <p class="muted small" style="margin-top:8px">Ketuk kartu untuk makan. Batas ${c.breadLimit || 10} roti per hari.</p>
     </div>
     <div class="stat-block">
@@ -1228,24 +1228,24 @@ ROUTES.dashboard = async () => {
   </div>
   <div class="panel" id="dash-map">
     <div class="panel-head"><h3>🗺️ PETA LANGSUNG</h3><button class="btn-text gold" type="button" data-goto="#/map">BUKA PETA ›</button></div>
-    <div class="map-tiles" id="dash-map-tiles"><p class="muted small">Memuat…</p></div>
+    <div class="map-tiles" id="dash-map-tiles"><span class="visually-hidden">Memuat…</span><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div></div>
   </div>
   <div class="panel" id="dash-numbers">
     <h3>🌍 DUNIA HARI INI</h3>
-    <div class="stat-grid" id="dash-numbers-grid"><div class="stat-cell"><div class="stat-label">Memuat…</div><div class="stat-num">—</div></div></div>
+    <div class="stat-grid" id="dash-numbers-grid"><span class="visually-hidden">Memuat…</span><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div></div>
   </div>
   <div class="panel" id="dash-region">
     <h3>📍 WILAYAHKU</h3>
-    <div id="dash-region-body"><p class="muted small">Memuat…</p></div>
+    <div id="dash-region-body"><div role="status" aria-label="Memuat kartu wilayah"><span class="visually-hidden">Memuat…</span><div class="skel skel-h" style="width:35%"></div><div class="skel skel-p"></div><div class="skel skel-p" style="width:80%"></div><div class="skel skel-p" style="width:65%"></div></div></div>
   </div>
   <div class="panel" id="dash-inv">
     <h3>📦 INVENTARIS</h3>
-    <div class="inv-grid" id="dash-inv-grid"><p class="muted small">Memuat…</p></div>
+    <div class="inv-grid" id="dash-inv-grid"><span class="visually-hidden">Memuat…</span><div class="skel skel-inv"></div><div class="skel skel-inv"></div><div class="skel skel-inv"></div></div>
     <p class="muted small" style="margin-top:8px">Sisa roti hari ini: ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10} · <button class="btn-text gold" type="button" data-goto="#/inventory" style="padding:0">Lihat Semua ›</button></p>
   </div>
   <div class="panel" id="dash-convoy">
     <div class="panel-head"><h3>🚚 KONVOI</h3><button class="btn-text gold" type="button" data-goto="#/convoy">KELOLA ›</button></div>
-    <div id="dash-convoy-body"><p class="muted small">Memuat…</p></div>
+    <div id="dash-convoy-body"><div role="status" aria-label="Memuat konvoi"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel skel-p" style="width:50%"></div></div></div>
   </div>
   <div class="panel">
     <h3>💪 LATIHAN</h3>
@@ -1261,11 +1261,11 @@ ROUTES.dashboard = async () => {
   </div>
   <div class="panel" id="dash-missions">
     <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
-    <p class="muted">Memuat…</p>
+    <div role="status" aria-label="Memuat misi harian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div></div>
   </div>
   ${kronikHidden ? '' : `<div class="panel" id="kronik-card">
     <div class="panel-head"><h3>📖 KRONIKMU</h3></div>
-    <p class="muted">Memuat…</p>
+    <div role="status" aria-label="Memuat kronik"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel" style="height:10px"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-h" style="width:60%"></div></div>
   </div>`}
   <div class="panel"><h3>🤝 KOMUNITAS</h3>
     <p class="muted">Ngobrol dengan pemain lain, tanya jawab, dan kabar update game — gabung server Discord Parlementer.</p>

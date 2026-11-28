@@ -468,6 +468,29 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
+- **Skeleton dashboard v5.7.8 (28 Nov 2026, Lane 3 — Sofia Müller, poles
+  berkelanjutan; antrean Lane 3 kosong):** delapan panel dashboard yang
+  tadinya "Memuat…" polos kini skeleton shimmer mengikuti bentuk kartu
+  aslinya — 5 ubin makanan (`.skel-tile`, 96px), 8 ubin peta (`.skel-map`,
+  52px), 4 sel angka dunia (`.stat-cell` berisi 3 blok `.skel`), kartu
+  wilayah, 3 kartu inventaris (`.skel-inv`, 78px), konvoi, 3 baris misi
+  (`.skel-bar`, 8px), kronik. Teks "Memuat…" tidak hilang: tetap ada di
+  tiap panel sebagai `.visually-hidden` (utilitas baru: absolute 1px +
+  clip) supaya pembaca layar + tes progresif tetap membacanya; 4 panel
+  non-grid memakai `role="status"` + `aria-label`. Shimmer memakai
+  animasi skeleton halaman yang sama (`skel-shimmer` 1.2s), diam bila
+  `prefers-reduced-motion`. Skeleton hilang total begitu data tiba —
+  tile skeleton BUKAN `.food-card`/`.map-tile` jadi tidak pernah dihitung
+  sebagai konten. Satu-satunya "Memuat…" polos yang tersisa adalah panel
+  peta halaman #/map (di luar dashboard, sengaja tidak disentuh batch
+  ini). Referensi (bukan karangan): https://www.frontendhelpers.com/css-skeleton-loader
+  dan https://www.fatcowwebdesign.com/how-to-design-a-skeleton-loading-screen-css-techniques-and-ux-best-practices/.
+  Murni visual — tidak mengubah aturan main. Tanpa migrasi skema (tetap
+  31). Dicek `test/skeleton-dom.js` (51 cek baru: CSS, statis app.js,
+  live tahan-API + lepas-API) + modal-dom 155/155 + backgrounds-dom 53/53.
+  PERHATIAN VERSI: branch ini klaim 5.7.8 dari master v5.7.7, tapi master
+  sudah v5.7.12 saat push (v5.7.8–v5.7.12 sudah terpakai) — parent HARUS
+  menomori ulang saat merge.
 - **Kartu lowongan beranimasi + meter kursi v5.7.7 (28 Nov 2026, Lane 11 —
   Lucia Fernández, poles berkelanjutan; antrean Lane 11 kosong):** kartu
   lowongan di halaman Pekerjaan masuk berurutan (stagger 50 ms/kartu,
