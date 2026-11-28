@@ -603,11 +603,11 @@ const NAV = [
   ]},
   { group: 'DUNIA', items: [
     ['map', 'Peta', '🗺'], ['regions', 'Wilayah', '📍'],
-    ['country', 'Negara', '🏛'], ['stats', 'Statistik', '📊'],
+    ['country', 'Negara', '🌍'], ['stats', 'Statistik', '📊'],
   ]},
   { group: 'EKONOMI', items: [
     ['market', 'Pasar', '🏪'], ['global', 'Pasar Global', '🌐'], ['fx', 'Valas', '⇄'],
-    ['jobs', 'Pekerjaan', '💼'], ['companies', 'Perusahaan', '🏭'], ['contracts', 'Kontrak', '📜'],
+    ['jobs', 'Pekerjaan', '💼'], ['companies', 'Perusahaan', '🏭'], ['contracts', 'Riwayat Dagang', '🧾'],
     ['ads', 'Nonton Iklan', '🎬'], ['share', 'Bagikan Link', '🔗'],
   ]},
   { group: 'KOMUNITAS', items: [
@@ -623,7 +623,7 @@ const NAV = [
     ['military', 'Militer', '⚔️'], ['war', 'Perang Tanah Air', '🛡️'], ['war-world', 'Perang Dunia', '🔥'],
   ]},
   { group: 'BANTUAN', items: [
-    ['help', 'Meja Bantuan', '🎧'], ['contact', 'Kontak', '✉️'],
+    ['help', 'Meja Bantuan', '🎧'], ['contact', 'Kontak', '📞'],
     ['book', 'Buku', '📖'], ['shop', 'Toko', '💎'],
   ]},
 ];
@@ -1011,7 +1011,9 @@ function route() {
   $$('#drawer-nav .nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
   // Bottom navigation HP: tab aktif mengikuti route yang sama.
   $$('#bottom-nav .bottom-nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
-  const fn = ROUTES[slug] || ROUTES.dashboard;
+  // v6.0.0 (Squad F): slug tak dikenal TIDAK LAGI diam-diam jadi
+  // dashboard — tampilkan halaman 404 yang jelas + pilihan tujuan.
+  const fn = ROUTES[slug] || (() => ROUTES.notfound(slug));
   // v5.7.4: ganti latar kontekstual tiap pindah halaman.
   applyPageBg(slug);
   // Skeleton loading (Tahap 3, §7): ganti "Memuat…" polos dengan shimmer
@@ -1035,6 +1037,19 @@ function route() {
       <button class="btn-gold" data-reload="1">Muat Ulang</button></div>`;
   });
 }
+// ---------- HALAMAN 404 ----------
+// v6.0.0 (Squad F): slug tak dikenal tidak lagi diam-diam jadi dashboard.
+ROUTES.notfound = async (slug) => {
+  $('#page').innerHTML = page('HALAMAN TIDAK DITEMUKAN', '', `
+  <div class="panel"><div class="empty"><div class="big-ico">🧭</div>
+  <h3>Halaman "#/${esc(slug || '')}" tidak ditemukan</h3>
+  <p class="muted">Tautan ini mungkin sudah berubah atau salah ketik. Pilih tujuanmu:</p>
+  <div class="row" style="justify-content:center">
+    <button class="btn-gold" type="button" data-goto="#/dashboard">🏠 Kembali ke Dashboard</button>
+    <button class="btn-ghost" type="button" data-goto="#/book">📖 Buka Buku Panduan</button>
+  </div></div></div>`);
+};
+
 // ---------- HALAMAN BANNED + BANDING ----------
 async function renderBannedPage() {
   const u = ME.user;
@@ -1133,12 +1148,24 @@ const CHRONICLE_QUOTES = {
 const TASK_HINTS = {
   claim: 'Tekan peti yang bersinar di tab kecil di bawah header, kiri atas. Peti terisi sekali sehari.',
   job: 'Buka halaman Pekerjaan dari menu dan ambil lowongan yang tersedia di wilayahmu.',
-  shift: 'Kerjakan satu giliran di pekerjaanmu — butuh 100 energi.',
+  shift: 'Kerjakan satu shift penuh di pekerjaanmu — butuh 100 energi penuh. Shift sebagian tetap memberi XP dan gaji sebanding, tapi TIDAK menyelesaikan tugas ini.',
   train: 'Latih satu atribut di bawah ini — biayanya beberapa emas.',
   eat: 'Ketuk salah satu kartu MAKANAN di bawah untuk mengisi energi.',
   map: 'Buka Peta Dunia dari menu dan lihat wilayah-wilayah yang ada.',
   market: 'Buka Pasar Lokal dari menu dan lihat-lihat barang yang dijual.',
   country: 'Buka halaman Negara dari menu.',
+  travel: 'Buka Peta Dunia, pilih wilayah lain, lalu tekan BEPERGIAN (butuh 1 Tiket, perjalanan beberapa menit).',
+  buy: 'Beli satu barang apa pun di Pasar Lokal atau Pasar Global.',
+  sell: 'Pasang satu penawaran jual di Pasar Lokal — barangmu sendiri, harga bebas.',
+  chat5: 'Tulis 5 pesan obrolan (masing-masing minimal 3 kata, jeda 30 detik dihitung).',
+  company: 'Dirikan perusahaanmu sendiri — butuh 100 emas (kumpulkan dari misi, pasokan harian, dan jualan).',
+  fx: 'Buka halaman Valas: cetak Rupiah dari emas, atau pasang satu penawaran jual/beli emas.',
+  level5: 'Naik ke Level 5 lewat XP: shift, latihan, misi harian, dan pasokan harian.',
+  party: 'Gabung partai yang terbuka, atau dirikan partaimu sendiri (Level 10 + 50 emas). Bila partaimu memakai pendaftaran, lamaran berstatus "Menunggu" sampai ketua/sekretaris menyetujui.',
+  law: 'Usulkan undang-undang di halaman Parlemen (butuh kursi parlemen — gabung partai dulu).',
+  vote: 'Ikut memilih saat ada pemilu atau voting undang-undang di halaman Parlemen / Pemilu.',
+  attack: 'Serang dari garis depan saat ada perang aktif — harus berada di wilayah perang, butuh 10–50 energi + 1 senjata.',
+  article: 'Dirikan koran (5 emas), lalu tulis dan terbitkan satu artikel di halaman Pers.',
 };
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 
@@ -1192,9 +1219,9 @@ ROUTES.dashboard = async () => {
       : `<p class="muted small" style="margin:6px 0">Baru main? Ikuti 3 langkah ini — tidak perlu scroll ke bawah.</p>
     <p class="muted small" style="margin:6px 0 4px"><span id="starter-progress-label">${starterDoneCount} dari 3 langkah selesai</span></p>
     <div class="bar gold starter-progress" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${starterDoneCount}" aria-label="Progres langkah awal"><i id="starter-progress-fill" style="width:${starterPct}%"></i></div>
-    <div class="kv"><span class="k">${stepWorkDone ? '✅' : '⬜'} <b>1. Kerja</b> — lamar pekerjaan ADMIN di menu Pekerjaan, lalu tekan KERJAKAN SATU GILIRAN</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/jobs">Buka Pekerjaan ›</button></span></div>
-    <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> <b>2. Beli roti &amp; makan</b> — beli Makanan di Pasar Global, makan biar energi penuh</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/market">Buka Pasar ›</button></span></div>
-    <div class="kv"><span class="k">${stepPartyDone ? '✅' : '⬜'} <b>3. Gabung partai</b> — atau pindah wilayah lewat Peta</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parties">Buka Partai ›</button></span></div>`}
+    <div class="kv"><span class="k">${stepWorkDone ? '✅' : '⬜'} <b>1. Kerja</b> — lamar pekerjaan ADMIN di menu Pekerjaan, lalu tekan KERJAKAN SEMUA ENERGI</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/jobs">Buka Pekerjaan ›</button></span></div>
+    <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> <b>2. Makan roti</b> — kamu sudah punya 3 roti starter di inventaris; ketuk kartu MAKANAN di bawah untuk makan (beli lagi di Pasar Global bila habis)</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/inventory">Lihat Makanan ›</button></span></div>
+    <div class="kv"><span class="k">${stepPartyDone ? '✅' : '⬜'} <b>3. Gabung partai</b> — bila partaimu memakai pendaftaran, lamaran berstatus "Menunggu" sampai ketua/sekretaris menyetujui; langkah ini tercentang setelah kamu diterima (pindah wilayah tidak mencentang langkah ini)</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parties">Buka Partai ›</button></span></div>`}
     ${ME.parliamentOpen
       ? '<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen sudah dibuka — buka halaman Parlemen untuk ikut memilih UU.</p>'
       : `<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen dibuka ${fmtCountdown(Number(ME.parliamentOpensAt) - Date.now())} lagi — sambil menunggu, naikkan level, kerja, dan gabung partai.</p>`}
@@ -1249,6 +1276,54 @@ ROUTES.dashboard = async () => {
       <div class="kv"><span class="k">Rupiah</span><span class="v">${fmtRp(c.usd)}</span></div>
     </div>
   </div>
+  ${ME.job ? `<div class="panel" id="dash-shift">
+    <div class="panel-head"><h3>💼 PEKERJAAN</h3><button class="btn-text gold" type="button" data-goto="#/jobs">LIHAT ›</button></div>
+    <div class="kv"><span class="k">${esc(ME.job.title)} · ${esc(ME.job.company_name || 'ADMIN')}</span><span class="v gold-text">${payLabel(ME.job)}</span></div>
+    <p class="muted small">Satu tekan memakai SEMUA energimu sekaligus — shift demi shift sampai habis.</p>
+    ${doubleXpChip()}
+    <button class="btn-gold" id="btn-dash-shift" type="button" ${c.energy <= 0 ? 'disabled' : ''}>KERJAKAN SEMUA ENERGI (${c.energy} ⚡)</button>
+  </div>` : ''}
+  <div class="panel" id="dash-missions">
+    <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
+    <p class="muted">Memuat…</p>
+  </div>
+  ${kronikHidden ? '' : `<div class="panel" id="kronik-card">
+    <div class="panel-head"><h3>📖 KRONIKMU</h3></div>
+    <p class="muted">Memuat…</p>
+  </div>`}
+  <div class="panel">
+    <h3>💪 LATIHAN</h3>
+    ${[['str', 'strength', 'Kekuatan', c.attr_str, 'Kerusakan perang'], ['edu', 'strategy', 'Pendidikan', c.attr_edu, 'Latihan lebih cepat (−5% jeda/level, maks −50%)'], ['eco', 'charisma', 'Ekonomi', c.attr_eco, 'Gaji shift lebih besar (+3%/level)']].map(([k, serverKey, label, lv, desc]) => {
+      // Jeda latihan (2 menit × level, dikurangi Pendidikan): tombol
+      // nonaktif + hitung mundur selagi atribut ini jeda; atribut lain
+      // tetap bisa dilatih.
+      const cd = c.trainCooldowns?.[serverKey];
+      const cooling = cd && cd.remainingMs > 0;
+      return `<div class="kv"><span class="k">${label} · LV ${lv}<br><small class="muted">${desc}</small></span>
+      <span class="v"><button class="btn-gold btn-sm" data-train="${k}" ${cooling ? 'disabled' : ''}>${cooling ? `Latih lagi dalam ${fmtCooldown(cd.remainingMs)}` : `LATIH · ${c.trainCosts?.[serverKey] ?? lv + 1} emas`}</button></span></div>`;
+    }).join('')}
+  </div>
+  <div class="panel" id="dash-region">
+    <h3>📍 WILAYAHKU</h3>
+    <div id="dash-region-body"><p class="muted small">Memuat…</p></div>
+  </div>
+  <div class="panel" id="dash-map">
+    <div class="panel-head"><h3>🗺️ PETA LANGSUNG</h3><button class="btn-text gold" type="button" data-goto="#/map">BUKA PETA ›</button></div>
+    <div class="map-tiles" id="dash-map-tiles"><p class="muted small">Memuat…</p></div>
+  </div>
+  <div class="panel" id="dash-numbers">
+    <h3>🌍 DUNIA HARI INI</h3>
+    <div class="stat-grid" id="dash-numbers-grid"><div class="stat-cell"><div class="stat-label">Memuat…</div><div class="stat-num">—</div></div></div>
+  </div>
+  <div class="panel" id="dash-inv">
+    <h3>📦 INVENTARIS</h3>
+    <div class="inv-grid" id="dash-inv-grid"><p class="muted small">Memuat…</p></div>
+    <p class="muted small" style="margin-top:8px">Sisa roti hari ini: ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10} · <button class="btn-text gold" type="button" data-goto="#/inventory" style="padding:0">Lihat Semua ›</button></p>
+  </div>
+  <div class="panel" id="dash-convoy">
+    <div class="panel-head"><h3>🚚 KONVOI</h3><button class="btn-text gold" type="button" data-goto="#/convoy">KELOLA ›</button></div>
+    <div id="dash-convoy-body"><p class="muted small">Memuat…</p></div>
+  </div>
   ${ME.credit ? `<div class="panel" id="dash-credit">
     <div class="panel-head"><h3>⭐ SKOR KREDIT</h3><span class="chip" style="color:${ME.credit.color}"><b>${ME.credit.score}/100 · ${esc(ME.credit.label)}</b></span></div>
     <p class="muted small">Skor turun −10 tiap ada laporan tentangmu yang terbukti benar. Pulih +1 setiap hari.</p>
@@ -1256,13 +1331,6 @@ ROUTES.dashboard = async () => {
       ? `<p class="small" style="color:#f85149">⛔ Saat ini dibatasi: ${ME.credit.restrictions.map((x) => `${esc(x.label)} (butuh ${x.min})`).join(' · ')}</p>`
       : '<p class="small" style="color:#3fb950">✅ Tidak ada batasan — semua fitur terbuka.</p>'}
     <p class="muted small">Batasan: pers &lt;80 · partai &lt;60 · pasar &lt;40 · chat &lt;20 · skor 0 = banned.</p>
-  </div>` : ''}
-  ${ME.job ? `<div class="panel" id="dash-shift">
-    <div class="panel-head"><h3>💼 PEKERJAAN</h3><button class="btn-text gold" type="button" data-goto="#/jobs">LIHAT ›</button></div>
-    <div class="kv"><span class="k">${esc(ME.job.title)} · ${esc(ME.job.company_name || 'ADMIN')}</span><span class="v gold-text">${payLabel(ME.job)}</span></div>
-    <p class="muted small">Satu tekan memakai SEMUA energimu sekaligus — shift demi shift sampai habis.</p>
-    ${doubleXpChip()}
-    <button class="btn-gold" id="btn-dash-shift" type="button" ${c.energy <= 0 ? 'disabled' : ''}>KERJAKAN SEMUA ENERGI (${c.energy} ⚡)</button>
   </div>` : ''}
   <div class="panel" id="dash-ads">
     <div class="panel-head"><h3>🎬 NONTON IKLAN</h3><button class="btn-text gold" type="button" data-goto="#/ads">BUKA ›</button></div>
@@ -1278,47 +1346,6 @@ ROUTES.dashboard = async () => {
     <p class="muted small">Bagikan link pribadimu ke siapa pun — tiap klik unik dapat +10 emas (maks 200 emas/hari). Tanpa perlu login untuk yang mengklik.</p>
     <button class="btn-gold" type="button" data-goto="#/share">SALIN LINK ›</button>
   </div>
-  <div class="panel" id="dash-map">
-    <div class="panel-head"><h3>🗺️ PETA LANGSUNG</h3><button class="btn-text gold" type="button" data-goto="#/map">BUKA PETA ›</button></div>
-    <div class="map-tiles" id="dash-map-tiles"><p class="muted small">Memuat…</p></div>
-  </div>
-  <div class="panel" id="dash-numbers">
-    <h3>🌍 DUNIA HARI INI</h3>
-    <div class="stat-grid" id="dash-numbers-grid"><div class="stat-cell"><div class="stat-label">Memuat…</div><div class="stat-num">—</div></div></div>
-  </div>
-  <div class="panel" id="dash-region">
-    <h3>📍 WILAYAHKU</h3>
-    <div id="dash-region-body"><p class="muted small">Memuat…</p></div>
-  </div>
-  <div class="panel" id="dash-inv">
-    <h3>📦 INVENTARIS</h3>
-    <div class="inv-grid" id="dash-inv-grid"><p class="muted small">Memuat…</p></div>
-    <p class="muted small" style="margin-top:8px">Sisa roti hari ini: ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10} · <button class="btn-text gold" type="button" data-goto="#/inventory" style="padding:0">Lihat Semua ›</button></p>
-  </div>
-  <div class="panel" id="dash-convoy">
-    <div class="panel-head"><h3>🚚 KONVOI</h3><button class="btn-text gold" type="button" data-goto="#/convoy">KELOLA ›</button></div>
-    <div id="dash-convoy-body"><p class="muted small">Memuat…</p></div>
-  </div>
-  <div class="panel">
-    <h3>💪 LATIHAN</h3>
-    ${[['str', 'strength', 'Kekuatan', c.attr_str, 'Kerusakan perang'], ['edu', 'strategy', 'Pendidikan', c.attr_edu, 'Latihan lebih cepat (−5% jeda/level, maks −50%)'], ['eco', 'charisma', 'Ekonomi', c.attr_eco, 'Gaji shift lebih besar (+3%/level)']].map(([k, serverKey, label, lv, desc]) => {
-      // Jeda latihan (2 menit × level, dikurangi Pendidikan): tombol
-      // nonaktif + hitung mundur selagi atribut ini jeda; atribut lain
-      // tetap bisa dilatih.
-      const cd = c.trainCooldowns?.[serverKey];
-      const cooling = cd && cd.remainingMs > 0;
-      return `<div class="kv"><span class="k">${label} · LV ${lv}<br><small class="muted">${desc}</small></span>
-      <span class="v"><button class="btn-gold btn-sm" data-train="${k}" ${cooling ? 'disabled' : ''}>${cooling ? `Latih lagi dalam ${fmtCooldown(cd.remainingMs)}` : `LATIH · ${c.trainCosts?.[serverKey] ?? lv + 1} emas`}</button></span></div>`;
-    }).join('')}
-  </div>
-  <div class="panel" id="dash-missions">
-    <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
-    <p class="muted">Memuat…</p>
-  </div>
-  ${kronikHidden ? '' : `<div class="panel" id="kronik-card">
-    <div class="panel-head"><h3>📖 KRONIKMU</h3></div>
-    <p class="muted">Memuat…</p>
-  </div>`}
   <div class="panel"><h3>🤝 KOMUNITAS</h3>
     <p class="muted">Ngobrol dengan pemain lain, tanya jawab, dan kabar update game — gabung server Discord Parlementer.</p>
     <a class="btn-gold" href="${DISCORD_URL}" target="_blank" rel="noopener noreferrer">🎮 Gabung Discord Parlementer</a>
@@ -1361,17 +1388,22 @@ ROUTES.dashboard = async () => {
   const fillChronicle = kronikHidden ? Promise.resolve() : api('/api/chronicle').then((ch) => {
     const el = $('#kronik-card');
     if (!el) return;
-    const ch1 = ch.chapters[0];
+    // v6.0.0 (Squad F): tugas pertama dicari di SEMUA babak, bukan cuma
+    // Babak I — pemain yang sudah menyelesaikan Babak I langsung diarahkan
+    // ke tugas Babak II–V beserta petunjuknya (TASK_HINTS kini lengkap
+    // untuk semua babak).
+    const activeChapter = ch.chapters.find((cc) => cc.tasks.some((t) => !t.done)) || ch.chapters[0];
+    const activeIdx = Math.max(0, ch.chapters.indexOf(activeChapter));
     const totalDone = ch.chapters.reduce((s, x) => s + x.done, 0);
     const totalTasks = ch.chapters.reduce((s, x) => s + x.total, 0);
-    const firstTodo = ch1.tasks.find((t) => !t.done);
+    const firstTodo = activeChapter.tasks.find((t) => !t.done);
     el.innerHTML = `
     <div class="panel-head"><h3>📖 KRONIKMU</h3><span class="chip">${totalDone}/${totalTasks}</span></div>
-    <p class="kronik-sub">Babak I · ${esc(ch1.title)}</p>
+    <p class="kronik-sub">Babak ${ROMAN[activeIdx] || activeChapter.chapter} · ${esc(activeChapter.title)}</p>
     <div class="seg-bar" role="img" aria-label="Progres ${totalDone} dari ${totalTasks} tugas">${Array.from({ length: totalTasks }, (_, i) => `<i class="${i < totalDone ? 'on' : ''}"></i>`).join('')}</div>
-    <div class="quote">${esc(CHRONICLE_QUOTES[1])}</div>
+    <div class="quote">${esc(CHRONICLE_QUOTES[activeChapter.chapter] || '')}</div>
     <p class="lbl-gold">TUGASMU</p>
-    <h4 class="task-big">${firstTodo ? esc(firstTodo.label) : 'Semua tugas Babak I selesai!'}</h4>
+    <h4 class="task-big">${firstTodo ? esc(firstTodo.label) : 'Semua tugas selesai!'}</h4>
     <p class="muted">${firstTodo ? esc(TASK_HINTS[firstTodo.key] || '') : 'Klaim hadiah babakmu di bawah.'}</p>
     <div class="kronik-actions">
       <button class="btn-text gold" type="button" data-goto="#/chronicle">📖 BACA BABAK INI LAGI</button>
@@ -1385,7 +1417,7 @@ ROUTES.dashboard = async () => {
         <span class="chev">${idx === 0 ? '▲' : '▼'}</span>
       </button>
       <div class="chapter-body" ${idx === 0 ? '' : 'hidden'}>
-        ${cc.tasks.map((t) => `<div class="task-row ${t.done ? 'done' : ''} ${!t.done && cc.chapter === 1 && firstTodo && t.key === firstTodo.key ? 'active' : ''}"><span class="task-dot"></span><span>${esc(t.label)}</span></div>`).join('')}
+        ${cc.tasks.map((t) => `<div class="task-row ${t.done ? 'done' : ''} ${!t.done && cc.chapter === activeChapter.chapter && firstTodo && t.key === firstTodo.key ? 'active' : ''}"><span class="task-dot"></span><span>${esc(t.label)}</span></div>`).join('')}
         ${cc.done === cc.total && !cc.claimed ? `<button class="btn-gold btn-sm" data-chronicle="${cc.chapter}">KLAIM +${cc.reward} EMAS</button>` : cc.claimed ? '<p class="teal-text small">✓ Hadiah sudah diklaim.</p>' : ''}
       </div>
     </div>`).join('')}`;
@@ -1517,6 +1549,11 @@ ROUTES.dashboard = async () => {
   await Promise.allSettled([fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy]);
 };
 
+// Alias pendek '#/dash' → dashboard (dipakai tes modal-dom + tautan
+// lama) — BUKAN fallback umum: slug lain yang tak dikenal tetap 404.
+// Ditaruh SETELAH ROUTES.dashboard didefinisikan (load order).
+ROUTES.dash = ROUTES.dashboard;
+
 ROUTES.chronicle = async () => {
   const ch = await api('/api/chronicle');
   $('#page').innerHTML = page('KRONIKMU', 'Ikuti babak demi babak, kumpulkan hadiah emas.', ch.chapters.map((c, idx) => `
@@ -1524,7 +1561,7 @@ ROUTES.chronicle = async () => {
       <div class="panel-head"><h3>📖 Babak ${ROMAN[idx] || c.chapter} — ${esc(c.title)}</h3><span class="chip">${c.done}/${c.total} · +${c.reward} emas</span></div>
       <div class="quote">${esc(CHRONICLE_QUOTES[c.chapter] || '')}</div>
       <div class="seg-bar" role="img" aria-label="Progres ${c.done} dari ${c.total} tugas">${Array.from({ length: c.total }, (_, i) => `<i class="${i < c.done ? 'on' : ''}"></i>`).join('')}</div>
-      ${c.tasks.map((t) => `<div class="task-row ${t.done ? 'done' : ''}"><span class="task-dot"></span><span>${esc(t.label)}</span></div>`).join('')}
+      ${c.tasks.map((t) => `<div class="task-row ${t.done ? 'done' : ''}"><span class="task-dot"></span><span>${esc(t.label)}${TASK_HINTS[t.key] ? `<br><small class="muted">${esc(TASK_HINTS[t.key])}</small>` : ''}</span></div>`).join('')}
       ${c.done === c.total && !c.claimed ? `<button class="btn-gold" data-chronicle="${c.chapter}">KLAIM +${c.reward} EMAS</button>` : c.claimed ? '<p class="teal-text small">✓ Hadiah sudah diklaim.</p>' : ''}
     </div>`).join(''));
   $$('[data-chronicle]').forEach((b) => b.onclick = async () => {
@@ -2731,7 +2768,7 @@ ROUTES.fx = async () => {
     <p class="muted small">Berlaku 72 jam. 1 penawaran terbuka per arah. Dana dikunci sampai penawaran diambil/dibatalkan.</p>
     <div class="row">
       <label>ARAH<select id="fx-dir"><option value="sell">Jual Emas (terima Rupiah)</option><option value="buy">Beli Emas (bayar Rupiah)</option></select></label>
-      <label>HARGA / EMAS (Rp)<input id="fx-price" type="number" step="0.01" placeholder="cth: 378.810"></label>
+      <label>HARGA / EMAS (Rp)<input id="fx-price" type="number" step="0.01" placeholder="cth: 150.000"></label>
       <label>JUMLAH EMAS<input id="fx-qty" type="number" step="0.01" placeholder="cth: 10"></label>
     </div>
     <button class="btn-gold" id="btn-fx-offer">PASANG PENAWARAN</button>
@@ -2783,13 +2820,18 @@ const payLabel = (j) => j.salary_type === 'goods'
 // memakai note server (sudah berisi info energi + hadiah bila shift
 // sebagian); gaji tetap hanya perlu net/pajak.
 async function doShift() {
+  // v6.0.0 (Squad F): tugas Kronik 'shift' HANYA selesai bila shift PENUH
+  // (100 energi) — pemain yang shift dengan energi kurang perlu tahu
+  // kenapa tugasnya tidak centang, jadi toast-nya menjelaskan.
+  const energyBefore = ME?.citizen?.energy || 0;
   try {
     const r = await post('/api/jobs/shift');
     // Konversi Google Ads (v5.3.0): 'mulai_bermain' tepat sekali, saat
     // shift PERTAMA selesai (server menandai firstShift).
     if (r.firstShift) fireConversionEvent('mulai_bermain');
     const xpNote = r.xpGained ? ` +${r.xpGained} XP${r.doubleXp ? ' (×2 jam ganda!)' : ''}` : '';
-    toast(r.goods ? `Shift selesai! ${r.note}${xpNote}` : `Shift selesai!${r.note ? ' ' + r.note : ''} Gaji bersih ${fmtRp(r.net)} (pajak ${fmtRp(r.tax)}).${xpNote}`);
+    const kronikNote = energyBefore < 100 ? ' Catatan: tugas Kronik "shift" butuh 100 energi penuh — makan roti dulu sebelum shift.' : '';
+    toast((r.goods ? `Shift selesai! ${r.note}${xpNote}` : `Shift selesai!${r.note ? ' ' + r.note : ''} Gaji bersih ${fmtRp(r.net)} (pajak ${fmtRp(r.tax)}).${xpNote}`) + kronikNote);
     await refreshMe(); route();
   } catch (e) { toast(e.message); }
 }
@@ -3099,6 +3141,11 @@ ROUTES.map = async () => {
     return [s[0] / poly.length, s[1] / poly.length];
   };
   // Label nama negara (satu per negara, di tengah wilayah-wilayahnya).
+  // v6.0.0 (Squad F): negara yang BELUM DINAMAI tidak diberi label —
+  // keempat negara tanpa nama itu menumpuk jadi teks "BELUM DINAMAI"
+  // yang sama di titik-titik berdekatan dan tidak memberi info apa pun
+  // (warnanya sudah membedakan pemilik wilayah). Nama yang sama persis
+  // juga hanya dilabel sekali (dedupe).
   const countryGroups = new Map();
   data.regions.forEach((r) => {
     if (!r.country_id) return;
@@ -3107,7 +3154,15 @@ ROUTES.map = async () => {
     if (shape) g.pts.push(centroid(shape.poly));
     countryGroups.set(r.country_id, g);
   });
-  const countryLabels = [...countryGroups.values()].map((g) => {
+  const seenCountryNames = new Set();
+  const countryLabels = [...countryGroups.values()].filter((g) => {
+    const name = (g.name || '').trim();
+    if (!name || name.toLowerCase() === 'belum dinamai') return false;
+    const key = name.toLowerCase();
+    if (seenCountryNames.has(key)) return false;
+    seenCountryNames.add(key);
+    return true;
+  }).map((g) => {
     const [cx, cy] = [g.pts.reduce((s, p) => s + p[0], 0) / g.pts.length, g.pts.reduce((s, p) => s + p[1], 0) / g.pts.length];
     return `<text class="map-country-label" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}">${esc(g.name.toUpperCase())}</text>`;
   }).join('');
@@ -3298,8 +3353,8 @@ ROUTES.regions = async (id) => {
         <button class="btn-gold" data-goto="#/war/${d.war.id}">Buka Front Perang</button>`
         : r.occupied_by ? `<p>Dukungan saat ini: <b>${r.rebellion}/5</b></p>
         <p class="muted small">Menang = wilayah ini dibebaskan ke negara asalnya.</p>
-        <button class="btn-gold" id="btn-rebel" ${d.mySupport ? 'disabled' : ''}>${d.mySupport ? '✓ Sudah Mendukung' : 'DUKUNG PEMBERONTAKAN · 50 emas hangus'}</button>`
-        : `<p class="muted">Pemberontakan hanya bisa dimulai di wilayah yang dijajah negara lain. Wilayah ini ${!r.country_id ? 'merdeka — tidak ada yang dilawan' : r.controller === 'pemberontak' ? 'sudah dikuasai pemberontak' : 'bernegara dan damai'}.</p>`}
+        <button class="btn-gold" id="btn-rebel" ${d.mySupport ? 'disabled' : ''}>${d.mySupport ? '✓ Sudah Mendukung' : 'DUKUNG PEMBERONTAKAN · ' + (r.name === 'Jakarta' ? 100 : 50) + ' emas hangus'}</button>`
+        : `<p class="muted">Pemberontakan hanya bisa dimulai di wilayah yang dijajah negara lain. Wilayah ini ${!r.country_id ? 'belum bernegara — tidak ada yang dilawan' : r.controller === 'pemberontak' ? 'sudah dikuasai pemberontak' : 'bernegara dan damai'}.</p>`}
     </div>`);
     $('#btn-travel')?.addEventListener('click', async () => {
       try { const res = await post('/api/regions/travel', { region_id: r.id }); toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.`); await refreshMe(); route(); }
@@ -3320,6 +3375,9 @@ ROUTES.regions = async (id) => {
   }
   return ROUTES.map();
 };
+// Alias bentuk tunggal '#/region/<id>' → detail wilayah (dipakai tes
+// profile-admin-dom; sama seperti alias '#/dash' — bukan fallback umum).
+ROUTES.region = ROUTES.regions;
 
 // ---------- NEGARA ----------
 // Dua keadaan (redesain dunia 27 Nov 2026): bernegara (tampilkan negaraku
@@ -3576,7 +3634,7 @@ ROUTES.stats = async () => {
       ${cell('🏗️ Bangunan Berdiri', fmt(w.buildings), 'konvoi aktif')}
       ${cell('📰 Artikel Terbit', fmt(w.articles), `dari ${fmt(w.newspapers)} surat kabar`)}
       ${cell('🗞️ Surat Kabar', fmt(w.newspapers), 'koran terdaftar')}
-      ${cell('🤝 Kontrak Disepakati', fmt(w.contracts), 'transaksi pasar')}
+      ${cell('🤝 Transaksi Dagang', fmt(w.contracts), 'transaksi pasar')}
     </div>
     <div class="stat-grid" style="margin-top:12px">
       ${cell('🚩 Partai', fmt(w.parties), 'partai terdaftar')}
@@ -3615,18 +3673,21 @@ ROUTES.stats = async () => {
   });
 };
 
-// ---------- KONTRAK ----------
+// ---------- RIWAYAT DAGANG ----------
+// v6.0.0 (Squad F): dulu bernama "Kontrak" — padahal isinya hanya riwayat
+// transaksi pasar, tidak ada objek/API kontrak. Rename tampilan saja;
+// route #/contracts + API tidak berubah.
 ROUTES.contracts = async () => {
   const local = await api('/api/market?scope=local');
   const glob = await api('/api/market?scope=global');
   const all = [...local.recentTx.map((t) => ({ ...t, scope: 'Lokal' })), ...glob.recentTx.map((t) => ({ ...t, scope: 'Global' }))]
     .sort((a, b) => b.created_at - a.created_at);
-  $('#page').innerHTML = page('KONTRAK', 'Catatan perdagangan yang sudah terjadi — kontrak dagang antar warga.', `
-  <div class="panel"><h3>📜 KONTRAK PERDAGANGAN</h3>
-    <p class="muted small">Setiap pembelian di pasar tercatat sebagai kontrak dagang. Kontrak baru dibuat otomatis saat ada transaksi.</p>
+  $('#page').innerHTML = page('RIWAYAT DAGANG', 'Catatan perdagangan yang sudah terjadi — riwayat transaksi antar warga.', `
+  <div class="panel"><h3>🧾 RIWAYAT DAGANG</h3>
+    <p class="muted small">Setiap pembelian di pasar tercatat di sini. Ini hanya riwayat transaksi — tidak ada kontrak yang mengikat.</p>
     ${all.length ? all.map((t) => `<div class="kv"><span class="k">${esc(t.commodity_name)} T${t.tier} ×${t.qty} <span class="chip">${t.scope}</span></span>
       <span class="v">${t.scope === 'Global' ? fmt(t.total, 2) + ' emas' : fmtRp(t.total)} · ${ago(t.created_at)}</span></div>`).join('')
-      : emptyState('📜', 'Belum ada kontrak', 'Pasar masih kosong. Jadilah yang pertama berdagang!')}
+      : emptyState('🧾', 'Belum ada transaksi', 'Pasar masih kosong. Jadilah yang pertama berdagang!')}
   </div>`);
 };
 
@@ -4710,9 +4771,9 @@ ROUTES.chat = async (sub) => {
   </div>
   ${room === 'global' ? `<details class="panel chat-faq" open style="margin-top:10px"><summary style="cursor:pointer"><b>❓ PERTANYAAN YANG SERING DITANYA</b> <span class="muted small">— klik untuk buka/tutup</span></summary>
     <div class="small" style="margin-top:8px">
-    <p><b>Baru main, harus ngapain dulu?</b><br>1) Lamar pekerjaan ADMIN di menu Pekerjaan → 2) tekan KERJAKAN SATU GILIRAN → 3) beli Makanan (roti) di Pasar Global lalu makan → 4) gabung partai di menu Partai. Panduan lengkap: tombol 📖 CARA MAIN di atas dashboard.</p>
+    <p><b>Baru main, harus ngapain dulu?</b><br>1) Lamar pekerjaan ADMIN di menu Pekerjaan → 2) tekan KERJAKAN SEMUA ENERGI → 3) makan roti startermu (3 roti sudah ada di inventaris) → 4) gabung partai di menu Partai. Panduan lengkap: tombol 📖 CARA MAIN di atas dashboard.</p>
     <p><b>Beli roti di mana?</b><br>Pasar Global → cari Makanan → beli → makan dari Inventaris (atau kartu MAKANAN di dashboard). Jatah roti harian 10 (Premium 25).</p>
-    <p><b>Cara kerja / shift gimana?</b><br>Lamar pekerjaan dulu (Kantor Ketenagakerjaan), lalu tekan KERJAKAN SATU GILIRAN — 100 energi = 1 shift penuh. Shift ADMIN dibayar bahan mentah (bukan Rupiah); shift perusahaan dibayar Rupiah dari uang pemilik perusahaan.</p>
+    <p><b>Cara kerja / shift gimana?</b><br>Lamar pekerjaan dulu (Kantor Ketenagakerjaan), lalu tekan KERJAKAN SEMUA ENERGI — 100 energi = 1 shift penuh. Energi di bawah 100 tetap bisa shift (gaji + XP sebanding), tapi tugas Kronik "shift" butuh 100 energi penuh. Shift ADMIN dibayar bahan mentah (bukan Rupiah); shift perusahaan dibayar Rupiah dari uang pemilik perusahaan.</p>
     </div></details>` : ''}
   <h2 class="chat-title">${title}${room.startsWith('war_') ? '<span class="chat-live">● LANGSUNG</span>' : ''}</h2>
   <p class="page-sub">${esc(subLabel)}</p>
@@ -5211,7 +5272,7 @@ ROUTES.book = async () => {
   <div class="panel"><h3>🏛️ POLITIK</h3>
     <p>Dirikan partai (Level 10 + 50 emas). Menangkan pemilu parlemen untuk merebut 60 kursi (mayoritas 31). Presiden dipilih warga Level 5+ yang sudah 3 hari menjadi warga.</p></div>
   <div class="panel"><h3>⚔️ PERANG</h3>
-    <p>Dukung pemberontakan di wilayah (50 emas; 100 emas untuk ibu kota). 5 pendukung menyulut perang. Serang dari garis depan: harus berada di wilayah perang, butuh 10 energi + 1 senjata.</p></div>
+    <p>Dukung pemberontakan di wilayah (50 emas; 100 emas untuk ibu kota). 5 pendukung menyulut perang. Serang dari garis depan: harus berada di wilayah perang, butuh 10–50 energi + 1 senjata.</p></div>
   <div class="panel"><h3>📰 PERS</h3>
     <p>Dirikan koran (5 emas), tulis artikel, kumpulkan pembaca dan reaksi. Skor liga = 3 × reaksi bersih + penonton unik.</p></div>
   <div class="panel"><h3>📜 RIWAYAT UPDATE</h3>

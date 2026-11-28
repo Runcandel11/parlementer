@@ -114,6 +114,23 @@ label input, label select, label textarea { margin-top: 6px; text-transform: non
 .btn-danger { background: transparent; color: var(--danger); border: 1px solid #5a2326; border-radius: 8px; padding: 10px 14px; font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: .06em; }
 .btn-sm { padding: 7px 12px; font-size: 13px; }
 
+/* ---------- thumb-zone (v6.0.0, Squad F) ----------
+   Prinsip mobile 2026 (Wandr / Blue Feather / EJAW): target sentuh
+   minimal 44px supaya mudah ditekan jempol; aksi primer penuh lebar +
+   lebih tinggi dan duduk di bawah panelnya. Hanya menaikkan tinggi
+   minimum — tampilan desktop tidak berubah kecuali tombol yang memang
+   di bawah 44px. HUD sengaja TIDAK disentuh (ui-icons-dom mengunci
+   ukuran ikon HUD 38/36/32px). */
+.btn-gold, .btn-ghost, .btn-danger, .btn-buy { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.btn-sm { min-height: 44px; }
+.btn-text { min-height: 44px; display: inline-flex; align-items: center; }
+.tab { min-height: 44px; }
+.nav-item { min-height: 44px; }
+.food-card { min-height: 64px; }
+.map-tile { min-height: 44px; }
+/* Aksi primer: penuh lebar + lebih tinggi (jempol). */
+#btn-dash-shift, .btn-gold.big { width: 100%; min-height: 52px; font-size: 17px; }
+
 /* ---------- halaman login ---------- */
 .auth-view { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; position: relative; overflow: hidden;
   background: radial-gradient(1200px 600px at 50% -10%, #16233d 0%, var(--bg) 60%); }
@@ -225,9 +242,9 @@ a.btn-gold { display: inline-block; text-decoration: none; }
   }
   .bottom-nav-item {
     flex: 1; min-width: 0; display: flex; flex-direction: column;
-    align-items: center; gap: 2px; background: transparent; border: none;
+    align-items: center; justify-content: center; gap: 2px; background: transparent; border: none;
     color: var(--muted); font-family: 'Oswald', sans-serif; font-size: 11px;
-    letter-spacing: .04em; text-transform: uppercase; padding: 4px 0;
+    letter-spacing: .04em; text-transform: uppercase; padding: 4px 0; min-height: 48px;
   }
   .bottom-nav-item .bn-ico { font-size: 20px; line-height: 1; color: var(--gold); }
   .bottom-nav-item.active { color: var(--gold-bright); }

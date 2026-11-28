@@ -215,6 +215,23 @@ async function main() {
     const countryLabel = document.querySelector('.map-country-label');
     check('Warna negara: label NUSANTARA RAYA tampil di peta', !!countryLabel && (countryLabel.textContent || '').includes('NUSANTARA RAYA'), countryLabel?.textContent || '');
     check('Warna negara: panel tetap menampilkan "Belum Bernegara" untuk wilayah lain', (document.querySelector('#page')?.textContent || '').includes('Belum Bernegara'));
+    // --- (6b) v6.0.0 (Squad F): negara TANPA NAMA tidak dilabel di peta —
+    // dulu "BELUM DINAMAI" menumpuk di titik-titik berdekatan.
+    {
+      const db2 = new DatabaseSync(DB_PATH);
+      const ins2 = db2.prepare("INSERT INTO country (name, ideology, system, founder_id, capital) VALUES (NULL,'Konservatisme','presidensial',?, 'Medan')").run(aId);
+      const unnamedId = Number(ins2.lastInsertRowid);
+      db2.prepare("UPDATE regions SET country_id = ? WHERE name IN ('Sumatera Utara','Aceh')").run(unnamedId);
+      db2.close();
+      check('Peta: negara tanpa nama dibuat (DB)', unnamedId > 0, `id=${unnamedId}`);
+    }
+    window.location.hash = '#/dashboard';
+    await sleep(1500);
+    window.location.hash = '#/map';
+    await sleep(1800);
+    const labels2 = [...document.querySelectorAll('.map-country-label')];
+    check('Peta: negara tanpa nama TIDAK dilabel (tetap 1 label: NUSANTARA RAYA)', labels2.length === 1 && labels2[0].textContent.includes('NUSANTARA RAYA'), labels2.map((l) => l.textContent).join(' | '));
+    check('Peta: teks "BELUM DINAMAI" tidak muncul di SVG peta', !(document.querySelector('#big-map')?.textContent || '').includes('BELUM DINAMAI'));
   } finally {
     if (dom) dom.window.close();
     stop();
