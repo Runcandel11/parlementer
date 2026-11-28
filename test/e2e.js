@@ -105,6 +105,7 @@ async function main() {
   check('Populasi dunia = 1 (tanpa bot)', r.data.population === 1, `populasi=${r.data.population}`);
   check('Tidak ada perang aktif', r.data.activeWars.length === 0);
   check('Tidak ada UU sedang divoting', r.data.votingLaws.length === 0);
+  check('Tidak ada mosi sedang divoting (v5.7.15)', Array.isArray(r.data.votingMotions) && r.data.votingMotions.length === 0);
   r = await A.get('/api/inventory');
   const inv = r.data.items;
   check('Inventaris awal: 3 Makanan, 3 Senjata, 3 Tiket T1',
@@ -2939,21 +2940,19 @@ async function main() {
   check('Event hari 8: Festival Rakyat (XP shift +50%)', r.data.worldEvent?.key === 'festival', JSON.stringify(r.data.worldEvent));
   setEnergyO(m1Id, 100);
   dbS6.prepare('UPDATE citizens SET fatigue = 0, energy_spent_today = 0 WHERE id = ?').run(m1Id);
-  const meBeforeFest = (await M1.get('/api/me')).data.citizen;
-  const xpBeforeO = meBeforeFest.xp;
-  const lvlBeforeO = meBeforeFest.level;
+  const meBeforeO = (await M1.get('/api/me')).data.citizen;
+  const xpBeforeO = meBeforeO.xp;
+  const lvBeforeO = meBeforeO.level;
   const dblFest = (new Date().getUTCHours() + 7) % 24 === 0;
   r = await M1.post('/api/jobs/shift');
   const expectFestXp = Math.round(20 * (dblFest ? 2 : 1) * 1.5);
   check(`Festival: shift penuh XP ${expectFestXp} (+50%)`, r.status === 200 && r.data.xpGained === expectFestXp && r.data.festivalXp === true, `xpGained=${r.data.xpGained} festivalXp=${r.data.festivalXp}`);
-  // XP tersimpan PER LEVEL (addXp mengurangi ambang saat naik level), jadi
-  // samakan ekspektasi dengan simulasi naik level — tanpa ini tes flake di
-  // jam ganda 00:00–01:00 WIB bila +60 XP melompati ambang level (CI 28 Nov:
-  // xpGained 60 benar, tapi total xp tampak "kurang" karena ambang dikurangi).
-  let expLvlO = lvlBeforeO; let expXpO = xpBeforeO + expectFestXp;
-  while (expXpO >= xpForLevel(expLvlO)) { expXpO -= xpForLevel(expLvlO); expLvlO += 1; }
-  const meAfterFest = (await M1.get('/api/me')).data.citizen;
-  check('Festival: XP warga bertambah sesuai', meAfterFest.level === expLvlO && meAfterFest.xp === expXpO, `level=${meAfterFest.level}/${expLvlO} xp=${meAfterFest.xp}/${expXpO}`);
+  // XP tersimpan adalah progres DALAM level (addXp memutar XP saat naik
+  // level) — bandingkan XP TOTAL supaya cek tidak gagal saat shift ini
+  // menaikkan level (terjadi saat jam ganda 00:00–01:00 WIB: +60 XP).
+  const meAfterO = (await M1.get('/api/me')).data.citizen;
+  const totalXpO = (lv, x) => { let t = x; for (let l = 1; l < lv; l++) t += xpForLevel(l); return t; };
+  check('Festival: XP warga bertambah sesuai', totalXpO(meAfterO.level, meAfterO.xp) - totalXpO(lvBeforeO, xpBeforeO) === expectFestXp, `level=${lvBeforeO}->${meAfterO.level} xp=${xpBeforeO}->${meAfterO.xp}`);
   // Badai: perjalanan +5 menit.
   setDayO(15);
   r = await M1.get('/api/me');
@@ -4213,6 +4212,11 @@ async function main() {
   r = await C.post('/api/parliament/name', { name: 'Nusantara Baru' });
   check('Mosi nama diusulkan (200, gratis — C Menteri Ekonomi)', r.status === 200 && !!r.data.motionId, `status=${r.status} ${r.data.error || ''}`);
   const nameMotionId = r.data.motionId;
+  // v5.7.15: mosi yang sedang divoting muncul di /api/me (votingMotions).
+  r = await C.get('/api/me');
+  check('Mosi nama muncul di /api/me votingMotions (kind=name)',
+    Array.isArray(r.data.votingMotions) && r.data.votingMotions.some((m) => m.kind === 'name' && m.target === 'Nusantara Baru'),
+    JSON.stringify(r.data.votingMotions));
   r = await C.post('/api/parliament/name', { name: 'Nama Lain' });
   check('Mosi nama kedua saat masih aktif ditolak (400)', r.status === 400, `status=${r.status}`);
   r = await E.post(`/api/parliament/name/${nameMotionId}/vote`, { vote: 'yes' });
@@ -4235,6 +4239,11 @@ async function main() {
   r = await C.post('/api/parliament/war-motion', { region_id: targetRegionId });
   check('Mosi perang diusulkan (200, 5 emas)', r.status === 200 && !!r.data.motionId, `status=${r.status} ${r.data.error || ''}`);
   const warMotionId = r.data.motionId;
+  // v5.7.15: mosi perang yang sedang divoting muncul di /api/me (votingMotions).
+  r = await C.get('/api/me');
+  check('Mosi perang muncul di /api/me votingMotions (kind=war)',
+    Array.isArray(r.data.votingMotions) && r.data.votingMotions.some((m) => m.kind === 'war'),
+    JSON.stringify(r.data.votingMotions));
   r = await C.post('/api/parliament/war-motion', { region_id: targetRegionId });
   check('Mosi perang kedua saat masih aktif ditolak (400)', r.status === 400, `status=${r.status}`);
   r = await E.post(`/api/parliament/war-motion/${warMotionId}/vote`, { vote: 'yes' });
