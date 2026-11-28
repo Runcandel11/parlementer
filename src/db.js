@@ -1449,6 +1449,23 @@ async function runDataFixups() {
       "UPDATE jobs SET salary_type = 'goods', resource = ?, pay_qty = ?, salary = ? WHERE is_admin = 1 AND title = ?",
       [j.resource, j.qty, j.salary, j.title]);
   }
+  // Hotfix v5.7.17 — kunci brute-force login DICABUT (regresi 23:12 WIB,
+  // perintah bos: tidak dipasang ulang, selamanya). Bersihkan sisa hitungan
+  // gagal login ('login-fail:<email>') yang ditulis fitur itu di tabel
+  // rate_limits, supaya pemain yang sempat terkunci bisa login lagi segera
+  // setelah deploy. HANYA baris login-fail yang dihapus — kunci lain
+  // (register:/admin-grant:/forgot) tidak disentuh; fitur itu tidak menulis
+  // kolom/status lain (users tidak punya kolom kunci; is_banned tidak
+  // pernah disentuh kunci). Idempotent + fail-open: gagal bersihkan tidak
+  // boleh mematikan startup.
+  try {
+    const cnt = await one("SELECT COUNT(*) AS n FROM rate_limits WHERE key LIKE 'login-fail:%'");
+    const n = Number(cnt?.n || 0);
+    if (n > 0) {
+      await run("DELETE FROM rate_limits WHERE key LIKE 'login-fail:%'");
+      console.log(`[hotfix-v5717] membersihkan ${n} baris kunci login-fail (brute-force dicabut)`);
+    }
+  } catch { /* abaikan — baris menganggur tidak memblokir login */ }
 }
 
 // Kolom yang menyimpan timestamp milidetik (Date.now()) — di Postgres harus
