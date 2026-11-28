@@ -229,11 +229,24 @@ export function registerAdmin(app) {
   }));
 
   // ---------- LOG ADMIN ----------
+  // Deteksi IP voting (v5.7.8): daftar peringatan + ban otomatis dari
+  // sistem deteksi voting ganda — admin memeriksa sebelum ban manual.
+  app.get('/api/admin/vote-warnings', authRequired, admin, r(async (req, res) => {
+    const rows = await sql(`SELECT w.*, u.username AS username FROM vote_ip_warnings w
+      JOIN citizens c ON c.id = w.citizen_id JOIN users u ON u.id = c.user_id
+      ORDER BY w.created_at DESC LIMIT 100`, []);
+    res.json({ warnings: rows.map((w) => ({
+      id: w.id, citizenId: w.citizen_id, username: w.username, ip: w.ip,
+      kind: w.kind, electionId: w.election_id, choice: w.choice,
+      status: w.status, createdAt: w.created_at,
+    })) });
+  }));
+
   app.get('/api/admin/actions', authRequired, admin, r(async (req, res) => {
     const rows = await sql(
       `SELECT a.*, au.username AS admin_name, tu.username AS target_name
        FROM admin_actions a
-       JOIN users au ON au.id = a.admin_id
+       LEFT JOIN users au ON au.id = a.admin_id
        JOIN users tu ON tu.id = a.target_id
        ORDER BY a.created_at DESC LIMIT 100`);
     res.json({ actions: rows });
