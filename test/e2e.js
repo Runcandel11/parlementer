@@ -5094,7 +5094,7 @@ async function main() {
   check('Daftar admin memuat 2 baris BAN (X46 + Y46)', bannedRows.length === 2, JSON.stringify(bannedRows.map((w) => w.username)));
   db46.close();
 
-  console.log('\n[49] v5.7.26 — Partai bercabang per wilayah: wilayah asal + cabang + backfill');
+  console.log('\n[49] v5.7.27 — Partai bercabang per wilayah: wilayah asal + cabang + backfill');
   const FB = new Client(); const MB = new Client(); const F2 = new Client();
   const AB = new Client(); const LB = new Client(); const ML = new Client();
   [FB, MB, F2, AB, LB, ML].forEach((c, i) => { c.extraHeaders = { 'X-Forwarded-For': '127.0.0.' + (61 + i) }; });
