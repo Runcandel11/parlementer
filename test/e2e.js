@@ -719,6 +719,7 @@ async function main() {
   check('Overview: ada premium aktif (bonus referral)', ov1.premiumActive >= 1, `premium=${ov1.premiumActive}`);
   check('Overview: total emas & Rupiah > 0', ov1.totalGold > 0 && ov1.totalUsd >= 0, `emas=${ov1.totalGold} usd=${ov1.totalUsd}`);
   check('Overview: pemain per wilayah berjumlah 12 & tiap baris bernama', Array.isArray(ov1.byRegion) && ov1.byRegion.reduce((s, x) => s + x.players, 0) === 12 && ov1.byRegion.every((x) => x.name && Number.isInteger(x.players)), `wilayah=${ov1.byRegion?.length}`);
+  check('Overview: newByDay 7 hari, jumlah = 12, hari ini = 12', Array.isArray(ov1.newByDay) && ov1.newByDay.length === 7 && ov1.newByDay.reduce((s, x) => s + x.count, 0) === 12 && ov1.newByDay[6].count === 12 && ov1.newByDay[6].day === ov1.day, `hari=${ov1.newByDay?.length} jumlah=${ov1.newByDay?.reduce((s, x) => s + x.count, 0)}`);
 
   r = await ADM.post('/api/admin/gold', { user_id: 2, amount: 25 });
   check('Admin: beri +25 emas ke B', r.status === 200 && r.data.ok);
