@@ -56,7 +56,8 @@
     "test:backgrounds": "node test/backgrounds-dom.js",
     "test:compression": "node test/compression.js",
     "test:load": "node scripts/loadtest.mjs",
-    "test:recovery": "node scripts/recovery-test.mjs"
+    "test:recovery": "node scripts/recovery-test.mjs",
+    "test:gold-delta": "node test/gold-delta-dom.js"
   },
   "type": "module",
   "version": "1.0.0"
