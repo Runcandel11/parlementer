@@ -465,6 +465,14 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .msg-continued .msg-avatar { visibility: hidden; }
 .msg-continued .msg-head { display: none; }
 .msg-continued .msg-row { margin-top: 0; }
+/* Pesan chat baru meluncur masuk (v6.0.14, Lane 13): pesan yang tiba
+   lewat polling (bukan muat awal) naik 10px + fade-in 0,25 dtk — pola
+   slideIn pesan baru ala iMessage/WhatsApp (nexus-ui.com: skip animasi
+   untuk pesan yang sudah ada saat render pertama; deepwiki Dify-WebUI:
+   .message.new + slideIn 0.3s ease-out). Hanya transform + opacity
+   (GPU) supaya daftar chat tidak bergeser tiap frame. */
+.msg.msg-new { animation: msgIn .25s ease-out; }
+@keyframes msgIn { from { opacity: 0; transform: translateY(10px); } }
 /* Status error chat (Perbaikan 4): banner merah saat load gagal — jangan
    diam-diam menampilkan data basi. Tombol "Coba lagi" di dalamnya. */
 .chat-status { background: #3a1d1d; border: 1px solid #7a2e2e; color: #ffb4b4; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
@@ -646,6 +654,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .page > *, .modal-card, .toast, .auth-view::before { animation: none; }
+  .msg.msg-new { animation: none; }
   .btn-gold::after { animation: none; }
   .btn-gold, .btn-ghost, .btn-danger, .hud-icon, .nav-item, .tab, .card, .offer-card, .bar > i, .energy-segs i { transition: none; }
   /* v6.0.1: crossfade latar langsung ganti (tanpa transisi opacity). */

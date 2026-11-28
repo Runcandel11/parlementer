@@ -5876,7 +5876,12 @@ async function renderChatRoom(room) {
         && prev.dataset.citizenId === String(m.citizen_id)
         && (Number(m.created_at) - Number(prev.dataset.createdAt)) <= CHAT_GROUP_WINDOW_MS;
       const div = document.createElement('div');
-      div.className = 'msg' + (continued ? ' msg-continued' : '');
+      // v6.0.14 (Lane 13): pesan yang tiba lewat polling (bukan muat awal)
+      // meluncur masuk (.msg-new → animasi msgIn di CSS). Muat awal TIDAK
+      // dianimasikan — membuka percakapan berisi 30+ pesan tidak boleh
+      // menganimasikan semuanya sekaligus (pola AnimatePresence
+      // initial={false} di nexus-ui.com).
+      div.className = 'msg' + (continued ? ' msg-continued' : '') + (!isFirstLoad ? ' msg-new' : '');
       div.dataset.citizenId = m.citizen_id;
       div.dataset.createdAt = m.created_at;
       div.innerHTML = `
