@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-voting-motions-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.1';
+const EXPECTED_VERSION = '6.0.2';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
