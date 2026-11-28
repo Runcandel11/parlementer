@@ -12,6 +12,7 @@ import {
 } from './util.js';
 import { dbRateLimit } from './rate-limit.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf } from './api-civic.js';
+import { getCountryProjectEffects } from './api-projects.js';
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
   xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, formatCooldownMs, foodEnergy,
@@ -609,6 +610,8 @@ export function registerCore(app) {
     // Anggaran pasokan (Tahap 5): bila anggaran 'claim' sedang berlaku,
     // klaim harian memberi +2 emas tambahan. Ideologi Sosialisme: +2 emas
     // juga — TIDAK menumpuk dengan anggaran (maksimal +2 total).
+    // Proyek Nasional (v6.0.0): Monumen Nasional selesai -> +5 emas lagi
+    // (sumber terpisah, menumpuk di atas bonus anggaran/ideologi).
     const locked = await tx(async (t) => {
       const row = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
       if (row.last_claim_date === today) throw Object.assign(new Error('Pasokan hari ini sudah diambil. Kembali besok.'), { status: 400 });
@@ -616,13 +619,14 @@ export function registerCore(app) {
       const budgetBonus = budgetActive(country) === 'claim' ? 2 : 0;
       const ideologyBonus = ideologyDef(country?.ideology).claimBonus;
       const bonus = Math.max(budgetBonus, ideologyBonus);
-      const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ? WHERE id = ? AND last_claim_date <> ?', [DAILY_CLAIM.gold + bonus, DAILY_CLAIM.usd, today, req.citizen.id, today]);
+      const projectBonus = (await getCountryProjectEffects(t, country?.id)).claimGoldBonus;
+      const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ? WHERE id = ? AND last_claim_date <> ?', [DAILY_CLAIM.gold + bonus + projectBonus, DAILY_CLAIM.usd, today, req.citizen.id, today]);
       if (!upd.changes) throw Object.assign(new Error('Pasokan hari ini sudah diambil. Kembali besok.'), { status: 400 });
-      return { row, bonus };
+      return { row, bonus, projectBonus };
     });
     await addXp(locked.row, DAILY_CLAIM.xp);
     await chronicleDone(locked.row, 'claim');
-    res.json({ ok: true, reward: { gold: DAILY_CLAIM.gold + locked.bonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0 });
+    res.json({ ok: true, reward: { gold: DAILY_CLAIM.gold + locked.bonus + locked.projectBonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0, projectBonus: locked.projectBonus });
   }));
 
   // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
@@ -868,14 +872,18 @@ export function registerCore(app) {
       if (!upd.changes) throw Object.assign(new Error(`Butuh ${cost} emas untuk latihan ini.`), { status: 400 });
       return { row, cost };
     });
-    await addXp(done.row, 20);
+    // Proyek Nasional (v6.0.0): Pusat Riset selesai -> XP latihan +10%.
+    const trainCountry = await getMyCountry({ one }, done.row);
+    const trainProj = await getCountryProjectEffects({ one, sql, run }, trainCountry?.id);
+    const trainXp = Math.round(20 * trainProj.xpMult);
+    await addXp(done.row, trainXp);
     await chronicleDone(done.row, 'train');
     const newLevel = done.row[col] + 1;
     // Jeda setelah latihan memakai Pendidikan SETELAH latihan ini (bila
     // yang dilatih adalah Pendidikan, level barunya yang berlaku).
     const eduAfter = attr === 'edu' ? done.row.attr_edu + 1 : done.row.attr_edu;
     const cooldownMs = trainCooldownMs(newLevel, eduAfter);
-    res.json({ ok: true, cost: done.cost, level: newLevel, cooldownMs, availableAt: now + cooldownMs });
+    res.json({ ok: true, cost: done.cost, level: newLevel, cooldownMs, availableAt: now + cooldownMs, xpGained: trainXp });
   }));
 
   app.post('/api/eat', authRequired, citizenRequired, r(async (req, res) => {
@@ -1412,6 +1420,8 @@ export function registerCore(app) {
     // ADMIN dibayar bahan mentah × pengali UU (tanpa pajak). Tarif/pengali
     // mengikuti NEGARA pekerja (tanpa negara = pajak 0%, pengali ×1).
     const myCountry = await getMyCountry({ one }, c);
+    // Proyek Nasional (v6.0.0): Pusat Riset selesai -> XP shift +10%.
+    const projectEff = await getCountryProjectEffects({ one, sql, run }, myCountry?.id);
     // Event dunia minggu ini (Tahap 6): Panen Raya -> upah bahan ADMIN
     // +20%; Festival Rakyat -> XP shift +50%. Dibaca sekali di awal
     // handler supaya ketiga cabang gaji memakai event yang sama.
@@ -1453,13 +1463,16 @@ export function registerCore(app) {
       // dengan jam ganda ×2 bila bersamaan).
       const festivalXp = worldEvent.key === 'festival';
       if (festivalXp) xpGained = Math.round(xpGained * 1.5);
+      // Proyek Nasional (v6.0.0): Pusat Riset selesai -> XP shift +10%.
+      const projectXp = projectEff.xpMult > 1;
+      if (projectXp) xpGained = Math.round(xpGained * projectEff.xpMult);
       await addXp(c, xpGained);
       if (spent.full) await chronicleDone(c, 'shift');
-      return { xpGained, doubleXp: isDoubleXpHour(), festivalXp };
+      return { xpGained, doubleXp: isDoubleXpHour(), festivalXp, projectXp };
     }
     // Akhiran catatan XP: jam ganda dan/atau festival (keduanya bisa aktif
     // bersamaan — jam ganda 00:00–01:00 WIB di minggu festival).
-    const xpNoteSuffix = (xp) => `${xp.doubleXp ? ' 🌙 Jam ganda: XP ×2!' : ''}${xp.festivalXp ? ' 🎉 Festival Rakyat: XP ×1,5!' : ''}`;
+    const xpNoteSuffix = (xp) => `${xp.doubleXp ? ' 🌙 Jam ganda: XP ×2!' : ''}${xp.festivalXp ? ' 🎉 Festival Rakyat: XP ×1,5!' : ''}${xp.projectXp ? ' 🔬 Pusat Riset: XP ×1,1!' : ''}`;
     const shiftPrefix = (spent) => spent.full ? '' : `Shift ${spent.used} energi (${Math.round(spent.fraction * 100)}%): `;
     const bonusNote = (bonus) => {
       if (!bonus) return '';

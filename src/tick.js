@@ -3,8 +3,9 @@
 // Aman di Render free (tanpa cron eksternal): tick jalan saat ada yang membuka game.
 import { sql, one, run, getParliamentOpensAt } from './db.js';
 import { declareCountryWar } from './api-civic.js';
+import { settleProjects } from './api-projects.js';
 import { fmtRp } from './util.js';
-import { DAILY_PRODUCTION, PRODUCTION_INPUT, MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER } from './game.js';
+import { DAILY_PRODUCTION, PRODUCTION_INPUT, MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER, NATIONAL_PROJECTS, PROJECT_DAM_FOOD_PER_DAY } from './game.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
 
@@ -154,6 +155,39 @@ export async function runDailyTick() {
   // dari tabel relasional. Kronik TIDAK direset (progres tutorial permanen).
   await run('DELETE FROM mission_progress');
   await run('DELETE FROM mission_claims');
+
+  // 1b) Proyek Nasional (v6.0.0, Squad J): proyek yang masa bangunnya
+  // habis -> selesai (efek aktif) + beri tahu pendiri/presiden; Bendungan
+  // Raksasa selesai -> +5 Makanan T1 untuk SETIAP warga negara itu, tiap
+  // hari (pangan = efek 'dam' — satu-satunya efek proyek yang butuh tick).
+  const finishedProjects = await settleProjects({ one, sql, run }, now);
+  for (const p of finishedProjects) {
+    const def = NATIONAL_PROJECTS[p.kind];
+    const cRow = await one('SELECT * FROM country WHERE id = ?', [p.country_id]);
+    if (!cRow) continue;
+    const leaderId = cRow.president_id || cRow.founder_id;
+    if (leaderId) await notify(leaderId, 'POLITIK', `${def?.name || 'Proyek nasional'} selesai dibangun!`,
+      `${def?.name || 'Proyek'} di ${cRow.name || 'negaramu'} selesai — efeknya kini aktif untuk semua warga: ${def?.effect || ''}.`);
+  }
+  const damCountries = await sql(
+    "SELECT DISTINCT country_id FROM national_projects WHERE kind = 'dam' AND status = 'completed'");
+  if (damCountries.length) {
+    const food = await one('SELECT id FROM commodities WHERE name = ?', ['Makanan']);
+    if (food) {
+      for (const dc of damCountries) {
+        const members = await sql(
+          'SELECT ci.id FROM citizens ci JOIN regions r ON r.id = ci.home_region_id WHERE r.country_id = ?',
+          [dc.country_id]);
+        for (const m of members) {
+          const inv = await one('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = 1', [m.id, food.id]);
+          if (inv) await run('UPDATE inventory SET qty = qty + ? WHERE id = ?', [PROJECT_DAM_FOOD_PER_DAY, inv.id]);
+          else await run('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,?) RETURNING id', [m.id, food.id, PROJECT_DAM_FOOD_PER_DAY]);
+          await notify(m.id, 'EKONOMI', 'Bendungan Raksasa mengalirkan pangan',
+            `Bendungan Raksasa negaramu memberimu +${PROJECT_DAM_FOOD_PER_DAY} Makanan hari ini.`);
+        }
+      }
+    }
+  }
 
   // 2) Produksi perusahaan -> inventaris pemilik.
   const industryOwners = new Set((await sql(

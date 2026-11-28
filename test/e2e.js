@@ -269,6 +269,140 @@ async function main() {
   db6b.prepare('UPDATE citizens SET level = 1, gold = ? WHERE id = ?').run(goldA6b, meA6b.id);
   db6b.close();
 
+  console.log('\n[6c] Proyek Nasional (v6.0.0, Squad J)');
+  const PJ = new Client();
+  // IP berbeda via X-Forwarded-For (pola [23b]/[28]/[5b]): registrasi
+  // dibatasi 20/IP/24 jam dan e2e sudah memakai tepat 20 dari 127.0.0.1.
+  PJ.extraHeaders = { 'X-Forwarded-For': '127.0.0.91' };
+  r = await PJ.post('/api/auth/register', { email: 'warga_proyek@test.local', password: 'rahasia123', username: 'warga_proyek' });
+  check('Daftar warga PJ berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  // Warga tanpa negara (ST) untuk cek negatif — B baru terdaftar di §7.
+  const ST = new Client();
+  ST.extraHeaders = { 'X-Forwarded-For': '127.0.0.92' };
+  r = await ST.post('/api/auth/register', { email: 'warga_tanpa_negara@test.local', password: 'rahasia123', username: 'warga_tanpanegara' });
+  check('Daftar warga ST (tanpa negara) berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meST = (await ST.get('/api/me')).data.citizen;
+  const dbPj = new DatabaseSync(DB_PATH);
+  const mePJ = (await PJ.get('/api/me')).data.citizen;
+  // PJ pindah kewarganegaraan ke ibu kota Nusantara (setup tes via DB).
+  dbPj.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(nusantaraCapitalId, mePJ.id);
+  // Dana iuran untuk tes (setup tes via DB, bukan jalur produksi).
+  const usdA6b = (await A.get('/api/me')).data.citizen.usd;
+  dbPj.prepare('UPDATE citizens SET gold = 5000, usd = 200000 WHERE id = ?').run(meA6b.id);
+  dbPj.prepare('UPDATE citizens SET gold = 5000, usd = 300000 WHERE id = ?').run(mePJ.id);
+  dbPj.close();
+  r = await A.get('/api/projects');
+  check('Proyek: 3 jenis ditawarkan, belum ada proyek aktif, prestise 0', (r.data.defs || []).length === 3 && r.data.active === null && r.data.prestige === 0, JSON.stringify(r.data.defs?.map((d) => d.key)));
+  check('Proyek: pendiri bisa memulai (canStart)', r.data.canStart === true);
+  r = await ST.get('/api/projects');
+  check('Proyek: warga tanpa negara melihat defs tapi country null', r.data.country === null && (r.data.defs || []).length === 3);
+  r = await ST.post('/api/projects/contribute', { gold: 10 });
+  check('Proyek: warga tanpa negara tidak bisa iuran', r.status === 400, r.data.error || '');
+  r = await PJ.get('/api/projects');
+  check('Proyek: warga biasa tidak bisa memulai (canStart false)', r.data.canStart === false);
+  r = await PJ.post('/api/projects/start', { kind: 'research' });
+  check('Proyek: warga biasa memulai ditolak 403', r.status === 403, r.data.error || '');
+  r = await A.post('/api/projects/start', { kind: 'alien' });
+  check('Proyek: jenis tidak dikenal ditolak 400', r.status === 400, r.data.error || '');
+  // --- Batal + refund (Bendungan) ---
+  r = await A.post('/api/projects/start', { kind: 'dam' });
+  check('Proyek: pendiri memulai Bendungan Raksasa', r.status === 200 && r.data.project?.status === 'funding' && r.data.project?.goldTarget === 800 && r.data.project?.usdTarget === 80000, JSON.stringify(r.data.project));
+  r = await A.post('/api/projects/start', { kind: 'research' });
+  check('Proyek: proyek kedua saat aktif ditolak (1 aktif/negara)', r.status === 400, r.data.error || '');
+  r = await PJ.post('/api/projects/contribute', { gold: 100 });
+  check('Proyek: iuran PJ 100 emas tercatat', r.status === 200 && r.data.project?.goldRaised === 100, JSON.stringify(r.data.project));
+  const pjGoldBeforeCancel = (await PJ.get('/api/me')).data.citizen.gold;
+  r = await A.post('/api/projects/cancel', {});
+  check('Proyek: pendiri membatalkan saat funding (refund)', r.status === 200 && r.data.refundedGold === 100 && r.data.donors === 1, JSON.stringify(r.data));
+  check('Proyek: iuran PJ kembali setelah batal', (await PJ.get('/api/me')).data.citizen.gold === pjGoldBeforeCancel + 100);
+  r = await A.get('/api/projects');
+  check('Proyek: setelah batal tidak ada proyek aktif', r.data.active === null);
+  // --- Bendungan penuh -> dibangun -> selesai ---
+  r = await A.post('/api/projects/start', { kind: 'dam' });
+  check('Proyek: Bendungan bisa dimulai lagi setelah dibatalkan', r.status === 200 && r.data.project?.status === 'funding');
+  r = await A.post('/api/projects/contribute', { gold: 9999 });
+  check('Proyek: iuran melebihi kebutuhan ditolak', r.status === 400, r.data.error || '');
+  r = await A.post('/api/projects/contribute', { gold: 300 });
+  check('Proyek: iuran A 300 emas (parsial)', r.status === 200 && r.data.project?.goldRaised === 300 && r.data.funded === false);
+  r = await PJ.post('/api/projects/contribute', { gold: 500, usd: 80000 });
+  check('Proyek: target tercapai -> status building', r.status === 200 && r.data.funded === true && r.data.project?.status === 'building', JSON.stringify(r.data.project));
+  r = await A.post('/api/projects/contribute', { gold: 1 });
+  check('Proyek: iuran saat building ditolak', r.status === 400, r.data.error || '');
+  r = await A.post('/api/projects/cancel', {});
+  check('Proyek: batal saat building ditolak', r.status === 400, r.data.error || '');
+  // Percepat masa bangun lewat DB tes, lalu baca -> settle jadi completed.
+  const dbPj2 = new DatabaseSync(DB_PATH);
+  const damId = (await A.get('/api/projects')).data.active.id;
+  dbPj2.prepare('UPDATE national_projects SET completes_at = ? WHERE id = ?').run(Date.now() - 1000, damId);
+  dbPj2.close();
+  r = await A.get('/api/projects');
+  check('Proyek: Bendungan selesai setelah masa bangun', r.data.active === null && (r.data.completed || []).some((p) => p.kind === 'dam'), JSON.stringify(r.data.completed));
+  check('Proyek: efek Bendungan +5 pangan/hari, prestise 10', r.data.effects?.foodPerDay === 5 && r.data.prestige === 10, JSON.stringify(r.data.effects));
+  // --- Pusat Riset penuh -> selesai -> XP +10% ---
+  r = await A.post('/api/projects/start', { kind: 'research' });
+  check('Proyek: pendiri memulai Pusat Riset', r.status === 200 && r.data.project?.buildDays === 2);
+  r = await A.post('/api/projects/contribute', { gold: 600 });
+  r = await PJ.post('/api/projects/contribute', { usd: 60000 });
+  check('Proyek: Pusat Riset didanai penuh', r.status === 200 && r.data.funded === true && r.data.project?.status === 'building');
+  const dbPj3 = new DatabaseSync(DB_PATH);
+  const resId = (await A.get('/api/projects')).data.active.id;
+  dbPj3.prepare('UPDATE national_projects SET completes_at = ? WHERE id = ?').run(Date.now() - 1000, resId);
+  dbPj3.close();
+  r = await A.get('/api/projects');
+  check('Proyek: Pusat Riset selesai, XP ×1,1 aktif, prestise 20', r.data.effects?.xpMult === 1.1 && r.data.prestige === 20, JSON.stringify(r.data.effects));
+  r = await PJ.post('/api/train', { attr: 'str' });
+  check('Proyek: latihan dengan Pusat Riset memberi 22 XP (20 ×1,1)', r.status === 200 && r.data.xpGained === 22, JSON.stringify(r.data));
+  r = await A.post('/api/projects/start', { kind: 'research' });
+  check('Proyek: jenis yang sudah selesai tidak bisa dibangun ulang', r.status === 400, r.data.error || '');
+  // --- Monumen penuh -> selesai -> klaim +5 emas ---
+  r = await A.post('/api/projects/start', { kind: 'monument' });
+  check('Proyek: pendiri memulai Monumen Nasional', r.status === 200 && r.data.project?.goldTarget === 1000);
+  r = await A.post('/api/projects/contribute', { gold: 1000, usd: 100000 });
+  check('Proyek: Monumen didanai penuh sekali iuran', r.status === 200 && r.data.funded === true);
+  const dbPj4 = new DatabaseSync(DB_PATH);
+  const monId = (await A.get('/api/projects')).data.active.id;
+  dbPj4.prepare('UPDATE national_projects SET completes_at = ? WHERE id = ?').run(Date.now() - 1000, monId);
+  dbPj4.close();
+  r = await A.get('/api/projects');
+  check('Proyek: Monumen selesai, klaim +5 emas aktif, prestise 45', r.data.effects?.claimGoldBonus === 5 && r.data.prestige === 45, JSON.stringify(r.data.effects));
+  r = await PJ.post('/api/claim');
+  check('Proyek: klaim harian PJ +10 emas (5 dasar + 5 Monumen)', r.status === 200 && r.data.reward?.gold === 10, JSON.stringify(r.data.reward));
+  // Bersihkan jejak seksi ini (pola §6b: kembalikan state): hapus proyek +
+  // iuran + warga PJ, kembalikan emas/Rupiah A — supaya §7+ (populasi 2,
+  // saldo A, produksi Makanan saat tick, XP latih) tidak berubah.
+  const dbPjX = new DatabaseSync(DB_PATH);
+  dbPjX.prepare('DELETE FROM project_contributions WHERE project_id IN (SELECT id FROM national_projects WHERE country_id = ?)').run(nusantaraId);
+  dbPjX.prepare('DELETE FROM national_projects WHERE country_id = ?').run(nusantaraId);
+  // Baris milik PJ yang menahan FK citizens: inventaris starter (+ jejak lain).
+  dbPjX.prepare('DELETE FROM inventory WHERE citizen_id = ?').run(mePJ.id);
+  dbPjX.prepare('DELETE FROM notifications WHERE citizen_id = ?').run(mePJ.id);
+  dbPjX.prepare('DELETE FROM mission_progress WHERE citizen_id = ?').run(mePJ.id);
+  dbPjX.prepare('DELETE FROM mission_claims WHERE citizen_id = ?').run(mePJ.id);
+  dbPjX.prepare('DELETE FROM chronicle_done WHERE citizen_id = ?').run(mePJ.id);
+  dbPjX.prepare('DELETE FROM chronicle_claims WHERE citizen_id = ?').run(mePJ.id);
+  dbPjX.prepare('DELETE FROM chat_messages WHERE citizen_id = ?').run(mePJ.id);
+  const pjUser = dbPjX.prepare('SELECT user_id FROM citizens WHERE id = ?').get(mePJ.id);
+  dbPjX.prepare('DELETE FROM citizens WHERE id = ?').run(mePJ.id);
+  if (pjUser) dbPjX.prepare('DELETE FROM users WHERE id = ?').run(pjUser.user_id);
+  // ST juga dihapus (populasi kembali 2 untuk §12).
+  dbPjX.prepare('DELETE FROM inventory WHERE citizen_id = ?').run(meST.id);
+  dbPjX.prepare('DELETE FROM notifications WHERE citizen_id = ?').run(meST.id);
+  dbPjX.prepare('DELETE FROM chronicle_done WHERE citizen_id = ?').run(meST.id);
+  dbPjX.prepare('DELETE FROM chronicle_claims WHERE citizen_id = ?').run(meST.id);
+  const stUser = dbPjX.prepare('SELECT user_id FROM citizens WHERE id = ?').get(meST.id);
+  dbPjX.prepare('DELETE FROM citizens WHERE id = ?').run(meST.id);
+  if (stUser) dbPjX.prepare('DELETE FROM users WHERE id = ?').run(stUser.user_id);
+  // Kembalikan urutan AUTOINCREMENT supaya ID publik pendaftar berikut
+  // (§7 B = PL-000002, §14 R = PL-000003) tetap berurutan — baris PJ/ST
+  // yang dihapus tidak meninggalkan gap nomor.
+  for (const t of ['users', 'citizens']) {
+    dbPjX.prepare('UPDATE sqlite_sequence SET seq = (SELECT COALESCE(MAX(id), 0) FROM ' + t + ') WHERE name = ?').run(t);
+  }
+  dbPjX.prepare('UPDATE citizens SET gold = ?, usd = ? WHERE id = ?').run(goldA6b, usdA6b, meA6b.id);
+  dbPjX.close();
+  r = await A.get('/api/projects');
+  check('Proyek: jejak dibersihkan (tidak ada proyek, prestise 0)', r.data.active === null && (r.data.completed || []).length === 0 && r.data.prestige === 0);
+
   console.log('\n[7] Pasar — aturan & transaksi jual/beli');
   r = await A.post('/api/market/sell', { scope: 'local', commodity_id: makanan.id, tier: 1, qty: 3, price: 9 });
   check('Jual < 10 unit ditolak (minimum penawaran)', r.status === 400, r.data.error || '');

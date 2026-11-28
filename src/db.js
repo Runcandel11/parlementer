@@ -896,6 +896,40 @@ CREATE TABLE IF NOT EXISTS country_alliances (
   created_at BIGINT NOT NULL,
   UNIQUE(country_a_id, country_b_id)
 );
+-- Proyek Nasional (v6.0.0, Squad J): 1 proyek besar per negara — mahal,
+-- dibiayai iuran sukarela warga (gold_raised/usd_raised menuju target),
+-- lalu dibangun berhari-hari (completes_at) sebelum efeknya aktif.
+-- status: 'funding' (iuran) -> 'building' (target tercapai, masa bangun)
+-- -> 'completed' (efek aktif) | 'cancelled' (hanya saat funding, iuran
+-- dikembalikan). Indeks unik parsial = maksimal 1 proyek AKTIF per negara.
+CREATE TABLE IF NOT EXISTS national_projects (
+  id ${id},
+  country_id INTEGER NOT NULL REFERENCES country(id),
+  kind TEXT NOT NULL CHECK (kind IN ('dam','research','monument')),
+  status TEXT NOT NULL DEFAULT 'funding' CHECK (status IN ('funding','building','completed','cancelled')),
+  gold_target REAL NOT NULL,
+  usd_target REAL NOT NULL,
+  gold_raised REAL NOT NULL DEFAULT 0,
+  usd_raised REAL NOT NULL DEFAULT 0,
+  build_days INTEGER NOT NULL,
+  started_by INTEGER REFERENCES citizens(id),
+  started_at BIGINT NOT NULL,
+  funded_at BIGINT NOT NULL DEFAULT 0,
+  completes_at BIGINT NOT NULL DEFAULT 0,
+  completed_at BIGINT NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_one_active ON national_projects(country_id) WHERE status IN ('funding','building');
+-- Iuran per warga per proyek (jejak transparan + dasar pengembalian bila
+-- proyek dibatalkan saat funding).
+CREATE TABLE IF NOT EXISTS project_contributions (
+  id ${id},
+  project_id INTEGER NOT NULL REFERENCES national_projects(id),
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  gold REAL NOT NULL DEFAULT 0,
+  usd REAL NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL
+);
 -- Mosi perang parlemen (v5.7.0): usul menyerang wilayah negara lain.
 -- Lolos bila YA >= 31 (mayoritas 60 kursi) dalam 3 hari — lalu perang
 -- antar-negara dideklarasikan (bila wilayahnya masih valid saat ditutup).
@@ -1422,6 +1456,7 @@ export async function initDb() {
     await migrateV576ChronicleLevel5(t);
     await migrateV5710ParliamentFirstElection(t);
     await migrateV5714VoteIp(t);
+    await migrateV6Projects(t);
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
     // dan rollback, penanda ikut batal — cold start berikutnya mengulang
@@ -1517,7 +1552,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 34;
+const SCHEMA_VERSION = 35;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2402,6 +2437,18 @@ export async function migrateV5710ParliamentFirstElection(t) {
 // lama: election_votes.ip + election_petitions.ip. Idempotent: kolom yang
 // sudah ada tidak disentuh. Tabel vote_ip_warnings dibuat lewat schema()
 // (CREATE TABLE IF NOT EXISTS) yang jalan di transaksi migrasi yang sama.
+// Proyek Nasional (v6.0.0, Squad J): indeks unik parsial 1 proyek aktif/
+// negara. Tabelnya dibuat schema() (jalan SEBELUM migrasi di initDb —
+// untuk DB baru maupun lama), jadi migrasi ini TIDAK membuat tabel lagi:
+// CREATE TABLE IF NOT EXISTS kedua pada tabel SERIAL gagal di pg-mem
+// (batas emulator, lihat header test/pg-test.js). Idempotent.
+// CATATAN: nomor skema final ditentukan parent saat merge (antrean 5.7.x
+// berebut 35 — v577 sudah diklaim 35 per perintah bos 00:33 WIB; bila
+// bentrok, parent menomori ulang branch ini).
+async function migrateV6Projects(t) {
+  await t.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_one_active ON national_projects(country_id) WHERE status IN ('funding','building')`);
+}
+
 async function migrateV5714VoteIp(t) {
   if (isPg) {
     await t.exec('ALTER TABLE election_votes ADD COLUMN IF NOT EXISTS ip TEXT');

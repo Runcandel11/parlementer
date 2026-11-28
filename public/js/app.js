@@ -3464,6 +3464,8 @@ ROUTES.regions = async (id) => {
 // negara + form dirikan negara + usulan unifikasi untuk wilayahku).
 ROUTES.country = async () => {
   const d = await api('/api/country');
+  let pj = null;
+  try { pj = await api('/api/projects'); } catch (e) { /* tetap tampil tanpa panel proyek */ }
   let regionsData = { regions: [] };
   try { regionsData = await api('/api/regions'); } catch (e) { /* tetap tampil tanpa daftar wilayah */ }
   const c = d.countryFull;
@@ -3481,6 +3483,7 @@ ROUTES.country = async () => {
     <div class="stat-cell"><div class="stat-label">🗺️ Wilayah</div><div class="stat-num">${fmt(d.memberRegions.length)}</div></div>
     <div class="stat-cell"><div class="stat-label">🌍 Negara di Dunia</div><div class="stat-num">${fmt(d.countries.length)}</div></div>
     <div class="stat-cell"><div class="stat-label">💰 Kas Negara</div><div class="stat-num">${fmt(c.treasury)}</div><div class="stat-sub">emas</div></div>
+    <div class="stat-cell"><div class="stat-label">⭐ Prestise</div><div class="stat-num">${fmt(pj?.prestige ?? 0)}</div><div class="stat-sub">proyek nasional</div></div>
   </div>
   <div class="panel"><h3>🏳️ IDENTITAS NEGARA</h3>
     <div class="kv"><span class="k">Ideologi</span><span class="v">${esc(ideLabel(c.ideology).label)}</span></div>
@@ -3576,6 +3579,27 @@ ROUTES.country = async () => {
       <button class="btn-gold" id="btn-holiday">TETAPKAN HARI LIBUR</button>` : ''}
     ${!d.myMinisterRole ? '<p class="muted small">Kamu bukan menteri. Wewenang ini hanya untuk Menteri Ekonomi, Pertahanan, dan Dalam Negeri.</p>' : ''}
   </div>
+  ${pj ? `<div class="panel"><h3>🏗️ PROYEK NASIONAL</h3>
+    <p class="muted small">Satu proyek besar per negara — mahal, dibiayai iuran sukarela warga, dibangun berhari-hari. Begitu selesai, efeknya aktif untuk semua warga.</p>
+    ${pj.completed?.length ? `<div class="kv"><span class="k">✅ Selesai</span><span class="v">${pj.completed.map((p) => `${p.icon} ${esc(p.name)} — ${esc(p.effect)}`).join('<br>')}</span></div>` : ''}
+    ${pj.active ? `
+    <div class="kv"><span class="k">${pj.active.icon} ${esc(pj.active.name)}</span><span class="v">${pj.active.status === 'funding' ? '⏳ Pengumpulan iuran' : '🔨 Sedang dibangun'}</span></div>
+    <p class="muted small">${esc(pj.active.desc)} Efek: ${esc(pj.active.effect)}.</p>
+    <div class="kv"><span class="k">Emas</span><span class="v">${fmt(pj.active.goldRaised)} / ${fmt(pj.active.goldTarget)} (${pj.active.goldPct}%)</span></div>
+    <div class="bar gold"><i style="width:${pj.active.goldPct}%"></i></div>
+    <div class="kv"><span class="k">Rupiah</span><span class="v">${fmtRp(pj.active.usdRaised)} / ${fmtRp(pj.active.usdTarget)} (${pj.active.usdPct}%)</span></div>
+    <div class="bar gold"><i style="width:${pj.active.usdPct}%"></i></div>
+    ${pj.active.status === 'building' ? `<p class="muted small">Selesai ${fmtDate(pj.active.completesAt)}.</p>` : ''}
+    ${pj.top?.length ? `<p class="muted small">Penyumbang terbesar: ${pj.top.map((t) => `${esc(t.username)} (${fmt(t.gold)} emas)`).join(', ')}</p>` : ''}
+    ${(pj.mine.gold || pj.mine.usd) ? `<p class="muted small">Iuranmu: ${fmt(pj.mine.gold)} emas + ${fmtRp(pj.mine.usd)}.</p>` : ''}
+    ${pj.active.status === 'funding' ? `
+    <div class="row"><input id="project-gold" type="number" min="1" placeholder="Iuran emas" style="flex:1"><input id="project-rp" type="number" min="1" placeholder="Iuran (Rp)" style="flex:1"><button class="btn-gold btn-sm" id="btn-project-contribute">IURAN</button></div>` : ''}
+    ${pj.canStart && pj.active.status === 'funding' ? `<button class="btn-danger btn-sm" id="btn-project-cancel">BATALKAN PROYEK (IURAN DIKEMBALIKAN)</button>` : ''}`
+    : (pj.canStart ? `
+    <label>PILIH PROYEK<select id="project-kind">${pj.defs.map((x) => `<option value="${x.key}">${x.icon} ${esc(x.name)} — ${fmt(x.costGold)} emas + ${fmtRp(x.costUsd)} · ${x.buildDays} hari · ${esc(x.effect)}</option>`).join('')}</select></label>
+    <button class="btn-gold btn-sm" id="btn-project-start">MULAI PROYEK</button>
+    <p class="muted small">Hanya presiden atau pendiri yang bisa memulai. Setelah dimulai, semua warga bisa iuran sampai target tercapai.</p>` : '<p class="muted small">Belum ada proyek aktif. Hanya presiden atau pendiri yang bisa memulai proyek nasional.</p>')}
+  </div>` : ''}
   ${d.wars.length ? `<div class="panel"><h3>⚔️ PERANG AKTIF</h3>${d.wars.map((w) => `<div class="kv"><span class="k">${esc(w.name)}</span><span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)}</span></div>`).join('')}</div>` : ''}` : `
   <div class="panel"><h3>🕊️ WILAYAHMU BELUM BERNEGARA</h3>
     <p>Wilayah kewarganegaraanmu adalah <b>${esc(d.myRegion?.name || '')}</b> — wilayah ini belum bernegara. Kamu bisa mendirikan negara sendiri (wilayahmu jadi ibu kota) atau mengusulkan wilayahmu bergabung dengan negara yang sudah ada.</p>
@@ -3623,6 +3647,24 @@ ROUTES.country = async () => {
   });
   $('#btn-donate-item')?.addEventListener('click', async () => {
     try { const r = await post('/api/country/donate', { type: 'item', commodity: $('#donate-commodity').value, qty: Number($('#donate-qty').value) }); toast(`Sumbangan ${r.qty}× ${r.commodity} diterima (setara ${fmtRp(r.amount)}).`); await refreshMe(); route(); }
+    catch (e) { toast(e.message); }
+  });
+  // Proyek Nasional (v6.0.0, Squad J): mulai / iuran / batal.
+  $('#btn-project-start')?.addEventListener('click', async () => {
+    if (!confirm('Mulai proyek nasional ini? Warga bisa iuran sampai target tercapai.')) return;
+    try { await post('/api/projects/start', { kind: $('#project-kind').value }); toast('Proyek nasional dimulai! Ajak wargamu iuran.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $('#btn-project-contribute')?.addEventListener('click', async () => {
+    try {
+      const r = await post('/api/projects/contribute', { gold: Number($('#project-gold').value) || 0, usd: rpToUsd(Number($('#project-rp').value) || 0) });
+      toast(r.funded ? 'Target tercapai! Proyek mulai dibangun.' : 'Iuran diterima. Terima kasih!');
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  });
+  $('#btn-project-cancel')?.addEventListener('click', async () => {
+    if (!confirm('Batalkan proyek? Semua iuran dikembalikan ke penyumbang.')) return;
+    try { await post('/api/projects/cancel', {}); toast('Proyek dibatalkan, iuran dikembalikan.'); route(); }
     catch (e) { toast(e.message); }
   });
   $('#btn-budget')?.addEventListener('click', async () => {

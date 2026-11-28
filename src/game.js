@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '5.7.21';
+export const VERSION = '6.0.0';
 
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
@@ -905,6 +905,40 @@ export const ELECTION_VOTE_MIN_AGE_DAYS = 3;
 export const ELECTION_VOTE_MIN_AGE_MS = ELECTION_VOTE_MIN_AGE_DAYS * DAY_MS;
 // Pemilu parlemen berulang tiap 30 hari (siklusnya, bukan masa voting).
 export const PARLIAMENT_ELECTION_CYCLE_DAYS = 30;
+
+// --- Proyek Nasional (v6.0.0, Squad J) ---
+// 1 proyek besar per negara, mahal, dibiayai iuran sukarela warga, lalu
+// dibangun berhari-hari. Maksimal 1 proyek AKTIF (funding/building) per
+// negara; jenis yang sudah selesai tidak bisa dibangun ulang (efeknya
+// tidak menumpuk). Biaya = target iuran: emas + Rupiah (USD di data).
+// Efek aktif selama proyek berstatus 'completed':
+//   dam      -> +5 Makanan T1 untuk SETIAP warga negara, tiap hari (tick).
+//   research -> XP shift & latihan +10% untuk semua warga negara.
+//   monument -> klaim harian +5 emas untuk semua warga negara.
+// Prestise = skor pajangan negara (tampil di halaman Negara).
+export const NATIONAL_PROJECTS = {
+  dam: {
+    key: 'dam', name: 'Bendungan Raksasa', icon: '🌊',
+    desc: 'Bendungan raksasa di sungai ibu kota — mengairi sawah seluruh negeri.',
+    effect: '+5 Makanan untuk setiap warga, setiap hari',
+    costGold: 800, costUsd: 80000, buildDays: 3, prestige: 10,
+  },
+  research: {
+    key: 'research', name: 'Pusat Riset Nasional', icon: '🔬',
+    desc: 'Laboratorium & perpustakaan nasional — ilmu menyebar ke semua warga.',
+    effect: 'XP shift & latihan +10% untuk semua warga',
+    costGold: 600, costUsd: 60000, buildDays: 2, prestige: 10,
+  },
+  monument: {
+    key: 'monument', name: 'Monumen Nasional', icon: '🗿',
+    desc: 'Monumen kebanggaan bangsa di jantung ibu kota — wisatawan berdatangan.',
+    effect: 'Klaim harian +5 emas untuk semua warga',
+    costGold: 1000, costUsd: 100000, buildDays: 4, prestige: 25,
+  },
+};
+export const PROJECT_DAM_FOOD_PER_DAY = 5;
+export const PROJECT_RESEARCH_XP_MULT = 1.1;
+export const PROJECT_MONUMENT_CLAIM_GOLD = 5;
 
 // --- Undang-undang bermuatan mekanik (Tahap 5 — BUG-9) ---
 // Sebelum Tahap 5, UU yang disahkan hanya berubah status jadi 'executed'

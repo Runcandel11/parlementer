@@ -11,6 +11,7 @@ import { initDb, isPg, one } from './db.js';
 import { registerCore } from './api-core.js';
 import { registerCivic } from './api-civic.js';
 import { registerMilitary } from './api-military.js';
+import { registerProjects } from './api-projects.js';
 import { registerAdmin } from './api-admin.js';
 import { registerAppeals } from './api-appeals.js';
 import { registerPasswordReset } from './api-password-reset.js';
@@ -125,6 +126,7 @@ export function createApp() {
   registerCore(app);
   registerCivic(app);
   registerMilitary(app);
+  registerProjects(app);
   registerAdmin(app);
   registerAppeals(app);
   registerPasswordReset(app);
