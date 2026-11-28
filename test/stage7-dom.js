@@ -16,12 +16,11 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
-import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = testPort(3470);
-const DB_PATH = testDbPath('/tmp/parlementer-stage7-dom.db');
+const PORT = 3470;
+const DB_PATH = '/tmp/parlementer-stage7-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -95,14 +94,13 @@ async function main() {
   let dom = null;
   try {
     let up = false;
-    // Tunggu server siap: 120x250ms = 30 detik (start bisa lambat saat 2 full suite paralel di 1,5 CPU — v5.7.4).
-    for (let i = 0; i < 120 && !up; i++) {
+    for (let i = 0; i < 40 && !up; i++) {
       try { const r = await fetch(BASE + '/api/world'); up = r.ok; } catch { await sleep(250); }
     }
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.4', world.version === '5.7.4', `version=${world.version}`);
+    check('API /api/world: versi 5.7.6', world.version === '5.7.6', `version=${world.version}`);
 
     // --- (1) Fungsi murni: satu sumber kebenaran (Tahap 7) ---
     const g = await import('../src/game.js');

@@ -4,8 +4,9 @@
 //       meluber/terpotong di tepi kanan);
 //   (2) Notifikasi: span "Dibaca" punya white-space:nowrap + flex-shrink:0
 //       (tidak terlipat jadi "Dib/aca");
-//   (3) Banner countdown parlemen: tanggal dipisah ke baris kedua (<br>)
-//       + "2 Des 2026" tetap tampil;
+//   (3) Banner countdown parlemen: sebelum dibuka, tanggal dipisah ke
+//       baris kedua (<br>) + "28 Nov 2026" tetap tampil; sesudah dibuka
+//       (28 Nov 2026 20:00 WIB) countdown disembunyikan (sadar-waktu);
 //   (4) Dashboard warga Premium: "Sisa roti hari ini …/25" (bukan /10);
 //   (5) Halaman Pekerjaan: tombol #btn-autowork ada untuk warga Premium
 //       yang sudah bekerja; warga non-Premium hanya melihat catatan
@@ -21,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3472);
 const DB_PATH = testDbPath('/tmp/parlementer-offside-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.4';
+const EXPECTED_VERSION = '5.7.6';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -87,7 +88,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.4', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 5.7.6', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Warga Premium (P) + admin untuk grant premium.
     const jarP = makeJar();
