@@ -518,7 +518,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   begitu jam buka parlemen (28 Nov 2026 20:00 WIB) lewat dan sempat
   menggagalkan e2e 20:09 WIB (1298/1301); sesudah dibuka, cek yang sama
   memastikan usul UU/anggaran TIDAK ditolak 403.
-- **Checklist onboarding hidup v5.7.9 (28 Nov 2026, Freya Andersen —
+- **Checklist onboarding hidup v5.7.10 (28 Nov 2026, Freya Andersen —
   Lane 9, poles berkelanjutan):** panel "MULAI DI SINI" di dashboard
   kini punya bilah progres emas (`.bar.gold.starter-progress`, isi
   `#starter-progress-fill`, `role="progressbar"` + `aria-valuenow`) +
