@@ -1488,7 +1488,7 @@ ROUTES.dashboard = async () => {
   </div>
   <div class="panel" id="dash-issues">
     <h3>🗳️ DILEMA HARIAN <span class="muted small">· 1 isu per hari</span></h3>
-    <p class="muted">Memuat…</p>
+    <div class="skel skel-p" style="width:55%"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-p" style="width:70%"></div>
   </div>
   ${kronikHidden ? '' : `<div class="panel" id="kronik-card">
     <div class="panel-head"><h3>📖 KRONIKMU</h3></div>
