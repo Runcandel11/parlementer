@@ -665,6 +665,42 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   klaim Babak III +25 emas, 2× ditolak) + pg-verify [33] (migrasi 31→32:
   lv11+lv5 di-backfill, lv4+lv1 tidak, lv7 yang sudah ditandai tidak
   didobel, penanda + ringkasan JSON, idempotensi).
+- **Kunci brute-force login v5.7.16 (28 Nov 2026, Lane 14 — Keamanan &
+  Anti-Cheat; audit celah):** `POST /api/auth/login` sebelumnya HANYA
+  dilindungi batas in-memory 30/menit/IP di `src/app.js` — di serverless
+  (Vercel) batas itu per instance, jadi penyerang yang menyebar request
+  ke banyak instance + memutar IP bisa menebak password satu akun tanpa
+  batas. Kini: 10 kegagalan login / 15 menit PER AKUN (email, lowercase)
+  → 429 "Terlalu banyak percobaan login yang gagal. Coba lagi dalam
+  15 menit." — dicek SEBELUM verifikasi password, jadi password benar pun
+  ditolak selama jendela kunci berjalan; login sukses mereset hitungan.
+  Hitungan memakai tabel `rate_limits` yang sudah ada (DB-backed, tanpa
+  migrasi skema) lewat helper baru `getRateLimitCount` (peek tanpa
+  menambah) + `resetRateLimit` di `src/rate-limit.js`; `checkRateLimit`
+  yang sudah ada dipakai untuk menambah hitungan gagal (fail-open bila DB
+  error, hasil tetap 400). Email tak dikenal TIDAK dihitung (tidak ada akun
+  yang dilindungi; tidak mengisi tabel dengan kunci sampah). Ambang 10/15
+  menit mengikuti OWASP Authentication Cheat Sheet ("count failures
+  against the account, not the source IP") + NCSC 5–10 percobaan;
+  langit-langit NIST SP 800-63B-4 adalah 100. Batas in-memory per IP tetap
+  jadi lapis kedua (anti-spraying: satu password ke banyak akun).
+  Trade-off yang diterima: akun banned yang terkunci ikut tertunda 15 menit
+  sebelum bisa mengajukan banding (banding tidak hilang, hanya tertunda);
+  pemulihan normal lewat alur Lupa Password (v5.5.0). Dicek e2e [46]
+  (10×400 → ke-11 429; password benar saat terkunci 429; akun lain tetap
+  login; 3 gagal → sukses → 9 gagal tetap 400 → ke-11 429).
+  **DICABUT v5.7.17 (28 Nov 2026, hotfix darurat — regresi live 23:12 WIB,
+  perintah bos: "tolong yang brute force hapus" + "gausah dipasang ulang",
+  TIDAK BOLEH dipasang ulang selamanya):** kunci membuat SEMUA pemain kena
+  log out (gerbang login + restart deploy: pemain yang reload mendarat di
+  layar login lalu tidak bisa masuk lagi). Pencabutan bedah: handler login
+  kembali seperti sebelum v5.7.4 (`src/api-core.js`), helper
+  `getRateLimitCount`/`resetRateLimit` dihapus dari `src/rate-limit.js`,
+  seksi e2e [46] diganti cek anti-kunci (12 gagal → tetap 400, password
+  benar tetap 200); `runDataFixups` di `src/db.js` membersihkan sisa baris
+  `login-fail:<email>` di `rate_limits` tiap boot (idempotent, fail-open).
+  Batas in-memory 30/menit/IP di `src/app.js` TETAP (lapis lama, bukan
+  kunci per akun — bukan yang dicabut).
 - **Usulan parlemen hanya MP + pemilu parlemen pertama dibuka sekarang
   (v5.7.4, 28 Nov 2026, perintah pemilik 20:01 WIB — PRIORITAS).**
   `POST /api/parliament/law`, `/war-motion`, `/name` kini menolak 403 bila
@@ -725,6 +761,19 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
+- **Latar ambient v5.7.15 (28 Nov 2026, poles Lane 8 — antrean kosong,
+  perintah pemilik 18:12 WIB "terus poles game"):** `body` memakai 3
+  lapis radial-gradient bernuansa palet game (emas rgba(217,164,65,.07),
+  teal rgba(45,212,191,.05), navy rgba(38,68,120,.10)) di atas `--bg`,
+  `background-size: 200% 200%` + animasi `ambient-drift` 28 dtk
+  ease-in-out infinite; keyframe 0% = 100% (loop tanpa sambungan),
+  50% bergeser. CSS murni, tanpa JS, tanpa ubah aturan main; alpha
+  ≤ 0,10 supaya teks tetap kontras (panel solid menutupi sebagian
+  besar layar). `prefers-reduced-motion: reduce` mematikan animasi
+  (latar kembali datar). Referensi: motion-background skill
+  (claudepluginhub.com/skills/iart-ai-motion-design-skills/motion-background).
+  Dicek ambient-bg-dom (11): versi 5.7.18, CSS disajikan, 3 lapis +
+  warna palet, loop mulus, alpha ≤ 0,10, reduced-motion.
 - **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
   middleware `compression` (paket npm `compression` ^1.8.2, threshold
   1 KB default) dipasang paling awal di `createApp()` (src/app.js) —
@@ -769,7 +818,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   + 31/29 + baris 8+13+17+22) + cek baru e2e [28c] (`partySeats`
   NUSA 40 + MUDA 20 = 60 terisi; merge ke master 28 Nov 2026
   sebagai v5.7.11).
-- **UI fluid + peta imersif v5.7.15 (28 Nov 2026, perintah pemilik 17:58 WIB
+- **UI fluid + peta imersif v5.7.18 (28 Nov 2026, perintah pemilik 17:58 WIB
   "ui nya agak aneh… benerin, cari referensi, poles, semuanya fluid" +
   referensi World Dominion dari pemilik 18:15 WIB):** presentasi saja,
   tanpa perubahan aturan main. **Kamera peta** (`ROUTES.map`): pan +
@@ -819,9 +868,9 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   pakai konstanta yang sama; `route()` tidak me-refresh `ME` (cache) —
   tes yang menulis travel langsung ke DB harus memanggil `window.refreshMe()`
   dulu; referensi `svg` lama di tes basi setelah reload halaman.
-  **Merge v5.7.15** (28 Nov 2026, agen merge #2B): branch v575-ui-map (fork
-  f9726cd, klaim awal v5.7.5, skema 31) di-merge ke master v5.7.8 menjadi
-  v5.7.15; skema tetap 33 (tanpa migrasi). Konflik 17 file: tes + VERSION
+  **Merge v5.7.18** (28 Nov 2026, agen merge #2B): branch v575-ui-map (fork
+  f9726cd, klaim awal v5.7.5, skema 31) di-merge ke master v5.7.17 menjadi
+  v5.7.18; skema tetap 33 (tanpa migrasi). Konflik 23 file: tes + VERSION
   ambil master, style.css gabung selector reduced-motion kedua sisi
   (Lane 3 + denyut KAMU/rute), ARSITEKTUR gabung entri ini + Lane 11/3.
   CATATAN: batch ini BELUM pernah dicek visual di browser nyata — parent
