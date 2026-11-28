@@ -340,18 +340,30 @@ export function trainCost(level) { return level + 1; }
 // LV 5 → 10 mnt, LV 10 → 20 mnt. Satu konstanta supaya gampang diubah.
 // Jeda dihitung PER ATRIBUT: melatih Kekuatan tidak mengunci Pendidikan /
 // Ekonomi. Ditegakkan di server (POST /api/train), UI hanya menampilkan.
-// PENDIDIKAN (Tahap 7): tiap level Pendidikan mempercepat SEMUA latihan —
-// jeda −5% per level Pendidikan (maks −50%). Sebelum Tahap 7 deskripsi
-// "Pelatihan lebih cepat" di UI adalah janji kosong: attr_edu tidak dipakai
-// di mekanik apa pun. Sekarang efeknya nyata dan satu-satunya sumbernya
-// fungsi ini (dipakai handler /api/train + tampilan /api/me).
+// PENDIDIKAN (Tahap 7): tiap level Pendidikan mempercepat SEMUA latihan.
+// PENDIDIKAN KOTA (v5.7.6, perintah pemilik 28 Nov 2026): Pendidikan sebuah
+// wilayah = RATA-RATA atribut Pendidikan warga yang berdomisili di sana
+// (home_region_id — lihat recomputeRegionEducation di db.js).
+// RUMUS TANPA CAP (koreksi pemilik 28 Nov 2026 21:35 WIB — "kasih jangan
+// mentok, kalau 400% ya berarti dipercepat 400%"): jeda latihan memakai
+// PENGALI KECEPATAN, bukan diskon persen —
+//   jeda = jeda_dasar / (1 + 0,05 × level_Pendidikan + 0,02 × Pendidikan_kota)
+// Level 10 → 1,5× lebih cepat; level 20 → 2×; level 80 → 5× lebih cepat
+// ("dipercepat 400%"). Rumus ini tidak pernah nol/negatif dan tidak mentok
+// di angka berapa pun. Basis wilayah = LOKASI pemain saat melatih
+// (region_id) — pemain boleh "wisata pendidikan" ke wilayah pintar.
 export const TRAIN_COOLDOWN_MIN_PER_LEVEL = 2;
-export const TRAIN_COOLDOWN_DISCOUNT_PER_EDU = 0.05;
-export const TRAIN_COOLDOWN_DISCOUNT_MAX = 0.5;
-export function trainCooldownMs(newLevel, eduLevel = 0) {
+export const TRAIN_COOLDOWN_SPEED_PER_EDU = 0.05;
+export const TRAIN_COOLDOWN_SPEED_PER_REGION_EDU = 0.02;
+export function trainSpeedMult(eduLevel = 0, regionEdu = 0) {
+  return 1 + TRAIN_COOLDOWN_SPEED_PER_EDU * Math.max(0, eduLevel) + TRAIN_COOLDOWN_SPEED_PER_REGION_EDU * Math.max(0, Math.min(10, regionEdu));
+}
+export function regionTrainSpeedMult(regionEdu = 0) {
+  return 1 + TRAIN_COOLDOWN_SPEED_PER_REGION_EDU * Math.max(0, Math.min(10, regionEdu));
+}
+export function trainCooldownMs(newLevel, eduLevel = 0, regionEdu = 0) {
   const base = TRAIN_COOLDOWN_MIN_PER_LEVEL * 60 * 1000 * Math.max(0, newLevel);
-  const discount = Math.min(TRAIN_COOLDOWN_DISCOUNT_MAX, TRAIN_COOLDOWN_DISCOUNT_PER_EDU * Math.max(0, eduLevel));
-  return Math.round(base * (1 - discount));
+  return Math.round(base / trainSpeedMult(eduLevel, regionEdu));
 }
 // Format sisa jeda untuk pesan error + UI: "7 mnt" / "45 dtk".
 export function formatCooldownMs(ms) {

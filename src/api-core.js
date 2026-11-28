@@ -2,7 +2,7 @@
 // pasar, valas, peta, inventaris, konvoi, misi, kronik, pencapaian, notifikasi, profil, toko.
 import crypto from 'node:crypto';
 import { hashPassword, verifyPassword } from './bcrypt-pool.js';
-import { sql, one, run, tx, forUpdate, generateReferralCode, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, bumpMissionValue, missionClaimedKeys, insertMissionClaim, chronicleDoneKeys, chronicleClaimedChapters, insertChronicleClaim, markChronicleDone, isPg } from './db.js';
+import { sql, one, run, tx, forUpdate, generateReferralCode, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, bumpMissionValue, missionClaimedKeys, insertMissionClaim, chronicleDoneKeys, chronicleClaimedChapters, insertChronicleClaim, markChronicleDone, isPg, recomputeRegionEducation } from './db.js';
 import {
   signToken, cookieOptions, COOKIE_NAME, authRequired, citizenRequired,
   loadCitizen, isValidEmail, isValidUsername, todayStr, publicId,
@@ -14,7 +14,7 @@ import { dbRateLimit } from './rate-limit.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf } from './api-civic.js';
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
-  xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, formatCooldownMs, foodEnergy,
+  xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
   energyCapFor, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   DAILY_PRODUCTION, PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
@@ -331,6 +331,9 @@ export function registerCore(app) {
         `INSERT INTO citizens (user_id, level, xp, energy, energy_updated_at, gold, usd, region_id, home_region_id, home_changed_at, credit_score, credit_updated_at, created_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
         [user.id, 1, 0, 100, now, 50, 500, startRegionId, startRegionId, 0, 100, now, now]);
+      // Pendidikan kota (v5.7.6): warga baru mengubah rata-rata Pendidikan
+      // wilayah awalnya (semua warga baru ber-attr_edu 0) — hitung ulang.
+      await recomputeRegionEducation(t, startRegionId);
       // Paket awal: 3 Makanan T1, 3 Senjata T1, 3 Tiket T1.
       for (const name of ['Makanan', 'Senjata', 'Tiket']) {
         const com = await t.one('SELECT id FROM commodities WHERE name = ?', [name]);
@@ -527,16 +530,22 @@ export function registerCore(app) {
       if (worldEvent.key === 'wabah') cost += 2;
       trainCosts[key] = cost;
     }
-    // Jeda latihan per atribut (2 menit × level, dikurangi 5% per level
-    // Pendidikan, maks −50% — Tahap 7): tombol LATIH di dashboard memakai
-    // ini supaya tidak perlu request tambahan. Level yang dipakai = level
-    // saat ini — sama dengan level baru setelah latih terakhir, karena
-    // atribut hanya naik lewat latihan.
+    // Jeda latihan per atribut (2 menit × level) dibagi PENGALI KECEPATAN
+    // (v5.7.6, tanpa cap — koreksi pemilik 28 Nov 2026: "kasih jangan
+    // mentok"): pengali = 1 + 0,05×level Pendidikan + 0,02×Pendidikan kota
+    // lokasi saat ini (Tahap 7 dulu −5%/level maks −50% — rumus lama dibuang).
+    // Level yang dipakai = level saat ini — sama dengan level baru setelah
+    // latih terakhir, karena atribut hanya naik lewat latihan.
+    // regionEdu + regionSpeedMult + totalSpeedMult dikembalikan supaya
+    // dashboard bisa menampilkan bonus wilayah yang berlaku.
+    const regionEdu = Number(region?.education || 0);
+    const regionSpeedMult = Math.round(regionTrainSpeedMult(regionEdu) * 100) / 100;
+    const totalSpeedMult = Math.round(trainSpeedMult(c.attr_edu, regionEdu) * 100) / 100;
     const trainCooldowns = {};
     for (const [key, col, trainCol] of [['strength', 'attr_str', 'train_str_at'], ['strategy', 'attr_edu', 'train_edu_at'], ['charisma', 'attr_eco', 'train_eco_at']]) {
-      const cdMs = trainCooldownMs(c[col], c.attr_edu);
+      const cdMs = trainCooldownMs(c[col], c.attr_edu, regionEdu);
       const remainingMs = Math.max(0, (c[trainCol] || 0) + cdMs - Date.now());
-      trainCooldowns[key] = { remainingMs, cooldownMs: cdMs, availableAt: remainingMs > 0 ? (c[trainCol] || 0) + cdMs : null };
+      trainCooldowns[key] = { remainingMs, cooldownMs: cdMs, availableAt: remainingMs > 0 ? (c[trainCol] || 0) + cdMs : null, regionEdu, regionSpeedMult, totalSpeedMult };
     }
     const refUses = await one('SELECT COUNT(*) AS n FROM users WHERE referred_by = ?', [c.user_id]);
     const refPaid = await one("SELECT COUNT(*) AS n FROM referral_pending WHERE referrer_id = ? AND status = 'paid'", [c.user_id]);
@@ -884,7 +893,11 @@ export function registerCore(app) {
       // baris (FOR UPDATE) membuat dua request paralel berurutan — yang
       // kedua membaca train_*_at yang baru ditulis yang pertama, lalu
       // ditolak 400.
-      const cdMs = trainCooldownMs(row[col], row.attr_edu);
+      // Bonus wilayah (v5.7.6): pengali kecepatan latihan ikut Pendidikan
+      // kota LOKASI saat ini (region_id) — +0,02 per poin kota, tanpa cap.
+      const regRow = await t.one('SELECT education FROM regions WHERE id = ?', [row.region_id]);
+      const regionEdu = Number(regRow?.education || 0);
+      const cdMs = trainCooldownMs(row[col], row.attr_edu, regionEdu);
       const remainingMs = (row[trainCol] || 0) + cdMs - now;
       if (remainingMs > 0) throw Object.assign(new Error(`Latihan ${attrLabel} masih jeda. Coba lagi dalam ${formatCooldownMs(remainingMs)}.`), { status: 400 });
       // Bonus konvoi (Tahap 3, BUG-7): Sekolah Keliling aktif -> latihan
@@ -902,7 +915,7 @@ export function registerCore(app) {
       if (worldEventFor(wday).key === 'wabah') cost += 2;
       const upd = await t.run(`UPDATE citizens SET gold = gold - ?, ${col} = ${col} + 1, ${trainCol} = ? WHERE id = ? AND gold >= ?`, [cost, now, req.citizen.id, cost]);
       if (!upd.changes) throw Object.assign(new Error(`Butuh ${cost} emas untuk latihan ini.`), { status: 400 });
-      return { row, cost };
+      return { row, cost, regionEdu };
     });
     await addXp(done.row, 20);
     await chronicleDone(done.row, 'train');
@@ -912,8 +925,16 @@ export function registerCore(app) {
     // Jeda setelah latihan memakai Pendidikan SETELAH latihan ini (bila
     // yang dilatih adalah Pendidikan, level barunya yang berlaku).
     const eduAfter = attr === 'edu' ? done.row.attr_edu + 1 : done.row.attr_edu;
-    const cooldownMs = trainCooldownMs(newLevel, eduAfter);
-    res.json({ ok: true, cost: done.cost, level: newLevel, cooldownMs, availableAt: now + cooldownMs });
+    const cooldownMs = trainCooldownMs(newLevel, eduAfter, done.regionEdu);
+    res.json({ ok: true, cost: done.cost, level: newLevel, cooldownMs, availableAt: now + cooldownMs, regionEdu: done.regionEdu, regionSpeedMult: Math.round(regionTrainSpeedMult(done.regionEdu) * 100) / 100, totalSpeedMult: Math.round(trainSpeedMult(eduAfter, done.regionEdu) * 100) / 100 });
+    // Pendidikan kota: bila yang dilatih adalah Pendidikan, rata-rata
+    // Pendidikan wilayah ASAL (home) berubah — hitung ulang wilayah itu.
+    // Kegagalan hitung ulang tidak boleh menggagalkan latihan yang sudah
+    // berhasil (nilai diperbaiki tick harian berikutnya).
+    if (attr === 'edu') {
+      try { await recomputeRegionEducation({ one, run }, done.row.home_region_id); }
+      catch (e) { console.error('[pendidikan-kota] hitung ulang setelah latih gagal:', e.message); }
+    }
   }));
 
   app.post('/api/eat', authRequired, citizenRequired, r(async (req, res) => {
@@ -2735,6 +2756,12 @@ export function registerCore(app) {
     if (!upd.changes) return res.status(400).json({ error: 'Tidak bisa pindah kewarganegaraan sekarang. Pastikan kamu sudah tiba, sedang berada di wilayah tujuan, dan jeda 7 hari sudah lewat.' });
     const country = await getMyCountry({ one }, { ...c, home_region_id: target.id });
     await notify(c.id, 'SISTEM', 'Kewarganegaraan pindah', `Kewarganegaraanmu kini ${target.name}${country ? ` — kamu kini warga ${countryDisplayName(country)}.` : ' (belum bernegara).'}`);
+    // Pendidikan kota (v5.7.6): pindah kewarganegaraan mengubah rata-rata
+    // Pendidikan wilayah lama DAN wilayah baru — hitung ulang keduanya.
+    try {
+      await recomputeRegionEducation({ one, run }, c.home_region_id);
+      await recomputeRegionEducation({ one, run }, target.id);
+    } catch (e) { console.error('[pendidikan-kota] hitung ulang pindah gagal:', e.message); }
     res.json({ ok: true, region: target.name, country: country ? countryDisplayName(country) : null });
   }));
 

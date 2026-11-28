@@ -30,7 +30,8 @@ Satu akun = satu warga. Satu dunia dipakai semua pemain.
 - **Dashboard:** level, XP, energi (batas 100 + 5×(level−1), +20 Premium,
   +10 RS Lapangan; pulih +2/menit), emas + USD, latihan atribut
   (Kekuatan / Pendidikan / Ekonomi — Pendidikan mempercepat latihan:
-  jeda −5% per level, maks −50%; Ekonomi menaikkan gaji shift +3%/level),
+  jeda dibagi (1 + 0,05×level Pendidikan + 0,02×Pendidikan kota), tanpa
+  batas; Ekonomi menaikkan gaji shift +3%/level),
   kerja shift, klaim pasokan harian (+5 emas, +50 USD, +40 XP),
   misi harian, Kronik 5 babak, pencapaian (19 tonggak, total 1.275 emas).
 - **Peta besar:** peta geografis Indonesia (SVG, klik wilayah → panel

@@ -1665,6 +1665,59 @@ async function main() {
   const ver39b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
   check('Idempotent: versi tetap 39', ver39b.rows[0]?.value === '39', `value=${ver39b.rows[0]?.value}`);
 
+  console.log('\n[40] v6.0.14 — Pendidikan Kota: rata-rata attr_edu warga domisili + migrasi skema 40');
+  const { recomputeRegionEducation, recomputeAllRegionEducation, sql, run } = await import('../src/db.js');
+  const eduOf = async (rid) => Number((await pool.query('SELECT education FROM regions WHERE id = $1', [rid])).rows[0]?.education);
+  // Seed: wilayah 2 kosong dulu (pindah domisili warga lain ke wilayah 1 —
+  // DELETE langsung gagal FK bila warga punya inventory/dll; rata-rata memakai
+  // home_region_id, jadi pindah sudah cukup).
+  await pool.query('UPDATE citizens SET home_region_id = 1, region_id = 1 WHERE home_region_id = 2');
+  await pool.query("INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999060, 'edu1@test.local', 'warga_edu1', 'x', 0), (999061, 'edu2@test.local', 'warga_edu2', 'x', 0), (999062, 'edu3@test.local', 'warga_edu3', 'x', 0)");
+  await pool.query('INSERT INTO citizens (id, user_id, region_id, home_region_id, attr_edu, created_at) VALUES (999060, 999060, 2, 2, 0, 0), (999061, 999061, 2, 2, 5, 0), (999062, 999062, 2, 2, 10, 0)');
+  const rec40a = await recomputeRegionEducation({ one, run }, 2);
+  check('Rata-rata (0+5+10)/3 = 5 → regions.education = 5', rec40a.education === 5 && (await eduOf(2)) === 5, JSON.stringify(rec40a));
+  // Cap 10: rata-rata 12 tidak boleh lewat 10 (cap SKOR kota; bonusnya
+  // sendiri tanpa cap — lihat trainCooldownMs di stage7-dom).
+  await pool.query('UPDATE citizens SET attr_edu = 12 WHERE id IN (999060, 999061, 999062)');
+  const rec40b = await recomputeRegionEducation({ one, run }, 2);
+  check('Cap: rata-rata 12 → education tetap 10', rec40b.education === 10 && (await eduOf(2)) === 10, JSON.stringify(rec40b));
+  // Pembulatan: (0+1)/2 = 0,5 → 1.
+  await pool.query('DELETE FROM citizens WHERE id IN (999061, 999062)');
+  await pool.query('UPDATE citizens SET attr_edu = 0 WHERE id = 999060');
+  await pool.query("INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999063, 'edu4@test.local', 'warga_edu4', 'x', 0)");
+  await pool.query('INSERT INTO citizens (id, user_id, region_id, home_region_id, attr_edu, created_at) VALUES (999063, 999063, 2, 2, 1, 0)');
+  const rec40c = await recomputeRegionEducation({ one, run }, 2);
+  check('Pembulatan: rata-rata 0,5 → education 1', rec40c.education === 1 && (await eduOf(2)) === 1, JSON.stringify(rec40c));
+  // recomputeAll: wilayah 3 ikut dihitung (kosongkan dulu via pindah domisili —
+  // DELETE langsung gagal FK bila warga punya inventory/dll).
+  await pool.query('UPDATE citizens SET home_region_id = 1, region_id = 1 WHERE home_region_id = 3');
+  await pool.query("INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999064, 'edu5@test.local', 'warga_edu5', 'x', 0), (999065, 'edu6@test.local', 'warga_edu6', 'x', 0)");
+  await pool.query('INSERT INTO citizens (id, user_id, region_id, home_region_id, attr_edu, created_at) VALUES (999064, 999064, 3, 3, 4, 0), (999065, 999065, 3, 3, 6, 0)');
+  const all40 = await recomputeAllRegionEducation({ one, run, sql });
+  check('recomputeAll: wilayah 2 tetap 1, wilayah 3 = 5', all40.find((x) => x.regionId === 2)?.education === 1 && all40.find((x) => x.regionId === 3)?.education === 5 && (await eduOf(2)) === 1 && (await eduOf(3)) === 5, JSON.stringify(all40.filter((x) => [2, 3].includes(x.regionId))));
+  // Migrasi: paksa versi 39 + hapus penanda → initDb → 40 + penanda + nilai tetap.
+  await pool.query("DELETE FROM db_meta WHERE key = 'region_education_v5713_recomputed'");
+  await pool.query("UPDATE db_meta SET value = '39' WHERE key = 'schema_version'");
+  await initDb();
+  const ver40 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Migrasi: versi skema 39 → 40', ver40.rows[0]?.value === '40', `value=${ver40.rows[0]?.value}`);
+  const mk40 = await pool.query("SELECT value FROM db_meta WHERE key = 'region_education_v5713_recomputed'");
+  check('Migrasi: penanda region_education_v5713_recomputed tersimpan', mk40.rowCount === 1, `rows=${mk40.rowCount}`);
+  check('Migrasi: nilai wilayah 2 & 3 tetap benar setelah migrasi', (await eduOf(2)) === 1 && (await eduOf(3)) === 5, `r2=${await eduOf(2)} r3=${await eduOf(3)}`);
+  // Idempotent: paksa versi 39 lagi (penanda tetap ada) → initDb → 40, nilai tetap.
+  await pool.query("UPDATE db_meta SET value = '39' WHERE key = 'schema_version'");
+  await initDb();
+  const ver40b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Idempotent: migrasi ulang → versi tetap 40, nilai tidak berubah', ver40b.rows[0]?.value === '40' && (await eduOf(2)) === 1 && (await eduOf(3)) === 5, `value=${ver40b.rows[0]?.value}`);
+  // Wilayah kosong: pindah semua warga wilayah 3 → nilai terakhir dipertahankan
+  // (0 domisili; DELETE langsung gagal FK bila warga punya inventory/dll).
+  await pool.query('UPDATE citizens SET home_region_id = 1, region_id = 1 WHERE home_region_id = 3');
+  const rec40d = await recomputeRegionEducation({ one, run }, 3);
+  check('Wilayah kosong: education tetap 5 (tidak jadi 0)', rec40d.education === null && rec40d.citizens === 0 && (await eduOf(3)) === 5, JSON.stringify(rec40d));
+  // Bersihkan seed.
+  await pool.query('DELETE FROM citizens WHERE id IN (999060, 999063, 999064, 999065)');
+  await pool.query('DELETE FROM users WHERE id IN (999060, 999061, 999062, 999063, 999064, 999065)');
+
   await pool.end();
   console.log(`\n[pg-verify] SELESAI: ${passed} lolos, ${failed} gagal`);
   process.exit(failed ? 1 : 0);

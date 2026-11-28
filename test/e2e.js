@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { ONLINE_WINDOW_MS, isOnline, formatLastSeenId, onlineStatus, xpForLevel } from '../src/game.js';
+import { ONLINE_WINDOW_MS, isOnline, formatLastSeenId, onlineStatus, xpForLevel, trainCooldownMs } from '../src/game.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -2203,16 +2203,21 @@ async function main() {
   r = await A.get('/api/press/newspapers/mine');
   check('Koran hasil double-submit tetap ada 1 (bukan 0/2)', (r.data.newspapers || []).some((n) => n.id === paper3), `n=${(r.data.newspapers || []).length}`);
 
-  console.log('\n[25] Jeda latihan (cooldown 2 menit × level atribut baru; Tahap 7: Pendidikan −5%/level)');
+  console.log('\n[25] Jeda latihan (cooldown 2 menit × level atribut baru; v5.7.6: pengali kecepatan tanpa cap)');
   // Pakai A (tanpa daftar baru — pendaftaran di akhir suite kena
   // rate-limit 429): A belum pernah melatih Pendidikan/Ekonomi, jadi
   // keduanya tanpa jeda. Seksi ini terakhir, jadi perubahan emas/XP A
   // tidak memengaruhi asersi lain.
+  // Ekspektasi jeda dihitung dari Pendidikan kota LOKASI A saat itu
+  // (dibaca segar sebelum tiap latih — latih Pendidikan bisa mengubah
+  // rata-rata wilayah asal A, jadi nilai dibaca ulang tiap kali).
   r = await A.get('/api/me');
   const cdA0 = r.data.citizen.trainCooldowns || {};
   check('/api/me: trainCooldowns Pendidikan & Ekonomi 0 sebelum dilatih', cdA0.strategy?.remainingMs === 0 && cdA0.charisma?.remainingMs === 0, JSON.stringify(cdA0));
+  check('/api/me: trainCooldowns membawa regionEdu + regionSpeedMult + totalSpeedMult', Number.isFinite(cdA0.strategy?.regionEdu) && Number.isFinite(cdA0.strategy?.regionSpeedMult) && Number.isFinite(cdA0.strategy?.totalSpeedMult), JSON.stringify(cdA0.strategy));
+  let regionEduA = r.data.region?.education ?? 0;
   r = await A.post('/api/train', { attr: 'edu' });
-  check('A latih Pendidikan → LV 1 (biaya 1 emas, jeda 2 mnt −5% Pendidikan = 114000 ms)', r.status === 200 && r.data.cost === 1 && r.data.level === 1 && r.data.cooldownMs === 114000, `status=${r.status} cooldownMs=${r.data.cooldownMs} ${r.data.error || ''}`);
+  check('A latih Pendidikan → LV 1 (biaya 1 emas, jeda = 2 mnt / (1 + 0,05×1 + 0,02×Pendidikan kota))', r.status === 200 && r.data.cost === 1 && r.data.level === 1 && r.data.cooldownMs === trainCooldownMs(1, 1, regionEduA), `status=${r.status} cooldownMs=${r.data.cooldownMs} regionEdu=${regionEduA} ${r.data.error || ''}`);
   r = await A.post('/api/train', { attr: 'edu' });
   check('Latih Pendidikan 2× beruntun ditolak 400 (masih jeda)', r.status === 400 && /jeda/i.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
   check('Pesan 400 menyebut sisa waktu (mnt/dtk)', /mnt|dtk/.test(r.data.error || ''), r.data.error || '');
@@ -2220,8 +2225,9 @@ async function main() {
   const cdA = r.data.citizen.trainCooldowns || {};
   check('/api/me: trainCooldowns.strategy sisa > 0 dan ≤ 2 mnt', cdA.strategy?.remainingMs > 0 && cdA.strategy.remainingMs <= 120000, JSON.stringify(cdA.strategy));
   check('/api/me: trainCooldowns.charisma masih 0 (belum dilatih)', cdA.charisma?.remainingMs === 0, JSON.stringify(cdA));
+  regionEduA = (await A.get('/api/me')).data.region?.education ?? 0;
   r = await A.post('/api/train', { attr: 'eco' });
-  check('Atribut lain (Ekonomi) tetap bisa dilatih saat Pendidikan jeda (jeda ikut −5% Pendidikan = 114000 ms)', r.status === 200 && r.data.level === 1 && r.data.cooldownMs === 114000, `status=${r.status} ${r.data.error || ''}`);
+  check('Atribut lain (Ekonomi) tetap bisa dilatih saat Pendidikan jeda (jeda ikut pengali Pendidikan + kota)', r.status === 200 && r.data.level === 1 && r.data.cooldownMs === trainCooldownMs(1, 1, regionEduA), `status=${r.status} cooldownMs=${r.data.cooldownMs} regionEdu=${regionEduA} ${r.data.error || ''}`);
   r = await A.post('/api/train', { attr: 'eco' });
   check('Latih Ekonomi 2× beruntun juga ditolak 400', r.status === 400 && /jeda/i.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
   r = await A.get('/api/me');
@@ -3125,13 +3131,16 @@ async function main() {
   r = await M2.post('/api/market/buy', { offer_id: r.data.offerId, qty: 10 });
   check('M2 tanpa negara beli global: total 102 emas (fallback 2%)', r.status === 200 && r.data.total === 102 && dbS6.prepare('SELECT gold FROM citizens WHERE id = ?').get(m2Id).gold === 398, `status=${r.status} total=${r.data.total} ${r.data.error || ''}`);
   check('M2 tanpa negara: kas negara TIDAK bertambah (pajak impor tanpa negara)', dbS6.prepare('SELECT treasury FROM country WHERE id = ?').get(nusOId).treasury === treasGoldBefore + 5, `treasury=${dbS6.prepare('SELECT treasury FROM country WHERE id = ?').get(nusOId).treasury}`);
-  // --- (d) Pendidikan mempercepat latihan: jeda −5% per level (maks −50%).
+  // --- (d) Pendidikan mempercepat latihan: pengali kecepatan tanpa cap
+  // (v5.7.6 — jeda = dasar / (1 + 0,05×Pendidikan + 0,02×Pendidikan kota)).
+  let regionEduM8 = (await M8.get('/api/me')).data.region?.education ?? 0;
   r = await M8.post('/api/train', { attr: 'edu' });
-  check('M8 latih Pendidikan → LV 1, jeda 114000 ms (2 mnt −5%)', r.status === 200 && r.data.level === 1 && r.data.cooldownMs === 114000, `status=${r.status} cooldownMs=${r.data.cooldownMs} ${r.data.error || ''}`);
+  check('M8 latih Pendidikan → LV 1, jeda = 2 mnt / pengali (Pendidikan 1 + kota)', r.status === 200 && r.data.level === 1 && r.data.cooldownMs === trainCooldownMs(1, 1, regionEduM8), `status=${r.status} cooldownMs=${r.data.cooldownMs} regionEdu=${regionEduM8} ${r.data.error || ''}`);
+  regionEduM8 = (await M8.get('/api/me')).data.region?.education ?? 0;
   r = await M8.post('/api/train', { attr: 'eco' });
-  check('M8 latih Ekonomi (Pendidikan LV 1): jeda ikut 114000 ms', r.status === 200 && r.data.level === 1 && r.data.cooldownMs === 114000, `status=${r.status} cooldownMs=${r.data.cooldownMs} ${r.data.error || ''}`);
+  check('M8 latih Ekonomi (Pendidikan LV 1): jeda ikut pengali Pendidikan + kota', r.status === 200 && r.data.level === 1 && r.data.cooldownMs === trainCooldownMs(1, 1, regionEduM8), `status=${r.status} cooldownMs=${r.data.cooldownMs} regionEdu=${regionEduM8} ${r.data.error || ''}`);
   r = await M8.get('/api/me');
-  check('/api/me M8: trainCooldowns.strategy sisa ≤ 114000 ms (bukan 120000)', (r.data.citizen.trainCooldowns?.strategy?.remainingMs || 0) > 0 && r.data.citizen.trainCooldowns.strategy.remainingMs <= 114000, JSON.stringify(r.data.citizen.trainCooldowns?.strategy));
+  check('/api/me M8: trainCooldowns.strategy sisa ≤ 120000 ms (jeda dasar, tanpa cap)', (r.data.citizen.trainCooldowns?.strategy?.remainingMs || 0) > 0 && r.data.citizen.trainCooldowns.strategy.remainingMs <= 120000, JSON.stringify(r.data.citizen.trainCooldowns?.strategy));
   // --- (e) Misi/kronik relasional: progres chat, klaim ganda ditolak.
   for (let i = 0; i < 5; i++) {
     dbS6.prepare('UPDATE citizens SET last_chat_at = 0 WHERE id = ?').run(m3Id);
@@ -4776,6 +4785,46 @@ async function main() {
     regHome45?.population === homeCount45(c1Home45), `api=${regHome45?.population} db=${homeCount45(c1Home45)}`);
   check('Populasi wilayah kunjungan TIDAK menghitung NM45 (bukan warga domisili)',
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
+  console.log('\n[54] v6.0.14 — Pendidikan Kota: rata-rata Pendidikan warga + pengali kecepatan tanpa cap');
+  const db54 = new DatabaseSync(DB_PATH);
+  // Kandidat: warga tahap 6 (M1–M7) yang belum melatih Pendidikan — reset
+  // jeda + emas via DB supaya latihnya deterministik.
+  const cands54 = [[M1, m1Id], [M2, m2Id], [M3, m3Id], [M4, m4Id], [M5, m5Id], [M6, m6Id], [M7, m7Id]];
+  let train54 = null;
+  for (const [cl, id] of cands54) {
+    db54.prepare('UPDATE citizens SET gold = 500, train_edu_at = 0 WHERE id = ?').run(id);
+    const me = (await cl.get('/api/me')).data;
+    const cur54 = me.region?.education ?? 0;
+    const eduBefore54 = me.citizen.attr_edu;
+    const rr = await cl.post('/api/train', { attr: 'edu' });
+    if (rr.status !== 200) continue;
+    train54 = { cl, id, me, cur54, eduBefore54, rr };
+    break;
+  }
+  check('Salah satu kandidat M1–M7 berhasil melatih Pendidikan', !!train54, train54 ? '' : 'semua 400');
+  if (train54) {
+    const { cl, me, cur54, eduBefore54, rr } = train54;
+    const newLevel54 = eduBefore54 + 1;
+    check('Jeda latih = dasar / (1 + 0,05×Pendidikan baru + 0,02×Pendidikan kota lokasi)',
+      rr.data.cooldownMs === trainCooldownMs(newLevel54, newLevel54, cur54),
+      `cooldownMs=${rr.data.cooldownMs} expected=${trainCooldownMs(newLevel54, newLevel54, cur54)} regionEdu=${cur54}`);
+    check('Respons latih membawa regionEdu + regionSpeedMult',
+      rr.data.regionEdu === cur54 && rr.data.regionSpeedMult === Math.round((1 + 0.02 * cur54) * 100) / 100,
+      JSON.stringify({ regionEdu: rr.data.regionEdu, regionSpeedMult: rr.data.regionSpeedMult }));
+    // Rata-rata wilayah ASAL: hitung dari DB (semua warga domisili) —
+    // latih barusan menaikkan attr_edu kandidat +1, jadi rata-rata baru
+    // sudah termasuk kenaikan itu.
+    const home54 = me.homeRegion?.id;
+    const agg54 = db54.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(attr_edu), 0) AS s FROM citizens WHERE home_region_id = ?').get(home54);
+    const expectedEdu54 = Math.max(0, Math.min(10, Math.round(Number(agg54.s) / Number(agg54.n))));
+    const reg54 = (await cl.get('/api/regions/' + home54)).data.region;
+    check('Pendidikan wilayah asal = rata-rata attr_edu warga domisili (cap 10, dibulatkan)',
+      reg54?.education === expectedEdu54, `api=${reg54?.education} expected=${expectedEdu54} n=${agg54.n} sum=${agg54.s}`);
+    check('Populasi wilayah asal = jumlah warga domisili (N untuk rata-rata)',
+      Number(reg54?.population) === Number(agg54.n) && Number(agg54.n) > 0, `population=${reg54?.population} n=${agg54.n}`);
+  }
+  db54.close();
+
   db45.close();
   console.log('\n[47] v5.7.19 — Ticket batch: rename partai, emas naik level, timer travel, top online, kas negara');
   const db47 = new DatabaseSync(DB_PATH);

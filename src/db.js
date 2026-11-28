@@ -1443,6 +1443,7 @@ export async function initDb() {
     await migrateV6DailyColumns(t);
     await migrateIssuePicks(t);
     await migratePremiumSales(t);
+    await migrateV5713RegionEducation(t);
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
     // dan rollback, penanda ikut batal — cold start berikutnya mengulang
@@ -2437,6 +2438,46 @@ export async function migratePremiumSales(t) {
 )`);
   await t.exec('CREATE INDEX IF NOT EXISTS idx_premium_sales_created ON premium_sales(created_at)');
   return { ok: true };
+}
+
+// --- PENDIDIKAN KOTA (v5.7.6, perintah pemilik 28 Nov 2026) ---
+// Pendidikan sebuah wilayah = RATA-RATA atribut Pendidikan (attr_edu) warga
+// yang berdomisili di sana (home_region_id — kewarganegaraan, sama seperti
+// hitungan populasi). Nilai disimpan di regions.education (cap 10, bilangan
+// bulat) dan dihitung ulang di: (a) migrasi sekali saat deploy, (b) tick
+// harian (semua wilayah), (c) saat warga melatih Pendidikan / mendaftar /
+// pindah kewarganegaraan (wilayah yang terdampak saja). `db` di sini handle
+// { one, run, sql } — boleh handle top-level maupun transaksi `t`.
+// Wilayah TANPA warga: nilai terakhir dipertahankan (bukan 0) — 0 akan
+// berbohong seolah warganya tidak berpendidikan. AVG dihitung di SQL,
+// pembulatan + cap di JS (menghindari perbedaan ROUND antar dialek).
+export async function recomputeRegionEducation(db, regionId) {
+  const row = await db.one('SELECT COUNT(*) AS n, AVG(attr_edu) AS avg FROM citizens WHERE home_region_id = ?', [regionId]);
+  const n = Number(row?.n || 0);
+  if (n === 0) return { regionId, citizens: 0, education: null, changed: false };
+  const education = Math.max(0, Math.min(10, Math.round(Number(row.avg || 0))));
+  const upd = await db.run('UPDATE regions SET education = ? WHERE id = ?', [education, regionId]);
+  return { regionId, citizens: n, education, changed: Number(upd?.changes || 0) > 0 };
+}
+export async function recomputeAllRegionEducation(db) {
+  const regions = await db.sql('SELECT id FROM regions ORDER BY id');
+  const out = [];
+  for (const r of regions) out.push(await recomputeRegionEducation(db, r.id));
+  return out;
+}
+
+const REGION_EDUCATION_MIGRATION_KEY = 'region_education_v5713_recomputed';
+export async function migrateV5713RegionEducation(t) {
+  const done = await t.one('SELECT value FROM db_meta WHERE key = ?', [REGION_EDUCATION_MIGRATION_KEY]);
+  if (done) {
+    console.log('[migrasi pendidikan-kota] sudah pernah jalan — dilewati.');
+    return { skipped: true };
+  }
+  const out = await recomputeAllRegionEducation(t);
+  const changed = out.filter((x) => x.changed).length;
+  await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [REGION_EDUCATION_MIGRATION_KEY, JSON.stringify({ changed, regions: out.length })]);
+  console.log(`[migrasi pendidikan-kota] dihitung ulang ${out.length} wilayah, ${changed} berubah`);
+  return { changed, regions: out.length };
 }
 
 export async function migrateV5710ParliamentFirstElection(t) {

@@ -1,13 +1,13 @@
 // Parlementer — tes DOM Tahap 7 v4.1.0 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma API):
 //   (1) Satu sumber kebenaran (fungsi murni game.js): DAY_MS, durasi
-//       pemilu, jeda latih + diskon Pendidikan, slot konvoi, klaim
-//       harian, TTL valas, biaya pemberontakan, UU pajak impor, batas
-//       energi maksimum;
+//       pemilu, jeda latih + pengali kecepatan Pendidikan (tanpa cap),
+//       slot konvoi, klaim harian, TTL valas, biaya pemberontakan, UU
+//       pajak impor, batas energi maksimum;
 //   (2) Dashboard: deskripsi atribut JUJUR — Pendidikan "Latihan lebih
-//       cepat (−5% jeda/level, maks −50%)", Ekonomi "Gaji shift lebih
-//       besar (+3%/level)"; janji lama ("Pelatihan lebih cepat", "Hasil
-//       produksi lebih banyak") sudah tidak ada;
+//       cepat (+5% kecepatan/level, tanpa batas)", Ekonomi "Gaji shift
+//       lebih besar (+3%/level)"; janji lama ("Pelatihan lebih cepat",
+//       "Hasil produksi lebih banyak") sudah tidak ada;
 //   (3) Toko: tagline Deluxe tanpa "peti perang"; teks Premium jujur
 //       ("Batas energi +20, +1 slot konvoi") — bukan "slot konvoi
 //       keempat" / "Batas energi 120";
@@ -108,9 +108,15 @@ async function main() {
     check('DAY_MS = 86400000 (sehari)', g.DAY_MS === 86400000, `DAY_MS=${g.DAY_MS}`);
     check('ELECTION_VOTE_MS = 3 hari; usia minimal memilih juga 3 hari (konstanta terpisah)', g.ELECTION_VOTE_MS === 3 * g.DAY_MS && g.ELECTION_VOTE_MIN_AGE_MS === 3 * g.DAY_MS && g.ELECTION_VOTE_MS === g.ELECTION_VOTE_MIN_AGE_MS, `${g.ELECTION_VOTE_MS}/${g.ELECTION_VOTE_MIN_AGE_MS}`);
     check('trainCooldownMs(1,0)=120000 (2 mnt, tanpa Pendidikan)', g.trainCooldownMs(1, 0) === 120000, `${g.trainCooldownMs(1, 0)}`);
-    check('trainCooldownMs(1,1)=114000 (−5% Pendidikan LV 1)', g.trainCooldownMs(1, 1) === 114000, `${g.trainCooldownMs(1, 1)}`);
-    check('trainCooldownMs(1,10)=60000 (diskon mentok −50%)', g.trainCooldownMs(1, 10) === 60000, `${g.trainCooldownMs(1, 10)}`);
-    check('trainCooldownMs(1,30)=60000 (di atas 10 tetap −50%)', g.trainCooldownMs(1, 30) === 60000, `${g.trainCooldownMs(1, 30)}`);
+    check('trainCooldownMs(1,1)=114286 (2 mnt / 1,05 — tanpa cap)', g.trainCooldownMs(1, 1) === 114286, `${g.trainCooldownMs(1, 1)}`);
+    check('trainCooldownMs(1,10)=80000 (2 mnt / 1,5)', g.trainCooldownMs(1, 10) === 80000, `${g.trainCooldownMs(1, 10)}`);
+    check('trainCooldownMs(1,20)=60000 (2× lebih cepat)', g.trainCooldownMs(1, 20) === 60000, `${g.trainCooldownMs(1, 20)}`);
+    check('trainCooldownMs(1,80)=24000 (5× lebih cepat — "dipercepat 400%")', g.trainCooldownMs(1, 80) === 24000, `${g.trainCooldownMs(1, 80)}`);
+    check('trainCooldownMs(1,200)=10909 (level ekstrem: jeda tidak pernah 0)', g.trainCooldownMs(1, 200) === 10909, `${g.trainCooldownMs(1, 200)}`);
+    check('trainCooldownMs(1,1,5)=104348 (pribadi 1 + kota 5 → / 1,15)', g.trainCooldownMs(1, 1, 5) === 104348, `${g.trainCooldownMs(1, 1, 5)}`);
+    check('trainCooldownMs(1,10,10)=70588 (1 + 0,5 + 0,2 = 1,7)', g.trainCooldownMs(1, 10, 10) === 70588, `${g.trainCooldownMs(1, 10, 10)}`);
+    check('trainCooldownMs(1,0,10)=100000 (kota 10 saja → / 1,2)', g.trainCooldownMs(1, 0, 10) === 100000, `${g.trainCooldownMs(1, 0, 10)}`);
+    check('regionTrainSpeedMult(5)=1,1; trainSpeedMult(10,5)=1,6', g.regionTrainSpeedMult(5) === 1.1 && g.trainSpeedMult(10, 5) === 1.6, `${g.regionTrainSpeedMult(5)}/${g.trainSpeedMult(10, 5)}`);
     check('trainCooldownMs(5,0)=600000 (2 mnt × LV 5)', g.trainCooldownMs(5, 0) === 600000, `${g.trainCooldownMs(5, 0)}`);
     check('convoySlotsFor: LV 1 tanpa Premium = 1 slot', g.convoySlotsFor({ level: 1, premium_until: 0 }) === 1, `${g.convoySlotsFor({ level: 1, premium_until: 0 })}`);
     check('convoySlotsFor: LV 25 = 2 slot; LV 100 + Premium = 5 slot', g.convoySlotsFor({ level: 25, premium_until: 0 }) === 2 && g.convoySlotsFor({ level: 100, premium_until: Date.now() + 60000 }) === 5, `${g.convoySlotsFor({ level: 25, premium_until: 0 })}/${g.convoySlotsFor({ level: 100, premium_until: Date.now() + 60000 })}`);
@@ -133,7 +139,7 @@ async function main() {
     let { window } = dom;
     let { document } = window;
     const dashText = document.querySelector('#page')?.textContent || document.body.textContent || '';
-    check('Dashboard: deskripsi Pendidikan jujur (−5% jeda/level, maks −50%)', dashText.includes('Latihan lebih cepat') && dashText.includes('−5% jeda/level'), dashText.slice(dashText.indexOf('Pendidikan'), dashText.indexOf('Pendidikan') + 120));
+    check('Dashboard: deskripsi Pendidikan jujur (+5% kecepatan/level, tanpa batas)', dashText.includes('Latihan lebih cepat') && dashText.includes('+5% kecepatan/level'), dashText.slice(dashText.indexOf('Pendidikan'), dashText.indexOf('Pendidikan') + 120));
     check('Dashboard: deskripsi Ekonomi jujur (gaji shift +3%/level)', dashText.includes('Gaji shift lebih besar (+3%/level)'), dashText.slice(dashText.indexOf('Ekonomi'), dashText.indexOf('Ekonomi') + 120));
     check('Dashboard: janji lama sudah hilang ("Pelatihan lebih cepat" / "Hasil produksi lebih banyak")', !dashText.includes('Pelatihan lebih cepat') && !dashText.includes('Hasil produksi lebih banyak'));
 

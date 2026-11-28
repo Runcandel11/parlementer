@@ -114,7 +114,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 | Pajak impor | `getImportTaxRate(t, country)` (`api-civic.js`) | beli pasar global, kas negara |
 | Batas energi | `energyCapFor(level, premium, convoy)` (`util.js`) | regen, dashboard, `/api/me` |
 | Hari dunia | `getWorldDay(t?)` (`db.js`) | semua handler yang butuh event dunia |
-| Jeda latihan | `trainCooldownMs(newLevel, eduLevel)` (`game.js`) | handler latih, `/api/me` |
+| Jeda latihan | `trainCooldownMs(newLevel, eduLevel, regionEdu)` + `trainSpeedMult(eduLevel, regionEdu)` (`game.js`) | handler latih, `/api/me` |
 | Jendela voting pemilu | `ELECTION_VOTE_MS` (`game.js`) | pemilu, tick |
 | Usia warga minimum untuk memilih | `ELECTION_VOTE_MIN_AGE_MS` (`game.js`) | DIHAPUS v5.7.20 — semua warga bisa memilih (termasuk Level 1); konstanta pensiun, tidak dipakai server mana pun; anti-curang diganti deteksi IP (lihat §5) |
 | TTL penawaran valas | `FX_OFFER_TTL_MS` (`game.js`) | valas |
@@ -1490,9 +1490,25 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   mengikuti negara PEMBELI (bukan penjual), dan bisa diubah parlemen lewat
   UU kind `tax_import` (1–5%). Tanpa negara: 2%.
 - **Pendidikan ↔ latihan:** Pendidikan kini berefek nyata — jeda latihan
-  −5% per level Pendidikan, maks −50% (`trainCooldownMs`). Deskripsi
-  atribut di dashboard harus sesuai efek sebenarnya (Pendidikan =
-  "Latihan lebih cepat", Ekonomi = "Gaji shift lebih besar +3%/level").
+  dibagi pengali kecepatan `1 + 0,05×level Pendidikan + 0,02×Pendidikan
+  kota`, TANPA CAP (koreksi pemilik 28 Nov 2026: "kasih jangan mentok").
+  Level 10 → 1,5× lebih cepat; level 20 → 2×; level 80 → 5× ("dipercepat
+  400%"). Rumus lama Tahap 7 (−5%/level, maks −50%) sudah dibuang.
+  Deskripsi atribut di dashboard harus sesuai efek sebenarnya (Pendidikan
+  = "Latihan lebih cepat", Ekonomi = "Gaji shift lebih besar +3%/level").
+- **Pendidikan Kota (v5.7.6):** Pendidikan sebuah wilayah = RATA-RATA
+  atribut Pendidikan warga yang berdomisili di sana (`home_region_id`),
+  disimpan di `regions.education` (bilangan bulat, cap 10 — cap ini hanya
+  untuk SKOR kota, BUKAN untuk bonus: bonus kota masuk rumus pengali di
+  atas dan tidak mentok). Dihitung ulang oleh `recomputeRegionEducation`
+  (db.js) saat: migrasi sekali saat deploy (skema 34), tick harian (semua
+  wilayah), warga melatih Pendidikan (wilayah asal), warga mendaftar
+  (wilayah awal), warga pindah kewarganegaraan (wilayah lama + baru).
+  Wilayah tanpa warga mempertahankan nilai terakhirnya. Bonus dipakai dari
+  wilayah LOKASI pemain saat melatih (`region_id`) — pemain boleh "wisata
+  pendidikan" ke wilayah pintar. Ditampilkan: halaman wilayah ("Pendidikan
+  X/10 (rata-rata N warga)" + "Y× lebih cepat"), kartu wilayah dashboard,
+  baris bonus di panel LATIHAN, Buku Panduan → PENDIDIKAN KOTA.
 - **Teks UI harus jujur (aturan BUG-7):** jangan ada teks yang menjanjikan
   fitur yang tidak ada kodenya. Yang diperbaiki di Tahap 7: tagline Deluxe
   ("peti perang" tidak ada), PREMIUM_PERKS (batas energi + slot konvoi

@@ -2012,7 +2012,7 @@ ROUTES.dashboard = async () => {
   </div>`}
   <div class="panel">
     <h3>💪 LATIHAN</h3>
-    ${[['str', 'strength', 'Kekuatan', c.attr_str, 'Kerusakan perang'], ['edu', 'strategy', 'Pendidikan', c.attr_edu, 'Latihan lebih cepat (−5% jeda/level, maks −50%)'], ['eco', 'charisma', 'Ekonomi', c.attr_eco, 'Gaji shift lebih besar (+3%/level)']].map(([k, serverKey, label, lv, desc]) => {
+    ${[['str', 'strength', 'Kekuatan', c.attr_str, 'Kerusakan perang'], ['edu', 'strategy', 'Pendidikan', c.attr_edu, 'Latihan lebih cepat (+5% kecepatan/level, tanpa batas)'], ['eco', 'charisma', 'Ekonomi', c.attr_eco, 'Gaji shift lebih besar (+3%/level)']].map(([k, serverKey, label, lv, desc]) => {
       // Jeda latihan (2 menit × level, dikurangi Pendidikan): tombol
       // nonaktif + hitung mundur selagi atribut ini jeda; atribut lain
       // tetap bisa dilatih.
@@ -2021,6 +2021,7 @@ ROUTES.dashboard = async () => {
       return `<div class="kv"><span class="k">${label} · LV ${lv}<br><small class="muted">${desc}</small></span>
       <span class="v"><button class="btn-gold btn-sm" data-train="${k}" ${cooling ? 'disabled' : ''}>${cooling ? `Latih lagi dalam ${fmtCooldown(cd.remainingMs)}` : `LATIH · ${c.trainCosts?.[serverKey] ?? lv + 1} emas`}</button></span></div>`;
     }).join('')}
+    <p class="muted small">🎓 Bonus wilayah ${esc(ME.region?.name || '—')}: Pendidikan kota ${c.trainCooldowns?.strength?.regionEdu ?? 0}/10 (rata-rata Pendidikan warga) — latihan di sini ${(c.trainCooldowns?.strength?.regionSpeedMult ?? 1).toFixed(2).replace('.', ',')}× lebih cepat (total dengan Pendidikanmu: ${(c.trainCooldowns?.strength?.totalSpeedMult ?? 1).toFixed(2).replace('.', ',')}×).</p>
   </div>
   <div class="panel" id="dash-region">
     <h3>📍 WILAYAHKU</h3>
@@ -2285,6 +2286,7 @@ ROUTES.dashboard = async () => {
       <div class="kv"><span class="k">Skor Kota</span><span class="v"><span class="region-score">${r.city_score}<small>/10</small></span></span></div>
       <div class="kv"><span class="k">Peringkat</span><span class="v">${r.rank}/17 wilayah</span></div>
       ${infra.map(([label, v]) => `<div class="infra-row"><span class="lbl">${label}</span><span class="bar"><i style="width:${Math.min(100, (Number(v) / 10) * 100)}%"></i></span><span class="val">${v}</span></div>`).join('')}
+      <p class="muted small">🎓 Pendidikan kota ${r.education}/10 = rata-rata Pendidikan ${fmt(r.population)} warga — latihan di wilayah ini ${(1 + 0.02 * (Number(r.education) || 0)).toFixed(2).replace('.', ',')}× lebih cepat.</p>
       <div class="kv"><span class="k">Kapasitas Wilayah</span><span class="v">${r.capacity}% ${Number(r.capacity) >= 100 ? 'SEHAT' : ''}</span></div>
       ${r.resource_bonus ? `<div class="kv"><span class="k">Bonus Perintis</span><span class="v"><span class="chip teal">${esc(r.resource_bonus)}</span></span></div>` : ''}
       <div class="kv"><span class="k">Pemberontakan</span><span class="v">${r.rebellion}/5 pendukung</span></div>
@@ -4380,7 +4382,8 @@ ROUTES.regions = async (id) => {
     </div>
     <div class="panel"><h3>🏙️ KOTA</h3>
       <div class="kv"><span class="k">Kesehatan</span><span class="v">${r.health}/10</span></div>
-      <div class="kv"><span class="k">Pendidikan</span><span class="v">${r.education}/10</span></div>
+      <div class="kv"><span class="k">Pendidikan</span><span class="v">${r.education}/10${Number(r.population) > 0 ? ` <small class="muted">(rata-rata ${fmt(r.population)} warga)</small>` : ' <small class="muted">(nilai awal — belum ada warga)</small>'}</span></div>
+      <div class="kv"><span class="k">Bonus latihan</span><span class="v">${(1 + 0.02 * (Number(r.education) || 0)).toFixed(2).replace('.', ',')}× lebih cepat di wilayah ini</span></div>
       <div class="kv"><span class="k">Militer</span><span class="v">${r.military}/10</span></div>
       <div class="kv"><span class="k">Industri</span><span class="v">${r.industry}/10</span></div>
       <div class="kv"><span class="k">Listrik</span><span class="v">${r.electricity}/10</span></div>
@@ -6740,6 +6743,8 @@ ROUTES.book = async () => {
     <p>Dukung pemberontakan di wilayah (50 emas; 100 emas untuk ibu kota). 5 pendukung menyulut perang. Serang dari garis depan: harus berada di wilayah perang, butuh 10–50 energi + 1 senjata.</p></div>
   <div class="panel"><h3>📰 PERS</h3>
     <p>Dirikan koran (5 emas), tulis artikel, kumpulkan pembaca dan reaksi. Skor liga = 3 × reaksi bersih + penonton unik.</p></div>
+  <div class="panel"><h3>🎓 PENDIDIKAN KOTA</h3>
+    <p>Pendidikan sebuah kota = rata-rata atribut Pendidikan warga yang berdomisili di sana. Makin pintar warganya, makin cepat latihan di kota itu: jeda latihan dibagi (1 + 0,05 × level Pendidikanmu + 0,02 × Pendidikan kota) — <b>tanpa batas</b>. Contoh: Pendidikan 10 di kota 5 → 1,6× lebih cepat; Pendidikan 80 → 5× lebih cepat. Latihan di kota pintar — atau pindah kewarganegaraan ke sana — untuk mempercepat semua latihanmu.</p></div>
   <div class="panel"><h3>📜 RIWAYAT UPDATE</h3>
     <p class="muted small">Semua pengumuman update, dari yang terbaru ke yang terlama. Nomor urut mengikuti urutan terbit (Update #1 = pengumuman pertama).</p>
     ${ann.announcements.length ? ann.announcements.map((a) => `

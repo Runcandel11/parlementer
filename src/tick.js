@@ -1,7 +1,7 @@
 // Daily tick Parlementer: dunia maju 1 hari tiap tengah malam.
 // Dipanggil otomatis saat ada request (cek tanggal) + interval 10 menit.
 // Aman di Render free (tanpa cron eksternal): tick jalan saat ada yang membuka game.
-import { sql, one, run, getParliamentOpensAt } from './db.js';
+import { sql, one, run, getParliamentOpensAt, recomputeAllRegionEducation } from './db.js';
 import { declareCountryWar, parliamentPetitionNeeded, notifyCountry } from './api-civic.js';
 import { fmtRp } from './util.js';
 import { DAILY_PRODUCTION, PRODUCTION_INPUT, MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER } from './game.js';
@@ -157,6 +157,12 @@ export async function runDailyTick() {
   // dari tabel relasional. Kronik TIDAK direset (progres tutorial permanen).
   await run('DELETE FROM mission_progress');
   await run('DELETE FROM mission_claims');
+
+  // 1b) Pendidikan kota (v5.7.6): Pendidikan tiap wilayah = rata-rata
+  // atribut Pendidikan warga yang berdomisili di sana (home_region_id).
+  // Satu query ringan per wilayah (17 wilayah); wilayah tanpa warga
+  // mempertahankan nilai terakhirnya.
+  await recomputeAllRegionEducation({ one, run, sql });
 
   // 2) Produksi perusahaan -> inventaris pemilik.
   const industryOwners = new Set((await sql(
