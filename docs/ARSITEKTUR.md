@@ -605,7 +605,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
-- **Latar ambient v5.7.3 (28 Nov 2026, poles Lane 8 — antrean kosong,
+- **Latar ambient v5.7.7 (28 Nov 2026, poles Lane 8 — antrean kosong,
   perintah pemilik 18:12 WIB "terus poles game"):** `body` memakai 3
   lapis radial-gradient bernuansa palet game (emas rgba(217,164,65,.07),
   teal rgba(45,212,191,.05), navy rgba(38,68,120,.10)) di atas `--bg`,
@@ -616,7 +616,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   besar layar). `prefers-reduced-motion: reduce` mematikan animasi
   (latar kembali datar). Referensi: motion-background skill
   (claudepluginhub.com/skills/iart-ai-motion-design-skills/motion-background).
-  Dicek ambient-bg-dom (11): versi 5.7.3, CSS disajikan, 3 lapis +
+  Dicek ambient-bg-dom (11): versi 5.7.7, CSS disajikan, 3 lapis +
   warna palet, loop mulus, alpha ≤ 0,10, reduced-motion.- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
