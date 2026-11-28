@@ -1461,11 +1461,11 @@ ROUTES.dashboard = async () => {
   </div>` : ''}
   <div class="panel" id="dash-missions">
     <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
-    <p class="muted">Memuat…</p>
+    <div role="status" aria-label="Memuat misi harian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div></div>
   </div>
   ${kronikHidden ? '' : `<div class="panel" id="kronik-card">
     <div class="panel-head"><h3>📖 KRONIKMU</h3></div>
-    <p class="muted">Memuat…</p>
+    <div role="status" aria-label="Memuat kronik"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel" style="height:10px"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-h" style="width:60%"></div></div>
   </div>`}
   <div class="panel">
     <h3>💪 LATIHAN</h3>
@@ -1481,24 +1481,24 @@ ROUTES.dashboard = async () => {
   </div>
   <div class="panel" id="dash-region">
     <h3>📍 WILAYAHKU</h3>
-    <div id="dash-region-body"><p class="muted small">Memuat…</p></div>
+    <div id="dash-region-body"><div role="status" aria-label="Memuat kartu wilayah"><span class="visually-hidden">Memuat…</span><div class="skel skel-h" style="width:35%"></div><div class="skel skel-p"></div><div class="skel skel-p" style="width:80%"></div><div class="skel skel-p" style="width:65%"></div></div></div>
   </div>
   <div class="panel" id="dash-map">
     <div class="panel-head"><h3>🗺️ PETA LANGSUNG</h3><button class="btn-text gold" type="button" data-goto="#/map">BUKA PETA ›</button></div>
-    <div class="map-tiles" id="dash-map-tiles"><p class="muted small">Memuat…</p></div>
+    <div class="map-tiles" id="dash-map-tiles"><span class="visually-hidden">Memuat…</span><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div></div>
   </div>
   <div class="panel" id="dash-numbers">
     <h3>🌍 DUNIA HARI INI</h3>
-    <div class="stat-grid" id="dash-numbers-grid"><div class="stat-cell"><div class="stat-label">Memuat…</div><div class="stat-num">—</div></div></div>
+    <div class="stat-grid" id="dash-numbers-grid"><span class="visually-hidden">Memuat…</span><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div></div>
   </div>
   <div class="panel" id="dash-inv">
     <h3>📦 INVENTARIS</h3>
-    <div class="inv-grid" id="dash-inv-grid"><p class="muted small">Memuat…</p></div>
+    <div class="inv-grid" id="dash-inv-grid"><span class="visually-hidden">Memuat…</span><div class="skel skel-inv"></div><div class="skel skel-inv"></div><div class="skel skel-inv"></div></div>
     <p class="muted small" style="margin-top:8px">Sisa roti hari ini: ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10} · <button class="btn-text gold" type="button" data-goto="#/inventory" style="padding:0">Lihat Semua ›</button></p>
   </div>
   <div class="panel" id="dash-convoy">
     <div class="panel-head"><h3>🚚 KONVOI</h3><button class="btn-text gold" type="button" data-goto="#/convoy">KELOLA ›</button></div>
-    <div id="dash-convoy-body"><p class="muted small">Memuat…</p></div>
+    <div id="dash-convoy-body"><div role="status" aria-label="Memuat konvoi"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel skel-p" style="width:50%"></div></div></div>
   </div>
   ${ME.credit ? `<div class="panel" id="dash-credit">
     <div class="panel-head"><h3>⭐ SKOR KREDIT</h3><span class="chip" style="color:${ME.credit.color}"><b>${ME.credit.score}/100 · ${esc(ME.credit.label)}</b></span></div>
@@ -1522,39 +1522,6 @@ ROUTES.dashboard = async () => {
     <p class="muted small">Bagikan link pribadimu ke siapa pun — tiap klik unik dapat +10 emas (maks 200 emas/hari). Tanpa perlu login untuk yang mengklik.</p>
     <button class="btn-gold" type="button" data-goto="#/share">SALIN LINK ›</button>
   </div>
-  <div class="panel" id="dash-map">
-    <div class="panel-head"><h3>🗺️ PETA LANGSUNG</h3><button class="btn-text gold" type="button" data-goto="#/map">BUKA PETA ›</button></div>
-    <div class="map-tiles" id="dash-map-tiles"><span class="visually-hidden">Memuat…</span><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div></div>
-  </div>
-  <div class="panel" id="dash-numbers">
-    <h3>🌍 DUNIA HARI INI</h3>
-    <div class="stat-grid" id="dash-numbers-grid"><span class="visually-hidden">Memuat…</span><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div></div>
-  </div>
-  <div class="panel" id="dash-region">
-    <h3>📍 WILAYAHKU</h3>
-    <div id="dash-region-body"><div role="status" aria-label="Memuat kartu wilayah"><span class="visually-hidden">Memuat…</span><div class="skel skel-h" style="width:35%"></div><div class="skel skel-p"></div><div class="skel skel-p" style="width:80%"></div><div class="skel skel-p" style="width:65%"></div></div></div>
-  </div>
-  <div class="panel" id="dash-inv">
-    <h3>📦 INVENTARIS</h3>
-    <div class="inv-grid" id="dash-inv-grid"><span class="visually-hidden">Memuat…</span><div class="skel skel-inv"></div><div class="skel skel-inv"></div><div class="skel skel-inv"></div></div>
-    <p class="muted small" style="margin-top:8px">Sisa roti hari ini: ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10} · <button class="btn-text gold" type="button" data-goto="#/inventory" style="padding:0">Lihat Semua ›</button></p>
-  </div>
-  <div class="panel" id="dash-convoy">
-    <div class="panel-head"><h3>🚚 KONVOI</h3><button class="btn-text gold" type="button" data-goto="#/convoy">KELOLA ›</button></div>
-    <div id="dash-convoy-body"><div role="status" aria-label="Memuat konvoi"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel skel-p" style="width:50%"></div></div></div>
-  </div>
-  <div class="panel">
-    <h3>💪 LATIHAN</h3>
-    ${[['str', 'strength', 'Kekuatan', c.attr_str, 'Kerusakan perang'], ['edu', 'strategy', 'Pendidikan', c.attr_edu, 'Latihan lebih cepat (−5% jeda/level, maks −50%)'], ['eco', 'charisma', 'Ekonomi', c.attr_eco, 'Gaji shift lebih besar (+3%/level)']].map(([k, serverKey, label, lv, desc]) => {
-      // Jeda latihan (2 menit × level, dikurangi Pendidikan): tombol
-      // nonaktif + hitung mundur selagi atribut ini jeda; atribut lain
-      // tetap bisa dilatih.
-      const cd = c.trainCooldowns?.[serverKey];
-      const cooling = cd && cd.remainingMs > 0;
-      return `<div class="kv"><span class="k">${label} · LV ${lv}<br><small class="muted">${desc}</small></span>
-      <span class="v"><button class="btn-gold btn-sm" data-train="${k}" ${cooling ? 'disabled' : ''}>${cooling ? `Latih lagi dalam ${fmtCooldown(cd.remainingMs)}` : `LATIH · ${c.trainCosts?.[serverKey] ?? lv + 1} emas`}</button></span></div>`;
-    }).join('')}
-  </div>
   ${(() => { const s = c.claim_streak || 0; const next = 5 + Math.min(6, s); return `<div class="panel" id="dash-streak">
     <div class="panel-head"><h3>🔥 STREAK KLAIM HARIAN</h3><span class="chip"><b>${s} hari beruntun</b></span></div>
     <p class="muted small">${s > 0 ? `Klaim pasokanmu besok memberi +${next} emas (hari ke-${Math.min(7, s + 1)}). Bolong sehari = streak reset ke hari 1.` : 'Klaim pasokan hari ini untuk memulai streak — hadiah emas naik tiap hari sampai hari ke-7 (+11 emas).'}</p>
@@ -1563,18 +1530,10 @@ ROUTES.dashboard = async () => {
     <div class="panel-head"><h3>👋 SELAMA KAMU PERGI</h3></div>
     <div role="status" aria-label="Memuat ringkasan kepergian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-p" style="width:55%"></div></div>
   </div>
-  <div class="panel" id="dash-missions">
-    <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
-    <div role="status" aria-label="Memuat misi harian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div></div>
-  </div>
   <div class="panel" id="dash-issues">
     <h3>🗳️ DILEMA HARIAN <span class="muted small">· 1 isu per hari</span></h3>
     <div class="skel skel-p" style="width:55%"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-p" style="width:70%"></div>
   </div>
-  ${kronikHidden ? '' : `<div class="panel" id="kronik-card">
-    <div class="panel-head"><h3>📖 KRONIKMU</h3></div>
-    <div role="status" aria-label="Memuat kronik"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel" style="height:10px"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-h" style="width:60%"></div></div>
-  </div>`}
   <div class="panel"><h3>🤝 KOMUNITAS</h3>
     <p class="muted">Ngobrol dengan pemain lain, tanya jawab, dan kabar update game — gabung server Discord Parlementer.</p>
     <a class="btn-gold" href="${DISCORD_URL}" target="_blank" rel="noopener noreferrer">🎮 Gabung Discord Parlementer</a>
