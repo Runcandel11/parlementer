@@ -497,6 +497,49 @@ async function main() {
   r = await A.get('/api/country');
   check('A di Jakarta (kunjungan): tetap warga Nusantara (kewarganegaraan ikut asal, bukan lokasi)', r.data.country?.name === 'Nusantara' && (r.data.countries || []).length === 1, JSON.stringify(r.data.countries));
 
+  console.log('\n[11b] Chat partai (v5.7.16, Lane 10)');
+  // A dirikan partai terbuka (naikkan level + emas via DB tes — pola yang
+  // sama seperti [6b]); di akhir subbagian partai dibubarkan + level/emas
+  // A dipulihkan supaya subbagian berikut tidak terpengaruh. B dipakai
+  // sebagai bukan-anggota dulu, baru gabung — tanpa warga ketiga, supaya
+  // hitungan populasi di [12] tetap 2.
+  const meBeforeParty = (await A.get('/api/me')).data.citizen;
+  const dbParty = new DatabaseSync(DB_PATH);
+  dbParty.prepare('UPDATE citizens SET level = 10, gold = 200 WHERE id = ?').run(meBeforeParty.id);
+  dbParty.close();
+  r = await A.post('/api/parties', { name: 'Partai Chat', tag: 'CHAT', ideology: 'Progresif', type: 'open' });
+  check('A dirikan partai terbuka (Level 10 + 50 emas)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  const partyChatId = r.data.partyId;
+  r = await B.get('/api/chat/party_' + partyChatId);
+  check('B (belum anggota) TIDAK bisa membaca chat partai (404)', r.status === 404, `status=${r.status}`);
+  r = await B.post('/api/chat/party_' + partyChatId, { content: 'Mau ikut rapat' });
+  check('B (belum anggota) TIDAK bisa mengirim ke chat partai (404)', r.status === 404, `status=${r.status}`);
+  r = await B.post(`/api/parties/${partyChatId}/join`, {});
+  check('B gabung partai terbuka (langsung member)', r.status === 200 && r.data.role === 'member', `status=${r.status} ${r.data.error || ''}`);
+  await sleep(6000); // jeda anti-spam chat 5 detik (A terakhir chat di [10])
+  r = await A.post('/api/chat/party_' + partyChatId, { content: 'Rapat partai malam ini jam delapan' });
+  check('A kirim pesan ke chat partai', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await B.get('/api/chat/party_' + partyChatId);
+  check('B (anggota) membaca pesan partai A', r.status === 200 && r.data.messages.some((m) => m.content === 'Rapat partai malam ini jam delapan'), `n=${r.data.messages?.length}`);
+  r = await B.post('/api/chat/party_' + partyChatId, { content: 'Siap hadir rapat partai' });
+  check('B kirim balasan ke chat partai', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await A.get('/api/chat/party_' + partyChatId);
+  check('A membaca balasan B di chat partai', r.status === 200 && r.data.messages.some((m) => m.content === 'Siap hadir rapat partai'), `n=${r.data.messages?.length}`);
+  r = await A.get('/api/chat/global');
+  check('Pesan partai TIDAK bocor ke chat global', !r.data.messages.some((m) => m.content === 'Rapat partai malam ini jam delapan'), `n=${r.data.messages.length}`);
+  r = await B.get('/api/chat/unread');
+  check('Lencana unread: B punya pesan partai belum dibaca', (r.data.unread?.partai || 0) >= 1, JSON.stringify(r.data.unread));
+  r = await B.post('/api/chat/read', { room: 'party_' + partyChatId });
+  check('B tandai chat partai sudah dibaca', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await B.get('/api/chat/unread');
+  check('Lencana unread partai B jadi 0 setelah dibaca', (r.data.unread?.partai || 0) === 0, JSON.stringify(r.data.unread));
+  // Bersihkan: bubarkan partai + pulihkan level/emas A.
+  r = await A.post(`/api/parties/${partyChatId}/dissolve`, {});
+  check('A bubarkan partai chat (dunia bersih kembali)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const dbPartyEnd = new DatabaseSync(DB_PATH);
+  dbPartyEnd.prepare('UPDATE citizens SET level = 1, gold = ? WHERE id = ?').run(meBeforeParty.gold, meBeforeParty.id);
+  dbPartyEnd.close();
+
   console.log('\n[12] Daily tick — dunia maju 1 hari');
   // A masih login, energi 10 setelah makan. Mundurkan tanggal tick ke kemarin lewat DB tes.
   const dbTick = new DatabaseSync(DB_PATH);
@@ -676,6 +719,7 @@ async function main() {
   check('Overview: ada premium aktif (bonus referral)', ov1.premiumActive >= 1, `premium=${ov1.premiumActive}`);
   check('Overview: total emas & Rupiah > 0', ov1.totalGold > 0 && ov1.totalUsd >= 0, `emas=${ov1.totalGold} usd=${ov1.totalUsd}`);
   check('Overview: pemain per wilayah berjumlah 12 & tiap baris bernama', Array.isArray(ov1.byRegion) && ov1.byRegion.reduce((s, x) => s + x.players, 0) === 12 && ov1.byRegion.every((x) => x.name && Number.isInteger(x.players)), `wilayah=${ov1.byRegion?.length}`);
+  check('Overview: newByDay 7 hari, jumlah = 12, hari ini = 12', Array.isArray(ov1.newByDay) && ov1.newByDay.length === 7 && ov1.newByDay.reduce((s, x) => s + x.count, 0) === 12 && ov1.newByDay[6].count === 12 && ov1.newByDay[6].day === ov1.day, `hari=${ov1.newByDay?.length} jumlah=${ov1.newByDay?.reduce((s, x) => s + x.count, 0)}`);
 
   r = await ADM.post('/api/admin/gold', { user_id: 2, amount: 25 });
   check('Admin: beri +25 emas ke B', r.status === 200 && r.data.ok);
@@ -2920,8 +2964,10 @@ async function main() {
   setDayO(1);
   r = await M1.get('/api/me');
   check('Event hari 1: Panen Raya (upah ADMIN +20%)', r.data.worldEvent?.key === 'panen' && r.data.worldEvent?.name === 'Panen Raya', JSON.stringify(r.data.worldEvent));
+  check('Event hari 1: endsDay 7 + event berikutnya Festival Rakyat', r.data.worldEvent?.endsDay === 7 && r.data.worldEvent?.next?.key === 'festival' && r.data.worldEvent?.next?.name === 'Festival Rakyat', JSON.stringify(r.data.worldEvent));
   r = await M1.get('/api/world');
   check('/api/world ikut membawa event minggu ini', r.data.event?.key === 'panen', JSON.stringify(r.data.event));
+  check('/api/world: event ikut membawa endsDay + next', r.data.event?.endsDay === 7 && r.data.event?.next?.key === 'festival', JSON.stringify(r.data.event));
   // Panen: upah ADMIN +20% — bandingkan effectiveQty vs pay_qty dasar.
   const jobsRespO = (await M1.get('/api/jobs')).data;
   const jobsM1 = jobsRespO.jobs;
@@ -2950,6 +2996,7 @@ async function main() {
   // XP tersimpan adalah progres DALAM level (addXp memutar XP saat naik
   // level) — bandingkan XP TOTAL supaya cek tidak gagal saat shift ini
   // menaikkan level (terjadi saat jam ganda 00:00–01:00 WIB: +60 XP).
+  // (Fix dari master b52f422 — flake pra-ada, bukan dari perubahan v6.)
   const meAfterO = (await M1.get('/api/me')).data.citizen;
   const totalXpO = (lv, x) => { let t = x; for (let l = 1; l < lv; l++) t += xpForLevel(l); return t; };
   check('Festival: XP warga bertambah sesuai', totalXpO(meAfterO.level, meAfterO.xp) - totalXpO(lvBeforeO, xpBeforeO) === expectFestXp, `level=${lvBeforeO}->${meAfterO.level} xp=${xpBeforeO}->${meAfterO.xp}`);
@@ -3005,6 +3052,7 @@ async function main() {
   setDayO(43);
   r = await M1.get('/api/me');
   check('Event hari 43: kembali Panen Raya (rotasi 6 minggu)', r.data.worldEvent?.key === 'panen', JSON.stringify(r.data.worldEvent));
+  check('Event hari 43: endsDay 49 + berikutnya tetap Festival Rakyat', r.data.worldEvent?.endsDay === 49 && r.data.worldEvent?.next?.key === 'festival', JSON.stringify(r.data.worldEvent));
 
   // --- (g) Pajak penjual di wilayah taklukan mengalir ke panglima perang.
   setDayO(1); // panen — tarif normal 2%, bukan minggu booming
@@ -3404,7 +3452,7 @@ async function main() {
   // warga salah itu tidak bekerja, error "Kamu belum punya pekerjaan"
   // padahal pemanggil SUDAH bekerja (panel PEKERJAANMU benar karena
   // /api/me memakai user id — bukti Kenzz: panel menampilkan KERJA - PT
-  // BESI JABAR Rp900.000.039/shift, tapi tombol KERJAKAN SATU GILIRAN
+  // BESI JABAR Rp900.000.039/shift, tapi tombol KERJAKAN SEMUA ENERGI
   // melempar error itu). Regresi: dua warga baru; citizen id Q digeser
   // menjadi user id P (P tidak bekerja) — sebelum perbaikan, shift Q
   // melempar error itu; sesudahnya shift Q berhasil, shift P (tanpa
@@ -3860,16 +3908,16 @@ async function main() {
   r = await tutAnon.post('/api/tutorial/done', {});
   check('POST /api/tutorial/done tanpa login: 401', r.status === 401, `status=${r.status}`);
 
-  console.log('\n[37] v5.3.0 — Banner iklan AdSense berhadiah (+15, maks 10/hari, lihat 10 detik)');
+  console.log('\n[37] v5.3.0 — Banner iklan berhadiah (+15, tanpa batas harian, lihat 10 detik)');
   // Server e2e di-boot dengan ADSENSE_BANNER_SLOT test (lihat startServer).
   r = await A.get('/api/me');
   const bannerMe = r.data.ads?.banner || {};
-  check('Banner aktif di /api/me (enabled + slot + hadiah 15 + cap 10 + view 10 dtk)',
-    bannerMe.enabled === true && bannerMe.slot === 'e2e-test-banner-slot' && bannerMe.rewardGold === 15 && bannerMe.dailyCap === 10 && bannerMe.viewMs === 10000, JSON.stringify(bannerMe));
+  check('Banner aktif di /api/me (enabled + slot + hadiah 15 + provider adsense + zona Monetag + view 10 dtk)',
+    bannerMe.enabled === true && bannerMe.slot === 'e2e-test-banner-slot' && bannerMe.rewardGold === 15 && bannerMe.provider === 'adsense' && bannerMe.monetagZone === '12375708' && bannerMe.viewMs === 10000 && bannerMe.dailyCap === undefined, JSON.stringify(bannerMe));
   const goldB0 = r.data.citizen.gold;
   r = await A.post('/api/ads/banner/start');
-  check('POST /api/ads/banner/start memberi token 64 hex + remainingToday 10',
-    r.status === 200 && typeof r.data.token === 'string' && r.data.token.length === 64 && r.data.remainingToday === 10,
+  check('POST /api/ads/banner/start memberi token 64 hex (tanpa remainingToday — cap dihapus)',
+    r.status === 200 && typeof r.data.token === 'string' && r.data.token.length === 64 && r.data.remainingToday === undefined,
     `status=${r.status} remaining=${r.data.remainingToday}`);
   const btok1 = r.data.token;
   // Klaim langsung (belum 10 detik terlihat) ditolak.
@@ -3884,8 +3932,8 @@ async function main() {
     dbB.close();
   }
   r = await A.post('/api/ads/banner/reward', { token: btok1 });
-  check('Klaim banner setelah 10 detik: +15 emas, sisa 9× hari ini',
-    r.status === 200 && r.data.reward?.gold === 15 && r.data.remainingToday === 9, `status=${r.status} ${r.data.error || ''}`);
+  check('Klaim banner setelah 10 detik: +15 emas, tanpa batas harian',
+    r.status === 200 && r.data.reward?.gold === 15 && r.data.remainingToday === undefined, `status=${r.status} ${r.data.error || ''}`);
   r = await A.get('/api/me');
   check('Saldo emas naik 15 (banner)', r.data.citizen.gold === goldB0 + 15, `${goldB0}→${r.data.citizen.gold}`);
   // Token dipakai 2× ditolak.
@@ -3900,13 +3948,14 @@ async function main() {
   const btok2 = r.data.token;
   r = await A.post('/api/ads/reward', { token: btok2 });
   check('Token banner di endpoint video ditolak', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
-  // Batas harian: grant ke-2..ke-10 berhasil, ke-11 ditolak (jeda 30 detik
-  // dilewati dengan memundurkan granted_at; waktu lihat dilewati dengan
-  // memundurkan expires_at token 11 detik).
+  // TANPA batas harian (29 Nov 2026, perintah pemilik): grant ke-2..ke-11
+  // semuanya berhasil — yang dulu dibatasi 10×/hari kini tanpa batas
+  // (jeda 30 detik dilewati dengan memundurkan granted_at; waktu lihat
+  // dilewati dengan memundurkan expires_at token 11 detik).
   {
     const dbB = new DatabaseSync(DB_PATH);
     let okCount = 0;
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       const st = await A.post('/api/ads/banner/start');
       dbB.prepare('UPDATE ad_rewards SET granted_at = ? WHERE citizen_id = ?').run(Date.now() - 60000, adsId);
       dbB.prepare('UPDATE ad_tokens SET expires_at = expires_at - 11000 WHERE token = ?').run(st.data.token);
@@ -3914,15 +3963,9 @@ async function main() {
       if (rw.status === 200 && rw.data.reward?.gold === 15) okCount++;
       else { check(`Grant banner #${i + 2} berhasil`, false, `status=${rw.status} ${rw.data.error || ''}`); break; }
     }
-    check('Grant banner ke-2 sampai ke-10 berhasil (cap 10/hari)', okCount === 9, `berhasil ${okCount}/9`);
-    // Grant ke-11 (di luar cap) ditolak meski jeda + waktu lihat dilewati.
-    const st11 = await A.post('/api/ads/banner/start');
-    dbB.prepare('UPDATE ad_rewards SET granted_at = ? WHERE citizen_id = ?').run(Date.now() - 60000, adsId);
-    dbB.prepare('UPDATE ad_tokens SET expires_at = expires_at - 11000 WHERE token = ?').run(st11.data.token);
-    const rw11 = await A.post('/api/ads/banner/reward', { token: st11.data.token });
-    check('Grant banner ke-11 ditolak (batas harian 10×/hari)', rw11.status === 400, `status=${rw11.status} ${rw11.data.error || ''}`);
+    check('Grant banner ke-2 sampai ke-11 berhasil (tanpa batas harian)', okCount === 10, `berhasil ${okCount}/10`);
     const nB = dbB.prepare("SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = 'banner'").get(adsId);
-    check('Tabel audit mencatat 10 grant banner (kind=banner)', Number(nB.n) === 10, `n=${nB.n}`);
+    check('Tabel audit mencatat 11 grant banner (kind=banner)', Number(nB.n) === 11, `n=${nB.n}`);
     const nV = dbB.prepare("SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = 'video'").get(adsId);
     check('Grant video tetap tercatat kind=video (7 baris dari [30])', Number(nV.n) === 7, `n=${nV.n}`);
     dbB.close();
@@ -4282,7 +4325,7 @@ async function main() {
   check('Tier 3 tanpa stok ditolak (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
   db40.close();
 
-  console.log('\n[41] v5.7.0 — Pemilu parlemen: petisi 5 warga per wilayah + vote partai');
+  console.log('\n[41] v5.7.0 — Pemilu parlemen: petisi 3 (pertama) / 5 (siklus berikut) + vote partai');
   const db41 = new DatabaseSync(DB_PATH);
   // Pemilu parlemen negara 1 (terjadwal, belum dibuka): petisi per wilayah.
   const elParl1 = db41.prepare("SELECT * FROM elections WHERE country_id = 1 AND type = 'parliament' AND status = 'scheduled'").get();
@@ -4298,7 +4341,7 @@ async function main() {
   db41.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(targetRegionId, targetRegionId, w41Id);
   const elParlT = db41.prepare("SELECT * FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(targetCountryId);
   r = await W41.post(`/api/elections/${elParlT.id}/petition`, {});
-  check('Dukung petisi di Level 1 tercatat 1/5 (hak pilih kini semua warga)', r.status === 200 && r.data.count === 1 && r.data.met === false, `status=${r.status} ${JSON.stringify(r.data)}`);
+  check('Dukung petisi di Level 1 tercatat 1/3 (pemilu PERTAMA negara target; hak pilih kini semua warga)', r.status === 200 && r.data.count === 1 && r.data.met === false, `status=${r.status} ${JSON.stringify(r.data)}`);
   const petIp = db41.prepare('SELECT ip FROM election_petitions WHERE election_id = ? AND citizen_id = ?').get(elParlT.id, w41Id);
   check('IP pendukung petisi tersimpan dari X-Forwarded-For (127.0.0.41)', petIp?.ip === '127.0.0.41', `ip=${petIp?.ip}`);
   db41.prepare('UPDATE citizens SET level = 10, gold = 500, created_at = ? WHERE id = ?').run(Date.now() - 4 * 86400000, w41Id);
@@ -4307,7 +4350,7 @@ async function main() {
   // Gate: waktunya tiba tapi petisi belum lengkap -> pemilu TIDAK dibuka.
   db41.prepare('UPDATE elections SET opens_at = ? WHERE id = ?').run(Date.now() - 1000, elParlT.id);
   await forceTick(W41);
-  check('Gate petisi: pemilu parlemen TIDAK dibuka meski waktunya tiba (1/5)', db41.prepare("SELECT status FROM elections WHERE id = ?").get(elParlT.id).status === 'scheduled');
+  check('Gate petisi: pemilu parlemen TIDAK dibuka meski waktunya tiba (1/3)', db41.prepare("SELECT status FROM elections WHERE id = ?").get(elParlT.id).status === 'scheduled');
   // 4 pendukung lagi via DB (warga yang dipindah ke wilayah target).
   const four41 = db41.prepare('SELECT id FROM citizens WHERE id NOT IN (?,?,?) LIMIT 4').all(w41Id, m6Id, cId).map((x) => x.id);
   for (const vid of four41) {
@@ -4315,7 +4358,7 @@ async function main() {
     db41.prepare('INSERT INTO election_petitions (election_id, region_id, citizen_id, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(elParlT.id, targetRegionId, vid, Date.now());
   }
   r = await W41.get(`/api/elections/${elParlT.id}/petition`);
-  check('Petisi lengkap 5/5 di satu-satunya wilayah -> allMet', r.status === 200 && r.data.allMet === true && r.data.regions[0].count === 5, JSON.stringify(r.data.regions));
+  check('Petisi lengkap (5 pendukung, ambang 3) di satu-satunya wilayah -> allMet', r.status === 200 && r.data.allMet === true && r.data.regions[0].count === 5 && r.data.regions[0].needed === 3, JSON.stringify(r.data.regions));
   await forceTick(W41);
   check('Petisi lengkap: pemilu parlemen DIBUKA', db41.prepare("SELECT status FROM elections WHERE id = ?").get(elParlT.id).status === 'open');
   // Vote partai: W41 dirikan partai + daftarkan ke pemilu parlemen.
@@ -4734,7 +4777,7 @@ async function main() {
   check('Populasi wilayah kunjungan TIDAK menghitung NM45 (bukan warga domisili)',
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
   db45.close();
-  console.log('\n[47] v5.7.18 — Ticket batch: rename partai, emas naik level, timer travel, top online, kas negara');
+  console.log('\n[47] v5.7.19 — Ticket batch: rename partai, emas naik level, timer travel, top online, kas negara');
   const db47 = new DatabaseSync(DB_PATH);
   // --- (a) Rename partai: hak akses + validasi + potong atomik 50 emas ---
   const R1 = new Client(); const R2 = new Client(); const R3 = new Client();
@@ -4751,9 +4794,14 @@ async function main() {
   // R1 mendirikan negara dulu (dipakai tes kas negara (e) + kursi is_mp (f)).
   // Bila tidak ada wilayah merdeka tersisa di akhir suite, bebaskan satu
   // via DB (setup tes — [47] adalah seksi terakhir sebelum cleanup).
+  // JANGAN bebaskan ibu kota Nusantara: seksi [48] (dan [22]/[22d]/[28])
+  // menaruh warga di ibu kota dan mengasumsikan wilayah itu milik
+  // Nusantara — membebaskannya membuat petisi/vote ditolak 403
+  // ('Pemilu ini bukan dari negaramu'). Terjadi di CI bila ibu kota
+  // adalah wilayah id 1 (spawn acak A jatuh di Kepulauan Riau, ~1/17).
   let free47 = db47.prepare('SELECT id FROM regions WHERE country_id IS NULL ORDER BY id LIMIT 1').get();
   if (!free47) {
-    const anyR = db47.prepare('SELECT id FROM regions ORDER BY id LIMIT 1').get();
+    const anyR = db47.prepare('SELECT id FROM regions WHERE id != ? ORDER BY id LIMIT 1').get(nusantaraCapitalId);
     db47.prepare('UPDATE regions SET country_id = NULL WHERE id = ?').run(anyR.id);
     free47 = anyR;
   }
@@ -4928,7 +4976,81 @@ async function main() {
   check('Detail partai: anggota yang pindah ke wilayah merdeka bukan MP (is_mp false)', mR2b?.is_mp === false, `is_mp=${mR2b?.is_mp}`);
   db47.close();
 
-  // [46] v5.7.17 — Kunci brute-force login DICABUT (hotfix regresi 23:12 WIB;
+  // [46] v6.0.6 — Dilema Harian (Squad E, ala NationStates): pool statis
+  // 14 isu, 1 isu per hari dunia (rotasi deterministik), 2–3 pilihan,
+  // sekali pilih per warga per hari; hadiah emas/XP kecil + efek kecil
+  // ke kas negara. Ditaruh sebelum [47] (anti-kunci) supaya 2 akun uji
+  // baru di sini tidak menggeser hitungan populasi/ID yang di-assert
+  // seksi-seksi sebelumnya — sama seperti alasan [47] ditaruh terakhir.
+  console.log('\n[46] v6.0.6 — Dilema Harian: 1 isu/hari, sekali pilih, efek emas/XP + kas negara');
+  setDayO(1);
+  // Klien uji pakai X-Forwarded-For sendiri (seperti [47]) supaya tidak
+  // menabrak batas in-memory 30/menit/IP di app.js.
+  const DI = new Client();
+  DI.extraHeaders = { 'X-Forwarded-For': '203.0.113.96' };
+  r = await DI.post('/api/auth/register', { email: 'warga_dilema@test.local', password: 'rahasia123', username: 'warga_dilema' });
+  check('Dilema: daftar akun uji berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const DI2 = new Client();
+  DI2.extraHeaders = { 'X-Forwarded-For': '203.0.113.96' };
+  r = await DI2.get('/api/issues/today');
+  check('Dilema: tanpa login ditolak 401', r.status === 401, `status=${r.status}`);
+  r = await DI2.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'tolak' });
+  check('Dilema: pilih tanpa login ditolak 401', r.status === 401, `status=${r.status}`);
+  const meDI0 = (await DI.get('/api/me')).data;
+  const goldDI0 = meDI0.citizen.gold;
+  r = await DI.get('/api/issues/today');
+  check('Dilema hari 1: isu pajak-roti, 3 pilihan, belum memilih', r.status === 200 && r.data.day === 1 && r.data.issue?.id === 'pajak-roti' && (r.data.issue?.options || []).length === 3 && r.data.picked === null, JSON.stringify({ day: r.data.day, id: r.data.issue?.id, n: r.data.issue?.options?.length }));
+  check('Dilema: angka efek TIDAK bocor ke klien (tanpa gold/xp/treasuryGold di opsi)', r.status === 200 && !(r.data.issue?.options || []).some((o) => 'gold' in o || 'xp' in o || 'treasuryGold' in o), JSON.stringify(r.data.issue?.options));
+  r = await DI.post('/api/issues/pick', { issueId: 'wajib-militer', optionId: 'wajibkan' });
+  check('Dilema: pilih isu yang bukan hari ini ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await DI.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'tidak-ada' });
+  check('Dilema: pilih opsi tak dikenal ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await DI.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'tolak' });
+  check('Dilema: pilih "tolak" pajak-roti berhasil (+5 emas, +15 XP)', r.status === 200 && r.data.ok && r.data.gold === 5 && r.data.xp === 15, JSON.stringify(r.data));
+  const meDI1 = (await DI.get('/api/me')).data;
+  check('Dilema: emas warga benar-benar +5', meDI1.citizen.gold === goldDI0 + 5, `sebelum=${goldDI0} sesudah=${meDI1.citizen.gold}`);
+  check('Dilema: XP warga benar-benar +15', meDI1.citizen.xp === meDI0.citizen.xp + 15, `sebelum=${meDI0.citizen.xp} sesudah=${meDI1.citizen.xp}`);
+  const pickRow = dbS6.prepare('SELECT * FROM issue_picks WHERE citizen_id = ? AND day = 1').get(meDI1.citizen.id);
+  check('Dilema: baris issue_picks tercatat (isu + opsi + hadiah)', !!pickRow && pickRow.issue_id === 'pajak-roti' && pickRow.option_id === 'tolak' && pickRow.gold === 5 && pickRow.xp === 15, JSON.stringify(pickRow));
+  r = await DI.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'naikkan' });
+  check('Dilema: pilih kedua di hari yang sama ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await DI.get('/api/issues/today');
+  check('Dilema: GET hari ini kini picked (opsi tolak, +5 emas)', r.status === 200 && r.data.picked?.optionId === 'tolak' && r.data.picked?.gold === 5, JSON.stringify(r.data.picked));
+  // Hari 2: isu baru (wajib-militer), boleh memilih lagi.
+  setDayO(2);
+  r = await DI.get('/api/issues/today');
+  check('Dilema hari 2: isu berganti jadi wajib-militer, belum memilih', r.status === 200 && r.data.day === 2 && r.data.issue?.id === 'wajib-militer' && r.data.picked === null, JSON.stringify({ day: r.data.day, id: r.data.issue?.id }));
+  r = await DI.post('/api/issues/pick', { issueId: 'wajib-militer', optionId: 'wajibkan' });
+  check('Dilema hari 2: pilih "wajibkan" berhasil (+0 emas, +25 XP)', r.status === 200 && r.data.ok && r.data.gold === 0 && r.data.xp === 25, JSON.stringify(r.data));
+  // Hari 15: rotasi kembali ke isu pertama (14 isu).
+  setDayO(15);
+  r = await DI.get('/api/issues/today');
+  check('Dilema hari 15: rotasi kembali ke pajak-roti', r.status === 200 && r.data.issue?.id === 'pajak-roti', `id=${r.data.issue?.id}`);
+  setDayO(1);
+  // Efek kas negara: warga kedua yang bernegara memilih opsi subsidi
+  // (treasury −15) — kas 100 → 85 + tercatat di treasury_tx.
+  const DJ = new Client();
+  DJ.extraHeaders = { 'X-Forwarded-For': '203.0.113.95' };
+  r = await DJ.post('/api/auth/register', { email: 'warga_dilema2@test.local', password: 'rahasia123', username: 'warga_dilema2' });
+  check('Dilema kas: daftar akun uji kedua berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meDJ = (await DJ.get('/api/me')).data;
+  const homeDJ = dbS6.prepare('SELECT country_id FROM regions WHERE id = ?').get(meDJ.citizen.home_region_id);
+  let countryDJ = homeDJ?.country_id || null;
+  if (!countryDJ) {
+    const ins = dbS6.prepare("INSERT INTO country (name, ideology, system, founder_id, capital, founded, treasury, treasury_usd, tax_income, tax_production, tax_import, tax_export) VALUES (NULL,'Konservatisme','presidensial',?,?,?,100,0,2,1,2,2)").run(meDJ.citizen.id, meDJ.citizen.home_region_id, Date.now());
+    countryDJ = Number(ins.lastInsertRowid);
+    dbS6.prepare('UPDATE regions SET country_id = ? WHERE id = ?').run(countryDJ, meDJ.citizen.home_region_id);
+  } else {
+    dbS6.prepare('UPDATE country SET treasury = 100 WHERE id = ?').run(countryDJ);
+  }
+  r = await DJ.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'subsidi' });
+  check('Dilema kas: pilih "subsidi" berhasil, treasuryGold −15', r.status === 200 && r.data.ok && r.data.treasuryGold === -15 && r.data.hasCountry === true, JSON.stringify(r.data));
+  const treasuryDJ = dbS6.prepare('SELECT treasury FROM country WHERE id = ?').get(countryDJ);
+  check('Dilema kas: kas negara 100 → 85', Number(treasuryDJ?.treasury) === 85, `treasury=${treasuryDJ?.treasury}`);
+  const txDJ = dbS6.prepare("SELECT * FROM treasury_tx WHERE country_id = ? AND kind = 'issue' ORDER BY created_at DESC LIMIT 1").get(countryDJ);
+  check('Dilema kas: tercatat di treasury_tx (kind issue, −15)', !!txDJ && Number(txDJ.amount) === -15, JSON.stringify(txDJ));
+
+  // [47] v5.7.17 — Kunci brute-force login DICABUT (hotfix regresi 23:12 WIB;
   // perintah bos: tidak dipasang ulang, selamanya). Ditaruh PALING AKHIR
   // supaya 2 akun uji tidak menggeser hitungan populasi / ID publik yang
   // di-assert seksi-seksi sebelumnya. Perilaku yang diuji: gagal login
@@ -4936,7 +5058,7 @@ async function main() {
   // tetap 400, dan password benar setelah 12 gagal tetap login (200).
   // Klien uji pakai X-Forwarded-For sendiri supaya tidak menabrak batas
   // in-memory 30/menit/IP di app.js.
-  console.log('\n[46] v5.7.17 — Kunci brute-force login dicabut (gagal beruntun tidak mengunci)');
+  console.log('\n[47] v5.7.17 — Kunci brute-force login dicabut (gagal beruntun tidak mengunci)');
   const BR = new Client();
   BR.extraHeaders = { 'X-Forwarded-For': '203.0.113.99' };
   r = await BR.post('/api/auth/register', { email: 'warga_brute@test.local', password: 'rahasia123', username: 'warga_brute' });
@@ -4958,9 +5080,146 @@ async function main() {
   r = await BR3.post('/api/auth/login', { email: 'warga1@test.local', password: 'rahasia123' });
   check('Akun lain tetap bisa login', r.status === 200 && r.data.ok, `status=${r.status}`);
 
+  console.log('\n[50] v6.0.0 — "Buka Politik": angkat menteri, nama langsung, perang langsung, petisi 3 (pertama)');
+  const db50 = new DatabaseSync(DB_PATH);
+  // Dua wilayah paling sepi dibebaskan (supaya dua negara baru bisa
+  // didirikan via API) + 4 warga baru dipindah ke sana, Level 10, umur 4 hari.
+  const free50 = db50.prepare(`SELECT r.id FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id WHERE r.id NOT IN (SELECT region_id FROM wars WHERE status IN ('active','declared')) GROUP BY r.id ORDER BY COUNT(c.id) ASC, r.id ASC LIMIT 2`).all().map((x) => x.id);
+  const mk50 = async (email, username, ip) => {
+    const cl = new Client();
+    cl.extraHeaders = { 'X-Forwarded-For': ip };
+    r = await cl.post('/api/auth/register', { email, password: 'rahasia123', username });
+    check(`Daftar ${username}`, r.status === 200 && r.data.ok, `status=${r.status}`);
+    return { cl, id: (await cl.get('/api/me')).data.citizen.id };
+  };
+  const PA = await mk50('v6_pres_a@test.local', 'v6_pres_a', '127.0.0.47');
+  const PB = await mk50('v6_pres_b@test.local', 'v6_pres_b', '127.0.0.48');
+  const MA = await mk50('v6_min_a@test.local', 'v6_min_a', '127.0.0.49');
+  const SUP = await mk50('v6_sup_a@test.local', 'v6_sup_a', '127.0.0.50');
+  db50.prepare('UPDATE regions SET country_id = NULL, occupied_by = NULL, occupied_from = NULL WHERE id IN (?,?)').run(free50[0], free50[1]);
+  for (const [u, reg] of [[PA, free50[0]], [PB, free50[1]], [MA, free50[0]], [SUP, free50[0]]]) {
+    db50.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 10, gold = 500, created_at = ? WHERE id = ?').run(reg, reg, Date.now() - 4 * 86400000, u.id);
+  }
+  r = await PA.cl.post('/api/countries', { ideology: 'Konservatisme', system: 'presidensial' });
+  check('PA mendirikan negara A', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const countryA = r.data.countryId;
+  r = await PB.cl.post('/api/countries', { ideology: 'Konservatisme', system: 'presidensial' });
+  check('PB mendirikan negara B', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const countryB = r.data.countryId;
+  const capA = free50[0];
+  const capB = free50[1];
+  // Presiden negara A/B = pendirinya sampai pemilu presiden pertama.
+  db50.prepare('UPDATE country SET president_id = ? WHERE id = ?').run(PA.id, countryA);
+  db50.prepare('UPDATE country SET president_id = ? WHERE id = ?').run(PB.id, countryB);
+
+  // --- (0) Angkat menteri: endpoint lama, kini dipakai klien.
+  r = await MA.cl.post('/api/country/appoint', { role: 'economy', citizen_id: MA.id });
+  check('Bukan presiden tidak bisa mengangkat menteri (403)', r.status === 403, `status=${r.status}`);
+  r = await PA.cl.post('/api/country/appoint', { role: 'ngawur', citizen_id: MA.id });
+  check('Jabatan tidak dikenal ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await PA.cl.post('/api/country/appoint', { role: 'economy', citizen_id: 999999 });
+  check('Warga tidak ditemukan ditolak (404)', r.status === 404, `status=${r.status}`);
+  r = await PA.cl.post('/api/country/appoint', { role: 'economy', citizen_id: MA.id });
+  check('Presiden angkat MA jadi Menteri Ekonomi (200)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await PA.cl.get('/api/country');
+  check('GET /api/country: Menteri Ekonomi = v6_min_a', r.data.ministers?.economy === 'v6_min_a', `ministers=${JSON.stringify(r.data.ministers)}`);
+  r = await MA.cl.get('/api/country');
+  check('MA melihat myMinisterRole = economy', r.data.myMinisterRole === 'economy', `role=${r.data.myMinisterRole}`);
+  r = await PA.cl.get('/api/country');
+  check('GET /api/country: members berisi warga negara A', Array.isArray(r.data.members) && r.data.members.some((m) => m.username === 'v6_min_a') && r.data.members.some((m) => m.username === 'v6_pres_a'), `members=${JSON.stringify(r.data.members)}`);
+
+  // --- (1) Nama negara langsung (sekali, sebelum parlemen duduk).
+  r = await MA.cl.post('/api/country/name', { name: 'Nusantara Raya' });
+  check('Bukan presiden/pendiri tidak bisa menetapkan nama (403)', r.status === 403, `status=${r.status}`);
+  r = await PA.cl.post('/api/country/name', { name: 'Nu' });
+  check('Nama 2 karakter ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await PA.cl.post('/api/country/name', { name: 'Nusantara Raya' });
+  check('Presiden tetapkan nama negara langsung (200)', r.status === 200 && r.data.name === 'Nusantara Raya', `status=${r.status} ${r.data.error || ''}`);
+  check('DB: nama negara A = Nusantara Raya', db50.prepare('SELECT name FROM country WHERE id = ?').get(countryA).name === 'Nusantara Raya');
+  r = await PA.cl.post('/api/country/name', { name: 'Nama Kedua' });
+  check('Nama kedua ditolak (sekali saja, 400)', r.status === 400, `status=${r.status}`);
+  // Negara B: parlemen "sudah pernah duduk" (pemilu parlemen closed via DB)
+  // → penamaan langsung tertutup meski nama masih kosong.
+  db50.prepare("INSERT INTO elections (type, status, opens_at, closes_at, country_id, created_at) VALUES ('parliament','closed',?,?,?,?)").run(Date.now() - 86400000, Date.now() - 1000, countryB, Date.now());
+  r = await PB.cl.post('/api/country/name', { name: 'Negeri B' });
+  check('Parlemen sudah pernah duduk: nama langsung ditolak (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  check('DB: nama negara B tetap NULL', db50.prepare('SELECT name FROM country WHERE id = ?').get(countryB).name === null);
+
+  // --- (2) Perang langsung presiden (0 kursi) — 24 jam notice.
+  // PB dirikan partai + isi kursi via DB → jalur langsung tertutup dulu.
+  r = await PB.cl.post('/api/parties', { name: 'Partai B', tag: 'PAB', ideology: 'Progresif', type: 'open' });
+  check('PB dirikan partai B', r.status === 200 && !!r.data.partyId, `status=${r.status}`);
+  const partyB = r.data.partyId;
+  db50.prepare('INSERT INTO party_seats (party_id, country_id, seats) VALUES (?,?,?)').run(partyB, countryB, 5);
+  r = await PB.cl.post('/api/wars/declare', { region_id: capA });
+  check('Ada MP duduk: deklarasi langsung presiden ditolak (403)', r.status === 403, `status=${r.status} ${r.data.error || ''}`);
+  db50.prepare('DELETE FROM party_seats WHERE country_id = ?').run(countryB);
+  const beforeDeclare = Date.now();
+  r = await PB.cl.post('/api/wars/declare', { region_id: capA });
+  check('0 kursi: presiden deklarasi perang langsung (200, delayed)', r.status === 200 && !!r.data.warId && r.data.delayed === true, `status=${r.status} ${JSON.stringify(r.data)}`);
+  const war50 = r.data.warId;
+  const warRow = db50.prepare('SELECT * FROM wars WHERE id = ?').get(war50);
+  check("Perang berstatus 'declared' (belum aktif)", warRow.status === 'declared', `status=${warRow.status}`);
+  check('startsAt ≈ 24 jam setelah deklarasi', Math.abs(r.data.startsAt - (beforeDeclare + 86400000)) < 120000, `startsAt=${r.data.startsAt} now=${beforeDeclare}`);
+  check('ends_at = deklarasi + 24 jam notice + 24 jam durasi', Math.abs(warRow.ends_at - (warRow.created_at + 2 * 86400000)) < 120000, `ends_at-created_at=${warRow.ends_at - warRow.created_at}`);
+  const notifDeclare = db50.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND category = 'PERANG' AND title LIKE '%24 jam%'").get(PA.id).n;
+  check('Notifikasi 24 jam terkirim ke warga negara target', notifDeclare >= 1, `notif=${notifDeclare}`);
+  r = await PA.cl.post(`/api/wars/${war50}/attack`, { side: 'defender', ammo: 'Senjata', tier: 1, energy: 10 });
+  check('Serang perang declared ditolak (belum aktif, 404)', r.status === 404, `status=${r.status}`);
+  // Mundurkan created_at 25 jam → request apa pun memicu maybeTick →
+  // perang aktif + notifikasi "dimulai".
+  db50.prepare('UPDATE wars SET created_at = ? WHERE id = ?').run(Date.now() - 25 * 3600000, war50);
+  await PA.cl.get('/api/me');
+  await sleep(1500);
+  const warRow2 = db50.prepare('SELECT status FROM wars WHERE id = ?').get(war50);
+  check('Setelah 24 jam: perang AKTIF', warRow2.status === 'active', `status=${warRow2.status}`);
+  const notifStart = db50.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND category = 'PERANG' AND title LIKE '%dimulai%'").get(PA.id).n;
+  check('Notifikasi perang dimulai terkirim', notifStart >= 1, `notif=${notifStart}`);
+  db50.prepare("UPDATE wars SET status = 'ended', winner = 'defender' WHERE id = ?").run(war50);
+
+  // --- (3) Petisi pemilu parlemen PERTAMA: ambang 3.
+  const parElA = db50.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(countryA);
+  r = await PA.cl.get(`/api/elections/${parElA.id}/petition`);
+  check('Petisi pertama negara A: needed=3, 0/3', r.status === 200 && r.data.regions.length === 1 && r.data.regions[0].needed === 3 && r.data.regions[0].count === 0, JSON.stringify(r.data.regions));
+  r = await PA.cl.post(`/api/elections/${parElA.id}/petition`, {});
+  check('PA dukung petisi: 1/3', r.status === 200 && r.data.count === 1 && r.data.needed === 3 && r.data.met === false, JSON.stringify(r.data));
+  r = await MA.cl.post(`/api/elections/${parElA.id}/petition`, {});
+  check('MA dukung petisi: 2/3', r.status === 200 && r.data.count === 2 && r.data.met === false, JSON.stringify(r.data));
+  r = await SUP.cl.post(`/api/elections/${parElA.id}/petition`, {});
+  check('SUP dukung petisi: 3/3 terpenuhi', r.status === 200 && r.data.count === 3 && r.data.met === true, JSON.stringify(r.data));
+  const notifPet = db50.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND category = 'POLITIK' AND title LIKE 'Petisi%'").get(PA.id).n;
+  check('Notifikasi petisi wilayah terpenuhi terkirim', notifPet >= 1, `notif=${notifPet}`);
+  db50.prepare('UPDATE elections SET opens_at = ? WHERE id = ?').run(Date.now() - 1000, parElA.id);
+  await forceTick(PA.cl);
+  check('Petisi 3/3: pemilu parlemen DIBUKA', db50.prepare('SELECT status FROM elections WHERE id = ?').get(parElA.id).status === 'open');
+  const notifOpen = db50.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND category = 'POLITIK' AND title LIKE 'Pemilu parlemen dibuka%'").get(PA.id).n;
+  check('Notifikasi pemilu parlemen dibuka terkirim', notifOpen >= 1, `notif=${notifOpen}`);
+
+  // --- (3b) Siklus berikutnya: ambang kembali 5.
+  db50.prepare("UPDATE elections SET status = 'closed' WHERE id = ?").run(parElA.id);
+  await forceTick(PA.cl);
+  const parElA2 = db50.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled' ORDER BY id DESC LIMIT 1").get(countryA);
+  check('Siklus ke-2 dijadwalkan setelah pemilu pertama ditutup', !!parElA2, `id=${parElA2?.id}`);
+  r = await PA.cl.get(`/api/elections/${parElA2.id}/petition`);
+  check('Petisi siklus ke-2: needed=5', r.status === 200 && r.data.regions.length === 1 && r.data.regions[0].needed === 5, JSON.stringify(r.data.regions));
+
+  // --- (5) Login tetap jalan (sanity: tidak ada perubahan login/sesi).
+  const LG = new Client();
+  LG.extraHeaders = { 'X-Forwarded-For': '127.0.0.51' };
+  r = await LG.post('/api/auth/register', { email: 'v6_login@test.local', password: 'rahasia123', username: 'v6_login' });
+  check('Daftar akun sanity login', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await LG.post('/api/auth/login', { email: 'v6_login@test.local', password: 'rahasia123' });
+  check('Login akun baru tetap 200', r.status === 200 && r.data.ok, `status=${r.status}`);
+  db50.close();
+
   console.log('\n[48] v5.7.20 — Hak pilih Level 1 + deteksi IP voting (peringatan -> ban)');
   const db46 = new DatabaseSync(DB_PATH);
   const now46 = Date.now();
+  // Wilayah pemilih: JANGAN percaya variabel ibu kota lama — [47] bisa
+  // membebaskan wilayah bila tidak ada wilayah merdeka tersisa. Ambil
+  // wilayah yang SAAT INI milik Nusantara (fallback ke ibu kota bila
+  // entah kenapa tidak ada).
+  const nusantaraRegion48 = db46.prepare('SELECT id FROM regions WHERE country_id = ? ORDER BY id LIMIT 1').get(nusantaraId)?.id || nusantaraCapitalId;
   // --- (a) Petisi: dua warga Level 1 dari 1 IP mendukung petisi yang sama.
   // Tutup dulu pemilu parlemen aktif Nusantara supaya idx_elections_one_active
   // (1 aktif per negara+tipe) tidak bentrok, lalu buat pemilu 'scheduled' baru.
@@ -4971,11 +5230,11 @@ async function main() {
   r = await P46.post('/api/auth/register', { email: 'p46@test.local', password: 'rahasia123', username: 'warga_p46' });
   check('P46 mendaftar (Level 1)', r.status === 200 && r.data.ok, `status=${r.status}`);
   const p46Id = (await P46.get('/api/me')).data.citizen.id;
-  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraCapitalId, nusantaraCapitalId, p46Id);
+  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraRegion48, nusantaraRegion48, p46Id);
   r = await Q46.post('/api/auth/register', { email: 'q46@test.local', password: 'rahasia123', username: 'warga_q46' });
   check('Q46 mendaftar (Level 1)', r.status === 200 && r.data.ok, `status=${r.status}`);
   const q46Id = (await Q46.get('/api/me')).data.citizen.id;
-  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraCapitalId, nusantaraCapitalId, q46Id);
+  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraRegion48, nusantaraRegion48, q46Id);
   r = await P46.post(`/api/elections/${elParl46}/petition`, {});
   check('P46 (Level 1) dukung petisi tercatat 1/5', r.status === 200 && r.data.count === 1, `status=${r.status} ${JSON.stringify(r.data)}`);
   r = await Q46.post(`/api/elections/${elParl46}/petition`, {});
@@ -4999,7 +5258,7 @@ async function main() {
     r = await cl.post('/api/auth/register', { email, password: 'rahasia123', username });
     check(`${username} mendaftar (Level 1)`, r.status === 200 && r.data.ok, `status=${r.status}`);
     const cid = (await cl.get('/api/me')).data.citizen.id;
-    db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraCapitalId, nusantaraCapitalId, cid);
+    db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraRegion48, nusantaraRegion48, cid);
     cl.cid = cid;
   }
   r = await X46.post(`/api/elections/${elPres46}/vote`, { candidate_id: 2 });
@@ -5040,7 +5299,390 @@ async function main() {
   check('GET /api/admin/vote-warnings: 6 baris (2 petisi + 2 vote + 2 ban)', r.status === 200 && (r.data.warnings || []).length === 6, `status=${r.status} n=${(r.data.warnings || []).length}`);
   check('Daftar admin memuat 2 baris BAN (X46 + Y46)', bannedRows.length === 2, JSON.stringify(bannedRows.map((w) => w.username)));
   db46.close();
+
+  console.log('\n[49] v5.7.27 — Partai bercabang per wilayah: wilayah asal + cabang + backfill');
+  const FB = new Client(); const MB = new Client(); const F2 = new Client();
+  const AB = new Client(); const LB = new Client(); const ML = new Client();
+  [FB, MB, F2, AB, LB, ML].forEach((c, i) => { c.extraHeaders = { 'X-Forwarded-For': '127.0.0.' + (61 + i) }; });
+  const branchUsers = [
+    [FB, 'ketua-cabang@test.local', 'ketua_cabang'], [MB, 'anggota-cabang@test.local', 'anggota_cabang'],
+    [F2, 'ketua-lamaran@test.local', 'ketua_lamaran'], [AB, 'pelamar-cabang@test.local', 'pelamar_cabang'],
+    [LB, 'ketua-lama@test.local', 'ketua_lama'], [ML, 'anggota-lama@test.local', 'anggota_lama'],
+  ];
+  const branchIds = {};
+  for (const [c, email, username] of branchUsers) {
+    r = await c.post('/api/auth/register', { email, password: 'rahasia123', username });
+    check(`Daftar ${username}`, r.status === 200 && r.data.ok, `status=${r.status}`);
+    branchIds[username] = (await c.get('/api/me')).data.citizen.id;
+  }
+  const db44 = new DatabaseSync(DB_PATH);
+  const jakartaId = db44.prepare("SELECT id FROM regions WHERE name = 'Jakarta'").get().id;
+  const riauId = db44.prepare("SELECT id FROM regions WHERE name = 'Kepulauan Riau'").get().id;
+  check('Wilayah uji: Jakarta + Kepulauan Riau ada', jakartaId > 0 && riauId > 0 && jakartaId !== riauId, `jakarta=${jakartaId} riau=${riauId}`);
+  db44.prepare('UPDATE citizens SET level = 10, gold = 200 WHERE id IN (?,?)').run(branchIds.ketua_cabang, branchIds.ketua_lamaran);
+  db44.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id IN (?,?)').run(jakartaId, jakartaId, branchIds.ketua_cabang, branchIds.ketua_lamaran);
+  db44.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id IN (?,?,?)').run(riauId, riauId, branchIds.anggota_cabang, branchIds.pelamar_cabang, branchIds.ketua_lama);
+  db44.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(jakartaId, jakartaId, branchIds.anggota_lama);
+  // --- (a) Pendirian mencatat wilayah asal ketua.
+  r = await FB.post('/api/parties', { name: 'Partai Cabang', tag: 'CAB', ideology: 'Progresif', type: 'open' });
+  check('Ketua di Jakarta dirikan partai (open)', r.status === 200 && r.data.ok && r.data.partyId, `status=${r.status}`);
+  const cabPartyId = r.data.partyId;
+  const cabRow = db44.prepare('SELECT region_id FROM parties WHERE id = ?').get(cabPartyId);
+  check('Partai baru: region_id = Jakarta (wilayah ketua)', cabRow?.region_id === jakartaId, `region_id=${cabRow?.region_id}`);
+  const cabLeader = db44.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(cabPartyId, branchIds.ketua_cabang);
+  check('Ketua tercatat anggota cabang wilayah asal', cabLeader?.region_id === jakartaId, `region_id=${cabLeader?.region_id}`);
+  // --- (b) Gabung dari Riau → cabang Riau.
+  r = await MB.post(`/api/parties/${cabPartyId}/join`, {});
+  check('Anggota di Riau gabung (member) + display cabang Riau', r.status === 200 && r.data.role === 'member'
+    && r.data.display_name === 'Partai Cabang cabang Kepulauan Riau', `status=${r.status} display=${r.data.display_name}`);
+  const cabMember = db44.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(cabPartyId, branchIds.anggota_cabang);
+  check('Anggota tercatat cabang Riau (bukan markas)', cabMember?.region_id === riauId, `region_id=${cabMember?.region_id}`);
+  r = await MB.get('/api/parties');
+  const cabForMb = (r.data.parties || []).find((x) => x.id === cabPartyId);
+  check('Daftar partai dilihat dari Riau: "Partai Cabang cabang Kepulauan Riau"',
+    cabForMb?.display_name === 'Partai Cabang cabang Kepulauan Riau' && cabForMb?.home_region_name === 'Jakarta'
+    && cabForMb?.branch_region_name === 'Kepulauan Riau' && r.data.mine?.display_name === 'Partai Cabang cabang Kepulauan Riau',
+    `display=${cabForMb?.display_name} home=${cabForMb?.home_region_name}`);
+  r = await FB.get('/api/parties');
+  const cabForFb = (r.data.parties || []).find((x) => x.id === cabPartyId);
+  check('Daftar partai dilihat dari Jakarta (wilayah asal): nama polos "Partai Cabang"',
+    cabForFb?.display_name === 'Partai Cabang' && cabForFb?.home_region_name === 'Jakarta',
+    `display=${cabForFb?.display_name}`);
+  r = await FB.get(`/api/parties/${cabPartyId}`);
+  const mbRow = (r.data.members || []).find((m) => m.username === 'anggota_cabang');
+  const fbRow = (r.data.members || []).find((m) => m.username === 'ketua_cabang');
+  check('Detail: anggota Riau is_home=false + region Kepulauan Riau; ketua is_home=true + Markas',
+    r.data.party.display_name === 'Partai Cabang' && mbRow?.is_home === false && mbRow?.region_name === 'Kepulauan Riau'
+    && fbRow?.is_home === true && fbRow?.region_name === 'Jakarta',
+    `mb=${JSON.stringify(mbRow)} fb=${JSON.stringify(fbRow)}`);
+  r = await MB.get('/api/notifications');
+  check('Notifikasi gabung memakai nama cabang Riau',
+    (r.data.notifications || []).some((n) => (n.content || '').includes('Partai Cabang cabang Kepulauan Riau')),
+    `notif=${(r.data.notifications || []).length}`);
+  // --- (c) Kartu undangan partai di chat memakai display name pembaca.
+  r = await FB.post('/api/chat/global', { content: 'Gabung partaiku: Partai Cabang!', party_id: cabPartyId });
+  check('Ketua bagikan partai ke Global', r.status === 200, `status=${r.status}`);
+  r = await MB.get('/api/chat/global');
+  const cabCardMb = (r.data.messages || []).find((m) => m.party_id === cabPartyId);
+  check('Kartu partai di chat dilihat dari Riau: "Partai Cabang cabang Kepulauan Riau"',
+    cabCardMb?.party_name === 'Partai Cabang cabang Kepulauan Riau', `party_name=${cabCardMb?.party_name}`);
+  r = await FB.get('/api/chat/global');
+  const cabCardFb = (r.data.messages || []).find((m) => m.party_id === cabPartyId);
+  check('Kartu partai di chat dilihat dari Jakarta: nama polos',
+    cabCardFb?.party_name === 'Partai Cabang', `party_name=${cabCardFb?.party_name}`);
+  // --- (d) Lamaran (application): cabang tercatat saat melamar, approve tidak mengubah.
+  r = await F2.post('/api/parties', { name: 'Partai Lamaran', tag: 'LAM', ideology: 'Sosialis', type: 'application' });
+  check('Ketua kedua dirikan partai lamaran di Jakarta', r.status === 200 && r.data.ok && r.data.partyId, `status=${r.status}`);
+  const lamPartyId = r.data.partyId;
+  r = await AB.post(`/api/parties/${lamPartyId}/join`, {});
+  check('Pelamar di Riau melamar (pending) + display cabang Riau', r.status === 200 && r.data.role === 'pending'
+    && r.data.display_name === 'Partai Lamaran cabang Kepulauan Riau', `status=${r.status} display=${r.data.display_name}`);
+  const lamPending = db44.prepare("SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ? AND role = 'pending'").get(lamPartyId, branchIds.pelamar_cabang);
+  check('Lamaran tercatat cabang Riau', lamPending?.region_id === riauId, `region_id=${lamPending?.region_id}`);
+  r = await F2.get(`/api/parties/${lamPartyId}`);
+  check('Ketua melihat lamaran dengan cabang Riau',
+    (r.data.pending || []).some((x) => x.username === 'pelamar_cabang' && x.is_home === false && x.region_name === 'Kepulauan Riau'),
+    `pending=${JSON.stringify(r.data.pending)}`);
+  r = await F2.post(`/api/parties/${lamPartyId}/approve`, { citizen_id: branchIds.pelamar_cabang });
+  check('Ketua setujui lamaran', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const lamMember = db44.prepare("SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ? AND role = 'member'").get(lamPartyId, branchIds.pelamar_cabang);
+  check('Approve tidak mengubah cabang (tetap Riau)', lamMember?.region_id === riauId, `region_id=${lamMember?.region_id}`);
+  r = await AB.get('/api/notifications');
+  check('Notifikasi approve memakai nama cabang Riau',
+    (r.data.notifications || []).some((n) => (n.content || '').includes('Partai Lamaran cabang Kepulauan Riau')),
+    `notif=${(r.data.notifications || []).length}`);
+  // --- (e) Pindah wilayah tidak mengubah cabang keanggotaan.
+  db44.prepare('UPDATE citizens SET region_id = ? WHERE id = ?').run(jakartaId, branchIds.anggota_cabang);
+  r = await FB.get(`/api/parties/${cabPartyId}`);
+  const mbRowMoved = (r.data.members || []).find((m) => m.username === 'anggota_cabang');
+  check('Anggota pindah ke Jakarta: cabangnya tetap Riau',
+    mbRowMoved?.region_id === riauId && mbRowMoved?.is_home === false && mbRowMoved?.region_name === 'Kepulauan Riau',
+    `row=${JSON.stringify(mbRowMoved)}`);
+  r = await MB.get('/api/parties');
+  const cabForMbMoved = (r.data.parties || []).find((x) => x.id === cabPartyId);
+  check('Setelah pindah ke Jakarta, ia melihat nama polos (wilayahnya kini = markas)',
+    cabForMbMoved?.display_name === 'Partai Cabang', `display=${cabForMbMoved?.display_name}`);
+  // --- (f) Backfill partai + anggota lama (region_id NULL) + idempotent 2×.
+  const legacyParty = db44.prepare("INSERT INTO parties (name, tag, ideology, leader_id, region_id, type, seats, created_at) VALUES ('Partai Lama','LMA','Konservatif',?,NULL,'open',0,?)").run(branchIds.ketua_lama, Date.now());
+  const legacyId = Number(legacyParty.lastInsertRowid);
+  db44.prepare('INSERT INTO party_members (party_id, citizen_id, role, region_id, joined_at) VALUES (?,?,?,NULL,?)').run(legacyId, branchIds.ketua_lama, 'leader', Date.now());
+  db44.prepare('INSERT INTO party_members (party_id, citizen_id, role, region_id, joined_at) VALUES (?,?,?,NULL,?)').run(legacyId, branchIds.anggota_lama, 'member', Date.now());
+  db44.prepare('UPDATE citizens SET party_id = ? WHERE id IN (?,?)').run(legacyId, branchIds.ketua_lama, branchIds.anggota_lama);
+  db44.prepare("DELETE FROM db_meta WHERE key IN ('schema_version', 'party_branches_2026_11_28')").run();
+  db44.close();
+  stop();
+  await sleep(500);
+  const upBf = await startServer();
+  check('Server restart untuk migrasi backfill', upBf);
+  const db44b = new DatabaseSync(DB_PATH);
+  const legacyRow = db44b.prepare('SELECT region_id FROM parties WHERE id = ?').get(legacyId);
+  check('Backfill: partai lama region_id = Riau (wilayah ketuanya)',
+    legacyRow?.region_id === riauId, `region_id=${legacyRow?.region_id}`);
+  const legacyLeader = db44b.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(legacyId, branchIds.ketua_lama);
+  const legacyMember = db44b.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(legacyId, branchIds.anggota_lama);
+  check('Backfill: anggota lama ikut wilayahnya masing-masing (ketua Riau, anggota Jakarta)',
+    legacyLeader?.region_id === riauId && legacyMember?.region_id === jakartaId,
+    `ketua=${legacyLeader?.region_id} anggota=${legacyMember?.region_id}`);
+  const marker = db44b.prepare("SELECT value FROM db_meta WHERE key = 'party_branches_2026_11_28'").get();
+  check('Penanda migrasi party-branches tersimpan', !!marker?.value, `marker=${marker?.value || ''}`);
+  db44b.prepare("DELETE FROM db_meta WHERE key IN ('schema_version', 'party_branches_2026_11_28')").run();
+  db44b.close();
+  stop();
+  await sleep(500);
+  const upBf2 = await startServer();
+  check('Server restart kedua (idempotent)', upBf2);
+  const db44c = new DatabaseSync(DB_PATH);
+  const legacyRow2 = db44c.prepare('SELECT region_id FROM parties WHERE id = ?').get(legacyId);
+  const legacyMember2 = db44c.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(legacyId, branchIds.anggota_lama);
+  check('Migrasi ke-2: backfill tidak mengubah apa pun',
+    legacyRow2?.region_id === riauId && legacyMember2?.region_id === jakartaId,
+    `partai=${legacyRow2?.region_id} anggota=${legacyMember2?.region_id}`);
+  db44c.close();
+
+  // [51] v6.0.5 — Teman & Sosial (Squad C): permintaan mutual, daftar
+  // teman di profil, indikator online, DM cepat ke teman. Ditaruh PALING
+  // AKHIR (seperti [46]) supaya 3 akun uji tidak menggeser hitungan
+  // populasi / ID publik yang di-assert seksi-seksi sebelumnya. Klien uji
+  // pakai X-Forwarded-For sendiri (batas 20 pendaftaran/IP/24 jam).
+  console.log('\n[51] v6.0.5 — Teman: kirim/terima permintaan, daftar + online, DM cepat');
+  const FR1 = new Client(); const FR2 = new Client(); const FR3 = new Client();
+  for (const c of [FR1, FR2, FR3]) c.extraHeaders = { 'X-Forwarded-For': '203.0.113.47' };
+  r = await FR1.post('/api/auth/register', { email: 'teman1@test.local', password: 'rahasia123', username: 'warga_teman1' });
+  check('Daftar warga_teman1 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await FR2.post('/api/auth/register', { email: 'teman2@test.local', password: 'rahasia123', username: 'warga_teman2' });
+  check('Daftar warga_teman2 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await FR3.post('/api/auth/register', { email: 'teman3@test.local', password: 'rahasia123', username: 'warga_teman3' });
+  check('Daftar warga_teman3 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const fr1Id = (await FR1.get('/api/me')).data.citizen.id;
+  const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
+  const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
+  r = await (await fetch(BASE + '/api/world')).json();
+  check('Versi dunia 6.0.11', r.version === '6.0.11', `version=${r.version}`);
+  // Daftar awal kosong.
+  r = await FR1.get('/api/friends');
+  check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
+  // Validasi permintaan.
+  r = await FR1.post('/api/friends/request', { username: 'tidak_ada_warga' });
+  check('Minta teman ke username tak ada: 404', r.status === 404, `status=${r.status}`);
+  r = await FR1.post('/api/friends/request', { username: 'warga_teman1' });
+  check('Minta teman ke diri sendiri: 400', r.status === 400, `status=${r.status}`);
+  // Alur utama: FR1 → FR2, FR2 terima.
+  r = await FR1.post('/api/friends/request', { username: 'warga_teman2' });
+  check('FR1 kirim permintaan ke FR2', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await FR1.get('/api/friends');
+  check('FR1: outgoing berisi warga_teman2', r.data.outgoing.length === 1 && r.data.outgoing[0].username === 'warga_teman2');
+  r = await FR2.get('/api/friends');
+  check('FR2: incoming berisi warga_teman1', r.data.incoming.length === 1 && r.data.incoming[0].username === 'warga_teman1');
+  r = await FR1.post('/api/friends/request', { username: 'warga_teman2' });
+  check('Permintaan ganda ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await FR1.post('/api/friends/accept', { username: 'warga_teman2' });
+  check('Pengirim TIDAK bisa menerima permintaannya sendiri (400)', r.status === 400, `status=${r.status}`);
+  r = await FR2.post('/api/friends/accept', { username: 'warga_teman1' });
+  check('FR2 terima permintaan FR1', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await FR1.get('/api/friends');
+  check('FR1: berteman dengan warga_teman2', r.data.friends.length === 1 && r.data.friends[0].username === 'warga_teman2' && r.data.outgoing.length === 0);
+  r = await FR2.get('/api/friends');
+  check('FR2: berteman dengan warga_teman1', r.data.friends.length === 1 && r.data.friends[0].username === 'warga_teman1' && r.data.incoming.length === 0);
+  r = await FR1.post('/api/friends/request', { username: 'warga_teman2' });
+  check('Minta teman ke yang sudah berteman: 400', r.status === 400, `status=${r.status}`);
+  // Indikator online: FR2 baru memanggil /api/me (heartbeat < 5 menit).
+  r = await FR2.get('/api/me');
+  check('Heartbeat FR2 (/api/me) 200', r.status === 200);
+  r = await FR1.get('/api/friends');
+  check('FR1 melihat FR2 online', r.data.friends[0].online === true, `online=${r.data.friends[0].online}`);
+  // DM cepat ke teman (pakai citizen_id dari daftar teman).
+  r = await FR1.post('/api/dms/' + fr2Id, { content: 'Halo teman!' });
+  check('DM cepat FR1 → FR2 berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await FR2.get('/api/dms/' + fr1Id);
+  check('FR2 membaca DM dari FR1', r.status === 200 && r.data.messages.some((m) => m.content === 'Halo teman!'));
+  // Tolak: FR1 → FR3, FR3 tolak, lalu FR1 bisa kirim lagi.
+  r = await FR1.post('/api/friends/request', { username: 'warga_teman3' });
+  check('FR1 kirim permintaan ke FR3', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await FR3.post('/api/friends/decline', { username: 'warga_teman1' });
+  check('FR3 tolak permintaan FR1', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await FR1.get('/api/friends');
+  check('Setelah ditolak: outgoing FR1 kosong', r.data.outgoing.length === 0);
+  r = await FR1.post('/api/friends/request', { username: 'warga_teman3' });
+  check('Setelah ditolak: FR1 bisa kirim lagi', r.status === 200 && r.data.ok, `status=${r.status}`);
+  // Batalkan: FR1 batalkan permintaan ke FR3.
+  r = await FR1.post('/api/friends/cancel', { username: 'warga_teman3' });
+  check('FR1 batalkan permintaan ke FR3', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await FR3.get('/api/friends');
+  check('Setelah dibatalkan: incoming FR3 kosong', r.data.incoming.length === 0);
+  // Blokir: FR2 blokir FR3 → FR3 tidak bisa minta teman ke FR2.
+  r = await FR2.post('/api/chat/block', { citizen_id: fr3Id });
+  check('FR2 blokir FR3', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await FR3.post('/api/friends/request', { username: 'warga_teman2' });
+  check('Yang diblokir tidak bisa kirim permintaan (400)', r.status === 400, `status=${r.status}`);
+  r = await FR2.post('/api/chat/unblock', { citizen_id: fr3Id });
+  check('FR2 buka blokir FR3', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await FR3.post('/api/friends/request', { username: 'warga_teman2' });
+  check('Setelah dibuka blokirnya: FR3 bisa kirim permintaan', r.status === 200 && r.data.ok, `status=${r.status}`);
+  await FR2.post('/api/friends/decline', { username: 'warga_teman3' });
+  // Hapus teman: FR1 hapus FR2 → kedua daftar kosong.
+  r = await FR1.post('/api/friends/remove', { username: 'warga_teman2' });
+  check('FR1 hapus FR2 dari teman', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await FR1.get('/api/friends');
+  check('Setelah dihapus: daftar teman FR1 kosong', r.data.friends.length === 0);
+  r = await FR2.get('/api/friends');
+  check('Setelah dihapus: daftar teman FR2 kosong', r.data.friends.length === 0);
+  r = await FR1.post('/api/friends/remove', { username: 'warga_teman2' });
+  check('Hapus yang bukan teman: 400', r.status === 400, `status=${r.status}`);
+  // Tanpa login: 401.
+  const FANON = new Client();
+  r = await FANON.get('/api/friends');
+  check('GET /api/friends tanpa login: 401', r.status === 401, `status=${r.status}`);
+
   setDayO(1);
+
+  console.log('\n[52] v6.0.5 — Harian Hidup (Squad D): rotasi misi, streak klaim, away, sensus, medali');
+  const V6 = new Client();
+  // IP sendiri (pola seksi lain): daftar di akhir suite dari IP default
+  // bisa menabrak batas in-memory 30/menit/IP → 429.
+  V6.extraHeaders = { 'X-Forwarded-For': '127.0.0.99' };
+  r = await V6.post('/api/auth/register', { email: 'warga_v6@test.local', password: 'rahasia123', username: 'warga_v6' });
+  check('Daftar warga V6 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meV6 = (await V6.get('/api/me')).data;
+  check('/api/me warga baru: claim_streak 0', meV6.citizen.claim_streak === 0, `streak=${meV6.citizen.claim_streak}`);
+  r = await V6.get('/api/missions');
+  check('GET /api/missions hari 1: 4 misi (energy, bread, chat, shift)',
+    r.data.worldDay === 1 && (r.data.missions || []).length === 4 &&
+    (r.data.missions || []).map((m) => m.key).join(',') === 'energy,bread,chat,shift',
+    JSON.stringify((r.data.missions || []).map((m) => m.key)));
+  r = await V6.post('/api/missions/claim', { key: 'trade' });
+  check("klaim misi 'trade' di hari 1 ditolak 400 (bukan misi hari ini)", r.status === 400, `status=${r.status}`);
+  r = await V6.post('/api/claim');
+  // Hadiah klaim = emas streak (hari 1 = 5) + bonus anggaran/ideologi (+2)
+  // bila negara asal V6 sedang memberlakukannya — dibaca dari respons
+  // (budgetBonus), bukan diasumsikan 0: V6 spawn acak, bisa di negara
+  // berideologi Sosialisme / beranggaran 'claim' dari seksi e2e sebelumnya.
+  const streakGold = (streak, rc) => (streak === 7 ? 11 : 5) + (rc.budgetBonus ? 2 : 0);
+  check('klaim hari 1: +5 emas (+2 bila ada bonus negara), claimStreak 1',
+    r.status === 200 && r.data.reward.gold === streakGold(1, r.data) && r.data.claimStreak === 1, `gold=${r.data.reward?.gold} streak=${r.data.claimStreak} budgetBonus=${r.data.budgetBonus}`);
+  const v6Id = meV6.citizen.id;
+  const yesterdayV6 = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  dbS6.prepare('UPDATE citizens SET last_claim_date = ?, claim_streak = 6 WHERE id = ?').run(yesterdayV6, v6Id);
+  r = await V6.post('/api/claim');
+  check('klaim streak hari ke-7: +11 emas (+2 bila ada bonus negara), claimStreak 7',
+    r.status === 200 && r.data.reward.gold === streakGold(7, r.data) && r.data.claimStreak === 7, `gold=${r.data.reward?.gold} streak=${r.data.claimStreak} budgetBonus=${r.data.budgetBonus}`);
+  dbS6.prepare("UPDATE citizens SET last_claim_date = '2000-01-01', claim_streak = 7 WHERE id = ?").run(v6Id);
+  r = await V6.post('/api/claim');
+  check('klaim setelah bolong: reset streak 1, +5 emas (+2 bila ada bonus negara)',
+    r.status === 200 && r.data.reward.gold === streakGold(1, r.data) && r.data.claimStreak === 1, `gold=${r.data.reward?.gold} streak=${r.data.claimStreak} budgetBonus=${r.data.budgetBonus}`);
+  r = await V6.get('/api/away');
+  check('GET /api/away: notifications, dms, sales, wars, elections, mentions',
+    Array.isArray(r.data.notifications) && Array.isArray(r.data.dms) && !!r.data.sales &&
+    Array.isArray(r.data.wars) && Array.isArray(r.data.elections) && Array.isArray(r.data.mentions),
+    `keys=${Object.keys(r.data).join(',')}`);
+  r = await V6.get('/api/census');
+  check('GET /api/census: 6 ranking',
+    Array.isArray(r.data.richest) && Array.isArray(r.data.strongest) && Array.isArray(r.data.press) &&
+    Array.isArray(r.data.nightOwls) && Array.isArray(r.data.workers) && Array.isArray(r.data.traders),
+    `keys=${Object.keys(r.data).join(',')}`);
+  r = await V6.get('/api/achievements');
+  const achKeys = (r.data.achievements || []).map((a) => a.key);
+  check('medali v6 ada 6: war_hero, hard_worker, media_mogul, party_founder, diplomat, veteran',
+    ['war_hero', 'hard_worker', 'media_mogul', 'party_founder', 'diplomat', 'veteran'].every((k) => achKeys.includes(k)),
+    `total=${achKeys.length}`);
+  check('medali media_mogul target 1000 pembaca',
+    (r.data.achievements || []).find((a) => a.key === 'media_mogul')?.target === 1000);
+  // Regresi login (pelajaran v5.7.16): setelah semua fitur v6, login tetap jalan.
+  const V6L = new Client();
+  V6L.extraHeaders = { 'X-Forwarded-For': '127.0.0.99' };
+  r = await V6L.post('/api/auth/login', { email: 'warga_v6@test.local', password: 'rahasia123' });
+  check('login warga V6 tetap berhasil setelah fitur v6 (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+
+  // [53] v6.0.10 — Premium Emas + Bebas Iklan: beli Premium pakai emas
+  // (100 emas/hari flat, cap total 365 hari), adsFree = Premium sisa
+  // > 7 hari (server tolak /api/ads/*), statistik "Premium Laku Hari
+  // Ini" di overview admin (pembelian emas + grant manual PEMBELIAN;
+  // grant HADIAH tidak dihitung). Ditaruh PALING AKHIR (seperti [51]/[52])
+  // supaya akun uji tidak menggeser hitungan populasi / ID publik seksi
+  // sebelumnya. Catatan: premiumDaysLeft = floor — beli 30 hari lalu
+  // langsung dicek = 29 (30 hari dikurangi selisih milidetik), jadi
+  // assert memakai rentang, bukan angka mutlak.
+  console.log('\n[53] v6.0.10 — Premium Emas + Bebas Iklan: 100 emas/hari, adsFree > 7 hari, statistik admin');
+  const PR1 = new Client(); const PR2 = new Client();
+  for (const c of [PR1, PR2]) c.extraHeaders = { 'X-Forwarded-For': '203.0.113.53' };
+  r = await PR1.post('/api/auth/register', { email: 'premium1@test.local', password: 'rahasia123', username: 'warga_premium1' });
+  check('Daftar warga_premium1 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await PR2.post('/api/auth/register', { email: 'premium2@test.local', password: 'rahasia123', username: 'warga_premium2' });
+  check('Daftar warga_premium2 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const pr1UserId = (await PR1.get('/api/me')).data.citizen.user_id;
+  const pr2UserId = (await PR2.get('/api/me')).data.citizen.user_id;
+  let mePr1 = (await PR1.get('/api/me')).data;
+  check('/api/me: pemain baru adsFree false, premiumDaysLeft 0', mePr1.adsFree === false && mePr1.premiumDaysLeft === 0, `adsFree=${mePr1.adsFree} days=${mePr1.premiumDaysLeft}`);
+  // Tanpa adsFree, /api/ads/start memberi token (server e2e di-boot
+  // dengan ADINPLAY_PROPERTY_ID test) — kontrol positif: endpoint
+  // berfungsi, jadi 403 di bawah memang penolakan adsFree, bukan
+  // endpoint rusak.
+  r = await PR1.post('/api/ads/start', {});
+  check('Tanpa adsFree: /api/ads/start 200 + token 64 hex', r.status === 200 && typeof r.data.token === 'string' && r.data.token.length === 64, `status=${r.status}`);
+  // Validasi pembelian.
+  r = await PR1.post('/api/shop/premium-gold', { days: 0 });
+  check('Beli Premium 0 hari ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await PR1.post('/api/shop/premium-gold', { days: -5 });
+  check('Beli Premium -5 hari ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await PR1.post('/api/shop/premium-gold', { days: 1 });
+  check('Beli 1 hari tanpa emas ditolak 400 (emas tidak cukup)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  // Isi emas via admin, lalu beli.
+  r = await ADM.post('/api/admin/gold', { user_id: pr1UserId, amount: 1000 });
+  check('Admin: beri +1000 emas ke PR1', r.status === 200 && r.data.ok, `status=${r.status}`);
+  mePr1 = (await PR1.get('/api/me')).data;
+  check('Emas PR1: 50 → 1050', mePr1.citizen.gold === 1050, `emas=${mePr1.citizen.gold}`);
+  // Cap total 365 hari: beli 366 hari ditolak — pertama karena emas
+  // kurang (1.050 < 36.600), lalu dengan emas cukup karena cap.
+  r = await PR1.post('/api/shop/premium-gold', { days: 366 });
+  check('Beli 366 hari ditolak 400 (emas kurang)', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/gold', { user_id: pr1UserId, amount: 40000 });
+  check('Admin: beri +40000 emas ke PR1 (untuk uji cap)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await PR1.post('/api/shop/premium-gold', { days: 366 });
+  check('Beli 366 hari dengan emas cukup ditolak 400 (cap 365 hari)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  mePr1 = (await PR1.get('/api/me')).data;
+  check('Emas PR1 tidak berkurang setelah pembelian gagal (atomik)', mePr1.citizen.gold === 41050, `emas=${mePr1.citizen.gold}`);
+  // Beli 30 hari (3.000 emas) — sukses.
+  const ovBefore = (await ADM.get('/api/admin/overview')).data;
+  r = await PR1.post('/api/shop/premium-gold', { days: 30 });
+  check('Beli Premium 30 hari sukses: -3000 emas, premium_until +30 hari', r.status === 200 && r.data.ok && r.data.days === 30 && r.data.goldPaid === 3000 && r.data.premium_until > Date.now() + 29 * 86400000, `status=${r.status} ${JSON.stringify(r.data)}`);
+  mePr1 = (await PR1.get('/api/me')).data;
+  check('Emas PR1: 41050 → 38050 setelah beli 30 hari', mePr1.citizen.gold === 38050, `emas=${mePr1.citizen.gold}`);
+  check('/api/me: adsFree true + premiumDaysLeft ~29 setelah beli 30 hari', mePr1.adsFree === true && mePr1.premiumDaysLeft >= 29 && mePr1.premiumDaysLeft <= 30, `adsFree=${mePr1.adsFree} days=${mePr1.premiumDaysLeft}`);
+  // adsFree: keempat endpoint iklan ditolak 403.
+  r = await PR1.post('/api/ads/start', {});
+  check('adsFree: /api/ads/start ditolak 403', r.status === 403, `status=${r.status}`);
+  r = await PR1.post('/api/ads/reward', { token: 'x' });
+  check('adsFree: /api/ads/reward ditolak 403', r.status === 403, `status=${r.status}`);
+  r = await PR1.post('/api/ads/banner/start', {});
+  check('adsFree: /api/ads/banner/start ditolak 403', r.status === 403, `status=${r.status}`);
+  r = await PR1.post('/api/ads/banner/reward', { token: 'x' });
+  check('adsFree: /api/ads/banner/reward ditolak 403', r.status === 403, `status=${r.status}`);
+  // Perpanjang dari sisa yang ada (bukan dari sekarang): beli 10 hari lagi.
+  r = await PR1.post('/api/shop/premium-gold', { days: 10 });
+  check('Perpanjang 10 hari sukses: -1000 emas', r.status === 200 && r.data.ok && r.data.goldPaid === 1000, `status=${r.status}`);
+  mePr1 = (await PR1.get('/api/me')).data;
+  check('/api/me: premiumDaysLeft ~39 setelah perpanjang (30+10)', mePr1.premiumDaysLeft >= 39 && mePr1.premiumDaysLeft <= 40, `days=${mePr1.premiumDaysLeft}`);
+  check('Emas PR1: 38050 → 37050 setelah perpanjang 10 hari', mePr1.citizen.gold === 37050, `emas=${mePr1.citizen.gold}`);
+  // Statistik admin: delta sejak ovBefore — 2 pembelian emas (30+10
+  // hari, 4.000 emas). Grant manual PEMBELIAN dicatat, HADIAH tidak.
+  let ovAfter = (await ADM.get('/api/admin/overview')).data;
+  check('Overview: premiumSoldToday +2 setelah 2 pembelian emas', ovAfter.premiumSoldToday === ovBefore.premiumSoldToday + 2, `sebelum=${ovBefore.premiumSoldToday} sesudah=${ovAfter.premiumSoldToday}`);
+  check('Overview: premiumDaysSoldToday +40 hari', ovAfter.premiumDaysSoldToday === ovBefore.premiumDaysSoldToday + 40, `sebelum=${ovBefore.premiumDaysSoldToday} sesudah=${ovAfter.premiumDaysSoldToday}`);
+  check('Overview: premiumGoldToday +4000 emas', ovAfter.premiumGoldToday === ovBefore.premiumGoldToday + 4000, `sebelum=${ovBefore.premiumGoldToday} sesudah=${ovAfter.premiumGoldToday}`);
+  // Grant manual: kind default server = 'hadiah' — PEMBELIAN harus
+  // dikirim eksplisit (1 bulan = 30 hari, gold_paid 0).
+  r = await ADM.post('/api/admin/premium', { user_id: pr2UserId, months: 1, kind: 'pembelian' });
+  check('Admin: grant Premium PEMBELIAN 1 bulan ke PR2', r.status === 200 && r.data.ok, `status=${r.status}`);
+  ovAfter = (await ADM.get('/api/admin/overview')).data;
+  check('Overview: premiumSoldToday +1 setelah grant PEMBELIAN', ovAfter.premiumSoldToday === ovBefore.premiumSoldToday + 3, `sesudah=${ovAfter.premiumSoldToday}`);
+  check('Overview: premiumDaysSoldToday +30 hari (grant PEMBELIAN)', ovAfter.premiumDaysSoldToday === ovBefore.premiumDaysSoldToday + 70, `sesudah=${ovAfter.premiumDaysSoldToday}`);
+  check('Overview: premiumGoldToday tetap (grant manual tanpa emas)', ovAfter.premiumGoldToday === ovBefore.premiumGoldToday + 4000, `sesudah=${ovAfter.premiumGoldToday}`);
+  r = await ADM.post('/api/admin/premium', { user_id: pr2UserId, months: 1, kind: 'hadiah' });
+  check('Admin: grant Premium HADIAH 1 bulan ke PR2', r.status === 200 && r.data.ok, `status=${r.status}`);
+  ovAfter = (await ADM.get('/api/admin/overview')).data;
+  check('Overview: grant HADIAH TIDAK mengubah statistik penjualan', ovAfter.premiumSoldToday === ovBefore.premiumSoldToday + 3 && ovAfter.premiumDaysSoldToday === ovBefore.premiumDaysSoldToday + 70 && ovAfter.premiumGoldToday === ovBefore.premiumGoldToday + 4000, `sold=${ovAfter.premiumSoldToday} days=${ovAfter.premiumDaysSoldToday} gold=${ovAfter.premiumGoldToday}`);
+  // PR2 kini premium ~60 hari → adsFree juga.
+  const mePr2 = (await PR2.get('/api/me')).data;
+  check('/api/me PR2: adsFree true setelah grant 2 bulan', mePr2.adsFree === true && mePr2.premiumDaysLeft >= 59, `adsFree=${mePr2.adsFree} days=${mePr2.premiumDaysLeft}`);
 
   dbS6.close();
 

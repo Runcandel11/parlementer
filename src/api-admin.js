@@ -92,6 +92,10 @@ export function registerAdmin(app) {
   // SAMA dengan sumbernya di tempat lain, dengan definisi yang SAMA:
   // total pemain = COUNT(users); baru hari ini = created_at >= awal hari
   // ini (UTC, definisi hari yang sama dengan statistik share: todayStr);
+  // tren 7 hari = pendaftaran per hari UTC 7 hari terakhir (termasuk hari
+  // ini) dari users.created_at — dikelompokkan per hari di JS supaya
+  // SQL-nya tetap sama di SQLite (e2e) dan Postgres (live) tanpa fungsi
+  // tanggal khusus DB;
   // premium aktif = premium_until > sekarang; banned = is_banned = 1;
   // total emas/Rupiah = SUM(citizens.gold/usd); pemain per wilayah =
   // COUNT(citizens) per regions.name lewat region_id SAAT INI (LEFT JOIN
@@ -105,19 +109,46 @@ export function registerAdmin(app) {
     const newRow = await one('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?', [dayStart]);
     const bannedRow = await one('SELECT COUNT(*) AS n FROM users WHERE is_banned = 1');
     const premRow = await one('SELECT COUNT(*) AS n FROM users WHERE premium_until > ?', [now]);
+    // Penjualan Premium hari ini (v6.0.10): dari premium_sales (pembelian
+    // emas + grant manual PEMBELIAN); batas hari UTC — todayStr, sama
+    // seperti statistik harian lain di overview ini.
+    const salesToday = await one('SELECT COUNT(*) AS n, COALESCE(SUM(days), 0) AS days, COALESCE(SUM(gold_paid), 0) AS gold FROM premium_sales WHERE created_at >= ?', [dayStart]);
     const sums = await one('SELECT COALESCE(SUM(gold), 0) AS gold, COALESCE(SUM(usd), 0) AS usd FROM citizens');
     const byRegion = await sql(
       `SELECT r.name AS name, COUNT(c.id) AS players
        FROM regions r LEFT JOIN citizens c ON c.region_id = r.id
        GROUP BY r.id, r.name ORDER BY players DESC, r.name ASC`);
+    // Tren pendaftaran 7 hari (v5.7.13, Lane 15 — inovasi dari pola
+    // "new players / daily trend" di dashboard analitik game: Analyse
+    // (https://analyse.net/en/product) menampilkan pemain baru + kurva
+    // harian, dan NationStates (https://browsergames.top/blog/nation-building-browser-games/)
+    // menampilkan counter "dibuat hari ini" di homepage-nya. Satu query
+    // ambil created_at 7 hari terakhir, lalu dikelompokkan per hari UTC
+    // di JS (bucket ke-i = hari ke-i dari 7 hari terakhir, indeks 6 =
+    // hari ini). Hanya-baca, tanpa migrasi skema.
+    const weekStart = dayStart - 6 * 86400000;
+    const recentRegs = await sql('SELECT created_at FROM users WHERE created_at >= ?', [weekStart]);
+    const newByDay = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(dayStart - i * 86400000);
+      newByDay.push({ day: d.toISOString().slice(0, 10), count: 0 });
+    }
+    for (const r of recentRegs) {
+      const idx = Math.floor((Number(r.created_at) - weekStart) / 86400000);
+      if (idx >= 0 && idx < 7) newByDay[idx].count++;
+    }
     res.json({
       day: todayStr(),
       totalPlayers: Number(totalRow.n),
       newToday: Number(newRow.n),
       banned: Number(bannedRow.n),
       premiumActive: Number(premRow.n),
+      premiumSoldToday: Number(salesToday.n),
+      premiumDaysSoldToday: Number(salesToday.days),
+      premiumGoldToday: Number(salesToday.gold),
       totalGold: Number(sums.gold),
       totalUsd: Number(sums.usd),
+      newByDay,
       byRegion: byRegion.map((x) => ({ name: x.name, players: Number(x.players) })),
     });
   }));
@@ -292,6 +323,13 @@ export function registerAdmin(app) {
     await tx(async (t) => {
       await t.run('UPDATE users SET premium_until = ? WHERE id = ?', [until, target.id]);
       await logAction(t, req.userId, target.id, 'premium', `Premium ${m} bulan (sampai ${new Date(until).toLocaleDateString('id-ID')}) (${kind})`);
+      // Penjualan Premium (v6.0.10): grant manual kind PEMBELIAN (top-up
+      // WhatsApp yang dipenuhi admin) dicatat sebagai penjualan — 1 bulan
+      // = 30 hari, gold_paid 0 (dibayar Rupiah, bukan emas). Grant HADIAH
+      // TIDAK dicatat (bukan penjualan).
+      if (kind === 'pembelian') {
+        await t.run("INSERT INTO premium_sales (user_id, days, gold_paid, kind, created_at) VALUES (?,?,0,'manual',?)", [target.id, m * 30, now]);
+      }
       const note = kind === 'pembelian'
         ? { title: 'Pembelian diterima', content: `Premium ${m} bulan diterima dari pembelian.` }
         : { title: 'Kamu mendapat Premium!', content: `Admin memberimu Premium ${m} bulan. Nikmati keuntungannya!` };

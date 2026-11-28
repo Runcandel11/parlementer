@@ -473,6 +473,9 @@ async function boot() {
     if (me.citizen) { showApp(); return; }
   } catch { /* belum login */ }
   showAuth();
+  // Pengunjung anonim (tanpa sesi) bukan pemain Premium — tag iklan
+  // dimuat seperti dulu (v6.0.10: maybeLoadMonetag memutuskan sendiri).
+  maybeLoadMonetag();
 }
 
 // Versi game (dari konstanta VERSION di src/game.js, dikirim /api/world +
@@ -769,17 +772,20 @@ const NAV = [
   ]},
   { group: 'DUNIA', items: [
     ['map', 'Peta', '🗺'], ['regions', 'Wilayah', '📍'],
-    ['country', 'Negara', '🏛'], ['stats', 'Statistik', '📊'],
+    ['country', 'Negara', '🌍'], ['stats', 'Statistik', '📊'],
+    ['census', 'Sensus Dunia', '📋'],
   ]},
   { group: 'EKONOMI', items: [
-    ['market', 'Pasar', '🏪'], ['global', 'Pasar Global', '🌐'], ['fx', 'Valas', '⇄'],
-    ['jobs', 'Pekerjaan', '💼'], ['companies', 'Perusahaan', '🏭'], ['contracts', 'Kontrak', '📜'],
+    ['market', 'Ekonomi', '🏪'], ['global', 'Pasar Global', '🌐'], ['fx', 'Valas', '⇄'],
+    ['jobs', 'Pekerjaan', '💼'], ['companies', 'Perusahaan', '🏭'], ['contracts', 'Riwayat Dagang', '🧾'],
     ['ads', 'Nonton Iklan', '🎬'], ['share', 'Bagikan Link', '🔗'],
   ]},
   { group: 'KOMUNITAS', items: [
     ['press', 'Pers', '📰'], ['newspaper', 'Dirikan Koran', '✏️'],
-    ['messages', 'Pesan', '✉️'], ['chat', 'Obrolan', '💬'],
     ['discord', 'Discord', '🎮', DISCORD_URL],
+  ]},
+  { group: 'SOSIAL', items: [
+    ['messages', 'Pesan', '✉️'], ['chat', 'Obrolan', '💬'],
   ]},
   { group: 'POLITIK', items: [
     ['parties', 'Partai', '🚩'], ['parliament', 'Parlemen', '🏛'],
@@ -789,7 +795,7 @@ const NAV = [
     ['military', 'Militer', '⚔️'], ['war', 'Perang Tanah Air', '🛡️'], ['war-world', 'Perang Dunia', '🔥'],
   ]},
   { group: 'BANTUAN', items: [
-    ['help', 'Meja Bantuan', '🎧'], ['contact', 'Kontak', '✉️'],
+    ['help', 'Meja Bantuan', '🎧'], ['contact', 'Kontak', '📞'],
     ['book', 'Buku', '📖'], ['shop', 'Toko', '💎'],
   ]},
 ];
@@ -801,7 +807,7 @@ const NAV = [
 const BOTTOM_NAV = [
   ['dashboard', 'Dashboard', '▦'],
   ['jobs', 'Pekerjaan', '💼'],
-  ['market', 'Pasar', '🏪'],
+  ['market', 'Ekonomi', '🏪'],
   ['chat', 'Obrolan', '💬'],
   ['profile', 'Profil', '👤'],
 ];
@@ -875,7 +881,7 @@ function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer-overl
 // Pasokan harian (rombak UI): peti di HUD menggantikan tombol AMBIL PASOKAN
 // lama — POST /api/claim, lalu segarkan HUD + halaman.
 async function claimDaily() {
-  try { const r = await post('/api/claim'); toast(`Pasokan diterima: +${r.reward.gold} emas, +${fmtRp(r.reward.usd)}, +${r.reward.xp} XP.`); await refreshMe(); route(); }
+  try { const r = await post('/api/claim'); toast(`Pasokan diterima: +${r.reward.gold} emas, +${fmtRp(r.reward.usd)}, +${r.reward.xp} XP.${r.claimStreak ? ` 🔥 Streak klaim: ${r.claimStreak} hari!` : ''}`); await refreshMe(); route(); }
   catch (e) { toast(e.message); }
 }
 
@@ -897,6 +903,9 @@ async function showApp() {
   $('#btn-crate').onclick = claimDaily;
   window.addEventListener('hashchange', route);
   route();
+  // v6.0.1: preload gambar latar setelah halaman pertama tampil —
+  // ditunda 1,2 dtk supaya tidak berebut bandwidth dengan load pertama.
+  setTimeout(() => { try { preloadPageBgs(); } catch {} }, 1200);
   maybeShowTutorial();
   maybeShowAnnouncement();
   // Polling hemat (Tahap 5 — lag): saat tab tidak aktif, jangan membebani
@@ -936,6 +945,9 @@ async function showApp() {
 async function refreshMe() {
   try {
     ME = await api('/api/me');
+    // Tag iklan Monetag (v6.0.10): dimuat sekali setelah status Premium
+    // diketahui — pemain adsFree tidak pernah memuat tag.
+    maybeLoadMonetag();
     // Akun dibanned di tengah sesi: alihkan ke halaman banned.
     if (ME.user?.is_banned && location.hash !== '#/banned') location.hash = '#/banned';
     renderHUD();
@@ -971,6 +983,57 @@ function showGoldDelta(delta) {
   setTimeout(() => { chip.remove(); pill.classList.remove('gold-bump'); }, 950);
 }
 
+// Perayaan naik level (v6.0.9 — poles Lane 13; referensi: LevelUpModal
+// ala Aether RPG — overlay layar penuh + konfeti saat naik level —
+// deepwiki.com/thanmaydr/aether-rpg/5.3-animations-and-visual-feedback —
+// dan konfeti CSS murni siklus nth-child — purecss.com/examples/confetti).
+// Deteksi di renderHUD (pola yang sama seperti lastGold): level baru
+// HANYA dirayakan bila naik dari nilai sebelumnya; render pertama
+// (lastLevel null) tidak merayakan supaya login biasa tidak memicu
+// overlay. Murni visual: tanpa ubah XP/level/emas, tanpa API baru.
+// Overlay menutup sendiri ~3 detik, atau diketuk / tombol Lanjutkan.
+// Hormati prefers-reduced-motion (kartu tetap tampil, tanpa konfeti
+// dan tanpa animasi pop) dan jangan rayakan saat tab tersembunyi
+// (timer tetap jalan selagi hidden — pemain akan melewatkannya) atau
+// saat akun dibanned. Naik 2+ level sekaligus = satu perayaan dengan
+// level terbaru; perayaan kedua saat overlay masih terbuka hanya
+// memperbarui angka + mengulang timer, bukan menumpuk overlay.
+let lastLevel = null;
+let levelupTimer = null;
+function celebrateLevelUp(level) {
+  if (!level || typeof document === 'undefined') return;
+  if (document.hidden) return;
+  if (ME?.user?.is_banned) return;
+  const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ov = document.getElementById('levelup-overlay');
+  if (ov) {
+    const num = ov.querySelector('.levelup-num');
+    if (num) num.textContent = 'LEVEL ' + level;
+  } else {
+    ov = document.createElement('div');
+    ov.id = 'levelup-overlay';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-label', 'Naik level ' + level);
+    ov.innerHTML = '<div class="levelup-card"><div class="levelup-title">🎉 NAIK LEVEL!</div><div class="levelup-num">LEVEL ' + level + '</div><p class="levelup-sub">Selamat! Pekerjaan dan fitur baru terbuka seiring levelmu naik.</p><button class="btn-gold levelup-btn" type="button">Lanjutkan</button></div>';
+    if (!reduced) {
+      const field = document.createElement('div');
+      field.className = 'levelup-confetti';
+      field.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < 24; i++) {
+        const piece = document.createElement('i');
+        piece.style.left = (2 + i * 4) + '%';
+        field.appendChild(piece);
+      }
+      ov.appendChild(field);
+    }
+    const dismiss = () => { if (levelupTimer) { clearTimeout(levelupTimer); levelupTimer = null; } ov.remove(); };
+    ov.addEventListener('click', dismiss);
+    document.body.appendChild(ov);
+  }
+  if (levelupTimer) clearTimeout(levelupTimer);
+  levelupTimer = setTimeout(() => { const el = document.getElementById('levelup-overlay'); if (el) el.remove(); levelupTimer = null; }, 3000);
+}
+
 function renderHUD() {
   if (!ME) return;
   // Versi game di footer drawer (dari /api/me → konstanta VERSION).
@@ -990,6 +1053,10 @@ function renderHUD() {
   // lencana kecil di bawahnya = progres XP. Avatar bulat di kiri (kolom
   // .hud-side): foto profil bila ada, huruf awal bila tidak.
   $('#hud-lv').textContent = c.level;
+  // Perayaan naik level (v6.0.9): rayakan hanya bila level NAIK dari
+  // nilai sebelumnya; render pertama (lastLevel null) hanya mencatat.
+  if (lastLevel !== null && c.level > lastLevel) celebrateLevelUp(c.level);
+  lastLevel = c.level;
   $('#hud-xp').textContent = c.xp + '/' + ME.xpNext;
   const av = $('#hud-avatar');
   if (av) av.innerHTML = avatarHtml(ME.user?.avatar, c.username, 44);
@@ -1159,26 +1226,61 @@ const PAGE_BG = {
   activity: 'city', profile: 'profile', settings: 'profile',
   admin: 'city', market: 'market', global: 'market', fx: 'market',
   jobs: 'factory', companies: 'factory', map: 'map', regions: 'map',
-  country: 'city', stats: 'city', contracts: 'convoy',
+  country: 'city', stats: 'city', census: 'city', contracts: 'convoy',
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', orgs: 'convoy',
   shop: 'shop', ads: 'shop', share: 'city', help: 'book', contact: 'book',
   book: 'book', 'reset-password': 'city',
+  // v6.0.8 (Squad F): halaman 404 + alias '#/dash' (dashboard) dan
+  // '#/region/' (detail wilayah) — latar mengikuti halaman aslinya.
+  notfound: 'city', dash: 'city', region: 'map',
 };
 // Gambar latar halaman yang sedang tampil (dipakai page() untuk hero).
 let CURRENT_BG = null;
+// v6.0.1 (kedip pindah tab): nama latar yang sedang tampil + timer
+// promosi crossfade. applyPageBg() tidak lagi menyentuh DOM bila latar
+// tujuan sama dengan yang tampil — dan bila berubah, gambar baru masuk
+// lewat lapisan #page-bg-next yang memudar masuk di atas latar lama
+// (bukan ganti mendadak + muat ulang tiap route).
+let currentBgName = null;
+let bgSwapTimer = null;
 function applyPageBg(slug) {
   const name = PAGE_BG[slug] || PAGE_BG[slug.split('/')[0]] || 'city';
   CURRENT_BG = '/img/backgrounds/' + name + '.jpg';
+  if (name === currentBgName) return; // latar sama: jangan sentuh DOM
+  currentBgName = name;
   const el = $('#page-bg');
-  if (el) el.style.backgroundImage = `url('${CURRENT_BG}')`;
+  const next = $('#page-bg-next');
+  if (!el || !next) { if (el) el.style.backgroundImage = `url('${CURRENT_BG}')`; return; }
+  next.style.backgroundImage = `url('${CURRENT_BG}')`;
+  next.classList.add('on');
+  clearTimeout(bgSwapTimer);
+  bgSwapTimer = setTimeout(() => {
+    el.style.backgroundImage = `url('${CURRENT_BG}')`;
+    next.classList.remove('on');
+  }, 400);
+}
+// v6.0.1: muat semua gambar latar sekali di awal (setelah halaman
+// pertama tampil) supaya pindah tab tidak perlu unduh/decode gambar
+// baru — itu yang bikin latar berkedip gelap tiap ganti tab di HP.
+function preloadPageBgs() {
+  try {
+    [...new Set(Object.values(PAGE_BG))].forEach((n) => {
+      const im = new Image();
+      im.src = '/img/backgrounds/' + n + '.jpg';
+    });
+  } catch { /* abaikan — latar tetap dimuat saat dibutuhkan */ }
 }
 // ID publik pemain: PL- + nomor urut 6 digit (mis. PL-000001).
 const pubId = (id) => 'PL-' + String(id).padStart(6, '0');
+// v6.0.1 (kedip pindah tab): animasi masuk halaman hanya di render
+// pertama sesi ini — route berikutnya tampil langsung tanpa fade-in ulang.
+let appRouted = false;
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
+  stopMonetagBannerWatch(); // v6.0.7: hentikan pengamat iklan banner #/ads
   clearChatRetry(); chatNewCount = 0;
   const hash = location.hash.replace(/^#\/?/, '') || 'dashboard';
   let [slug, arg] = hash.split('/');
@@ -1200,16 +1302,33 @@ function route() {
   $$('#drawer-nav .nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
   // Bottom navigation HP: tab aktif mengikuti route yang sama.
   $$('#bottom-nav .bottom-nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
-  const fn = ROUTES[slug] || ROUTES.dashboard;
+  // v6.0.0 (Squad F): slug tak dikenal TIDAK LAGI diam-diam jadi
+  // dashboard — tampilkan halaman 404 yang jelas + pilihan tujuan.
+  const fn = ROUTES[slug] || (() => ROUTES.notfound(slug));
   // v5.7.4: ganti latar kontekstual tiap pindah halaman.
   applyPageBg(slug);
-  // Skeleton loading (Tahap 3, §7): ganti "Memuat…" polos dengan shimmer
-  // supaya perpindahan halaman terasa instan, bukan kosong.
-  $('#page').innerHTML = `<div role="status" aria-label="Memuat halaman">
+  // v6.0.1: animasi masuk hanya di halaman pertama; pindah tab
+  // berikutnya tanpa pageIn (yang bikin seluruh halaman berkedip tiap
+  // ganti tab karena innerHTML dipasang ulang).
+  if (appRouted) $('#app').classList.add('routed');
+  appRouted = true;
+  // Skeleton loading (Tahap 3, §7) — v6.0.1: skeleton HANYA bila halaman
+  // lama termuat (>200 ms). Sebelumnya skeleton langsung menimpa isi
+  // halaman di tiap route, jadi halaman yang render instan (dashboard)
+  // pun berkedip: isi → shimmer → isi. Sekarang halaman lama tetap
+  // tampil selama menunggu; skeleton muncul hanya bila konten lama
+  // masih terpampang setelah 200 ms (halaman yang await API).
+  const prevHtml = $('#page').innerHTML;
+  const skelTimer = setTimeout(() => {
+    if ($('#page').innerHTML === prevHtml) {
+      $('#page').innerHTML = `<div role="status" aria-label="Memuat halaman">
     <div class="skel skel-h"></div>
     <div class="skel skel-p"></div><div class="skel skel-p"></div>
     <div class="skel skel-p" style="width:60%"></div></div>`;
-  fn(arg).then(() => {
+    }
+  }, 200);
+  Promise.resolve().then(() => fn(arg)).then(() => {
+    clearTimeout(skelTimer);
     // Aksesibilitas (Tahap 3, §7): setelah halaman termuat, fokus ke judul
     // halaman supaya pembaca layar tahu halaman sudah berganti. Chat poll
     // tidak memanggil route(), jadi fokus tidak dicuri saat mengetik.
@@ -1220,6 +1339,7 @@ function route() {
     // begitu sampai di dashboard; di halaman lain tidak dibajak.
     maybeShowTutorial();
   }).catch((e) => {
+    clearTimeout(skelTimer);
     // Halaman gagal dimuat (v5.7.17 — dulu skeleton tidak pernah hilang):
     // skeleton HARUS hilang — ganti dengan error state + tombol COBA LAGI
     // yang memuat ulang datanya (route() lagi, tanpa reload halaman penuh
@@ -1231,6 +1351,19 @@ function route() {
       <button class="btn-ghost" type="button" data-reload="1">Muat Ulang Halaman</button></div></div>`;
   });
 }
+// ---------- HALAMAN 404 ----------
+// v6.0.0 (Squad F): slug tak dikenal tidak lagi diam-diam jadi dashboard.
+ROUTES.notfound = async (slug) => {
+  $('#page').innerHTML = page('HALAMAN TIDAK DITEMUKAN', '', `
+  <div class="panel"><div class="empty"><div class="big-ico">🧭</div>
+  <h3>Halaman "#/${esc(slug || '')}" tidak ditemukan</h3>
+  <p class="muted">Tautan ini mungkin sudah berubah atau salah ketik. Pilih tujuanmu:</p>
+  <div class="row" style="justify-content:center">
+    <button class="btn-gold" type="button" data-goto="#/dashboard">🏠 Kembali ke Dashboard</button>
+    <button class="btn-ghost" type="button" data-goto="#/book">📖 Buka Buku Panduan</button>
+  </div></div></div>`);
+};
+
 // ---------- HALAMAN BANNED + BANDING ----------
 async function renderBannedPage() {
   const u = ME.user;
@@ -1329,12 +1462,24 @@ const CHRONICLE_QUOTES = {
 const TASK_HINTS = {
   claim: 'Tekan peti yang bersinar di tab kecil di bawah header, kiri atas. Peti terisi sekali sehari.',
   job: 'Buka halaman Pekerjaan dari menu dan ambil lowongan yang tersedia di wilayahmu.',
-  shift: 'Kerjakan satu giliran di pekerjaanmu — butuh 100 energi.',
+  shift: 'Kerjakan satu shift penuh di pekerjaanmu — butuh 100 energi penuh. Shift sebagian tetap memberi XP dan gaji sebanding, tapi TIDAK menyelesaikan tugas ini.',
   train: 'Latih satu atribut di bawah ini — biayanya beberapa emas.',
   eat: 'Ketuk salah satu kartu MAKANAN di bawah untuk mengisi energi.',
   map: 'Buka Peta Dunia dari menu dan lihat wilayah-wilayah yang ada.',
-  market: 'Buka Pasar Lokal dari menu dan lihat-lihat barang yang dijual.',
+  market: 'Buka Ekonomi dari menu dan lihat-lihat barang yang dijual.',
   country: 'Buka halaman Negara dari menu.',
+  travel: 'Buka Peta Dunia, pilih wilayah lain, lalu tekan BEPERGIAN (butuh 1 Tiket, perjalanan beberapa menit).',
+  buy: 'Beli satu barang apa pun di Pasar Lokal atau Pasar Global.',
+  sell: 'Pasang satu penawaran jual di Pasar Lokal — barangmu sendiri, harga bebas.',
+  chat5: 'Tulis 5 pesan obrolan (masing-masing minimal 3 kata, jeda 30 detik dihitung).',
+  company: 'Dirikan perusahaanmu sendiri — butuh 100 emas (kumpulkan dari misi, pasokan harian, dan jualan).',
+  fx: 'Buka halaman Valas: cetak Rupiah dari emas, atau pasang satu penawaran jual/beli emas.',
+  level5: 'Naik ke Level 5 lewat XP: shift, latihan, misi harian, dan pasokan harian.',
+  party: 'Gabung partai yang terbuka, atau dirikan partaimu sendiri (Level 10 + 50 emas). Bila partaimu memakai pendaftaran, lamaran berstatus "Menunggu" sampai ketua/sekretaris menyetujui.',
+  law: 'Usulkan undang-undang di halaman Parlemen (butuh kursi parlemen — gabung partai dulu).',
+  vote: 'Ikut memilih saat ada pemilu atau voting undang-undang di halaman Parlemen / Pemilu.',
+  attack: 'Serang dari garis depan saat ada perang aktif — harus berada di wilayah perang, butuh 10–50 energi + 1 senjata.',
+  article: 'Dirikan koran (5 emas), lalu tulis dan terbitkan satu artikel di halaman Pers.',
 };
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 
@@ -1380,6 +1525,16 @@ ROUTES.dashboard = async () => {
   // DATA NYATA yang sama seperti centang langkahnya.
   const starterDoneCount = (stepWorkDone ? 1 : 0) + (stepBreadDone ? 1 : 0) + (stepPartyDone ? 1 : 0);
   const starterPct = Math.round((starterDoneCount / 3) * 100);
+// v5.7.5 ("Event Dunia Hidup"): progres minggu event dunia — hari ke-x
+  // dari 7 + hitung mundur sampai berganti + pratinjau event berikutnya.
+  // Semua angka dari server (/api/me: endsDay + next); klien hanya hitung
+  // posisi dalam minggu dari ME.world.day. Bila field baru belum ada
+  // (ME lama/cache), panel tetap tampil seperti sebelumnya.
+  const evDay = ME.world?.day || 1;
+  const evEndsDay = ME.worldEvent?.endsDay || 0;
+  const evDayInWeek = ((evDay - 1) % 7) + 1;
+  const evDaysLeft = evEndsDay ? Math.max(0, evEndsDay - evDay) : 0;
+  const evChangeLabel = !evEndsDay ? '' : evDaysLeft === 0 ? `hari terakhir — berganti besok (hari ${evEndsDay})` : evDaysLeft === 1 ? `berganti besok (hari ${evEndsDay})` : `berganti dalam ${evDaysLeft} hari (hari ${evEndsDay})`;
   $('#page').innerHTML = page('DASHBOARD', `Hari ${ME.world.day} · Populasi dunia: ${fmt(ME.population)} warga · <span title="Pemain aktif dalam 5 menit terakhir">🟢 ${fmt(ME.onlineCount ?? 0)} online</span>`, `
   <div class="panel" id="dash-starter">
     <div class="panel-head"><h3>🧭 MULAI DI SINI — 3 LANGKAH PERTAMA</h3><button class="btn-gold btn-sm" type="button" data-goto="#/book">📖 CARA MAIN</button></div>
@@ -1388,9 +1543,9 @@ ROUTES.dashboard = async () => {
       : `<p class="muted small" style="margin:6px 0">Baru main? Ikuti 3 langkah ini — tidak perlu scroll ke bawah.</p>
     <p class="muted small" style="margin:6px 0 4px"><span id="starter-progress-label">${starterDoneCount} dari 3 langkah selesai</span></p>
     <div class="bar gold starter-progress" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${starterDoneCount}" aria-label="Progres langkah awal"><i id="starter-progress-fill" style="width:${starterPct}%"></i></div>
-    <div class="kv"><span class="k">${stepWorkDone ? '✅' : '⬜'} <b>1. Kerja</b> — lamar pekerjaan ADMIN di menu Pekerjaan, lalu tekan KERJAKAN SATU GILIRAN</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/jobs">Buka Pekerjaan ›</button></span></div>
-    <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> <b>2. Beli roti &amp; makan</b> — beli Makanan di Pasar Global, makan biar energi penuh</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/market">Buka Pasar ›</button></span></div>
-    <div class="kv"><span class="k">${stepPartyDone ? '✅' : '⬜'} <b>3. Gabung partai</b> — atau pindah wilayah lewat Peta</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parties">Buka Partai ›</button></span></div>`}
+    <div class="kv"><span class="k">${stepWorkDone ? '✅' : '⬜'} <b>1. Kerja</b> — lamar pekerjaan ADMIN di menu Pekerjaan, lalu tekan KERJAKAN SEMUA ENERGI</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/jobs">Buka Pekerjaan ›</button></span></div>
+    <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> <b>2. Makan roti</b> — kamu sudah punya 3 roti starter di inventaris; ketuk kartu MAKANAN di bawah untuk makan (beli lagi di Pasar Global bila habis)</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/inventory">Lihat Makanan ›</button></span></div>
+    <div class="kv"><span class="k">${stepPartyDone ? '✅' : '⬜'} <b>3. Gabung partai</b> — bila partaimu memakai pendaftaran, lamaran berstatus "Menunggu" sampai ketua/sekretaris menyetujui; langkah ini tercentang setelah kamu diterima (pindah wilayah tidak mencentang langkah ini)</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parties">Buka Partai ›</button></span></div>`}
     ${ME.parliamentOpen
       ? '<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen sudah dibuka — buka halaman Parlemen untuk ikut memilih UU.</p>'
       : `<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen dibuka ${fmtCountdown(Number(ME.parliamentOpensAt) - Date.now())} lagi — sambil menunggu, naikkan level, kerja, dan gabung partai.</p>`}
@@ -1404,9 +1559,12 @@ ROUTES.dashboard = async () => {
       ? `<div class="kv"><span class="k">⚔️ Mosi perang ke ${esc(m.target)} (${esc(m.region || '')})</span><span class="v">${m.yes} Ya / ${m.no} Tidak</span></div>`
       : `<div class="kv"><span class="k">🏷️ Mosi nama negara: “${esc(m.target)}”</span><span class="v">${m.yes} Ya / ${m.no} Tidak</span></div>`).join('')}
     <button class="btn-gold btn-sm" data-goto="#/parliament">Buka Parlemen</button></div>` : ''}
-  ${ME.worldEvent ? `<div class="panel" id="dash-event"><h3>${esc(ME.worldEvent.icon)} EVENT DUNIA: ${esc(ME.worldEvent.name).toUpperCase()}</h3>
+  ${ME.worldEvent ? `<div class="panel" id="dash-event"><h3><span class="event-icon" aria-hidden="true">${esc(ME.worldEvent.icon)}</span> EVENT DUNIA: ${esc(ME.worldEvent.name).toUpperCase()}</h3>
     <p class="muted small">${esc(ME.worldEvent.desc)}</p>
-    <div class="kv"><span class="k">Efek minggu ini</span><span class="v gold-text">${esc(ME.worldEvent.effect)}</span></div></div>` : ''}
+    <div class="kv"><span class="k">Efek minggu ini</span><span class="v gold-text">${esc(ME.worldEvent.effect)}</span></div>
+    ${evEndsDay ? `<div class="bar gold event-progress" role="progressbar" aria-valuenow="${evDayInWeek}" aria-valuemin="0" aria-valuemax="7" aria-label="Minggu event: hari ke ${evDayInWeek} dari 7"><i style="width:${Math.round(evDayInWeek / 7 * 100)}%"></i></div>
+    <div class="kv"><span class="k">Minggu ini</span><span class="v">Hari ke ${evDayInWeek} dari 7 · ${evChangeLabel}</span></div>` : ''}
+    ${ME.worldEvent.next ? `<div class="kv"><span class="k">Berikutnya</span><span class="v">${esc(ME.worldEvent.next.icon)} ${esc(ME.worldEvent.next.name)} — ${esc(ME.worldEvent.next.effect)}</span></div>` : ''}</div>` : ''}
   ${ME.military ? `<div class="panel" id="dash-military">
     <div class="panel-head"><h3>⚔️ MILITER</h3><button class="btn-text gold" type="button" data-goto="#/military">KELOLA ›</button></div>
     <div class="kv"><span class="k">Kekuatan</span><span class="v">${ME.military.power} · Kerusakan perang ×${ME.military.mult}</span></div>
@@ -1439,7 +1597,7 @@ ROUTES.dashboard = async () => {
     </button>
     <div class="stat-block">
       <div class="stat-head"><span class="lbl">🌾 MAKANAN</span><span class="muted">Sisa roti hari ini ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10}</span></div>
-      <div class="food-grid" id="dash-food" style="margin-top:10px"><p class="muted small">Memuat…</p></div>
+      <div class="food-grid" id="dash-food" style="margin-top:10px"><span class="visually-hidden">Memuat…</span><div class="skel skel-tile"></div><div class="skel skel-tile"></div><div class="skel skel-tile"></div><div class="skel skel-tile"></div><div class="skel skel-tile"></div></div>
       <p class="muted small" style="margin-top:8px">Ketuk kartu untuk makan. Batas ${c.breadLimit || 10} roti per hari.</p>
     </div>
     <div class="stat-block">
@@ -1448,14 +1606,6 @@ ROUTES.dashboard = async () => {
       <div class="kv"><span class="k">Rupiah</span><span class="v">${fmtRp(c.usd)}</span></div>
     </div>
   </div>
-  ${ME.credit ? `<div class="panel" id="dash-credit">
-    <div class="panel-head"><h3>⭐ SKOR KREDIT</h3><span class="chip" style="color:${ME.credit.color}"><b>${ME.credit.score}/100 · ${esc(ME.credit.label)}</b></span></div>
-    <p class="muted small">Skor turun −10 tiap ada laporan tentangmu yang terbukti benar. Pulih +1 setiap hari.</p>
-    ${ME.credit.restrictions.length
-      ? `<p class="small" style="color:#f85149">⛔ Saat ini dibatasi: ${ME.credit.restrictions.map((x) => `${esc(x.label)} (butuh ${x.min})`).join(' · ')}</p>`
-      : '<p class="small" style="color:#3fb950">✅ Tidak ada batasan — semua fitur terbuka.</p>'}
-    <p class="muted small">Batasan: pers &lt;80 · partai &lt;60 · pasar &lt;40 · chat &lt;20 · skor 0 = banned.</p>
-  </div>` : ''}
   ${ME.job ? `<div class="panel" id="dash-shift">
     <div class="panel-head"><h3>💼 PEKERJAAN</h3><button class="btn-text gold" type="button" data-goto="#/jobs">LIHAT ›</button></div>
     <div class="kv"><span class="k">${esc(ME.job.title)} · ${esc(ME.job.company_name || 'ADMIN')}</span><span class="v gold-text">${payLabel(ME.job)}</span></div>
@@ -1463,41 +1613,14 @@ ROUTES.dashboard = async () => {
     ${doubleXpChip()}
     <button class="btn-gold" id="btn-dash-shift" type="button" ${c.energy <= 0 ? 'disabled' : ''}>KERJAKAN SEMUA ENERGI (${c.energy} ⚡)</button>
   </div>` : ''}
-  <div class="panel" id="dash-ads">
-    <div class="panel-head"><h3>🎬 NONTON IKLAN</h3><button class="btn-text gold" type="button" data-goto="#/ads">BUKA ›</button></div>
-    ${adsCfg.enabled
-      ? `<p class="muted small">Tonton iklan sampai selesai, dapat +${adsCfg.rewardGold} emas per iklan — tanpa batas harian.</p>
-    <button class="btn-gold" type="button" data-goto="#/ads">▶ TONTON IKLAN (+${adsCfg.rewardGold} EMAS)</button>`
-      : `<p class="muted small">Segera hadir — menu nonton iklan sedang disiapkan, menunggu aktivasi dari admin.</p>
-    <button class="btn-gold" type="button" data-goto="#/ads">LIHAT MENU ›</button>`}
-    ${adsCfg.banner?.enabled ? `<p class="muted small">📺 Atau lihat banner iklan: +${adsCfg.banner.rewardGold} emas per tampilan (maks ${adsCfg.banner.dailyCap}×/hari).</p>` : ''}
+  <div class="panel" id="dash-missions">
+    <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
+    <div role="status" aria-label="Memuat misi harian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div></div>
   </div>
-  <div class="panel" id="dash-share">
-    <div class="panel-head"><h3>🔗 BAGIKAN LINK</h3><button class="btn-text gold" type="button" data-goto="#/share">BUKA ›</button></div>
-    <p class="muted small">Bagikan link pribadimu ke siapa pun — tiap klik unik dapat +10 emas (maks 200 emas/hari). Tanpa perlu login untuk yang mengklik.</p>
-    <button class="btn-gold" type="button" data-goto="#/share">SALIN LINK ›</button>
-  </div>
-  <div class="panel" id="dash-map">
-    <div class="panel-head"><h3>🗺️ PETA LANGSUNG</h3><button class="btn-text gold" type="button" data-goto="#/map">BUKA PETA ›</button></div>
-    <div class="map-tiles" id="dash-map-tiles"><p class="muted small">Memuat…</p></div>
-  </div>
-  <div class="panel" id="dash-numbers">
-    <h3>🌍 DUNIA HARI INI</h3>
-    <div class="stat-grid" id="dash-numbers-grid"><div class="stat-cell"><div class="stat-label">Memuat…</div><div class="stat-num">—</div></div></div>
-  </div>
-  <div class="panel" id="dash-region">
-    <h3>📍 WILAYAHKU</h3>
-    <div id="dash-region-body"><p class="muted small">Memuat…</p></div>
-  </div>
-  <div class="panel" id="dash-inv">
-    <h3>📦 INVENTARIS</h3>
-    <div class="inv-grid" id="dash-inv-grid"><p class="muted small">Memuat…</p></div>
-    <p class="muted small" style="margin-top:8px">Sisa roti hari ini: ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10} · <button class="btn-text gold" type="button" data-goto="#/inventory" style="padding:0">Lihat Semua ›</button></p>
-  </div>
-  <div class="panel" id="dash-convoy">
-    <div class="panel-head"><h3>🚚 KONVOI</h3><button class="btn-text gold" type="button" data-goto="#/convoy">KELOLA ›</button></div>
-    <div id="dash-convoy-body"><p class="muted small">Memuat…</p></div>
-  </div>
+  ${kronikHidden ? '' : `<div class="panel" id="kronik-card">
+    <div class="panel-head"><h3>📖 KRONIKMU</h3></div>
+    <div role="status" aria-label="Memuat kronik"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel" style="height:10px"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-h" style="width:60%"></div></div>
+  </div>`}
   <div class="panel">
     <h3>💪 LATIHAN</h3>
     ${[['str', 'strength', 'Kekuatan', c.attr_str, 'Kerusakan perang'], ['edu', 'strategy', 'Pendidikan', c.attr_edu, 'Latihan lebih cepat (−5% jeda/level, maks −50%)'], ['eco', 'charisma', 'Ekonomi', c.attr_eco, 'Gaji shift lebih besar (+3%/level)']].map(([k, serverKey, label, lv, desc]) => {
@@ -1510,14 +1633,61 @@ ROUTES.dashboard = async () => {
       <span class="v"><button class="btn-gold btn-sm" data-train="${k}" ${cooling ? 'disabled' : ''}>${cooling ? `Latih lagi dalam ${fmtCooldown(cd.remainingMs)}` : `LATIH · ${c.trainCosts?.[serverKey] ?? lv + 1} emas`}</button></span></div>`;
     }).join('')}
   </div>
-  <div class="panel" id="dash-missions">
-    <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
-    <p class="muted">Memuat…</p>
+  <div class="panel" id="dash-region">
+    <h3>📍 WILAYAHKU</h3>
+    <div id="dash-region-body"><div role="status" aria-label="Memuat kartu wilayah"><span class="visually-hidden">Memuat…</span><div class="skel skel-h" style="width:35%"></div><div class="skel skel-p"></div><div class="skel skel-p" style="width:80%"></div><div class="skel skel-p" style="width:65%"></div></div></div>
   </div>
-  ${kronikHidden ? '' : `<div class="panel" id="kronik-card">
-    <div class="panel-head"><h3>📖 KRONIKMU</h3></div>
-    <p class="muted">Memuat…</p>
-  </div>`}
+  <div class="panel" id="dash-map">
+    <div class="panel-head"><h3>🗺️ PETA LANGSUNG</h3><button class="btn-text gold" type="button" data-goto="#/map">BUKA PETA ›</button></div>
+    <div class="map-tiles" id="dash-map-tiles"><span class="visually-hidden">Memuat…</span><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div><div class="skel skel-map"></div></div>
+  </div>
+  <div class="panel" id="dash-numbers">
+    <h3>🌍 DUNIA HARI INI</h3>
+    <div class="stat-grid" id="dash-numbers-grid"><span class="visually-hidden">Memuat…</span><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div><div class="stat-cell"><div class="skel skel-p" style="width:60%"></div><div class="skel" style="height:26px;width:45%"></div><div class="skel skel-p" style="width:80%"></div></div></div>
+  </div>
+  <div class="panel" id="dash-inv">
+    <h3>📦 INVENTARIS</h3>
+    <div class="inv-grid" id="dash-inv-grid"><span class="visually-hidden">Memuat…</span><div class="skel skel-inv"></div><div class="skel skel-inv"></div><div class="skel skel-inv"></div></div>
+    <p class="muted small" style="margin-top:8px">Sisa roti hari ini: ${(c.breadLimit || 10) - (c.bread_today || 0)}/${c.breadLimit || 10} · <button class="btn-text gold" type="button" data-goto="#/inventory" style="padding:0">Lihat Semua ›</button></p>
+  </div>
+  <div class="panel" id="dash-convoy">
+    <div class="panel-head"><h3>🚚 KONVOI</h3><button class="btn-text gold" type="button" data-goto="#/convoy">KELOLA ›</button></div>
+    <div id="dash-convoy-body"><div role="status" aria-label="Memuat konvoi"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel skel-p" style="width:50%"></div></div></div>
+  </div>
+  ${ME.credit ? `<div class="panel" id="dash-credit">
+    <div class="panel-head"><h3>⭐ SKOR KREDIT</h3><span class="chip" style="color:${ME.credit.color}"><b>${ME.credit.score}/100 · ${esc(ME.credit.label)}</b></span></div>
+    <p class="muted small">Skor turun −10 tiap ada laporan tentangmu yang terbukti benar. Pulih +1 setiap hari.</p>
+    ${ME.credit.restrictions.length
+      ? `<p class="small" style="color:#f85149">⛔ Saat ini dibatasi: ${ME.credit.restrictions.map((x) => `${esc(x.label)} (butuh ${x.min})`).join(' · ')}</p>`
+      : '<p class="small" style="color:#3fb950">✅ Tidak ada batasan — semua fitur terbuka.</p>'}
+    <p class="muted small">Batasan: pers &lt;80 · partai &lt;60 · pasar &lt;40 · chat &lt;20 · skor 0 = banned.</p>
+  </div>` : ''}
+  <div class="panel" id="dash-ads">
+    <div class="panel-head"><h3>🎬 NONTON IKLAN</h3><button class="btn-text gold" type="button" data-goto="#/ads">BUKA ›</button></div>
+    ${adsCfg.enabled
+      ? `<p class="muted small">Tonton iklan sampai selesai, dapat +${adsCfg.rewardGold} emas per iklan — tanpa batas harian.</p>
+    <button class="btn-gold" type="button" data-goto="#/ads">▶ TONTON IKLAN (+${adsCfg.rewardGold} EMAS)</button>`
+      : `<p class="muted small">Segera hadir — menu nonton iklan sedang disiapkan, menunggu aktivasi dari admin.</p>
+    <button class="btn-gold" type="button" data-goto="#/ads">LIHAT MENU ›</button>`}
+    ${adsCfg.banner?.enabled ? `<p class="muted small">📺 Atau lihat banner iklan: +${adsCfg.banner.rewardGold} emas per tampilan — tanpa batas harian.</p>` : ''}
+  </div>
+  <div class="panel" id="dash-share">
+    <div class="panel-head"><h3>🔗 BAGIKAN LINK</h3><button class="btn-text gold" type="button" data-goto="#/share">BUKA ›</button></div>
+    <p class="muted small">Bagikan link pribadimu ke siapa pun — tiap klik unik dapat +10 emas (maks 200 emas/hari). Tanpa perlu login untuk yang mengklik.</p>
+    <button class="btn-gold" type="button" data-goto="#/share">SALIN LINK ›</button>
+  </div>
+  ${(() => { const s = c.claim_streak || 0; const next = 5 + Math.min(6, s); return `<div class="panel" id="dash-streak">
+    <div class="panel-head"><h3>🔥 STREAK KLAIM HARIAN</h3><span class="chip"><b>${s} hari beruntun</b></span></div>
+    <p class="muted small">${s > 0 ? `Klaim pasokanmu besok memberi +${next} emas (hari ke-${Math.min(7, s + 1)}). Bolong sehari = streak reset ke hari 1.` : 'Klaim pasokan hari ini untuk memulai streak — hadiah emas naik tiap hari sampai hari ke-7 (+11 emas).'}</p>
+  </div>`; })()}
+  <div class="panel" id="dash-away">
+    <div class="panel-head"><h3>👋 SELAMA KAMU PERGI</h3></div>
+    <div role="status" aria-label="Memuat ringkasan kepergian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-p" style="width:55%"></div></div>
+  </div>
+  <div class="panel" id="dash-issues">
+    <h3>🗳️ DILEMA HARIAN <span class="muted small">· 1 isu per hari</span></h3>
+    <div class="skel skel-p" style="width:55%"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-p" style="width:70%"></div>
+  </div>
   <div class="panel"><h3>🤝 KOMUNITAS</h3>
     <p class="muted">Ngobrol dengan pemain lain, tanya jawab, dan kabar update game — gabung server Discord Parlementer.</p>
     <a class="btn-gold" href="${DISCORD_URL}" target="_blank" rel="noopener noreferrer">🎮 Gabung Discord Parlementer</a>
@@ -1545,6 +1715,29 @@ ROUTES.dashboard = async () => {
     try { const r = await post('/api/eat', { tier }); toast(`Energi +${r.gained} (sekarang ${r.energy}/${ME.citizen.energyCap || 100}).`); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   };
+  // Panel "SELAMA KAMU PERGI" (v6.0.0, Squad D): ringkasan sejak kunjungan
+  // dashboard terakhir (localStorage `parlementer_last_visit`; tanpa catatan
+  // = 24 jam terakhir, default server). Gagal satu panel tidak menggagalkan
+  // yang lain — pola yang sama seperti fillMissions di bawah.
+  const fillAway = (() => {
+    let lastVisit = 0;
+    try { lastVisit = Number(localStorage.getItem('parlementer_last_visit') || 0); } catch {}
+    try { localStorage.setItem('parlementer_last_visit', String(Date.now())); } catch {}
+    const q = lastVisit > 0 ? `?since=${lastVisit}` : '';
+    return api('/api/away' + q).then((a) => {
+      const el = $('#dash-away');
+      if (!el) return;
+      const rows = [];
+      if (a.unreadNotifications > 0) rows.push(`<div class="kv"><span class="k">🔔 Notifikasi belum dibaca</span><span class="v">${a.unreadNotifications}</span></div>`);
+      if ((a.dms || []).length) rows.push(`<div class="kv"><span class="k">✉️ DM baru</span><span class="v">${a.dms.length} dari ${esc(a.dms[0].from_name)}</span></div>`);
+      if (a.sales?.count > 0) rows.push(`<div class="kv"><span class="k">🛒 Penjualanmu</span><span class="v">${a.sales.count}× terjual · +${fmt(a.sales.total)}</span></div>`);
+      if ((a.wars || []).length) rows.push(`<div class="kv"><span class="k">⚔️ Perang melibatkan negaramu</span><span class="v">${a.wars.length} · ${esc(a.wars[0].status)}</span></div>`);
+      if ((a.elections || []).length) rows.push(`<div class="kv"><span class="k">🗳 Pemilu dibuka</span><span class="v">${a.elections.length}</span></div>`);
+      if ((a.mentions || []).length) rows.push(`<div class="kv"><span class="k">💬 Kamu disebut di chat</span><span class="v">${a.mentions.length}× oleh ${esc(a.mentions[0].from_name)}</span></div>`);
+      el.innerHTML = `<div class="panel-head"><h3>👋 SELAMA KAMU PERGI</h3><span class="chip">sejak kunjungan terakhir</span></div>` +
+        (rows.length ? rows.join('') + `<p class="muted small"><button class="btn-text gold" type="button" data-goto="#/notifications" style="padding:0">Lihat semua notifikasi ›</button></p>` : '<p class="muted small">Tidak ada yang terlewat — tidak ada notifikasi, penjualan, perang, atau pemilu baru sejak kunjungan terakhirmu.</p>');
+    }).catch(() => { const el = $('#dash-away'); if (el) el.innerHTML = `<div class="panel-head"><h3>👋 SELAMA KAMU PERGI</h3></div><p class="muted">Gagal memuat ringkasan.</p>`; });
+  })();
   const fillMissions = api('/api/missions').then((m) => {
     const el = $('#dash-missions');
     if (!el) return;
@@ -1557,20 +1750,48 @@ ROUTES.dashboard = async () => {
       catch (e) { toast(e.message); }
     });
   }).catch(() => { const el = $('#dash-missions'); if (el) el.innerHTML = `<h3>🎯 MISI HARIAN</h3><p class="muted">Gagal memuat misi. <button class="btn-text gold" type="button" data-reload="1">Muat Ulang</button></p>`; });
+  // Dilema harian (v6.0.6, Squad E): 1 isu per hari dunia, 2–3 pilihan;
+  // sekali pilih per hari. Efek emas/XP + kas negara kecil — angka efek
+  // tidak ditampilkan sebelum memilih (pemain memilih dari isi kebijakan).
+  const fillIssues = api('/api/issues/today').then((d) => {
+    const el = $('#dash-issues');
+    if (!el) return;
+    const head = `<h3>🗳️ DILEMA HARIAN <span class="muted small">· Hari ${d.day}</span></h3>`;
+    const body = `<p><b>${esc(d.issue.title)}</b></p><p class="muted small">${esc(d.issue.text)}</p>`;
+    if (d.picked) {
+      const pickedOpt = d.issue.options.find((o) => o.id === d.picked.optionId);
+      el.innerHTML = head + body + `<p class="teal-text small">✅ Kamu sudah menjawab hari ini: <b>${esc(pickedOpt?.label || d.picked.optionId)}</b> (+${d.picked.gold} emas, +${d.picked.xp} XP${d.picked.treasuryGold ? `, kas negara ${d.picked.treasuryGold > 0 ? '+' : ''}${d.picked.treasuryGold} emas` : ''}). Dilema baru besok.</p>`;
+      return;
+    }
+    el.innerHTML = head + body + d.issue.options.map((o) => `
+      <button class="btn-gold btn-sm" data-issue-option="${esc(o.id)}" type="button" style="display:block;width:100%;margin:6px 0;text-align:left;white-space:normal;height:auto;padding:8px 10px">${esc(o.label)}<br><small class="muted">${esc(o.desc)}</small></button>`).join('');
+    $$('#dash-issues [data-issue-option]').forEach((b) => b.onclick = async () => {
+      try {
+        const r = await post('/api/issues/pick', { issueId: d.issue.id, optionId: b.dataset.issueOption });
+        toast(`Keputusan dicatat: +${r.gold} emas, +${r.xp} XP${r.treasuryGold ? `, kas negara ${r.treasuryGold > 0 ? '+' : ''}${r.treasuryGold} emas` : ''}.`);
+        await refreshMe(); route();
+      } catch (e) { toast(e.message); }
+    });
+  }).catch(() => { const el = $('#dash-issues'); if (el) el.innerHTML = `<h3>🗳️ DILEMA HARIAN</h3><p class="muted">Gagal memuat dilema. <button class="btn-text gold" type="button" data-reload="1">Muat Ulang</button></p>`; });
   const fillChronicle = kronikHidden ? Promise.resolve() : api('/api/chronicle').then((ch) => {
     const el = $('#kronik-card');
     if (!el) return;
-    const ch1 = ch.chapters[0];
+    // v6.0.0 (Squad F): tugas pertama dicari di SEMUA babak, bukan cuma
+    // Babak I — pemain yang sudah menyelesaikan Babak I langsung diarahkan
+    // ke tugas Babak II–V beserta petunjuknya (TASK_HINTS kini lengkap
+    // untuk semua babak).
+    const activeChapter = ch.chapters.find((cc) => cc.tasks.some((t) => !t.done)) || ch.chapters[0];
+    const activeIdx = Math.max(0, ch.chapters.indexOf(activeChapter));
     const totalDone = ch.chapters.reduce((s, x) => s + x.done, 0);
     const totalTasks = ch.chapters.reduce((s, x) => s + x.total, 0);
-    const firstTodo = ch1.tasks.find((t) => !t.done);
+    const firstTodo = activeChapter.tasks.find((t) => !t.done);
     el.innerHTML = `
     <div class="panel-head"><h3>📖 KRONIKMU</h3><span class="chip">${totalDone}/${totalTasks}</span></div>
-    <p class="kronik-sub">Babak I · ${esc(ch1.title)}</p>
+    <p class="kronik-sub">Babak ${ROMAN[activeIdx] || activeChapter.chapter} · ${esc(activeChapter.title)}</p>
     <div class="seg-bar" role="img" aria-label="Progres ${totalDone} dari ${totalTasks} tugas">${Array.from({ length: totalTasks }, (_, i) => `<i class="${i < totalDone ? 'on' : ''}"></i>`).join('')}</div>
-    <div class="quote">${esc(CHRONICLE_QUOTES[1])}</div>
+    <div class="quote">${esc(CHRONICLE_QUOTES[activeChapter.chapter] || '')}</div>
     <p class="lbl-gold">TUGASMU</p>
-    <h4 class="task-big">${firstTodo ? esc(firstTodo.label) : 'Semua tugas Babak I selesai!'}</h4>
+    <h4 class="task-big">${firstTodo ? esc(firstTodo.label) : 'Semua tugas selesai!'}</h4>
     <p class="muted">${firstTodo ? esc(TASK_HINTS[firstTodo.key] || '') : 'Klaim hadiah babakmu di bawah.'}</p>
     <div class="kronik-actions">
       <button class="btn-text gold" type="button" data-goto="#/chronicle">📖 BACA BABAK INI LAGI</button>
@@ -1584,7 +1805,7 @@ ROUTES.dashboard = async () => {
         <span class="chev">${idx === 0 ? '▲' : '▼'}</span>
       </button>
       <div class="chapter-body" ${idx === 0 ? '' : 'hidden'}>
-        ${cc.tasks.map((t) => `<div class="task-row ${t.done ? 'done' : ''} ${!t.done && cc.chapter === 1 && firstTodo && t.key === firstTodo.key ? 'active' : ''}"><span class="task-dot"></span><span>${esc(t.label)}</span></div>`).join('')}
+        ${cc.tasks.map((t) => `<div class="task-row ${t.done ? 'done' : ''} ${!t.done && cc.chapter === activeChapter.chapter && firstTodo && t.key === firstTodo.key ? 'active' : ''}"><span class="task-dot"></span><span>${esc(t.label)}</span></div>`).join('')}
         ${cc.done === cc.total && !cc.claimed ? `<button class="btn-gold btn-sm" data-chronicle="${cc.chapter}">KLAIM +${cc.reward} EMAS</button>` : cc.claimed ? '<p class="teal-text small">✓ Hadiah sudah diklaim.</p>' : ''}
       </div>
     </div>`).join('')}`;
@@ -1718,6 +1939,11 @@ ROUTES.dashboard = async () => {
   await Promise.allSettled([fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy]);
 };
 
+// Alias pendek '#/dash' → dashboard (dipakai tes modal-dom + tautan
+// lama) — BUKAN fallback umum: slug lain yang tak dikenal tetap 404.
+// Ditaruh SETELAH ROUTES.dashboard didefinisikan (load order).
+ROUTES.dash = ROUTES.dashboard;
+
 ROUTES.chronicle = async () => {
   const ch = await api('/api/chronicle');
   $('#page').innerHTML = page('KRONIKMU', 'Ikuti babak demi babak, kumpulkan hadiah emas.', ch.chapters.map((c, idx) => `
@@ -1725,7 +1951,7 @@ ROUTES.chronicle = async () => {
       <div class="panel-head"><h3>📖 Babak ${ROMAN[idx] || c.chapter} — ${esc(c.title)}</h3><span class="chip">${c.done}/${c.total} · +${c.reward} emas</span></div>
       <div class="quote">${esc(CHRONICLE_QUOTES[c.chapter] || '')}</div>
       <div class="seg-bar" role="img" aria-label="Progres ${c.done} dari ${c.total} tugas">${Array.from({ length: c.total }, (_, i) => `<i class="${i < c.done ? 'on' : ''}"></i>`).join('')}</div>
-      ${c.tasks.map((t) => `<div class="task-row ${t.done ? 'done' : ''}"><span class="task-dot"></span><span>${esc(t.label)}</span></div>`).join('')}
+      ${c.tasks.map((t) => `<div class="task-row ${t.done ? 'done' : ''}"><span class="task-dot"></span><span>${esc(t.label)}${TASK_HINTS[t.key] ? `<br><small class="muted">${esc(TASK_HINTS[t.key])}</small>` : ''}</span></div>`).join('')}
       ${c.done === c.total && !c.claimed ? `<button class="btn-gold" data-chronicle="${c.chapter}">KLAIM +${c.reward} EMAS</button>` : c.claimed ? '<p class="teal-text small">✓ Hadiah sudah diklaim.</p>' : ''}
     </div>`).join(''));
   $$('[data-chronicle]').forEach((b) => b.onclick = async () => {
@@ -1910,6 +2136,15 @@ ROUTES.profile = async (username) => {
   const name = username || ME.citizen.username;
   const p = await api('/api/profile/' + encodeURIComponent(name));
   const pr = p.profile;
+  const isSelf = pr.user_id === ME.citizen.user_id;
+  // Teman (v6.0.3): daftar + status pertemanan dengan warga yang dilihat.
+  // Gagal muat teman tidak boleh menggagalkan halaman profil.
+  let fr = { friends: [], incoming: [], outgoing: [] };
+  try { fr = await api('/api/friends'); } catch { /* tanpa teman tetap tampil */ }
+  const friendStatus = isSelf ? 'self'
+    : fr.friends.some((f) => f.citizen_id === pr.citizen_id) ? 'friend'
+    : fr.incoming.some((f) => f.citizen_id === pr.citizen_id) ? 'incoming'
+    : fr.outgoing.some((f) => f.citizen_id === pr.citizen_id) ? 'outgoing' : 'none';
   $('#page').innerHTML = page('BERKAS WARGA', '', `
   <div class="profile-hero ${pr.country_name ? '' : 'free'}">
     ${pr.country_name ? '' : '<span class="hero-q" aria-hidden="true">?</span>'}
@@ -1948,7 +2183,18 @@ ROUTES.profile = async (username) => {
       <button class="btn-gold btn-sm" id="btn-save-profile-bio" type="button" style="margin-top:6px">Simpan Biografi</button>
     </div>` : ''}
   </div>
-  ${pr.user_id !== ME.citizen.user_id ? `<button class="btn-gold" data-goto="#/messages/${pr.citizen_id}" type="button" style="margin-bottom:12px">💬 Chat dengan ${esc(pr.username)}</button>` : ''}
+  ${!isSelf ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+    ${friendStatus === 'friend' ? `<button class="btn-gold" data-goto="#/messages/${pr.citizen_id}" type="button">💬 Chat dengan ${esc(pr.username)}</button><button class="btn-ghost btn-sm" data-friend-remove="${esc(pr.username)}" type="button">👥 Hapus Teman</button>`
+    : friendStatus === 'incoming' ? `<span class="chip">👥 ${esc(pr.username)} ingin berteman denganmu</span><button class="btn-gold btn-sm" data-friend-accept="${esc(pr.username)}" type="button">✔ Terima Pertemanan</button><button class="btn-ghost btn-sm" data-friend-decline="${esc(pr.username)}" type="button">✖ Tolak</button>`
+    : friendStatus === 'outgoing' ? `<span class="chip">⏳ Permintaan teman terkirim</span><button class="btn-ghost btn-sm" data-friend-cancel="${esc(pr.username)}" type="button">Batalkan Permintaan</button>`
+    : `<button class="btn-gold" data-friend-add="${esc(pr.username)}" type="button">➕ Tambah Teman</button><button class="btn-gold" data-goto="#/messages/${pr.citizen_id}" type="button">💬 Chat dengan ${esc(pr.username)}</button>`}
+  </div>` : ''}
+  ${isSelf ? `<div class="panel" id="friends-panel"><h3>👥 TEMAN (${fr.friends.length})</h3>
+    ${fr.incoming.length ? `<p class="small" style="margin:8px 0 4px"><b>Permintaan masuk (${fr.incoming.length})</b></p>${fr.incoming.map((f) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(f.username)}" style="cursor:pointer" title="Lihat profil ${esc(f.username)}">${esc(f.username)}</span> <span class="muted small">Lv ${f.level}</span></span><span class="v"><button class="btn-gold btn-sm" data-friend-accept="${esc(f.username)}" type="button">✔ Terima</button> <button class="btn-ghost btn-sm" data-friend-decline="${esc(f.username)}" type="button">Tolak</button></span></div>`).join('')}` : ''}
+    ${fr.friends.length ? fr.friends.map((f) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(f.username)}" style="cursor:pointer" title="Lihat profil ${esc(f.username)}">${esc(f.username)}</span> <span class="muted small">Lv ${f.level}${f.region_name ? ' · ' + esc(f.region_name) : ''}</span> ${f.online ? '<span class="online-badge">● Online</span>' : `<span class="muted small">${esc(f.last_seen_label || '')}</span>`}</span><span class="v"><button class="btn-gold btn-sm" data-goto="#/messages/${f.citizen_id}" type="button">💬 DM</button> <button class="btn-ghost btn-sm" data-friend-remove="${esc(f.username)}" type="button">Hapus</button></span></div>`).join('') : '<p class="muted small">Belum ada teman. Tambah teman dari profil warga lain atau lewat nama di bawah.</p>'}
+    ${fr.outgoing.length ? `<p class="small" style="margin:8px 0 4px"><b>Menunggu jawaban (${fr.outgoing.length})</b></p>${fr.outgoing.map((f) => `<div class="kv"><span class="k">${esc(f.username)} <span class="muted small">Lv ${f.level}</span></span><span class="v"><button class="btn-ghost btn-sm" data-friend-cancel="${esc(f.username)}" type="button">Batalkan</button></span></div>`).join('')}` : ''}
+    <div style="display:flex;gap:6px;margin-top:10px"><input id="friend-add-input" type="text" placeholder="Nama warga…" style="flex:1" maxlength="24"><button class="btn-gold btn-sm" id="btn-friend-add-by-name" type="button">➕ Tambah</button></div>
+  </div>` : ''}
   ${pr.referral ? `<div class="panel"><h3>🔗 KODE REFERRAL</h3>
     <div class="kv"><span class="k">Kode referralmu</span><span class="v"><b>${esc(pr.referral.code)}</b> <button class="btn-gold btn-sm" id="btn-copy-ref" type="button">Salin</button></span></div>
     <div class="kv"><span class="k">Link ajakan</span><span class="v small">${esc(location.origin + '/?ref=' + pr.referral.code)}</span></div>
@@ -1993,6 +2239,27 @@ ROUTES.profile = async (username) => {
   // Tombol UNDANG TEMAN di panel referral profil (UI batch 2).
   const inviteBtn = $('#btn-invite-profile');
   if (inviteBtn && pr.referral) inviteBtn.onclick = () => openReferralModal(pr.referral.code);
+
+  // Aksi teman (v6.0.3): tambah/terima/tolak/batal/hapus — satu handler
+  // untuk semua tombol [data-friend-*] di halaman profil.
+  document.querySelectorAll('[data-friend-add],[data-friend-accept],[data-friend-decline],[data-friend-cancel],[data-friend-remove]').forEach((btn) => {
+    btn.onclick = async () => {
+      const d = btn.dataset;
+      const endpoint = d.friendAdd ? '/api/friends/request' : d.friendAccept ? '/api/friends/accept' : d.friendDecline ? '/api/friends/decline' : d.friendCancel ? '/api/friends/cancel' : '/api/friends/remove';
+      const username = d.friendAdd || d.friendAccept || d.friendDecline || d.friendCancel || d.friendRemove;
+      const msg = d.friendAdd ? 'Permintaan teman terkirim.' : d.friendAccept ? `Kamu dan ${username} sekarang berteman!` : d.friendDecline ? 'Permintaan teman ditolak.' : d.friendCancel ? 'Permintaan teman dibatalkan.' : `${username} dihapus dari daftar teman.`;
+      try { await post(endpoint, { username }); toast(msg); route(); }
+      catch (e) { toast(e.message); }
+    };
+  });
+  // Tambah teman lewat nama (panel TEMAN di profil sendiri).
+  const friendAddByNameBtn = $('#btn-friend-add-by-name');
+  if (friendAddByNameBtn) friendAddByNameBtn.onclick = async () => {
+    const username = ($('#friend-add-input')?.value || '').trim();
+    if (!username) { toast('Tulis nama warga dulu.'); return; }
+    try { await post('/api/friends/request', { username }); toast('Permintaan teman terkirim.'); route(); }
+    catch (e) { toast(e.message); }
+  };
 
   // Edit BIO langsung dari profil sendiri (saran Vincent, tiket #9) —
   // tanpa lewat Pengaturan. Simpan lalu muat ulang halaman profil.
@@ -2167,6 +2434,18 @@ ROUTES.admin = async (q) => {
   const regionRows = ov.byRegion.map((x) => `
     <div class="region-bar-row"><div class="region-bar-head"><span>${esc(x.name)}</span><b>${fmt(x.players)}</b></div>
     <div class="bar gold"><i style="width:${maxRegion ? Math.max(x.players > 0 ? 2 : 0, Math.round((x.players / maxRegion) * 100)) : 0}%"></i></div></div>`).join('');
+  // Tren pendaftaran 7 hari (v5.7.13): 7 baris horizontal dengan gaya yang
+  // sama seperti batang wilayah — label tanggal pendek Indonesia, lebar
+  // relatif terhadap hari teramai; data-newday = tanggal ISO (YYYY-MM-DD).
+  const ID_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const maxDay = Math.max(0, ...(ov.newByDay || []).map((x) => x.count));
+  const dayRows = (ov.newByDay || []).map((x) => {
+    const d = new Date(x.day + 'T00:00:00Z');
+    const label = `${d.getUTCDate()} ${ID_MONTHS[d.getUTCMonth()]}`;
+    return `
+    <div class="region-bar-row" data-newday="${esc(x.day)}"><div class="region-bar-head"><span>${esc(label)}</span><b>${fmt(x.count)}</b></div>
+    <div class="bar gold"><i style="width:${maxDay ? Math.max(x.count > 0 ? 2 : 0, Math.round((x.count / maxDay) * 100)) : 0}%"></i></div></div>`;
+  }).join('');
   $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Hanya akun admin yang bisa melihat halaman ini.', `
   <div class="tabs">
     <button class="tab active">👥 Pemain</button>
@@ -2187,9 +2466,12 @@ ROUTES.admin = async (q) => {
       <div class="stat-cell"><span class="stat-label">Banned</span><div class="stat-num" data-kpi="banned">${fmt(ov.banned)}</div></div>
       <div class="stat-cell"><span class="stat-label">Total Emas Beredar</span><div class="stat-num gold" data-kpi="gold">${fmt(ov.totalGold)}</div></div>
       <div class="stat-cell"><span class="stat-label">Total Rupiah Beredar</span><div class="stat-num gold" data-kpi="usd">${fmtRp(ov.totalUsd)}</div></div>
+      <div class="stat-cell"><span class="stat-label">Premium Laku Hari Ini</span><div class="stat-num gold" data-kpi="premium-sold">${fmt(ov.premiumSoldToday ?? 0)}× · ${fmt(ov.premiumDaysSoldToday ?? 0)} hari · ${fmt(ov.premiumGoldToday ?? 0)} emas</div></div>
     </div>
     <h4 style="margin: 4px 0 10px; color: var(--gold-bright); font-size: 15px;">Pemain per wilayah</h4>
-    ${regionRows}
+    <div id="admin-byregion">${regionRows}</div>
+    <h4 style="margin: 14px 0 10px; color: var(--gold-bright); font-size: 15px;">Pendaftaran 7 hari terakhir</h4>
+    <div id="admin-newbyday">${dayRows}</div>
   </div>
   <div class="panel"><h3>🔍 CARI PEMAIN</h3>
     <p class="muted small">Jalan darurat admin (kode bootstrap): <b>${status?.bootstrapActive ? 'AKTIF — registrasi dengan kode yang benar bisa membuat admin' : 'TIDAK AKTIF — tidak ada jalan membuat admin lewat registrasi (aman)'}</b></p>
@@ -2682,7 +2964,7 @@ function marketPage(scope) {
     const money = (v) => scope === 'global' ? fmt(v, 2) + ' emas' : fmtRp(v);
     const curLabel = scope === 'global' ? 'emas' : 'Rp';
     const priceInputUsd = (input) => scope === 'global' ? Number(input.value) : rpToUsd(Number(input.value));
-    $('#page').innerHTML = page(scope === 'global' ? 'PASAR GLOBAL' : 'PASAR',
+    $('#page').innerHTML = page(scope === 'global' ? 'PASAR GLOBAL' : 'EKONOMI',
       scope === 'global' ? 'Perdagangan antarnegara dalam EMAS · pajak impor 2%' : 'Pasar lokal — barang diperdagangkan dalam Rupiah', `
     <div class="stat-grid">
       <div class="stat-cell"><div class="stat-label">📋 Penawaran Terbuka</div><div class="stat-num">${fmt(data.stats.offers)}</div><div class="stat-sub">di ${data.commodities.length} komoditas</div></div>
@@ -2957,7 +3239,7 @@ ROUTES.fx = async () => {
     <p class="muted small">Berlaku 72 jam. 1 penawaran terbuka per arah. Dana dikunci sampai penawaran diambil/dibatalkan.</p>
     <div class="row">
       <label>ARAH<select id="fx-dir"><option value="sell">Jual Emas (terima Rupiah)</option><option value="buy">Beli Emas (bayar Rupiah)</option></select></label>
-      <label>HARGA / EMAS (Rp)<input id="fx-price" type="number" step="0.01" placeholder="cth: 378.810"></label>
+      <label>HARGA / EMAS (Rp)<input id="fx-price" type="number" step="0.01" placeholder="cth: 150.000"></label>
       <label>JUMLAH EMAS<input id="fx-qty" type="number" step="0.01" placeholder="cth: 10"></label>
     </div>
     <button class="btn-gold" id="btn-fx-offer">PASANG PENAWARAN</button>
@@ -3009,13 +3291,18 @@ const payLabel = (j) => j.salary_type === 'goods'
 // memakai note server (sudah berisi info energi + hadiah bila shift
 // sebagian); gaji tetap hanya perlu net/pajak.
 async function doShift() {
+  // v6.0.0 (Squad F): tugas Kronik 'shift' HANYA selesai bila shift PENUH
+  // (100 energi) — pemain yang shift dengan energi kurang perlu tahu
+  // kenapa tugasnya tidak centang, jadi toast-nya menjelaskan.
+  const energyBefore = ME?.citizen?.energy || 0;
   try {
     const r = await post('/api/jobs/shift');
     // Konversi Google Ads (v5.3.0): 'mulai_bermain' tepat sekali, saat
     // shift PERTAMA selesai (server menandai firstShift).
     if (r.firstShift) fireConversionEvent('mulai_bermain');
     const xpNote = r.xpGained ? ` +${r.xpGained} XP${r.doubleXp ? ' (×2 jam ganda!)' : ''}` : '';
-    toast(r.goods ? `Shift selesai! ${r.note}${xpNote}` : `Shift selesai!${r.note ? ' ' + r.note : ''} Gaji bersih ${fmtRp(r.net)} (pajak ${fmtRp(r.tax)}).${xpNote}`);
+    const kronikNote = energyBefore < 100 ? ' Catatan: tugas Kronik "shift" butuh 100 energi penuh — makan roti dulu sebelum shift.' : '';
+    toast((r.goods ? `Shift selesai! ${r.note}${xpNote}` : `Shift selesai!${r.note ? ' ' + r.note : ''} Gaji bersih ${fmtRp(r.net)} (pajak ${fmtRp(r.tax)}).${xpNote}`) + kronikNote);
     await refreshMe(); route();
   } catch (e) { toast(e.message); }
 }
@@ -3312,11 +3599,18 @@ const MAP_SMALL = new Set(['Jakarta', 'Bali', 'Kepulauan Riau']);
 
 ROUTES.map = async () => {
   const data = await api('/api/regions');
+  // Lapisan Perang (v5.7.5, ala World Dominion): wilayah dengan perang
+  // aktif ditandai — data nyata dari /api/wars, tanpa endpoint baru.
+  let warRegionIds = new Set();
+  try {
+    const w = await api('/api/wars');
+    (w.wars || []).filter((x) => x.status === 'active').forEach((x) => warRegionIds.add(x.region_id));
+  } catch { /* daftar perang gagal dimuat — lapisan tetap jalan */ }
   // Tandai tugas kronik 'map' (Jelajahi peta) — gagal diam-diam bila sesi habis.
   post('/api/chronicle/visit', { key: 'map' }).catch(() => {});
   // Banner transit (27 Nov 2026): selama bepergian, tombol travel di
   // semua kartu nonaktif — warga tiba saat waktunya habis.
-  const transitBanner = ME.travel ? `<div class="panel"><p class="teal-text" style="margin:0">✈️ Dalam perjalanan ke <b>${esc(ME.travel.toRegionName)}</b> — tiba dalam <span data-travel-countdown data-arrives-at="${ME.travel.arrivesAt}">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p></div>` : '';
+  const transitBanner = ME.travel ? `<div class="panel"><p class="teal-text" style="margin:0">✈️ Dalam perjalanan ke <b>${esc(ME.travel.toRegionName)}</b> — tiba dalam <span id="map-transit-countdown" data-travel-countdown data-arrives-at="${ME.travel.arrivesAt}">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p></div>` : '';
   const byId = new Map(data.regions.map((r) => [r.id, r]));
   const freeCount = data.regions.filter((r) => !r.country_name).length;
   const pts = (poly) => poly.map(([lo, la]) => `${mapX(lo).toFixed(1)},${mapY(la).toFixed(1)}`).join(' ');
@@ -3325,6 +3619,11 @@ ROUTES.map = async () => {
     return [s[0] / poly.length, s[1] / poly.length];
   };
   // Label nama negara (satu per negara, di tengah wilayah-wilayahnya).
+  // v6.0.0 (Squad F): negara yang BELUM DINAMAI tidak diberi label —
+  // keempat negara tanpa nama itu menumpuk jadi teks "BELUM DINAMAI"
+  // yang sama di titik-titik berdekatan dan tidak memberi info apa pun
+  // (warnanya sudah membedakan pemilik wilayah). Nama yang sama persis
+  // juga hanya dilabel sekali (dedupe).
   const countryGroups = new Map();
   data.regions.forEach((r) => {
     if (!r.country_id) return;
@@ -3333,7 +3632,15 @@ ROUTES.map = async () => {
     if (shape) g.pts.push(centroid(shape.poly));
     countryGroups.set(r.country_id, g);
   });
-  const countryLabels = [...countryGroups.values()].map((g) => {
+  const seenCountryNames = new Set();
+  const countryLabels = [...countryGroups.values()].filter((g) => {
+    const name = (g.name || '').trim();
+    if (!name || name.toLowerCase() === 'belum dinamai') return false;
+    const key = name.toLowerCase();
+    if (seenCountryNames.has(key)) return false;
+    seenCountryNames.add(key);
+    return true;
+  }).map((g) => {
     const [cx, cy] = [g.pts.reduce((s, p) => s + p[0], 0) / g.pts.length, g.pts.reduce((s, p) => s + p[1], 0) / g.pts.length];
     return `<text class="map-country-label" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}">${esc(g.name.toUpperCase())}</text>`;
   }).join('');
@@ -3341,20 +3648,11 @@ ROUTES.map = async () => {
   const mineXY = mine?.coords ? [mapX(mine.coords[1]), mapY(mine.coords[0])] : null;
   $('#page').innerHTML = page('PETA DUNIA', `${freeCount} wilayah belum bernegara · klik wilayah untuk memilih, klik dua kali untuk detail.`, `
   ${transitBanner}
-  <div class="panel"><h3>🔍 CARI WILAYAH</h3>
-    <input id="map-search" placeholder="Cari wilayah..." autocomplete="off">
-    <p class="muted small" id="map-search-count" style="margin:6px 0 0"></p>
-  </div>
   <div class="panel"><h3>🧭 MAU PINDAH KE JAKARTA?</h3>
     <p class="muted small">Klik wilayah di peta untuk detailnya. <b>Bepergian</b> = kunjungan saja (1 Tiket, perjalanan ~2–30 menit, kewarganegaraanmu tetap di wilayah asal). <b>Pindah kewarganegaraan</b> = negara, pajak, dan hak memilihmu ikut pindah ke wilayah itu — gratis, bisa pindah lagi setelah 7 hari. Gabung partai <b>tidak</b> memindahkan kewarganegaraanmu — itu dua hal berbeda.</p>
   </div>
   <div class="panel big-map-panel">
-    <div class="map-zoom">
-      <button class="btn-ghost btn-sm" id="map-zoom-out" type="button" aria-label="Perkecil peta">−</button>
-      <button class="btn-ghost btn-sm" id="map-zoom-in" type="button" aria-label="Perbesar peta">+</button>
-      <button class="btn-ghost btn-sm" id="map-zoom-reset" type="button" aria-label="Reset zoom">⟲</button>
-    </div>
-    <div class="big-map-wrap" id="big-map-wrap">
+    <div class="big-map-wrap map-layer-politics map-layer-war" id="big-map-wrap">
       <svg id="big-map" viewBox="0 0 1000 360" role="img" aria-label="Peta dunia Parlementer — 17 wilayah Indonesia">
         <rect class="map-ocean" x="0" y="0" width="1000" height="360"></rect>
         ${MAP_BG_LAND.map((poly) => `<polygon class="map-bg-land" points="${pts(poly)}"></polygon>`).join('')}
@@ -3372,20 +3670,48 @@ ROUTES.map = async () => {
             ${shape.extra ? `<polygon class="map-region" data-region-id="${r.id}" points="${pts(shape.extra)}" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`} tabindex="0" role="button" aria-label="${esc(r.name)} — ${esc(r.country_name || 'Belum Bernegara')}"></polygon>` : ''}
             ${(shape.sats || []).map(([lo, la, rad]) => `<circle class="map-region map-sat" data-region-id="${r.id}" cx="${mapX(lo).toFixed(1)}" cy="${mapY(la).toFixed(1)}" r="${(rad * MAP_PROJ.w / (MAP_PROJ.lonMax - MAP_PROJ.lonMin)).toFixed(1)}" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`}></circle>`).join('')}`
             : `<circle class="map-region" data-region-id="${r.id}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`} tabindex="0" role="button" aria-label="${esc(r.name)}"><title>${esc(r.name)}</title></circle>`;
-          return `<g class="map-region-g ${free ? 'free' : 'owned'}" data-region-id="${r.id}" data-name="${esc(r.name.toLowerCase())}">
+          const atWar = warRegionIds.has(r.id);
+          return `<g class="map-region-g ${free ? 'free' : 'owned'}${atWar ? ' map-war' : ''}" data-region-id="${r.id}" data-name="${esc(r.name.toLowerCase())}">
             ${poly}
             ${free ? `<text class="map-q" x="${qx.toFixed(1)}" y="${(qy + 7).toFixed(1)}">?</text>` : ''}
             <text class="map-label" x="${cx.toFixed(1)}" y="${ly.toFixed(1)}">${esc(r.name.toUpperCase())}</text>
+            <text class="map-pop" x="${cx.toFixed(1)}" y="${(ly + 13).toFixed(1)}">${r.population} warga</text>
+            ${atWar ? `<text class="map-war-badge" x="${cx.toFixed(1)}" y="${(ly - 14).toFixed(1)}">⚔️</text>` : ''}
             ${MAP_SMALL.has(r.name) ? `<circle class="map-hit" data-region-id="${r.id}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="16"></circle>` : ''}
           </g>`;
         }).join('')}
         ${countryLabels}
-        ${mineXY ? `<g class="map-you" data-region-id="${data.mine}"><circle class="map-you-ring" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-dot" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="7"></circle><text class="map-you-label" x="${mineXY[0].toFixed(1)}" y="${(mineXY[1] - 22).toFixed(1)}">📍 KAMU</text></g>` : ''}
+        ${mineXY ? `<g class="map-you" data-region-id="${data.mine}"><circle class="map-you-pulse" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-ring" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-dot" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="7"></circle><text class="map-you-label" x="${mineXY[0].toFixed(1)}" y="${(mineXY[1] - 22).toFixed(1)}">📍 KAMU</text></g>` : ''}
       </svg>
+      <div class="map-vignette" aria-hidden="true"></div>
+      <div class="map-overlay map-overlay-tl">
+        <input id="map-search" placeholder="🔍 Cari wilayah..." autocomplete="off">
+        <p class="muted small" id="map-search-count"></p>
+      </div>
+      <div class="map-overlay map-overlay-tr">
+        <div class="map-ctl-row">
+          <button class="btn-ghost btn-sm" id="map-zoom-out" type="button" aria-label="Perkecil peta">−</button>
+          <input type="range" id="map-zoom-slider" min="1" max="3" step="0.1" value="1" aria-label="Zoom peta">
+          <button class="btn-ghost btn-sm" id="map-zoom-in" type="button" aria-label="Perbesar peta">+</button>
+        </div>
+        <div class="map-ctl-row">
+          <button class="btn-ghost btn-sm" id="map-zoom-reset" type="button">⟲ Reset</button>
+          <button class="btn-ghost btn-sm" id="map-locate-me" type="button">◎ Lokasi saya</button>
+        </div>
+      </div>
+      <div class="map-overlay map-overlay-bl">
+        <h4>🗺️ Lapisan Peta</h4>
+        <div class="map-layers">
+          <button type="button" id="map-layer-politics" class="active">Politik</button>
+          <button type="button" id="map-layer-pop">Populasi</button>
+          <button type="button" id="map-layer-war" class="active">Perang</button>
+        </div>
+      </div>
     </div>
-    <p class="muted small" style="margin:8px 0 0">Wilayah abu-abu + "?" = belum bernegara. Warna = negara pemiliknya.</p>
+    <p class="muted small" style="margin:8px 14px 0">Wilayah abu-abu + "?" = belum bernegara. Warna = negara pemiliknya. Garis merah berdenyut = wilayah sedang berperang.</p>
+    ${ME.travel ? `<p class="muted small" id="map-travel-line" style="margin:4px 0 0">✈️ Menuju <b>${esc(ME.travel.toRegionName)}</b> — tiba <span id="map-travel-countdown">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p>` : ''}
   </div>
-  <div class="panel" id="map-panel"><h3>📖 POLITIK · NEGARA</h3><div id="map-panel-body"><p class="muted small">Memuat…</p></div></div>`);
+  <div class="panel" id="map-panel"><h3>📖 POLITIK · NEGARA</h3><div id="map-panel-body"><div class="skel skel-h"></div><div class="skel skel-p"></div></div></div>`);
   // --- Panel bawah: ringkasan wilayah yang dipilih ---
   let selectedId = data.mine;
   const panelHtml = (r, d) => `
@@ -3415,13 +3741,18 @@ ROUTES.map = async () => {
     } catch { /* panel dasar tetap tampil */ }
   };
   // Klik = pilih (panel terisi); klik dua kali = langsung buka detail.
+  // suppressUntil (v5.7.5): klik yang datang tepat setelah drag/pinch
+  // diabaikan — menggeser peta tidak boleh memindahkan pilihan wilayah.
+  let suppressUntil = 0;
   const onPick = (e) => {
+    if (Date.now() < suppressUntil) return;
     const g = e.target.closest('[data-region-id]');
     if (!g) return;
     selectRegion(Number(g.dataset.regionId));
   };
   $('#big-map').addEventListener('click', onPick);
   $('#big-map').addEventListener('dblclick', (e) => {
+    if (Date.now() < suppressUntil) return;
     const g = e.target.closest('[data-region-id]');
     if (g) location.hash = '#/regions/' + g.dataset.regionId;
   });
@@ -3458,14 +3789,182 @@ ROUTES.map = async () => {
     const matches = $$('.map-region-g.match');
     if (matches.length === 1) selectRegion(Number(matches[0].dataset.regionId));
   });
-  // Zoom: lebar SVG 100% → 150% → 220% (wadah bisa di-scroll di HP).
-  const zoomLevels = [100, 150, 220];
-  let zoomIdx = 0;
+  // Kamera peta (v5.7.5): pan + zoom via transform (GPU, 60fps) — ganti
+  // zoom lama yang mengubah lebar SVG (layout tiap frame = patah-patah).
+  // Pola referensi: drag = pan, cubit/scroll = zoom, tap = pilih wilayah
+  // (roguelike touch + Infestation). Transisi .25s untuk tombol/roda;
+  // saat drag, transisi dimatikan supaya peta menempel di jari.
   const svg = $('#big-map');
-  const applyZoom = () => { svg.style.width = zoomLevels[zoomIdx] + '%'; };
-  $('#map-zoom-in').onclick = () => { zoomIdx = Math.min(zoomLevels.length - 1, zoomIdx + 1); applyZoom(); };
-  $('#map-zoom-out').onclick = () => { zoomIdx = Math.max(0, zoomIdx - 1); applyZoom(); };
-  $('#map-zoom-reset').onclick = () => { zoomIdx = 0; applyZoom(); };
+  const wrap = $('#big-map-wrap');
+  const zoomLevels = [1, 1.5, 2.2];
+  let zoomIdx = 0;
+  const cam = { k: 1, tx: 0, ty: 0 };
+  const clampCam = () => {
+    // Fallback 800×300 bila wadah belum terukur (jsdom: clientWidth = 0).
+    const w = wrap.clientWidth || wrap.getBoundingClientRect().width || 800;
+    const h = wrap.clientHeight || wrap.getBoundingClientRect().height || 300;
+    const contentW = w * cam.k;
+    const contentH = (w * 360 / 1000) * cam.k;
+    cam.tx = Math.min(0, Math.max(w - contentW, cam.tx));
+    cam.ty = Math.min(0, Math.max(h - contentH, cam.ty));
+    if (cam.k <= 1) { cam.tx = 0; cam.ty = 0; }
+  };
+  const applyCam = () => {
+    clampCam();
+    svg.style.transform = `translate(${cam.tx.toFixed(1)}px, ${cam.ty.toFixed(1)}px) scale(${cam.k})`;
+    wrap.classList.toggle('map-zoomed', cam.k >= 1.5);
+    // Slider mengikuti zoom tombol/roda/pinch — kecuali saat pengguna
+    // sedang menggeser slider itu sendiri (jangan berebut nilai).
+    const sl = $('#map-zoom-slider');
+    if (sl && document.activeElement !== sl) sl.value = String(cam.k.toFixed(1));
+  };
+  const zoomAt = (cx, cy, k2) => {
+    const k1 = cam.k;
+    const nk = Math.min(3, Math.max(1, k2));
+    cam.tx = cx - ((cx - cam.tx) * nk) / k1;
+    cam.ty = cy - ((cy - cam.ty) * nk) / k1;
+    cam.k = nk;
+    zoomIdx = zoomLevels.reduce((best, lv, i) => (Math.abs(lv - nk) < Math.abs(zoomLevels[best] - nk) ? i : best), 0);
+    applyCam();
+  };
+  const zoomCenter = (dir) => {
+    const r = wrap.getBoundingClientRect();
+    zoomIdx = Math.min(zoomLevels.length - 1, Math.max(0, zoomIdx + dir));
+    zoomAt(r.width / 2, r.height / 2, zoomLevels[zoomIdx]);
+  };
+  $('#map-zoom-in').onclick = () => zoomCenter(1);
+  $('#map-zoom-out').onclick = () => zoomCenter(-1);
+  $('#map-zoom-reset').onclick = () => { zoomIdx = 0; cam.k = 1; cam.tx = 0; cam.ty = 0; applyCam(); };
+  // Slider zoom (ala World Dominion): zoom ke tengah wadah.
+  $('#map-zoom-slider')?.addEventListener('input', (e) => {
+    const r = wrap.getBoundingClientRect();
+    zoomAt(r.width / 2, r.height / 2, parseFloat(e.target.value) || 1);
+  });
+  // "Lokasi saya": terbang ke wilayah pemain (zoom 2×, marker di tengah).
+  $('#map-locate-me').onclick = () => {
+    if (!mineXY) return;
+    const w = wrap.clientWidth || wrap.getBoundingClientRect().width || 800;
+    const h = wrap.clientHeight || wrap.getBoundingClientRect().height || 300;
+    const px = (mineXY[0] / 1000) * w;
+    const py = (mineXY[1] / 1000) * w;
+    cam.k = 2;
+    cam.tx = w / 2 - px * 2;
+    cam.ty = h / 2 - py * 2;
+    zoomIdx = 2;
+    applyCam();
+  };
+  // Roda mouse = zoom di titik kursor.
+  wrap.addEventListener('wheel', (e) => {
+    if (e.target.closest('.map-overlay')) return;
+    e.preventDefault();
+    const r = wrap.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, cam.k * (e.deltaY < 0 ? 1.25 : 0.8));
+  }, { passive: false });
+  // Pointer: 1 jari = pan, 2 jari = pinch-zoom (jarak + titik tengah).
+  const pointers = new Map();
+  let dragMoved = 0;
+  let pinchD0 = 0;
+  let pinchK0 = 1;
+  let pinchMid = null;
+  const wrapXY = (e) => { const r = wrap.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  wrap.addEventListener('pointerdown', (e) => {
+    // Ketukan di panel overlay (cari / kontrol / lapisan) bukan pan.
+    if (e.target.closest('.map-overlay')) return;
+    try { wrap.setPointerCapture(e.pointerId); } catch { /* jsdom / browser lama */ }
+    pointers.set(e.pointerId ?? 0, { x: e.clientX, y: e.clientY });
+    dragMoved = 0;
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinchD0 = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      pinchK0 = cam.k;
+      pinchMid = wrapXY({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+    }
+    wrap.classList.add('map-panning');
+  });
+  wrap.addEventListener('pointermove', (e) => {
+    const key = e.pointerId ?? 0;
+    if (!pointers.has(key)) return;
+    const prev = pointers.get(key);
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    pointers.set(key, { x: e.clientX, y: e.clientY });
+    dragMoved += Math.abs(dx) + Math.abs(dy);
+    if (pointers.size === 1) {
+      cam.tx += dx; cam.ty += dy; applyCam();
+    } else if (pointers.size === 2 && pinchD0 > 0) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = wrapXY({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+      if (pinchMid) { cam.tx += mid.x - pinchMid.x; cam.ty += mid.y - pinchMid.y; }
+      pinchMid = mid;
+      zoomAt(mid.x, mid.y, pinchK0 * (d / pinchD0));
+    }
+  });
+  const endPointer = (e) => {
+    pointers.delete(e.pointerId ?? 0);
+    if (pointers.size < 2) { pinchD0 = 0; pinchMid = null; }
+    if (pointers.size === 0) {
+      wrap.classList.remove('map-panning');
+      if (dragMoved > 8) suppressUntil = Date.now() + 200;
+    }
+  };
+  wrap.addEventListener('pointerup', endPointer);
+  wrap.addEventListener('pointercancel', endPointer);
+  // Lapisan peta (v5.7.5, ala World Dominion): tombol mengalihkan kelas
+  // di wadah — CSS yang menampilkan/menyembunyikan tiap lapisan.
+  const layerToggle = (btnId, cls) => {
+    const b = $(btnId);
+    if (!b) return;
+    b.onclick = () => { const on = wrap.classList.toggle(cls); b.classList.toggle('active', on); };
+  };
+  layerToggle('#map-layer-politics', 'map-layer-politics');
+  layerToggle('#map-layer-pop', 'map-layer-pop');
+  layerToggle('#map-layer-war', 'map-layer-war');
+  // Rute perjalanan (v5.7.5): garis putus-putus beranimasi dari wilayah
+  // saat ini ke tujuan + hitung mundur yang berdetak tiap detik. Timer
+  // berhenti sendiri bila SVG sudah tidak ada di halaman (pindah route).
+  if (ME.travel) {
+    const from = byId.get(data.mine);
+    const to = byId.get(ME.travel.toRegionId);
+    if (from?.coords && to?.coords) {
+      const [x1, y1] = [mapX(from.coords[1]), mapY(from.coords[0])];
+      const [x2, y2] = [mapX(to.coords[1]), mapY(to.coords[0])];
+      const ns = 'http://www.w3.org/2000/svg';
+      const line = document.createElementNS(ns, 'line');
+      line.setAttribute('class', 'map-route');
+      line.setAttribute('x1', x1.toFixed(1)); line.setAttribute('y1', y1.toFixed(1));
+      line.setAttribute('x2', x2.toFixed(1)); line.setAttribute('y2', y2.toFixed(1));
+      const dest = document.createElementNS(ns, 'circle');
+      dest.setAttribute('class', 'map-dest-ring');
+      dest.setAttribute('cx', x2.toFixed(1)); dest.setAttribute('cy', y2.toFixed(1)); dest.setAttribute('r', '12');
+      const label = document.createElementNS(ns, 'text');
+      label.setAttribute('class', 'map-dest-label');
+      label.setAttribute('x', x2.toFixed(1)); label.setAttribute('y', (y2 - 20).toFixed(1));
+      label.textContent = '✈️ ' + ME.travel.toRegionName.toUpperCase();
+      svg.append(line, dest, label);
+    }
+    const travelTimer = setInterval(() => {
+      if (!document.body.contains(svg)) { clearInterval(travelTimer); return; }
+      // Perjalanan sudah selesai & ME tersegar (refreshMe 30 detik):
+      // server melunasi travel → ME.travel hilang; chip menutup jadi
+      // "sebentar lagi" supaya tidak melempar TypeError tiap detik.
+      if (!ME.travel) {
+        const chip0 = $('#map-travel-countdown');
+        if (chip0) chip0.textContent = 'sebentar lagi';
+        const banner0 = $('#map-transit-countdown');
+        if (banner0) banner0.textContent = 'sebentar lagi';
+        clearInterval(travelTimer);
+        return;
+      }
+      const left = ME.travel.arrivesAt - Date.now();
+      const txt = left > 0 ? fmtCountdown(left) : 'sebentar lagi';
+      const chip = $('#map-travel-countdown');
+      if (chip) chip.textContent = txt;
+      const banner = $('#map-transit-countdown');
+      if (banner) banner.textContent = txt;
+      if (left <= 0) clearInterval(travelTimer);
+    }, 1000);
+  }
   await selectRegion(selectedId);
 };
 
@@ -3524,8 +4023,8 @@ ROUTES.regions = async (id) => {
         <button class="btn-gold" data-goto="#/war/${d.war.id}">Buka Front Perang</button>`
         : r.occupied_by ? `<p>Dukungan saat ini: <b>${r.rebellion}/5</b></p>
         <p class="muted small">Menang = wilayah ini dibebaskan ke negara asalnya.</p>
-        <button class="btn-gold" id="btn-rebel" ${d.mySupport ? 'disabled' : ''}>${d.mySupport ? '✓ Sudah Mendukung' : 'DUKUNG PEMBERONTAKAN · 50 emas hangus'}</button>`
-        : `<p class="muted">Pemberontakan hanya bisa dimulai di wilayah yang dijajah negara lain. Wilayah ini ${!r.country_id ? 'merdeka — tidak ada yang dilawan' : r.controller === 'pemberontak' ? 'sudah dikuasai pemberontak' : 'bernegara dan damai'}.</p>`}
+        <button class="btn-gold" id="btn-rebel" ${d.mySupport ? 'disabled' : ''}>${d.mySupport ? '✓ Sudah Mendukung' : 'DUKUNG PEMBERONTAKAN · ' + (r.name === 'Jakarta' ? 100 : 50) + ' emas hangus'}</button>`
+        : `<p class="muted">Pemberontakan hanya bisa dimulai di wilayah yang dijajah negara lain. Wilayah ini ${!r.country_id ? 'belum bernegara — tidak ada yang dilawan' : r.controller === 'pemberontak' ? 'sudah dikuasai pemberontak' : 'bernegara dan damai'}.</p>`}
     </div>`);
     $('#btn-travel')?.addEventListener('click', async () => {
       try { const res = await post('/api/regions/travel', { region_id: r.id }); toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.`); await refreshMe(); route(); }
@@ -3546,6 +4045,9 @@ ROUTES.regions = async (id) => {
   }
   return ROUTES.map();
 };
+// Alias bentuk tunggal '#/region/<id>' → detail wilayah (dipakai tes
+// profile-admin-dom; sama seperti alias '#/dash' — bukan fallback umum).
+ROUTES.region = ROUTES.regions;
 
 // ---------- NEGARA ----------
 // Dua keadaan (redesain dunia 27 Nov 2026): bernegara (tampilkan negaraku
@@ -3589,7 +4091,11 @@ ROUTES.country = async () => {
   <div class="panel"><h3>⚔️ PERANG ANTAR-NEGARA</h3>
     <p class="muted small">Menang perang = wilayah target DIJAJAH negaramu. Kalah = wilayah tetap milik negara asal. Tidak bisa menyerang sekutu.</p>
     ${d.myMinisterRole === 'defense' ? `<label>SERANG WILAYAH (NEGARA LAIN)<select id="declare-region">${(regionsData.regions || []).filter((r) => r.country_id && r.country_id !== c.id && !r.occupied_by).map((r) => `<option value="${r.id}">${esc(r.name)} — ${esc(r.country_name)}</option>`).join('')}</select></label>
-    <button class="btn-danger btn-sm" id="btn-declare-war">DEKLARASIKAN PERANG</button>` : '<p class="muted small">Perang antar-negara hanya bisa dideklarasikan oleh Menteri Pertahanan (Kemenhan) — atau lewat mosi parlemen (halaman Parlemen).</p>'}
+    <button class="btn-danger btn-sm" id="btn-declare-war">DEKLARASIKAN PERANG</button>`
+    : d.directWarAllowed ? `<p class="muted small">Parlemen masih kosong (0 kursi) — sebagai Presiden kamu bisa mendeklarasikan perang langsung. Perang baru AKTIF 24 jam setelah deklarasi (semua warga diberitahu). Begitu ada anggota parlemen yang duduk, jalur ini tertutup — perang hanya lewat Kemenhan atau mosi parlemen.</p>
+    <label>SERANG WILAYAH (NEGARA LAIN)<select id="declare-region-direct">${(regionsData.regions || []).filter((r) => r.country_id && r.country_id !== c.id && !r.occupied_by).map((r) => `<option value="${r.id}">${esc(r.name)} — ${esc(r.country_name)}</option>`).join('')}</select></label>
+    <button class="btn-danger btn-sm" id="btn-declare-war-direct">DEKLARASIKAN PERANG · AKTIF 24 JAM LAGI</button>`
+    : '<p class="muted small">Perang antar-negara hanya bisa dideklarasikan oleh Menteri Pertahanan (Kemenhan) — atau lewat mosi parlemen (halaman Parlemen).</p>'}
   </div>
   <div class="panel"><h3>👑 PEMERINTAHAN</h3>
     <div class="kv"><span class="k">${esc(d.presidentTitle)}</span><span class="v">${esc(d.president)}</span></div>
@@ -3599,6 +4105,18 @@ ROUTES.country = async () => {
     <div class="kv"><span class="k">Menteri Pertahanan</span><span class="v">${esc(d.ministers.defense)}</span></div>
     <div class="kv"><span class="k">Pemilu Berikutnya</span><span class="v">${d.nextElection ? `${d.nextElection.type === 'president' ? 'Presiden' : 'Parlemen'} — ${fmtDate(d.nextElection.opensAt)}${d.nextElection.status === 'open' ? ' (sedang berlangsung)' : ''}` : 'Belum ada jadwal'}</span></div>
     <p class="muted small"><a href="#/elections" style="color:var(--gold)">Lihat halaman Pemilu →</a></p>
+    ${d.isPresident && d.members?.length ? `
+    <h3 style="margin-top:12px">🤵 ANGKAT MENTERI</h3>
+    <p class="muted small">Menteri membuka wewenang negara: Ekonomi mengusulkan anggaran, Pertahanan memobilisasi + deklarasi perang, Dalam Negeri menetapkan hari libur. Presiden bisa mengganti menteri kapan saja.</p>
+    ${[['economy', 'Menteri Ekonomi'], ['foreign', 'Menteri Luar Negeri'], ['home', 'Menteri Dalam Negeri'], ['defense', 'Menteri Pertahanan']].map(([role, label]) => `
+    <div class="row"><select id="appoint-${role}" style="flex:1">
+      <option value="">— Pilih ${label} —</option>
+      ${d.members.map((m) => `<option value="${m.id}">${esc(m.username)}</option>`).join('')}
+    </select><button class="btn-gold btn-sm" data-appoint-minister="${role}">ANGKAT</button></div>`).join('')}` : ''}
+    ${d.directNameAllowed ? `
+    <h3 style="margin-top:12px">📛 TETAPKAN NAMA NEGARA</h3>
+    <p class="muted small">Parlemen belum duduk — sebagai Presiden/pendiri kamu bisa menetapkan nama negara langsung, SEKALI saja. Setelah itu nama hanya bisa diubah lewat mosi parlemen.</p>
+    <div class="row"><input id="country-name-direct" type="text" placeholder="cth: Federasi Nusantara" maxlength="40" style="flex:1"><button class="btn-gold btn-sm" id="btn-set-name-direct">TETAPKAN NAMA</button></div>` : ''}
     ${d.isPresident ? `
     <h3 style="margin-top:12px">⚖️ WEWENANG PRESIDEN</h3>
     <label>IDEOLOGI NEGARA<select id="country-ideology">
@@ -3665,7 +4183,7 @@ ROUTES.country = async () => {
       <button class="btn-gold" id="btn-holiday">TETAPKAN HARI LIBUR</button>` : ''}
     ${!d.myMinisterRole ? '<p class="muted small">Kamu bukan menteri. Wewenang ini hanya untuk Menteri Ekonomi, Pertahanan, dan Dalam Negeri.</p>' : ''}
   </div>
-  ${d.wars.length ? `<div class="panel"><h3>⚔️ PERANG AKTIF</h3>${d.wars.map((w) => `<div class="kv"><span class="k">${esc(w.name)}</span><span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)}</span></div>`).join('')}</div>` : ''}` : `
+  ${d.wars.length ? `<div class="panel"><h3>⚔️ PERANG AKTIF</h3>${d.wars.map((w) => `<div class="kv"><span class="k">${esc(w.name)}${w.status === 'declared' ? ' ⏳' : ''}</span><span class="v">${w.status === 'declared' ? 'dimulai ' + fmtDate(w.created_at + 24 * 60 * 60 * 1000) : fmt(w.score_a) + ' vs ' + fmt(w.score_d)}</span></div>`).join('')}</div>` : ''}` : `
   <div class="panel"><h3>🕊️ WILAYAHMU BELUM BERNEGARA</h3>
     <p>Wilayah kewarganegaraanmu adalah <b>${esc(d.myRegion?.name || '')}</b> — wilayah ini belum bernegara. Kamu bisa mendirikan negara sendiri (wilayahmu jadi ibu kota) atau mengusulkan wilayahmu bergabung dengan negara yang sudah ada.</p>
     <div class="kv"><span class="k">Wilayahmu</span><span class="v">${esc(d.myRegion?.name || '')} · ${esc(d.myRegion?.type || '')}</span></div>
@@ -3689,7 +4207,7 @@ ROUTES.country = async () => {
   </div>` : ''}
   <div class="panel"><h3>🏴 DIRIKAN NEGARA</h3>
     <p class="muted small">Syarat: Level ${rules.minLevel} + ${rules.costGold} emas. Wilayahmu (${esc(d.myRegion?.name || '')}) jadi ibu kota + wilayah pertama. Pendiri BUKAN otomatis presiden — presiden dipilih lewat pemilu (calon lewat kepala partai). Pemilu presiden pertama 7 hari setelah didirikan; pemilu parlemen paling cepat saat parlemen dibuka (28 Nov 2026 20:00 WIB).</p>
-    <p class="muted small">Nama negara TIDAK dipilih pendiri — parlemen yang akan menetapkan namanya lewat mosi (nama sementara: "Belum Dinamai").</p>
+    <p class="muted small">Nama negara TIDAK dipilih pendiri saat mendirikan — tapi presiden/pendiri bisa menetapkannya langsung di halaman ini (panel PEMERINTAHAN) sebelum parlemen pertama duduk; setelah itu nama ditetapkan parlemen lewat mosi.</p>
     <label>IDEOLOGI<select id="country-ideology-new">
       ${d.ideologies.map((x) => `<option value="${esc(x.id)}">${esc(x.label)} — ${esc(x.desc)}</option>`).join('')}
     </select></label>
@@ -3772,6 +4290,28 @@ ROUTES.country = async () => {
     try { const r = await post('/api/wars/declare', { region_id: Number($('#declare-region').value) }); toast('Perang dideklarasikan!'); location.hash = '#/war/' + r.warId; }
     catch (e) { toast(e.message); }
   });
+  // (v6.0.0) Deklarasi perang LANGSUNG presiden — aktif 24 jam lagi.
+  $('#btn-declare-war-direct')?.addEventListener('click', async () => {
+    if (!confirm('Deklarasikan perang langsung sebagai Presiden? Perang baru AKTIF 24 jam lagi — semua warga diberitahu sekarang. Menang = wilayah target dijajah negaramu.')) return;
+    try { const r = await post('/api/wars/declare', { region_id: Number($('#declare-region-direct').value) }); toast('Perang dideklarasikan! Aktif 24 jam lagi — semua warga sudah diberitahu.'); location.hash = '#/war/' + r.warId; }
+    catch (e) { toast(e.message); }
+  });
+  // (v6.0.0) Angkat menteri — POST /api/country/appoint (server sudah ada).
+  $$('[data-appoint-minister]').forEach((b) => b.onclick = async () => {
+    const role = b.dataset.appointMinister;
+    const sel = $('#appoint-' + role);
+    if (!sel?.value) { toast('Pilih dulu warga yang akan diangkat.'); return; }
+    try { await post('/api/country/appoint', { role, citizen_id: Number(sel.value) }); toast('Menteri diangkat!'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  // (v6.0.0) Tetapkan nama negara langsung (sekali, sebelum parlemen duduk).
+  $('#btn-set-name-direct')?.addEventListener('click', async () => {
+    const name = $('#country-name-direct').value.trim();
+    if (!name) { toast('Tulis dulu nama negara.'); return; }
+    if (!confirm(`Tetapkan nama negara menjadi "${name}"? Ini hanya bisa dilakukan SEKALI sebelum parlemen duduk.`)) return;
+    try { await post('/api/country/name', { name }); toast(`Negara kini bernama ${name}!`); route(); }
+    catch (e) { toast(e.message); }
+  });
   $$('[data-jvote]').forEach((b) => b.onclick = async () => {
     const [id, vote] = b.dataset.jvote.split('|');
     try { await post(`/api/countries/joins/${id}/vote`, { vote }); toast('Suaramu tercatat.'); route(); }
@@ -3816,7 +4356,7 @@ ROUTES.stats = async () => {
       ${cell('🏗️ Bangunan Berdiri', fmt(w.buildings), 'konvoi aktif')}
       ${cell('📰 Artikel Terbit', fmt(w.articles), `dari ${fmt(w.newspapers)} surat kabar`)}
       ${cell('🗞️ Surat Kabar', fmt(w.newspapers), 'koran terdaftar')}
-      ${cell('🤝 Kontrak Disepakati', fmt(w.contracts), 'transaksi pasar')}
+      ${cell('🤝 Transaksi Dagang', fmt(w.contracts), 'transaksi pasar')}
     </div>
     <div class="stat-grid" style="margin-top:12px">
       ${cell('🚩 Partai', fmt(w.parties), 'partai terdaftar')}
@@ -3863,18 +4403,42 @@ ROUTES.stats = async () => {
   });
 };
 
-// ---------- KONTRAK ----------
+// ---------- RIWAYAT DAGANG ----------
+// v6.0.0 (Squad F): dulu bernama "Kontrak" — padahal isinya hanya riwayat
+// transaksi pasar, tidak ada objek/API kontrak. Rename tampilan saja;
+// route #/contracts + API tidak berubah.
+// ---------- SENSUS DUNIA (v6.0.0, Squad D) ----------
+// Ranking dari data yang ada — kompetisi tanpa combat: terkaya, terkuat,
+// paling aktif koran, paling banyak begadang (chat 00:00–04:59), paling
+// rajin kerja, paling banyak dagang.
+ROUTES.census = async () => {
+  const d = await api('/api/census');
+  const emptyRows = '<p class="muted">Belum ada data.</p>';
+  const rows = (list, val) => list.length ? list.map((x, i) => `
+    <div class="leader-row"><span class="leader-rank">${i + 1}</span>
+      <div class="leader-main"><div class="leader-name" data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}</div>
+      <div class="bar leader-bar"><i style="width:${Math.round((Number(val(x)) / (Number(val(list[0])) || 1)) * 100)}%"></i></div></div>
+      <span class="leader-val">${val(x)}</span></div>`).join('') : emptyRows;
+  $('#page').innerHTML = page('SENSUS DUNIA', 'Peringkat warga dari data yang ada — tanpa bot, tanpa angka palsu.', `
+  <div class="panel"><h3>💰 TERKAYA (emas + Rupiah)</h3>${rows(d.richest, (x) => `◈ ${fmt(x.gold)} · ${fmtRp(x.usd)}`)}</div>
+  <div class="panel"><h3>💪 TERKUAT (Kekuatan)</h3>${rows(d.strongest, (x) => `LV ${x.attr_str} · ${fmt(x.total_damage)} damage`)}</div>
+  <div class="panel"><h3>📰 PALING AKTIF KORAN (pembaca)</h3>${rows(d.press, (x) => `${fmt(x.views)} pembaca · ${x.articles} artikel`)}</div>
+  <div class="panel"><h3>🌙 PALING BANYAK BEGADANG (chat 00:00–04:59)</h3>${rows(d.nightOwls, (x) => `${fmt(x.n)} pesan`)}</div>
+  <div class="panel"><h3>🏭 PALING RAJIN KERJA (giliran)</h3>${rows(d.workers, (x) => `${fmt(x.shifts)} shift`)}</div>
+  <div class="panel"><h3>🤝 PALING BANYAK DAGANG (transaksi)</h3>${rows(d.traders, (x) => `${fmt(x.trades_completed)} transaksi`)}</div>`);
+};
+
 ROUTES.contracts = async () => {
   const local = await api('/api/market?scope=local');
   const glob = await api('/api/market?scope=global');
   const all = [...local.recentTx.map((t) => ({ ...t, scope: 'Lokal' })), ...glob.recentTx.map((t) => ({ ...t, scope: 'Global' }))]
     .sort((a, b) => b.created_at - a.created_at);
-  $('#page').innerHTML = page('KONTRAK', 'Catatan perdagangan yang sudah terjadi — kontrak dagang antar warga.', `
-  <div class="panel"><h3>📜 KONTRAK PERDAGANGAN</h3>
-    <p class="muted small">Setiap pembelian di pasar tercatat sebagai kontrak dagang. Kontrak baru dibuat otomatis saat ada transaksi.</p>
+  $('#page').innerHTML = page('RIWAYAT DAGANG', 'Catatan perdagangan yang sudah terjadi — riwayat transaksi antar warga.', `
+  <div class="panel"><h3>🧾 RIWAYAT DAGANG</h3>
+    <p class="muted small">Setiap pembelian di pasar tercatat di sini. Ini hanya riwayat transaksi — tidak ada kontrak yang mengikat.</p>
     ${all.length ? all.map((t) => `<div class="kv"><span class="k">${esc(t.commodity_name)} T${t.tier} ×${t.qty} <span class="chip">${t.scope}</span></span>
       <span class="v">${t.scope === 'Global' ? fmt(t.total, 2) + ' emas' : fmtRp(t.total)} · ${ago(t.created_at)}</span></div>`).join('')
-      : emptyState('📜', 'Belum ada kontrak', 'Pasar masih kosong. Jadilah yang pertama berdagang!')}
+      : emptyState('🧾', 'Belum ada transaksi', 'Pasar masih kosong. Jadilah yang pertama berdagang!')}
   </div>`);
 };
 
@@ -3887,11 +4451,12 @@ ROUTES.parties = async (arg) => {
   $('#page').innerHTML = page('PARTAI-PARTAI', 'Bergabunglah dengan salah satu partai — atau dirikan partaimu sendiri dan bawa ke parlemen.', `
   <div class="panel"><h3>🚩 PARTAIMU</h3>
     ${data.mine ? `
-      <div class="kv"><span class="k">${esc(data.mine.name)} [${esc(data.mine.tag)}]</span><span class="v">${esc(data.mine.ideology)} · ${data.mine.seats} kursi</span></div>
+      <div class="kv"><span class="k">${esc(data.mine.display_name || data.mine.name)} [${esc(data.mine.tag)}]</span><span class="v">${esc(data.mine.ideology)} · ${data.mine.seats} kursi</span></div>
       <p class="muted small">Ketua: ${esc(data.mine.leader_name)}</p>
       <button class="btn-ghost btn-sm" data-goto="#/parties/${data.mine.id}" style="margin-top:6px">Lihat Detail & Member Partai</button>
+      <button class="btn-gold btn-sm" data-goto="#/chat/partai" style="margin-top:6px">💬 CHAT PARTAI</button>
       ${data.pending.length ? `<h3 style="margin-top:12px">📥 LAMARAN MASUK</h3>
-        ${data.pending.map((p) => `<div class="kv"><span class="k">${esc(p.username)}</span><span class="v"><button class="btn-gold btn-sm" data-approve="${p.citizen_id}">Setujui</button> <button class="btn-ghost btn-sm" data-reject="${p.citizen_id}">Tolak</button></span></div>`).join('')}` : ''}
+        ${data.pending.map((p) => `<div class="kv"><span class="k">${esc(p.username)}${p.is_home ? ' <span class="muted small">· Markas</span>' : p.region_name ? ` <span class="muted small">· cabang ${esc(p.region_name)}</span>` : ''}</span><span class="v"><button class="btn-gold btn-sm" data-approve="${p.citizen_id}">Setujui</button> <button class="btn-ghost btn-sm" data-reject="${p.citizen_id}">Tolak</button></span></div>`).join('')}` : ''}
       <button class="btn-ghost btn-sm" data-leave="${data.mine.id}" style="margin-top:10px">Keluar dari Partai</button>`
     : `<div class="empty"><div class="big-ico">🚩</div><h3>BELUM PUNYA PARTAI</h3>
       <p class="muted">Bergabunglah dengan salah satu partai di sini — atau dirikan partaimu sendiri dan bawa ke parlemen.</p></div>
@@ -3904,7 +4469,7 @@ ROUTES.parties = async (arg) => {
   </div>
   <div class="panel"><h3>🗺️ PETA KEKUATAN</h3>
     ${data.parties.length ? data.parties.map((p) => `
-      <div class="card"><div class="panel-head"><h4>${esc(p.name)} [${esc(p.tag)}]</h4><span class="chip">${p.seats} kursi</span></div>
+      <div class="card"><div class="panel-head"><h4>${esc(p.display_name || p.name)} [${esc(p.tag)}]</h4><span class="chip">${p.seats} kursi</span></div>
       <p class="muted small">Ketua: ${esc(p.leader_name)} · ${esc(p.ideology)} · ${p.members} anggota · ${p.type === 'open' ? 'Terbuka' : p.type === 'application' ? 'Lewat Lamaran' : 'Tertutup'}</p>
       <button class="btn-ghost btn-sm" data-goto="#/parties/${p.id}">LIHAT DETAIL</button>
       ${!data.mine ? `<button class="btn-gold btn-sm" data-join="${p.id}">${p.type === 'application' ? 'KIRIM LAMARAN' : 'GABUNG'}</button>` : ''}</div>`).join('')
@@ -3936,7 +4501,7 @@ ROUTES.parties = async (arg) => {
     };
   });
   $$('[data-join]').forEach((b) => b.onclick = async () => {
-    try { const r = await post(`/api/parties/${b.dataset.join}/join`); toast(r.role === 'pending' ? 'Lamaran dikirim. Menunggu persetujuan ketua.' : 'Kamu resmi bergabung dengan partai!'); await refreshMe(); route(); }
+    try { const r = await post(`/api/parties/${b.dataset.join}/join`); toast(r.role === 'pending' ? 'Lamaran dikirim. Menunggu persetujuan ketua.' : r.display_name ? 'Kamu resmi bergabung dengan partai ' + r.display_name + '!' : 'Kamu resmi bergabung dengan partai!'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   });
   $$('[data-approve]').forEach((b) => b.onclick = async () => {
@@ -3966,13 +4531,15 @@ async function partyDetail(id) {
   const d = await api('/api/parties/' + id);
   const p = d.party;
   const canManage = d.myRole === 'leader' || d.myRole === 'secretary';
-  $('#page').innerHTML = page('PARTAI — ' + p.name.toUpperCase(), 'Isi partai, daftar member, dan jabatan di dalamnya.', `
-  <div class="panel"><h3>🚩 ${esc(p.name)} [${esc(p.tag)}]</h3>
+  $('#page').innerHTML = page('PARTAI — ' + (p.display_name || p.name).toUpperCase(), 'Isi partai, daftar member, dan jabatan di dalamnya.', `
+  <div class="panel"><h3>🚩 ${esc(p.display_name || p.name)} [${esc(p.tag)}]</h3>
     <div class="kv"><span class="k">Ideologi</span><span class="v">${esc(p.ideology)}</span></div>
     <div class="kv"><span class="k">Ketua</span><span class="v"><span data-goto="#/profile/${encodeURIComponent(p.leader_name)}" style="cursor:pointer" title="Lihat profil ${esc(p.leader_name)}">${esc(p.leader_name)}</span></span></div>
+    <div class="kv"><span class="k">Wilayah asal</span><span class="v">${p.home_region_name ? esc(p.home_region_name) : '—'}</span></div>
     <div class="kv"><span class="k">Jenis</span><span class="v">${p.type === 'open' ? 'Terbuka — gabung langsung' : p.type === 'application' ? 'Lewat Lamaran' : 'Tertutup'}</span></div>
     <div class="kv"><span class="k">Anggota</span><span class="v">${p.members} warga · ${p.seats} kursi di parlemen negaramu</span></div>
     ${d.myRole ? `<p class="muted small">Jabatanmu: ${PARTY_ROLE_LABEL[d.myRole] || d.myRole}</p>` : ''}
+    ${(d.myRole === 'leader' || d.myRole === 'secretary' || d.myRole === 'member') ? `<button class="btn-gold btn-sm" data-goto="#/chat/partai" style="margin-top:6px">💬 CHAT PARTAI</button>` : ''}
     ${!d.myRole ? `<button class="btn-gold btn-sm" data-join="${p.id}">${p.type === 'application' ? 'KIRIM LAMARAN' : 'GABUNG'}</button>` : ''}
     ${d.myRole === 'pending' ? `<p class="muted small">Lamaranmu sedang menunggu persetujuan ketua/sekretaris.</p>` : ''}
     <button class="btn-ghost btn-sm" id="btn-share-party" style="margin-top:6px">🔗 Bagikan ke Obrolan</button>
@@ -3987,18 +4554,18 @@ async function partyDetail(id) {
   </div>
   <div class="panel"><h3>👥 DAFTAR MEMBER (${d.members.length})</h3>
     ${p.seats > 0 ? `<p class="muted small">🏛️ Partai ini memegang ${p.seats} kursi di parlemen negaramu — anggota bertanda 🏛️ duduk di parlemen.</p>` : ''}
-    ${d.members.length ? d.members.map((m) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(m.username)}" style="cursor:pointer" title="Lihat profil ${esc(m.username)}">${esc(m.username)}</span>${m.is_mp ? ' 🏛️' : ''}</span><span class="v">${PARTY_ROLE_LABEL[m.role] || m.role}${m.is_mp ? ' · Anggota Parlemen' : ''}
+    ${d.members.length ? d.members.map((m) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(m.username)}" style="cursor:pointer" title="Lihat profil ${esc(m.username)}">${esc(m.username)}</span>${m.is_mp ? ' 🏛️' : ''}${m.is_home ? ' <span class="muted small">· Markas</span>' : m.region_name ? ` <span class="muted small">· cabang ${esc(m.region_name)}</span>` : ''}</span><span class="v">${PARTY_ROLE_LABEL[m.role] || m.role}${m.is_mp ? ' · Anggota Parlemen' : ''}
       ${d.myRole === 'leader' && m.role === 'member' ? `<button class="btn-gold btn-sm" data-appoint="${m.citizen_id}">Angkat jadi Sekretaris</button>` : ''}
       ${d.myRole === 'leader' && m.role === 'secretary' ? `<button class="btn-ghost btn-sm" data-remove-sec="${m.citizen_id}">Copot Sekretaris</button>` : ''}
       ${d.myRole === 'leader' && m.role !== 'leader' ? `<button class="btn-danger btn-sm" data-kick="${m.citizen_id}" data-kick-name="${esc(m.username)}">Keluarkan</button>` : ''}
     </span></div>`).join('') : '<p class="muted">Belum ada member.</p>'}
   </div>
   ${canManage ? `<div class="panel"><h3>📥 LAMARAN MASUK</h3>
-    ${d.pending.length ? d.pending.map((x) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}</span></span><span class="v"><button class="btn-gold btn-sm" data-approve="${x.citizen_id}">Setujui</button> <button class="btn-ghost btn-sm" data-reject="${x.citizen_id}">Tolak</button></span></div>`).join('') : '<p class="muted">Tidak ada lamaran menunggu.</p>'}
+    ${d.pending.length ? d.pending.map((x) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}</span>${x.is_home ? ' <span class="muted small">· Markas</span>' : x.region_name ? ` <span class="muted small">· cabang ${esc(x.region_name)}</span>` : ''}</span><span class="v"><button class="btn-gold btn-sm" data-approve="${x.citizen_id}">Setujui</button> <button class="btn-ghost btn-sm" data-reject="${x.citizen_id}">Tolak</button></span></div>`).join('') : '<p class="muted">Tidak ada lamaran menunggu.</p>'}
   </div>` : ''}
   <button class="btn-ghost" data-goto="#/parties">← Kembali ke Daftar Partai</button>`);
   $$('[data-join]').forEach((b) => b.onclick = async () => {
-    try { const r = await post(`/api/parties/${b.dataset.join}/join`); toast(r.role === 'pending' ? 'Lamaran dikirim. Menunggu persetujuan ketua.' : 'Kamu resmi bergabung dengan partai!'); await refreshMe(); route(); }
+    try { const r = await post(`/api/parties/${b.dataset.join}/join`); toast(r.role === 'pending' ? 'Lamaran dikirim. Menunggu persetujuan ketua.' : r.display_name ? 'Kamu resmi bergabung dengan partai ' + r.display_name + '!' : 'Kamu resmi bergabung dengan partai!'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   });
   // v5.7.1 (Clueless): bagikan partai ke Obrolan Global — pola yang sama
@@ -4211,6 +4778,7 @@ ROUTES.parliament = async () => {
   </div>
   <div class="panel"><h3>⚔️ MOSI PERANG</h3>
     <p class="muted small">Hanya anggota parlemen yang bisa mengusulkan. Usulkan perang antar-negara ke wilayah negara lain. Voting parlemen 3 hari · lolos bila YA ≥ 31 · biaya 5 emas. Tidak bisa menyerang negara sekutu. Menang perang = wilayah target DIJAJAH.</p>
+    ${d.directWarAllowed ? '<p class="teal-text small">Parlemen masih kosong (0 kursi) — Presiden bisa mendeklarasikan perang langsung di halaman Negara (perang aktif 24 jam lagi). Begitu ada MP yang duduk, jalur itu tertutup.</p>' : ''}
     <label>SERANG WILAYAH<select id="war-motion-region">
       ${(regionsData.regions || []).filter((r) => r.country_id && d.country && r.country_id !== d.country.id && !r.occupied_by).map((r) => `<option value="${r.id}">${esc(r.name)} — ${esc(r.country_name)}</option>`).join('')}
     </select></label>
@@ -4226,6 +4794,7 @@ ROUTES.parliament = async () => {
   </div>
   <div class="panel"><h3>📛 PENETAPAN NAMA NEGARA</h3>
     <p class="muted small">Nama negara DITENTUKAN parlemen — hanya anggota parlemen yang bisa mengusulkan nama. Nama saat ini: <b>${d.country ? esc(d.country.name) : '—'}</b>${d.country?.nameUnset ? ' (belum dinamai)' : ''}. Voting 7 hari · lolos bila YA ≥ 31 · biaya 5 emas (gratis untuk Menteri Ekonomi).</p>
+    ${d.directNameAllowed ? '<p class="teal-text small">Parlemen belum duduk — Presiden/pendiri bisa menetapkan nama langsung (sekali saja) di halaman Negara → panel PEMERINTAHAN.</p>' : ''}
     <label>NAMA YANG DIUSULKAN<input id="name-motion-name" placeholder="cth: Federasi Nusantara" maxlength="40"></label>
     <button class="btn-gold" id="btn-name-motion">USULKAN NAMA · 5 EMAS</button>
     ${d.nameMotions?.length ? d.nameMotions.map((m) => {
@@ -4362,9 +4931,9 @@ ROUTES.elections = async () => {
           : '<p class="muted">Belum ada kandidat.</p>')}
       ${e.type === 'parliament' && e.status === 'scheduled' && petitions[e.id] ? `
       <div class="card" style="margin-top:10px"><h4>📝 PETISI PEMBUKA PEMILU</h4>
-        <p class="muted small">Pemilu parlemen hanya dibuka bila MASING-MASING wilayah negaramu punya minimal 5 warga pendukung. Petisi baru tiap siklus pemilu.</p>
+        <p class="muted small">Pemilu parlemen hanya dibuka bila MASING-MASING wilayah negaramu punya minimal ${petitions[e.id].regions[0]?.needed || 5} warga pendukung${petitions[e.id].regions[0]?.needed === 3 ? ' (pemilu parlemen pertama: cukup 3 — siklus berikutnya 5)' : ''}. Petisi baru tiap siklus pemilu.</p>
         ${petitions[e.id].allMet ? '<p class="teal-text small">✓ Petisi terpenuhi di semua wilayah — pemilu akan dibuka otomatis saat waktunya tiba.</p>' : ''}
-        ${petitions[e.id].regions.map((r) => `<div class="kv"><span class="k">${esc(r.name)}</span><span class="v">${r.count}/5 ${r.met ? '✓' : ''}</span></div>`).join('')}
+        ${petitions[e.id].regions.map((r) => `<div class="kv"><span class="k">${esc(r.name)}</span><span class="v">${r.count}/${r.needed} ${r.met ? '✓' : ''}</span></div>`).join('')}
         ${petitions[e.id].myRegionId ? '<p class="teal-text small">✓ Kamu sudah mendukung petisi ini.</p>'
           : d.canVote ? `<button class="btn-gold btn-sm" data-petition="${e.id}">DUKUNG PEMBUKAAN PEMILU</button>`
           : '<p class="muted small">Semua warga bisa mendukung petisi ini.</p>'}
@@ -4389,7 +4958,7 @@ ROUTES.elections = async () => {
     catch (e) { toast(e.message); }
   });
   $$('[data-petition]').forEach((b) => b.onclick = async () => {
-    try { const r = await post(`/api/elections/${b.dataset.petition}/petition`, {}); toast(`Dukungan tercatat — ${esc(r.regionName)} kini ${r.count}/5 pendukung.`); route(); }
+    try { const r = await post(`/api/elections/${b.dataset.petition}/petition`, {}); toast(`Dukungan tercatat — ${esc(r.regionName)} kini ${r.count}/${r.needed} pendukung.`); route(); }
     catch (e) { toast(e.message); }
   });
   $$('[data-evote]').forEach((b) => b.onclick = async () => {
@@ -4415,7 +4984,8 @@ ROUTES.war = async (id) => {
     const d = await api('/api/wars/' + id);
     const w = d.war;
     const total = w.score_a + w.score_d;
-    $('#page').innerHTML = page(esc(w.name).toUpperCase(), `Garis depan: ${esc(w.region_name)} · ${w.status === 'active' ? 'Berlangsung' : 'Berakhir'}`, `
+    const startsAt = w.status === 'declared' ? w.created_at + 24 * 60 * 60 * 1000 : null;
+    $('#page').innerHTML = page(esc(w.name).toUpperCase(), `Garis depan: ${esc(w.region_name)} · ${w.status === 'active' ? 'Berlangsung' : w.status === 'declared' ? 'Deklarasi perang — dimulai ' + fmtDate(startsAt) : 'Berakhir'}`, `
     <div class="stat-grid">
       <div class="stat-cell"><div class="stat-label">🔥 Penyerang</div><div class="stat-num">${fmt(w.score_a)}</div><div class="stat-sub">${total ? Math.round(w.score_a / total * 100) : 0}%</div></div>
       <div class="stat-cell"><div class="stat-label">🛡️ Pembela</div><div class="stat-num">${fmt(w.score_d)}</div><div class="stat-sub">${total ? Math.round(w.score_d / total * 100) : 0}%</div></div>
@@ -4423,7 +4993,8 @@ ROUTES.war = async (id) => {
       <div class="stat-cell"><div class="stat-label">⏰ Berakhir</div><div class="stat-num" style="font-size:20px">${fmtDate(w.ends_at)}</div><div class="stat-sub">${w.status === 'active' ? 'masih berlangsung' : 'pemenang: ' + esc(w.winner)}</div></div>
     </div>
     <div class="panel"><h3>⚔️ KOMANDO SERANGAN</h3>
-      ${w.status !== 'active' ? '<p class="muted">Perang sudah berakhir.</p>'
+      ${w.status === 'declared' ? `<p class="muted">⏳ Perang ini dideklarasikan langsung oleh presiden dan baru AKTIF ${fmtDate(startsAt)} (24 jam setelah deklarasi). Semua warga sudah diberitahu — serangan dibuka begitu perang aktif.</p>`
+        : w.status !== 'active' ? '<p class="muted">Perang sudah berakhir.</p>'
         : !d.atFront ? `<p class="red-text"><b>TIDAK DI GARIS DEPAN</b> — Kamu harus berada di ${esc(w.region_name)} untuk menyerang.</p>
           <button class="btn-gold" data-goto="#/regions/${w.region_id}">TERBANG KE SANA →</button>`
         : `<p class="muted small">Energi ${d.myEnergy ?? ME.citizen.energy}/100 · Amunisi 1 unit per serangan — tier yang dipilih (tier lebih tinggi = damage lebih besar).</p>
@@ -4465,8 +5036,13 @@ ROUTES.war = async (id) => {
   }
   const data = await api('/api/wars');
   const active = data.wars.filter((w) => w.status === 'active');
-  const ended = data.wars.filter((w) => w.status !== 'active');
+  const declared = data.wars.filter((w) => w.status === 'declared');
+  const ended = data.wars.filter((w) => w.status !== 'active' && w.status !== 'declared');
   $('#page').innerHTML = page('PERANG TANAH AIR', 'Front perang: pemberontakan di wilayah jajahan & perang antar-negara.', `
+  ${declared.length ? `<div class="panel"><h3>⏳ PERANG DIDELARASIKAN — AKTIF 24 JAM LAGI</h3>${declared.map((w) => `
+    <div class="card"><h4>⏳ ${esc(w.name)}</h4>
+    <p class="muted small">${esc(w.region_name)} · ${esc(w.attacker_label)} vs ${esc(w.defender_label)} · aktif ${fmtDate(w.created_at + 24 * 60 * 60 * 1000)}</p>
+    <button class="btn-gold btn-sm" data-goto="#/war/${w.id}">BUKA FRONT</button></div>`).join('')}</div>` : ''}
   ${active.length ? active.map((w) => `
     <div class="card"><h4>🔥 ${esc(w.name)}</h4>
     <p class="muted small">${esc(w.region_name)} · ${esc(w.attacker_label)} vs ${esc(w.defender_label)} · berakhir ${fmtDate(w.ends_at)}</p>
@@ -4771,7 +5347,16 @@ ROUTES.newspaper = async () => {
 };
 
 // ---------- CHAT ----------
-const CHAT_TABS = [['global', 'GLOBAL'], ['indonesia', 'INDONESIA'], ['wilayah', 'WILAYAH']];
+// Tab chat (v5.7.16, Lane 10 — Chat Partai): tab PARTAI hanya muncul bila
+// warga berpartai (ME.party). Dibuat fungsi, bukan konstanta, karena
+// keanggotaan partai bisa berubah tanpa reload penuh halaman.
+function chatTabs() {
+  const tabs = [['global', 'GLOBAL'], ['indonesia', 'INDONESIA'], ['wilayah', 'WILAYAH']];
+  // ME bisa null (tamu belum login) — guard rute memanggil chatTabs()
+  // sebelum login, jadi jangan sentuh ME.party tanpa cek.
+  if (ME && ME.party) tabs.push(['partai', 'PARTAI']);
+  return tabs;
+}
 // Status auto-scroll chat (Perbaikan 1 — laporan Orang_solo): auto-scroll
 // ke bawah HANYA bila pengguna sudah di dekat bawah (atau saat muat awal).
 // Bila sedang membaca pesan lama ke atas, posisi dipertahankan dan tombol
@@ -4822,6 +5407,8 @@ function chatTabKeyFor(room) {
   if (room === 'global') return 'global';
   if (room === 'indonesia') return 'indonesia';
   if (room && room.startsWith('region_')) return 'wilayah';
+  // Chat partai (v5.7.16, Lane 10): ruangan party_<id> → lencana tab PARTAI.
+  if (room && room.startsWith('party_')) return 'partai';
   return null;
 }
 async function markChatRead(room, force) {
@@ -4904,7 +5491,7 @@ async function renderChatRoom(room) {
     // v5.7.1 (Clueless): tombol GABUNG di kartu ajakan partai — gabung
     // langsung dari chat, tanpa harus membuka halaman partai dulu.
     $$('[data-join-party]').forEach((b) => b.onclick = async () => {
-      try { const r = await post(`/api/parties/${b.dataset.joinParty}/join`); toast(r.role === 'pending' ? 'Lamaran dikirim. Menunggu persetujuan ketua.' : 'Kamu resmi bergabung dengan partai!'); await refreshMe(); }
+      try { const r = await post(`/api/parties/${b.dataset.joinParty}/join`); toast(r.role === 'pending' ? 'Lamaran dikirim. Menunggu persetujuan ketua.' : r.display_name ? 'Kamu resmi bergabung dengan partai ' + r.display_name + '!' : 'Kamu resmi bergabung dengan partai!'); await refreshMe(); }
       catch (e) { toast(e.message); }
     });
     // Scroll: muat awal / sudah di bawah → lompat ke bawah; sedang baca ke
@@ -4955,6 +5542,19 @@ ROUTES.chat = async (sub) => {
   let subLabel = 'Kirim pesan ke dunia...';
   if (sub === 'indonesia') { room = 'indonesia'; title = 'OBROLAN INDONESIA'; subLabel = 'Kirim pesan ke seluruh Indonesia...'; }
   else if (sub === 'wilayah') { room = 'region_' + ME.region.id; title = 'OBROLAN WILAYAH'; subLabel = 'Kirim pesan ke warga ' + (ME.region?.name || 'wilayahmu') + '...'; }
+  else if (sub === 'partai') {
+    // Chat partai (v5.7.16, Lane 10): ruangan party_<id partainya sendiri>.
+    // Tanpa partai → dilempar ke daftar partai; server juga menolak 404
+    // bila ruangan dipaksa (validateRoom memeriksa citizens.party_id).
+    if (!ME.party) { toast('Kamu belum berpartai. Gabung partai dulu untuk membuka Chat Partai.'); location.hash = '#/parties'; return; }
+    room = 'party_' + ME.party.id; title = 'OBROLAN PARTAI'; subLabel = 'Hanya anggota ' + (ME.party.name || 'partaimu') + ' yang bisa membaca dan menulis di sini.';
+  }
+  else if (sub && sub.startsWith('party_')) {
+    // Tautan langsung #/chat/party_<id>: hanya partainya sendiri; partai
+    // lain → dilempar ke tab PARTAI.
+    if (!ME.party || ME.party.id !== Number(sub.slice(6))) { location.hash = '#/chat/partai'; return; }
+    room = sub; title = 'OBROLAN PARTAI'; subLabel = 'Hanya anggota ' + (ME.party.name || 'partaimu') + ' yang bisa membaca dan menulis di sini.';
+  }
   else if (sub === 'parliament') { room = 'parliament'; title = 'RUANG SIDANG'; subLabel = 'Hanya anggota parlemen, menteri, dan presiden yang bisa menulis.'; }
   else if (sub && sub.startsWith('war_')) {
     room = sub;
@@ -4971,22 +5571,22 @@ ROUTES.chat = async (sub) => {
   // layar — isinya dibungkus .chat-column (kolom sempit di tengah, panel
   // berbingkai). Lencana pesan belum dibaca diambil dulu supaya tab langsung
   // tampil dengan jumlahnya; gagal diam-diam (tab tetap tampil tanpa angka).
-  let chatUnread = { global: 0, indonesia: 0, wilayah: 0 };
+  let chatUnread = { global: 0, indonesia: 0, wilayah: 0, partai: 0 };
   try { const u = await api('/api/chat/unread'); if (u.unread) chatUnread = u.unread; } catch {}
   $('#page').innerHTML = page('', '', `
   <div class="chat-column">
   <div class="chat-tabs">
-    ${CHAT_TABS.map(([r, label]) => {
+    ${chatTabs().map(([r, label]) => {
       const n = chatUnread[r] || 0;
       const badge = n > 0 ? `<span class="chat-count">${n > 99 ? '+99' : n}</span>` : '';
-      return `<button class="tab chat-tab ${room === r || (r === 'wilayah' && room.startsWith('region_')) ? 'active' : ''}" data-room="${r}" data-goto="#/chat${r === 'global' ? '' : '/' + r}">${label}${badge}</button>`;
+      return `<button class="tab chat-tab ${room === r || (r === 'wilayah' && room.startsWith('region_')) || (r === 'partai' && room.startsWith('party_')) ? 'active' : ''}" data-room="${r}" data-goto="#/chat${r === 'global' ? '' : '/' + r}">${label}${badge}</button>`;
     }).join('')}
   </div>
   ${room === 'global' ? `<details class="panel chat-faq" open style="margin-top:10px"><summary style="cursor:pointer"><b>❓ PERTANYAAN YANG SERING DITANYA</b> <span class="muted small">— klik untuk buka/tutup</span></summary>
     <div class="small" style="margin-top:8px">
-    <p><b>Baru main, harus ngapain dulu?</b><br>1) Lamar pekerjaan ADMIN di menu Pekerjaan → 2) tekan KERJAKAN SATU GILIRAN → 3) beli Makanan (roti) di Pasar Global lalu makan → 4) gabung partai di menu Partai. Panduan lengkap: tombol 📖 CARA MAIN di atas dashboard.</p>
+    <p><b>Baru main, harus ngapain dulu?</b><br>1) Lamar pekerjaan ADMIN di menu Pekerjaan → 2) tekan KERJAKAN SEMUA ENERGI → 3) makan roti startermu (3 roti sudah ada di inventaris) → 4) gabung partai di menu Partai. Panduan lengkap: tombol 📖 CARA MAIN di atas dashboard.</p>
     <p><b>Beli roti di mana?</b><br>Pasar Global → cari Makanan → beli → makan dari Inventaris (atau kartu MAKANAN di dashboard). Jatah roti harian 10 (Premium 25).</p>
-    <p><b>Cara kerja / shift gimana?</b><br>Lamar pekerjaan dulu (Kantor Ketenagakerjaan), lalu tekan KERJAKAN SATU GILIRAN — 100 energi = 1 shift penuh. Shift ADMIN dibayar bahan mentah (bukan Rupiah); shift perusahaan dibayar Rupiah dari uang pemilik perusahaan.</p>
+    <p><b>Cara kerja / shift gimana?</b><br>Lamar pekerjaan dulu (Kantor Ketenagakerjaan), lalu tekan KERJAKAN SEMUA ENERGI — 100 energi = 1 shift penuh. Energi di bawah 100 tetap bisa shift (gaji + XP sebanding), tapi tugas Kronik "shift" butuh 100 energi penuh. Shift ADMIN dibayar bahan mentah (bukan Rupiah); shift perusahaan dibayar Rupiah dari uang pemilik perusahaan.</p>
     </div></details>` : ''}
   <h2 class="chat-title">${title}${room.startsWith('war_') ? '<span class="chat-live">● LANGSUNG</span>' : ''}</h2>
   <p class="page-sub">${esc(subLabel)}</p>
@@ -5202,7 +5802,41 @@ ROUTES.shop = async () => {
       <div class="card"><div class="panel-head"><h4>${p.months} BULAN</h4><span class="price-big" style="font-size:28px">${fmtIDR(p.price)}</span></div>
       <p class="muted small">${fmtIDR(p.perMonth)}/bulan</p>
       <a class="btn-gold" style="display:block;text-align:center;text-decoration:none" href="${wa('Premium ' + p.months + ' bulan ' + fmtIDR(p.price))}" target="_blank" rel="noopener">AMBIL PREMIUM</a></div>`).join('')}
+  </div>
+  <div class="panel" style="border-color:#8a6d1b">
+    <h3 style="color:#ffd866">🪙 BELI PREMIUM PAKAI EMAS</h3>
+    <p class="muted small">Harga flat <b>100 emas/hari</b>, tanpa diskon. Minimal 1 hari, total Premium maksimal 365 hari. Dibayar langsung dari emasmu — tanpa WhatsApp.</p>
+    <div class="kv"><span class="k">Emasmu sekarang</span><span class="v gold-text"><b>${fmt(ME?.citizen?.gold || 0)} emas</b></span></div>
+    <div class="kv"><span class="k">Premium-mu</span><span class="v">${ME?.citizen?.isPremium ? 'Aktif sampai ' + fmtDate(ME.citizen.premium_until) : 'Tidak aktif'}</span></div>
+    <div class="row"><label class="small muted" style="flex:1">JUMLAH HARI
+      <input id="prem-gold-days" type="number" min="1" max="365" value="30" style="width:100%"></label></div>
+    <p class="muted small" id="prem-gold-total"></p>
+    <div class="row"><button class="btn-gold" id="btn-buy-premium-gold" type="button" style="flex:1">🪙 BELI PREMIUM</button></div>
+    <p class="muted small" id="prem-gold-note"></p>
   </div>`);
+  // Beli Premium pakai emas (v6.0.10): total harga hidup mengikuti input.
+  const daysInput = $('#prem-gold-days');
+  const totalEl = $('#prem-gold-total');
+  const buyBtn = $('#btn-buy-premium-gold');
+  const noteEl = $('#prem-gold-note');
+  const updGoldTotal = () => {
+    const d = Math.floor(Number(daysInput?.value) || 0);
+    if (totalEl) totalEl.textContent = d > 0 ? `Total: ${fmt(d * 100)} emas untuk ${fmt(d)} hari Premium.` : 'Masukkan jumlah hari (minimal 1).';
+  };
+  if (daysInput) daysInput.addEventListener('input', updGoldTotal);
+  updGoldTotal();
+  if (buyBtn) buyBtn.onclick = async () => {
+    const d = Math.floor(Number(daysInput?.value) || 0);
+    if (!Number.isSafeInteger(d) || d < 1) { toast('Jumlah hari harus minimal 1.'); return; }
+    const cost = d * 100;
+    if (!confirm(`Beli Premium ${d} hari seharga ${fmt(cost)} emas? Emas langsung terpotong dan Premium diperpanjang.`)) return;
+    buyBtn.disabled = true;
+    try {
+      const r = await post('/api/shop/premium-gold', { days: d });
+      toast(`Premium diperpanjang ${fmt(r.days)} hari — sampai ${fmtDate(r.premium_until)}!`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); buyBtn.disabled = false; }
+  };
 };
 
 // ---------- KONVERSI GOOGLE ADS (v5.3.0) ----------
@@ -5230,6 +5864,44 @@ function firePendaftaranConversion() {
 // ke campaign).
 function fireConversionEvent(name) {
   try { if (typeof window.gtag === 'function') window.gtag('event', name); } catch (e) { /* abaikan — konversi opsional, game tetap jalan */ }
+}
+
+// ---------- TAG IKLAN MONETAG (dinamis, v6.0.10) ----------
+// Tag Monetag TIDAK statis di <head> lagi (dulu statis di index.html):
+// pemain Premium sisa > 7 hari bebas iklan — tag tidak boleh dimuat
+// untuk mereka. Tag dimuat SEKALI, setelah status Premium diketahui
+// (/api/me → ME.adsFree) atau saat pengunjung anonim (tanpa sesi).
+// Dijaga juga oleh hostname: localhost/127.0.0.1 (tes jsdom + dev lokal)
+// tidak pernah memuat tag — tag nap5k crash di jsdom (uncaught TypeError,
+// membunuh proses node). Di browser sungguhan, CSP (src/app.js) harus
+// mengizinkan host Monetag — sudah diperbaiki di master (v6.0.7, banner
+// Monetag: script-src + connect-src + 4 host Monetag); tanpa itu tag
+// ditolak browser.
+// Daftar tag (sama persis dengan yang dulu statis di <head>, 29 Nov 2026):
+// Push 12375573 (5gvci.com), Onclick 12375605 (al5sm.com), In-Page Push
+// 12375708 (nap5k.com), MultiTag 317348 (quge5.com). Meta verifikasi
+// Monetag tetap statis di <head> index.html.
+let monetagLoaded = false;
+function maybeLoadMonetag() {
+  if (monetagLoaded) return;
+  try {
+    const host = (typeof location !== 'undefined' && location.hostname) || '';
+    if (host === 'localhost' || host === '127.0.0.1') return;
+  } catch { return; }
+  if (ME && ME.adsFree) return;
+  monetagLoaded = true;
+  const append = (s) => { try { document.head.appendChild(s); } catch { /* abaikan */ } };
+  const srcTag = (src, attrs) => {
+    const s = document.createElement('script');
+    s.async = true;
+    s.src = src;
+    for (const [k, v] of Object.entries(attrs || {})) s.setAttribute(k, v);
+    append(s);
+  };
+  srcTag('https://5gvci.com/act/files/tag.min.js?z=12375573', { 'data-cfasync': 'false' });
+  (function (s) { s.dataset.zone = '12375605'; s.src = 'https://al5sm.com/tag.min.js'; })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+  (function (s) { s.dataset.zone = '12375708'; s.src = 'https://nap5k.com/tag.min.js'; })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+  srcTag('https://quge5.com/88/tag.min.js', { 'data-zone': '317348', 'data-cfasync': 'false' });
 }
 
 // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
@@ -5342,10 +6014,6 @@ async function viewBannerAd(banner) {
   let start;
   try { start = await post('/api/ads/banner/start'); }
   catch (e) { toast(e.message); if (status) status.textContent = ''; return; }
-  if (start.remainingToday <= 0) {
-    if (status) status.textContent = `Batas harian banner tercapai (${banner.dailyCap}×/hari). Kembali besok.`;
-    return;
-  }
   const viewMs = start.viewMs || banner.viewMs || 10000;
   let left = Math.ceil(viewMs / 1000);
   if (status) status.textContent = `Banner terlihat — hadiah bisa diklaim dalam ${left} detik…`;
@@ -5353,7 +6021,7 @@ async function viewBannerAd(banner) {
     left -= 1;
     if (left <= 0) {
       clearInterval(timer);
-      if (status) status.textContent = `Banner sudah terlihat 10 detik — klaim +${banner.rewardGold} emas! Sisa hari ini: ${start.remainingToday}×.`;
+      if (status) status.textContent = `Banner sudah terlihat 10 detik — klaim +${banner.rewardGold} emas!`;
       if (btn) btn.disabled = false;
     } else if (status) status.textContent = `Banner terlihat — hadiah bisa diklaim dalam ${left} detik…`;
   }, 1000);
@@ -5367,9 +6035,186 @@ async function viewBannerAd(banner) {
   };
 }
 
+// ---------- BANNER IKLAN MONETAG IN-PAGE PUSH BERHADIAH (v6.0.7) ----------
+// Zona In-Page Push "Excited tag" (ID 12375708) — tag-nya SUDAH terpasang
+// site-wide di <head> (commit 196dc73), jadi kode ini TIDAK memuat tag
+// baru: ia hanya MENDETEKSI elemen iklan In-Page Push yang tampil saat
+// halaman #/ads dibuka, lalu menjalankan alur hadiah yang SAMA dengan
+// AdSense (token → terlihat 10 detik → klaim +15 emas, tanpa batas harian).
+// Kenapa deteksi, bukan slot: In-Page Push dirender tag Monetag sebagai
+// kartu notifikasi mengambang (position:fixed, pojok layar) — TIDAK BISA
+// dipaksa masuk ke dalam <div> #ad-banner-slot. Kotak slot di halaman ini
+// hanya berisi penjelasan + status; iklan aslinya melayang di halaman.
+// Hadiah TIDAK PERNAH diberikan bila tidak ada iklan yang benar-benar
+// tampil: timer 10 detik hanya jalan selama elemen iklan terlihat, dan
+// berhenti + mengulang bila iklan ditutup sebelum hitungan selesai.
+// Deteksi berlapis: (a) penanda eksplisit Monetag (atribut/kelas/id atau
+// iframe dari host tag Monetag) — dipakai untuk pemindaian awal maupun
+// simpul baru; (b) cadangan struktural — kartu fixed anak langsung
+// <body> berisi tautan eksternal + gambar/teks — HANYA untuk simpul yang
+// baru ditambahkan setelah pengamatan dimulai (UI game sendiri tidak
+// pernah memenuhi semua syarat ini: toast tidak punya tautan, #page-bg
+// tidak punya tautan/gambar, semua panel game berada di dalam #app).
+// Sisa risiko (jujur): bila Monetag mengubah markup-nya, jalur (a) bisa
+// luput dan hanya jalur (b) yang menangkap; parent WAJIB memverifikasi
+// di browser sungguhan setelah live (lihat docs/ARSITEKTUR.md).
+const MONETAG_MARKER_SELECTOR = '[data-monetag], [class*="monetag" i], [id*="monetag" i], iframe[src*="monetag"], iframe[src*="nap5k.com"], iframe[src*="5gvci.com"], iframe[src*="al5sm.com"], iframe[src*="quge5.com"]';
+const MONETAG_BANNER_WATCH_MS = 30000; // maks menunggu iklan tampil
+
+function isGameOwnUi(el) {
+  return !!el.closest?.('#app, #toast, #page-bg, #page-bg-next, #drawer-nav, #bottom-nav, .modal, .toast');
+}
+
+function isElementVisible(el) {
+  if (!el || !el.isConnected) return false;
+  if (el.hidden) return false;
+  const cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+  if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0')) return false;
+  return true;
+}
+
+function findMarkedMonetagAd(root) {
+  const scope = root || document;
+  let found = [];
+  try { found = scope.querySelectorAll?.(MONETAG_MARKER_SELECTOR) || []; } catch { found = []; }
+  for (const el of found) {
+    if (isGameOwnUi(el)) continue;
+    if (isElementVisible(el)) return el;
+  }
+  return null;
+}
+
+function findMarkedInNodes(nodes) {
+  for (const n of nodes) {
+    if (!n || n.nodeType !== 1) continue;
+    if (n.matches?.(MONETAG_MARKER_SELECTOR) && !isGameOwnUi(n) && isElementVisible(n)) return n;
+    let inner = null;
+    try { inner = n.querySelector?.(MONETAG_MARKER_SELECTOR); } catch { inner = null; }
+    if (inner && !isGameOwnUi(inner) && isElementVisible(inner)) return inner;
+  }
+  return null;
+}
+
+function looksLikeInPagePushCard(el) {
+  if (!el || el.nodeType !== 1) return false;
+  if (el.parentElement !== document.body) return false;
+  if (isGameOwnUi(el)) return false;
+  const cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+  if (!cs || cs.position !== 'fixed') return false;
+  if (!el.querySelector?.('a[href^="http"]')) return false;
+  if (!el.querySelector?.('img') && !(el.textContent || '').trim()) return false;
+  return true;
+}
+
+let monetagBannerWatch = null;
+function stopMonetagBannerWatch() {
+  if (!monetagBannerWatch) return;
+  try { monetagBannerWatch.observer?.disconnect(); } catch {}
+  clearInterval(monetagBannerWatch.timer);
+  clearTimeout(monetagBannerWatch.timeout);
+  monetagBannerWatch = null;
+}
+
+async function viewMonetagBannerAd(banner) {
+  stopMonetagBannerWatch();
+  const status = $('#banner-status');
+  const btn = $('#btn-claim-banner');
+  const retry = $('#btn-retry-banner');
+  if (retry) { retry.hidden = true; retry.onclick = () => viewMonetagBannerAd(banner); }
+  if (status) status.textContent = 'Menunggu iklan Monetag tampil…';
+  const watch = { observer: null, timer: null, timeout: null, token: null, counting: false, adEl: null };
+  monetagBannerWatch = watch;
+
+  const resetCountdown = () => {
+    clearInterval(watch.timer); watch.timer = null;
+    watch.counting = false; watch.token = null; watch.adEl = null;
+    if (status) status.textContent = 'Iklan ditutup — menunggu iklan Monetag tampil lagi…';
+  };
+
+  const startCountdown = async (adEl) => {
+    if (watch.counting) return;
+    watch.counting = true;
+    watch.adEl = adEl;
+    clearTimeout(watch.timeout);
+    let start;
+    try { start = await post('/api/ads/banner/start'); }
+    catch (e) { toast(e.message); watch.counting = false; watch.adEl = null; if (status) status.textContent = ''; return; }
+    watch.token = start.token;
+    const viewMs = start.viewMs || banner.viewMs || 10000;
+    let left = Math.ceil(viewMs / 1000);
+    if (status) status.textContent = `Iklan Monetag terlihat — hadiah bisa diklaim dalam ${left} detik…`;
+    if (btn) btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        const r = await post('/api/ads/banner/reward', { token: watch.token });
+        toast(`Hadiah banner diterima: +${r.reward.gold} emas!`);
+        await refreshMe(); route();
+      } catch (e) { toast(e.message); if (status) status.textContent = ''; btn.disabled = false; }
+    };
+    watch.timer = setInterval(() => {
+      // Iklan ditutup di tengah hitungan → batalkan token ini, ulang dari awal.
+      if (!watch.adEl || !watch.adEl.isConnected || !isElementVisible(watch.adEl)) {
+        resetCountdown();
+        return;
+      }
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(watch.timer); watch.timer = null;
+        if (status) status.textContent = `Iklan sudah terlihat 10 detik — klaim +${banner.rewardGold} emas!`;
+        if (btn) btn.disabled = false;
+      } else if (status) status.textContent = `Iklan Monetag terlihat — hadiah bisa diklaim dalam ${left} detik…`;
+    }, 1000);
+  };
+
+  // Observer SELALU dipasang dulu (sebelum scan awal): bila iklan yang
+  // sudah tampil ditutup, iklan pengganti tetap terdeteksi. Sebelum
+  // perbaikan ini, scan awal yang menemukan iklan langsung return tanpa
+  // observer — begitu iklan pertama ditutup, tidak ada yang mengawasi
+  // lagi (bug ketahuan di ads-dom (10), kartu struktural).
+  watch.observer = new MutationObserver((mutations) => {
+    if (watch.counting) {
+      // Iklan yang sedang dihitung hilang sebelum tick 1 detik berikutnya
+      // sempat mereset — reset SEKARANG supaya iklan baru yang muncul
+      // bersamaan tidak terlewat (tanpa ini observer diam sampai ada
+      // mutasi berikutnya, padahal iklan sudah tampil).
+      if (!watch.adEl || !watch.adEl.isConnected || !isElementVisible(watch.adEl)) resetCountdown();
+      else return;
+    }
+    for (const m of mutations) {
+      const ad = findMarkedInNodes(m.addedNodes)
+        || [...m.addedNodes].find((n) => n.nodeType === 1 && looksLikeInPagePushCard(n) && isElementVisible(n));
+      if (ad) { startCountdown(ad); return; }
+    }
+  });
+  watch.observer.observe(document.body, { childList: true, subtree: true });
+  watch.timeout = setTimeout(() => {
+    if (watch.counting) return;
+    try { watch.observer?.disconnect(); } catch {}
+    if (status) status.textContent = 'Belum ada iklan Monetag yang tampil — coba lagi nanti.';
+    if (retry) retry.hidden = false;
+  }, MONETAG_BANNER_WATCH_MS);
+
+  // Iklan mungkin SUDAH tampil sebelum #/ads dibuka (tag site-wide) —
+  // cek penanda dulu, lalu cadangan struktural (kartu tanpa penanda).
+  const alreadyThere = findMarkedMonetagAd(document)
+    || [...document.body.children].find((n) => looksLikeInPagePushCard(n) && isElementVisible(n));
+  if (alreadyThere) { startCountdown(alreadyThere); return; }
+}
+
 ROUTES.ads = async () => {
+  // Bebas iklan (v6.0.10): Premium sisa > 7 hari — tampilkan state
+  // bebas-iklan, tanpa penawaran video/banner. Server juga menolak
+  // /api/ads/* untuk pemain ini, jadi ini hanya tampilan.
+  if (ME.adsFree) {
+    const days = ME.premiumDaysLeft ?? 0;
+    $('#page').innerHTML = page('🎬 NONTON IKLAN', 'Kamu bebas iklan — nikmati game tanpa gangguan.', `
+    <div class="panel"><h3>💎 KAMU BEBAS IKLAN</h3>
+    <p>Premium-mu masih <b>${fmt(days)} hari</b> — tidak ada iklan video maupun banner untukmu.</p>
+    <p class="muted small">Iklan berhadiah kembali tersedia saat sisa Premiummu 7 hari atau kurang. Premium bisa diperpanjang kapan saja di <a href="#/shop">Toko</a>.</p></div>`);
+    return;
+  }
   const ads = ME.ads || { enabled: false, propertyId: '', rewardGold: 30 };
-  const banner = ads.banner || { enabled: false, slot: '', rewardGold: 15, dailyCap: 10, viewMs: 10000 };
+  const banner = ads.banner || { enabled: false, slot: '', provider: 'monetag', monetagZone: '', rewardGold: 15, viewMs: 10000 };
   const clientId = adsenseClientId();
   const videoPanel = ads.enabled
     ? `<h3>🎬 TONTON IKLAN, DAPAT EMAS</h3>
@@ -5379,26 +6224,34 @@ ROUTES.ads = async () => {
   <p class="muted small" id="ad-status"></p>`
     : `<h3>🎬 TONTON IKLAN, DAPAT EMAS</h3>
   <p class="muted small">Segera hadir — menunggu aktivasi dari admin. Begitu aktif, tiap iklan yang kamu tonton sampai selesai memberi +${ads.rewardGold} emas, tanpa batas harian.</p>`;
-  // Banner (v5.3.0): panel selalu tampil — bila slot belum dikonfigurasi,
-  // tampilkan placeholder yang jujur (bukan slot kosong yang membingungkan).
+  // Banner (v5.3.0 AdSense; v6.0.7 Monetag): panel selalu tampil — bila
+  // tidak ada provider yang aktif, tampilkan placeholder yang jujur
+  // (bukan slot kosong yang membingungkan). AdSense didahulukan bila
+  // slot-nya terisi; kalau tidak, Monetag In-Page Push.
   const bannerPanel = !banner.enabled
     ? `<h3>📺 LIHAT BANNER IKLAN</h3>
-  <p class="muted small">Lihat banner iklan, dapat +${banner.rewardGold} emas per tampilan — maks ${banner.dailyCap}×/hari (${banner.rewardGold * banner.dailyCap} emas/hari).</p>
-  <div class="ad-banner-slot"><p class="muted small">Banner iklan belum tersedia — slot AdSense belum dikonfigurasi. Begitu slot diisi dan Google menyetujui situs, banner tampil di sini.</p></div>`
-    : `<h3>📺 LIHAT BANNER IKLAN</h3>
-  <p class="muted small">Lihat banner iklan, dapat +${banner.rewardGold} emas per tampilan — maks ${banner.dailyCap}×/hari. Hadiah hanya untuk MELIHAT banner (bukan untuk klik iklan). Banner harus terlihat minimal 10 detik sebelum hadiah bisa diklaim.</p>
+  <p class="muted small">Lihat banner iklan, dapat +${banner.rewardGold} emas per tampilan — tanpa batas harian.</p>
+  <div class="ad-banner-slot"><p class="muted small">Banner iklan belum tersedia — belum ada slot AdSense maupun zona Monetag yang dikonfigurasi.</p></div>`
+    : banner.provider === 'adsense'
+    ? `<h3>📺 LIHAT BANNER IKLAN</h3>
+  <p class="muted small">Lihat banner iklan, dapat +${banner.rewardGold} emas per tampilan — tanpa batas harian. Hadiah hanya untuk MELIHAT banner (bukan untuk klik iklan). Banner harus terlihat minimal 10 detik sebelum hadiah bisa diklaim.</p>
   <div class="ad-banner-slot" id="ad-banner-slot"><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(clientId)}" data-ad-slot="${esc(banner.slot)}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
   <div class="row"><button class="btn-gold" id="btn-claim-banner" type="button" disabled>KLAIM +${banner.rewardGold} EMAS</button></div>
+  <p class="muted small" id="banner-status"></p>`
+    : `<h3>📺 LIHAT BANNER IKLAN</h3>
+  <p class="muted small">Lihat banner iklan Monetag, dapat +${banner.rewardGold} emas per tampilan — tanpa batas harian. Hadiah hanya untuk MELIHAT iklan (bukan untuk klik iklan). Iklan tampil sebagai kartu notifikasi di halaman ini dan harus terlihat minimal 10 detik sebelum hadiah bisa diklaim.</p>
+  <div class="ad-banner-slot" id="ad-banner-slot"><p class="muted small">Menunggu iklan Monetag tampil… Bila tidak muncul, tekan COBA LAGI di bawah.</p></div>
+  <div class="row"><button class="btn-gold" id="btn-claim-banner" type="button" disabled>KLAIM +${banner.rewardGold} EMAS</button><button class="btn-text" id="btn-retry-banner" type="button" hidden>🔄 COBA LAGI</button></div>
   <p class="muted small" id="banner-status"></p>`;
   $('#page').innerHTML = page('🎬 NONTON IKLAN', `Tonton video dapat +${ads.rewardGold} emas · Lihat banner dapat +${banner.rewardGold} emas.`, `
   <div class="panel">${videoPanel}</div>
   <div class="panel">${bannerPanel}</div>`);
   if (ads.enabled) $('#btn-watch-ad').onclick = () => watchRewardedAd(ads);
-  if (banner.enabled && clientId) viewBannerAd(banner);
-  else if (banner.enabled && !clientId) {
+  if (banner.enabled && banner.provider === 'adsense' && clientId) viewBannerAd(banner);
+  else if (banner.enabled && banner.provider === 'adsense' && !clientId) {
     const st = $('#banner-status');
     if (st) st.textContent = 'Pustaka AdSense tidak ditemukan di halaman — banner tidak bisa dimuat.';
-  }
+  } else if (banner.enabled && banner.provider === 'monetag') viewMonetagBannerAd(banner);
 };
 
 // ---------- BAGIKAN LINK (v4.6.0) ----------
@@ -5485,7 +6338,7 @@ ROUTES.book = async () => {
   <div class="panel"><h3>🏛️ POLITIK</h3>
     <p>Dirikan partai (Level 10 + 50 emas). Menangkan pemilu parlemen untuk merebut 60 kursi (mayoritas 31). Presiden dipilih warga Level 5+ yang sudah 3 hari menjadi warga.</p></div>
   <div class="panel"><h3>⚔️ PERANG</h3>
-    <p>Dukung pemberontakan di wilayah (50 emas; 100 emas untuk ibu kota). 5 pendukung menyulut perang. Serang dari garis depan: harus berada di wilayah perang, butuh 10 energi + 1 senjata.</p></div>
+    <p>Dukung pemberontakan di wilayah (50 emas; 100 emas untuk ibu kota). 5 pendukung menyulut perang. Serang dari garis depan: harus berada di wilayah perang, butuh 10–50 energi + 1 senjata.</p></div>
   <div class="panel"><h3>📰 PERS</h3>
     <p>Dirikan koran (5 emas), tulis artikel, kumpulkan pembaca dan reaksi. Skor liga = 3 × reaksi bersih + penonton unik.</p></div>
   <div class="panel"><h3>📜 RIWAYAT UPDATE</h3>
@@ -5574,6 +6427,11 @@ async function maybeShowAnnouncement() {
 // perangkat lain tetap tidak melihatnya). Overlay TIDAK memaksa 20 tugas
 // Kronik — hanya memperkenalkan awal permainan dan mengarahkan ke Kronik.
 // Bisa diputar ulang dari Buku Panduan / Pengaturan ("Lihat Tutorial Lagi").
+// v5.7.13 (saran Vrix): menutup pop-up dengan cara APA PUN = selesai —
+// tombol ✕ dan klik latar juga memanggil finishTutorial, supaya pemain
+// yang menutup tab / me-refresh di tengah tutorial (flag tetap 0) tidak
+// melihat pop-up lagi di setiap login; POST /api/tutorial/done di-retry
+// sekali bila gagal, supaya flag server tidak ketinggalan 0.
 const TUTORIAL_STEPS = [
   { title: 'Selamat datang di Parlementer!', text: 'Kamu warga baru di dunia yang dijalankan para pemain — bukan bot. Tur singkat ini mengenalkan alur inti game. Bisa dilewati kapan saja dengan tombol Lewati.', route: '#/dashboard' },
   { title: 'Energi adalah bahan bakarmu', text: 'Bar energi di bawah pulih +2 per menit. Bekerja, berlatih, dan berperang memakai energi. Habis? Makan roti atau ambil pasokan harian.', route: '#/dashboard' },
@@ -5605,7 +6463,11 @@ function showTutorial() {
   const am = $('#announce-modal'); if (am) am.hidden = true;
 }
 async function finishTutorial(via) {
-  try { await post('/api/tutorial/done', { via }); } catch { /* tutup tetap jalan walau server gagal */ }
+  // Penanda selesai HARUS sampai ke server — bila POST pertama gagal
+  // (mis. jaringan/VPS lambat), coba sekali lagi; tanpa ini, flag di
+  // server tetap 0 dan pop-up muncul lagi di login berikutnya (v5.7.13).
+  try { await post('/api/tutorial/done', { via }); }
+  catch { try { await post('/api/tutorial/done', { via }); } catch { /* tutup tetap jalan walau server gagal */ } }
   if (ME?.citizen) ME.citizen.tutorial_done = 1;
   $('#tutorial-modal').hidden = true;
 }
@@ -5626,6 +6488,13 @@ $('#tutorial-next').onclick = () => {
   else finishTutorial('complete');
 };
 $('#tutorial-skip').onclick = () => finishTutorial('skip');
+// v5.7.13 — menutup pop-up dengan cara APA PUN = tutorial selesai (sama
+// seperti "Lewati"): tombol ✕ dan klik latar modal juga menandai selesai
+// di server, supaya pop-up tidak muncul lagi setelah pemain menutupnya.
+// Tanpa ini, pemain yang menutup tab / me-refresh di tengah tutorial
+// (flag tetap 0) melihat pop-up lagi di setiap login dan dashboard.
+$('#tutorial-close').onclick = () => finishTutorial('close');
+$('#tutorial-modal').addEventListener('click', (e) => { if (e.target.id === 'tutorial-modal') finishTutorial('close'); });
 
 // ---------- ROUTE KHUSUS: press/:id & chat sub-room ----------
 const _route = route;
@@ -5635,6 +6504,6 @@ route = function () {
   if (slug === 'press' && arg && !isNaN(Number(arg))) { renderArticle(Number(arg)).catch((e) => { $('#page').innerHTML = `<div class="panel"><p>${esc(e.message)}</p></div>`; }); return; }
   if (slug === 'press' && arg === 'league') { ROUTES['press/league'](); return; }
   if (slug === 'press' && arg === 'new') { ROUTES['press/new'](); return; }
-  if (slug === 'chat' && arg && !CHAT_TABS.some(([r]) => r === arg) && arg !== 'parliament' && !arg.startsWith('war_')) { location.hash = '#/chat'; return; }
+  if (slug === 'chat' && arg && !chatTabs().some(([r]) => r === arg) && arg !== 'parliament' && arg !== 'partai' && !arg.startsWith('war_') && !arg.startsWith('party_')) { location.hash = '#/chat'; return; }
   _route();
 };

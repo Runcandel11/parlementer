@@ -203,15 +203,24 @@ async function main() {
     const origFocus = window.HTMLElement.prototype.focus;
     window.HTMLElement.prototype.focus = function (...args) { focusedEls.push(this); return origFocus.apply(this, args); };
     window.api = async (path) => {
-      if (path === '/api/activity') return { transactions: [], events: [] };
+      if (path === '/api/activity') {
+        await new Promise((resolve) => { window.__releaseActivity = resolve; });
+        return { transactions: [], events: [] };
+      }
       throw new Error('api tak terduga: ' + path);
     };
     window.location.hash = '#/activity';
     window.eval('route()');
-    // Skeleton tampil SEGERA (sinkron) setelah route(), sebelum handler async selesai.
+    // v6.0.5 (anti-kedip): skeleton TIDAK lagi tampil sinkron di tiap route
+    // (itu yang bikin halaman berkedip isi → shimmer → isi). Skeleton muncul
+    // hanya bila halaman lama masih terpampang setelah 200 ms (halaman lambat).
+    const skelsNow = document.querySelectorAll('#page .skel');
+    check('skeleton TIDAK langsung tampil saat pindah tab (anti-kedip v6.0.5)', skelsNow.length === 0, `${skelsNow.length} elemen .skel`);
+    await sleep(250);
     const skels = document.querySelectorAll('#page .skel');
-    check('skeleton loading tampil saat halaman dimuat', skels.length >= 3, `${skels.length} elemen .skel`);
+    check('skeleton loading tampil saat halaman lambat (>200 ms)', skels.length >= 3, `${skels.length} elemen .skel`);
     check('skeleton punya role status (pembaca layar)', !!document.querySelector('#page [role="status"]'));
+    window.eval('window.__releaseActivity && window.__releaseActivity()');
     await sleep(300);
     const lastFocused = focusedEls[focusedEls.length - 1];
     check('route() memanggil focus() pada judul halaman setelah dimuat',
@@ -666,7 +675,7 @@ async function main() {
     window.eval('route()');
     await sleep(300);
     const chronText = document.querySelector('#page').textContent;
-    check('Halaman KRONIKMU tampil (5 babak + kutipan + tugas)', chronText.includes('Babak I — Roti dan Kerja') && chronText.includes('Babak V — Pejuang') && !!document.querySelector('#page .quote') && chronText.includes('Ambil pasokan harian'));
+    check('Halaman KRONIKMU tampil (5 babak + kutipan + tugas + petunjuk Babak II)', chronText.includes('Babak I — Roti dan Kerja') && chronText.includes('Babak V — Pejuang') && !!document.querySelector('#page .quote') && chronText.includes('Ambil pasokan harian') && chronText.includes('BEPERGIAN'));
     // Halaman Profil: hero merah + nama + wilayah.
     window.location.hash = '#/profile';
     window.eval('route()');

@@ -2,7 +2,7 @@
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) SARAN PEMAIN ricky.s888 via Threads (27 Nov 2026): menu utama ada
 //       di BAWAH layar HP ala Rival Regions — bar ter-render dengan 5 tab
-//       utama (Dashboard, Pekerjaan, Pasar, Obrolan, Profil) + tombol Menu;
+//       utama (Dashboard, Pekerjaan, Ekonomi, Obrolan, Profil) + tombol Menu;
 //   (2) tiap tab mengarah ke route yang benar (klik tab → hash berubah +
 //       halaman termuat);
 //   (3) tab aktif mengikuti route saat ini (cermin penanda aktif drawer);
@@ -25,8 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3467;
 const DB_PATH = '/tmp/parlementer-bottom-nav-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.22';
-
+const EXPECTED_VERSION = '6.0.11';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -89,12 +88,18 @@ async function main() {
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   let dom = null;
   try {
-    await sleep(1200);
+    // Tunggu server siap (boot bisa >1,2 dtk saat VM sibuk — fetch sekali
+    // lalu crash ECONNREFUSED; pola sama seperti vote-ip-dom).
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      try { const r = await fetch(BASE + '/api/world'); up = r.ok; } catch { await sleep(250); }
+    }
+    check('server menyala dan /api/world merespons', up);
+    if (!up) return;
 
     // (8) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.22', world.version === EXPECTED_VERSION, `version=${world.version}`);
-
+    check('API /api/world: versi 6.0.11', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domNav@test.local', password: 'rahasia123', username: 'warga_nav' });
     check('Daftar warga_nav (API)', r.status === 200 && r.data.ok);
@@ -133,7 +138,7 @@ async function main() {
       routes.join(',') === 'dashboard,jobs,market,chat,profile,menu', `urutan=${routes.join(',')}`);
     const labels = tabs.map((b) => (b.getAttribute('aria-label') || '').trim());
     check('Tiap tab punya aria-label yang jelas',
-      labels.join(',') === 'Dashboard,Pekerjaan,Pasar,Obrolan,Profil,Menu', `label=${labels.join(',')}`);
+      labels.join(',') === 'Dashboard,Pekerjaan,Ekonomi,Obrolan,Profil,Menu', `label=${labels.join(',')}`);
     check('Tiap tab punya ikon + label singkat',
       tabs.every((b) => b.querySelector('.bn-ico') && b.querySelector('.bn-label')?.textContent.trim().length > 0));
 
@@ -147,11 +152,11 @@ async function main() {
     check('Klik tab Pekerjaan: tab Pekerjaan jadi aktif', activeTab(dom) === 'jobs', `aktif=${activeTab(dom)}`);
     check('Klik tab Pekerjaan: halaman Pekerjaan termuat', pageText(dom).includes('KANTOR KETENAGAKERJAAN'));
 
-    // (2) Klik tab Pasar → pindah route + tab aktif ikut.
+    // (2) Klik tab Ekonomi → pindah route + tab aktif ikut.
     document.querySelector('#bottom-nav .bottom-nav-item[data-route="market"]')?.click();
     await sleep(1500);
-    check('Klik tab Pasar: hash jadi #/market', dom.window.location.hash === '#/market', `hash=${dom.window.location.hash}`);
-    check('Klik tab Pasar: tab Pasar jadi aktif', activeTab(dom) === 'market', `aktif=${activeTab(dom)}`);
+    check('Klik tab Ekonomi: hash jadi #/market', dom.window.location.hash === '#/market', `hash=${dom.window.location.hash}`);
+    check('Klik tab Ekonomi: tab Ekonomi jadi aktif', activeTab(dom) === 'market', `aktif=${activeTab(dom)}`);
 
     // (2) Klik tab Obrolan → pindah route + tab aktif ikut.
     document.querySelector('#bottom-nav .bottom-nav-item[data-route="chat"]')?.click();

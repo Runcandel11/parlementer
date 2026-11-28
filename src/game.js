@@ -95,8 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '5.7.22';
-
+export const VERSION = '6.0.11';
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
 // aktif: menu menampilkan "segera hadir" dan TIDAK ada iklan yang
@@ -125,17 +124,36 @@ export const AD_MIN_INTERVAL_MS = 30 * 1000;
 // dari tag <script> adsbygoogle yang sudah ada di public/index.html.
 // Tes boleh menyuntik lewat env ADSENSE_BANNER_SLOT.
 export const ADSENSE_BANNER_SLOT = process.env.ADSENSE_BANNER_SLOT || '';
+// --- Banner Monetag In-Page Push berhadiah (v6.0.7) ---
+// Zona In-Page Push Monetag "Excited tag" (ID 12375708, situs
+// parlementer.my.id — terverifikasi dashboard Monetag 29 Nov 2026).
+// Tag zona ini SUDAH terpasang site-wide di <head> public/index.html,
+// jadi konstanta ini hanya penanda agar server/klien tahu banner Monetag
+// aktif — ID ini BUKAN rahasia (tampil di sumber halaman). Bila zona
+// diganti, ubah di sini DAN tag di index.html. Banner aktif bila slot
+// AdSense terisi ATAU zona ini terisi; AdSense didahulukan bila keduanya
+// ada (jalur AdSense dipertahankan utuh).
+export const MONETAG_BANNER_ZONE = '12375708';
 // Hadiah per tampilan banner: +15 emas (setengah dari video, perintah
 // pemilik 28 Nov 2026).
 export const BANNER_REWARD_GOLD = 15;
-// Batas harian banner: maks 10 tampilan berhadiah/hari/pemain (= 150
-// emas/hari). Mitigasi kebijakan Google (incentivized traffic): hadiah
-// HANYA untuk MELIHAT banner — jangan pernah memberi hadiah untuk klik
-// iklan, dan jangan melacak klik untuk hadiah.
-export const BANNER_DAILY_CAP = 10;
+// (29 Nov 2026, perintah pemilik "max nya dihilangkan") Batas harian
+// banner DIHAPUS — hadiah +15 emas per tampilan TANPA batas, sama seperti
+// video. Konstanta BANNER_DAILY_CAP (= 10) dihapus; jangan tambahkan cap
+// lagi tanpa perintah pemilik. Jeda minimum antar grant (30 detik,
+// AD_MIN_INTERVAL_MS) tetap berlaku sebagai anti-skrip.
 // Banner harus terlihat di layar minimal 10 detik sebelum hadiah bisa
 // diklaim (ditegakkan server dari waktu terbit token + timer klien).
 export const BANNER_VIEW_MS = 10 * 1000;
+
+// --- Premium pakai emas + bebas iklan (v6.0.10) ---
+// Beli Premium pakai emas: FLAT 100 emas/hari (perintah pemilik 29 Nov
+// 2026), minimal 1 hari, total Premium maksimal 365 hari (cap yang sama
+// dengan hadiah massal premium). Premium sisa LEBIH DARI 7 hari = bebas
+// iklan (tag Monetag tidak dimuat + /api/ads/* ditolak).
+export const PREMIUM_GOLD_PER_DAY = 100;
+export const PREMIUM_MAX_TOTAL_DAYS = 365;
+export const ADS_FREE_MIN_DAYS = 7;
 
 // --- Satuan waktu dasar (Tahap 7) ---
 // Satu sumber kebenaran untuk "sehari" dalam milidetik — semua konstanta
@@ -431,11 +449,194 @@ export const WAR_DURATION_MS = DAY_MS;
 export const DAILY_CLAIM = { gold: 5, usd: 50, xp: 40 };
 
 // --- Misi harian (masing-masing +10 emas saat diklaim) ---
+// v6.0.0 (Squad D "Harian Hidup"): pool 9 misi (3 lama + 6 baru: shift,
+// jual/beli pasar, latihan, travel, baca artikel, vote); tiap hari dunia
+// tampil 4 misi — rotasi deterministik: jendela 4 misi berurutan yang
+// bergeser 1 posisi per hari dunia, jadi tiap misi muncul 4 dari 9 hari.
+// Hari dunia 1 menampilkan 4 misi pertama (energy, bread, chat, shift)
+// supaya tes regresi misi lama tetap hijau.
 export const DAILY_MISSIONS = [
   { key: 'energy', label: 'Habiskan 500 energi', target: 500, reward: 10 },
   { key: 'bread', label: 'Makan jatah roti harian (10)', target: 10, reward: 10 },
   { key: 'chat', label: 'Tulis 5 pesan obrolan', target: 5, reward: 10 },
+  { key: 'shift', label: 'Kerjakan 1 giliran kerja', target: 1, reward: 10 },
+  { key: 'trade', label: 'Jual atau beli 1 barang di pasar', target: 1, reward: 10 },
+  { key: 'train', label: 'Latih 1 atribut', target: 1, reward: 10 },
+  { key: 'travel', label: 'Bepergian ke wilayah lain', target: 1, reward: 10 },
+  { key: 'read', label: 'Baca 1 artikel koran', target: 1, reward: 10 },
+  { key: 'vote', label: 'Ikut 1 voting (pemilu / UU / anggaran)', target: 1, reward: 10 },
 ];
+export const DAILY_MISSIONS_PER_DAY = 4;
+export function dailyMissionsFor(worldDay) {
+  const day = Math.max(1, Math.round(Number(worldDay) || 1));
+  const start = (day - 1) % DAILY_MISSIONS.length;
+  const out = [];
+  for (let i = 0; i < DAILY_MISSIONS_PER_DAY; i++) out.push(DAILY_MISSIONS[(start + i) % DAILY_MISSIONS.length]);
+  return out;
+}
+
+// --- Streak klaim harian (v6.0.0, Squad D) ---
+// Hadiah emas klaim naik per hari beruntun (hari 1–7, lalu mentok di 11):
+// hari 1 = 5 emas (DAILY_CLAIM.gold) + bonus di bawah; bolong sehari =
+// streak reset ke 1. Bonus TIDAK menumpuk dengan bonus anggaran/ideologi
+// (+2 emas) — itu bonus terpisah di handler klaim.
+export const CLAIM_STREAK_BONUS = [0, 1, 2, 3, 4, 5, 6];
+export function claimStreakGold(streak) {
+  const s = Math.max(1, Math.min(7, Math.round(Number(streak) || 1)));
+  return DAILY_CLAIM.gold + CLAIM_STREAK_BONUS[s - 1];
+}
+
+// --- Dilema harian (v6.0.6, Squad E — ala NationStates) ---
+// Pool statis isu kebijakan: 1 isu tampil per hari dunia, rotasi
+// deterministik (hari-1) % jumlah isu, jadi semua pemain melihat isu yang
+// sama di hari yang sama. Tiap isu 2–3 pilihan; efek per pilihan:
+//   gold — emas langsung ke warga yang memilih (0–15, kecil: hadiah harian
+//     tetap kalah dari shift/iklan, bukan sumber farming);
+//   xp — pengalaman (10–30);
+//   treasuryGold — efek ke kas negara warga itu (+/− emas, kecil). Hanya
+//     berlaku bila warga bernegara; tanpa negara efek ini dilewati diam-diam
+//     (bukan error) supaya pemain baru tetap bisa memilih.
+// Angka efek TIDAK dikirim ke klien (hanya label + deskripsi) — pemain
+// memilih dari isi kebijakannya, bukan dari kalkulasi hadiah.
+export const DAILY_ISSUES = [
+  {
+    id: 'pajak-roti',
+    title: 'Pajak Roti Naik?',
+    text: 'Para pedagang pasar mengusulkan pajak tambahan atas penjualan roti. Katanya hasilnya bisa mempertebal kas negara — tapi warga miskin yang paling merasakan harganya.',
+    options: [
+      { id: 'naikkan', label: 'Naikkan pajak roti', desc: 'Kas negara bertambah, tapi warga mengeluh harga roti naik.', gold: 2, xp: 15, treasuryGold: 20 },
+      { id: 'tolak', label: 'Tolak usulan itu', desc: 'Harga roti tetap terjangkau; pedagang kecewa tapi warga senang.', gold: 5, xp: 15, treasuryGold: 0 },
+      { id: 'subsidi', label: 'Subsidi roti dari kas negara', desc: 'Roti makin murah, tapi kas negara sedikit terkuras.', gold: 8, xp: 20, treasuryGold: -15 },
+    ],
+  },
+  {
+    id: 'wajib-militer',
+    title: 'Wajib Militer?',
+    text: 'Jenderal menuntut wajib militer bagi semua warga muda. Angkatan perang akan membesar — tapi pabrik dan pasar kehilangan pekerjanya.',
+    options: [
+      { id: 'wajibkan', label: 'Wajibkan dinas militer', desc: 'Pasukan membesar; kas negara menopang logistik tambahan.', gold: 0, xp: 25, treasuryGold: -10 },
+      { id: 'sukarela', label: 'Tetap sukarela', desc: 'Prajurit yang datang benar-benar mau berjuang.', gold: 5, xp: 15, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'koran-bebas',
+    title: 'Kebebasan Pers',
+    text: 'Sebuah koran menerbitkan artikel pedas tentang pemerintah. Sebagian menteri menuntut koran itu dibredel; sebagian lagi bilang justru itulah tanda negara sehat.',
+    options: [
+      { id: 'bredel', label: 'Bredel koran itu', desc: 'Pemerintah tenang, tapi wartawan mulai menulis dengan takut.', gold: 3, xp: 10, treasuryGold: 5 },
+      { id: 'biarkan', label: 'Biarkan mereka menulis', desc: 'Pers bebas mengawasi; kepercayaan warga naik.', gold: 5, xp: 20, treasuryGold: 0 },
+      { id: 'danai', label: 'Danai koran independen', desc: 'Jurnalisme bermutu tumbuh — dengan biaya dari kas negara.', gold: 2, xp: 25, treasuryGold: -20 },
+    ],
+  },
+  {
+    id: 'impor-murah',
+    title: 'Banjir Barang Impor',
+    text: 'Barang impor murah membanjiri pasar. Konsumen senang, tapi perusahaan dalam negeri menjerit — beberapa terancam tutup.',
+    options: [
+      { id: 'bebaskan', label: 'Biarkan pasar bebas', desc: 'Harga turun untuk semua; perusahaan lokal harus berbenah.', gold: 8, xp: 15, treasuryGold: 0 },
+      { id: 'pajak-impor', label: 'Naikkan pajak impor', desc: 'Perusahaan lokal terlindungi; kas negara ikut gemuk.', gold: 2, xp: 15, treasuryGold: 25 },
+    ],
+  },
+  {
+    id: 'libur-nasional',
+    title: 'Hari Libur Baru',
+    text: 'Warga mengusulkan satu hari libur nasional baru setiap bulan. Pekerja senang — pengusaha menghitung kerugian produksi.',
+    options: [
+      { id: 'setuju', label: 'Tetapkan hari libur', desc: 'Warga beristirahat; negara menanggung sedikit ongkosnya.', gold: 5, xp: 20, treasuryGold: -10 },
+      { id: 'tolak', label: 'Tolak — kerja dulu', desc: 'Produksi jalan terus; sebagian warga menggerutu.', gold: 5, xp: 10, treasuryGold: 5 },
+    ],
+  },
+  {
+    id: 'polisi-rahasia',
+    title: 'Polisi Rahasia',
+    text: 'Menteri Dalam Negeri mengusulkan unit pengawas rahasia untuk memburu mata-mata asing. Efektif — tapi siapa yang mengawasi pengawasnya?',
+    options: [
+      { id: 'bentuk', label: 'Bentuk unitnya', desc: 'Mata-mata ketar-ketir; sebagian warga merasa diawasi.', gold: 0, xp: 25, treasuryGold: -15 },
+      { id: 'tolak', label: 'Tolak — terlalu berisiko', desc: 'Kebebasan warga terjaga; risiko spionase tetap ada.', gold: 5, xp: 15, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'beasiswa',
+    title: 'Beasiswa Nasional',
+    text: 'Universitas meminta dana beasiswa untuk warga berprestasi dari keluarga miskin. Lulusan mereka kelak mengangkat nama negara.',
+    options: [
+      { id: 'danai', label: 'Danai penuh', desc: 'Generasi terdidik tumbuh; kas negara berkurang.', gold: 2, xp: 30, treasuryGold: -25 },
+      { id: 'separuh', label: 'Danai separuh', desc: 'Kompromi: sebagian terbantu, kas tetap aman.', gold: 5, xp: 20, treasuryGold: -10 },
+      { id: 'tolak', label: 'Tunda dulu', desc: 'Dana dialihkan ke kebutuhan lain; kampus kecewa.', gold: 5, xp: 10, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'jalan-tol',
+    title: 'Proyek Jalan Tol',
+    text: 'Kontraktor menawarkan pembangunan jalan tol antarwilayah — perjalanan lebih cepat, tapi biayanya menelan sebagian besar kas negara tahun ini.',
+    options: [
+      { id: 'bangun', label: 'Bangun sekarang', desc: 'Infrastruktur megah; kas negara menipis sementara.', gold: 0, xp: 30, treasuryGold: -25 },
+      { id: 'tunda', label: 'Tunda ke tahun depan', desc: 'Kas aman; jalan tetap berlubang setahun lagi.', gold: 5, xp: 10, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'upah-minimum',
+    title: 'Upah Minimum Naik',
+    text: 'Serikat pekerja menuntut upah minimum naik 20%. Pekerja bersorak; pemilik perusahaan mengancam mengurangi lowongan.',
+    options: [
+      { id: 'naikkan', label: 'Naikkan upah', desc: 'Pekerja lebih sejahtera; sebagian lowongan menyusut.', gold: 8, xp: 20, treasuryGold: 0 },
+      { id: 'tahan', label: 'Tahan dulu', desc: 'Perusahaan tenang; pekerja menunggu giliran.', gold: 3, xp: 10, treasuryGold: 5 },
+    ],
+  },
+  {
+    id: 'festival',
+    title: 'Festival Budaya',
+    text: 'Seniman mengusulkan festival budaya tahunan — panggung, musik, dan kuliner dari semua wilayah. Meriah, tapi butuh dana.',
+    options: [
+      { id: 'gelar', label: 'Gelar festivalnya', desc: 'Negara berpesta; kas negara ikut menari — berkurang sedikit.', gold: 6, xp: 25, treasuryGold: -15 },
+      { id: 'tolak', label: 'Tidak dulu', desc: 'Dana disimpan; seniman manggung di jalanan saja.', gold: 5, xp: 10, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'hutan-lindung',
+    title: 'Hutan Lindung vs Tambang',
+    text: 'Di bawah hutan lindung ditemukan cadangan tambang bernilai besar. Menambangnya mengisi kas negara — menebang hutan yang sama.',
+    options: [
+      { id: 'tambang', label: 'Izinkan tambang', desc: 'Kas negara melimpah; hutan menyusut.', gold: 2, xp: 15, treasuryGold: 25 },
+      { id: 'lindungi', label: 'Lindungi hutannya', desc: 'Udara tetap bersih; tambang menunggu generasi berikut.', gold: 5, xp: 20, treasuryGold: 0 },
+      { id: 'terbatas', label: 'Tambang terbatas + reboisasi', desc: 'Kompromi hijau: untung sedikit, hutan tetap ditanam ulang.', gold: 4, xp: 25, treasuryGold: 10 },
+    ],
+  },
+  {
+    id: 'sensus',
+    title: 'Sensus Penduduk',
+    text: 'Biro statistik meminta sensus nasional pertama: mendata semua warga, pekerjaan, dan kekayaannya. Mahal — tapi tanpa data, negara menebak-nebak.',
+    options: [
+      { id: 'sensus', label: 'Lakukan sensus', desc: 'Data lengkap; kas negara membayar ongkosnya.', gold: 2, xp: 25, treasuryGold: -10 },
+      { id: 'tunda', label: 'Tunda sensus', desc: 'Hemat dana; kebijakan tetap jalan tanpa peta data.', gold: 5, xp: 10, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'duta-besar',
+    title: 'Buka Kedutaan',
+    text: 'Sebuah negara tetangga menawarkan pertukaran duta besar. Diplomasi resmi terbuka — beserta jamuan, gaji diplomat, dan segala protokolernya.',
+    options: [
+      { id: 'buka', label: 'Buka kedutaan', desc: 'Jalur diplomasi resmi terbuka; kas negara menanggung biayanya.', gold: 3, xp: 25, treasuryGold: -15 },
+      { id: 'tolak', label: 'Tolak halus', desc: 'Hubungan tetap lewat surat; tanpa ongkos diplomatik.', gold: 5, xp: 10, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'lotre-negara',
+    title: 'Lotre Negara',
+    text: 'Bendahara mengusulkan lotre resmi negara: warga membeli tiket, pemenang dapat hadiah, sisanya masuk kas. Sebagian menyebutnya pajak bagi yang bermimpi.',
+    options: [
+      { id: 'izinkan', label: 'Izinkan lotre', desc: 'Kas negara terisi dari tiket; sebagian warga kecanduan berharap.', gold: 5, xp: 15, treasuryGold: 20 },
+      { id: 'larang', label: 'Larang lotre', desc: 'Warga dilindungi dari judi; kas kehilangan sumber baru.', gold: 5, xp: 15, treasuryGold: 0 },
+    ],
+  },
+];
+
+// Isu hari ini: rotasi deterministik dari hari dunia (1-based) — semua warga
+// melihat isu yang sama di hari yang sama; pool statis, tanpa RNG.
+export function issueForDay(day) {
+  const d = Math.max(1, Math.floor(Number(day) || 1));
+  return DAILY_ISSUES[(d - 1) % DAILY_ISSUES.length];
+}
 
 // --- Chat (Tahap 7) ---
 // Jeda antar pesan 5 detik (anti-spam, ditegakkan server); progres misi
@@ -452,7 +653,7 @@ export const CHRONICLE = [
     tasks: [
       { key: 'claim', label: 'Ambil pasokan harian' },
       { key: 'job', label: 'Dapatkan pekerjaan' },
-      { key: 'shift', label: 'Kerjakan satu giliran' },
+      { key: 'shift', label: 'Kerjakan satu shift penuh (100 energi)' },
       { key: 'train', label: 'Latih satu atribut' },
       { key: 'eat', label: 'Isi ulang energi dengan roti' },
       { key: 'map', label: 'Jelajahi peta' },
@@ -515,6 +716,17 @@ export const ACHIEVEMENTS = [
   { key: 'buy_1', cat: 'PEMBELIAN DILAKUKAN', label: '1 pembelian di pasar', target: 1, reward: 10 },
   { key: 'buy_25', cat: 'PEMBELIAN DILAKUKAN', label: '25 pembelian di pasar', target: 25, reward: 25 },
   { key: 'buy_250', cat: 'PEMBELIAN DILAKUKAN', label: '250 pembelian di pasar', target: 250, reward: 100 },
+  // --- Medali profil v6.0.0 (Squad D): dari data yang sudah ada, hadiah
+  // emas SEKALI saja per lencana (klaim via /api/achievements/claim yang
+  // sudah ada — UNIQUE citizen+akey mencegah klaim ganda). Progres
+  // 'media_mogul'/'party_founder'/'diplomat' dihitung server di
+  // /api/achievements (butuh query agregat, bukan kolom warga).
+  { key: 'war_hero', cat: 'MEDALI', label: 'Pahlawan Perang — 5.000 total kerusakan perang', target: 5000, reward: 50 },
+  { key: 'hard_worker', cat: 'MEDALI', label: 'Pekerja Keras — 30 giliran kerja', target: 30, reward: 25 },
+  { key: 'media_mogul', cat: 'MEDALI', label: 'Media Mogul — 1.000 pembaca artikelmu', target: 1000, reward: 100 },
+  { key: 'party_founder', cat: 'MEDALI', label: 'Pendiri Partai — dirikan sebuah partai', target: 1, reward: 50 },
+  { key: 'diplomat', cat: 'MEDALI', label: 'Diplomat — ikut 3 voting (pemilu/UU/anggaran)', target: 3, reward: 25 },
+  { key: 'veteran', cat: 'MEDALI', label: 'Veteran — 30 hari di dunia', target: 30, reward: 50 },
 ];
 
 export function achievementProgress(citizen, key) {
@@ -523,6 +735,9 @@ export function achievementProgress(citizen, key) {
   if (key.startsWith('law_')) return citizen.laws_proposed;
   if (key.startsWith('recruit_')) return citizen.recruits;
   if (key.startsWith('buy_')) return citizen.purchases;
+  if (key === 'war_hero') return citizen.total_damage || 0;
+  if (key === 'hard_worker') return citizen.shifts || 0;
+  if (key === 'veteran') return citizen.created_at ? Math.floor((Date.now() - citizen.created_at) / 86400000) : 0;
   return 0;
 }
 
@@ -744,6 +959,13 @@ export function worldEventEndsDay(day) {
   const d = Math.max(1, Number(day) || 1);
   return (Math.floor((d - 1) / 7) + 1) * 7;
 }
+// Event minggu BERIKUTNYA (v5.7.5 — "Event Dunia Hidup"): supaya dashboard
+// bisa menampilkan pratinjau event yang akan datang, tanpa menebak rotasi
+// di klien. Rotasi deterministik yang sama seperti worldEventFor.
+export function worldEventNext(day) {
+  const d = Math.max(1, Number(day) || 1);
+  return WORLD_EVENTS[(Math.floor((d - 1) / 7) + 1) % WORLD_EVENTS.length];
+}
 
 // --- Batas harga wajar (Tahap 4) ---
 // Harga jual/order beli ditolak bila di luar 0,25×–4× median harga transaksi
@@ -835,7 +1057,16 @@ export const NAME_MOTION_VOTE_DAYS = 7;
 // negara butuh minimal 5 warga pendukung (level >= 5 + usia akun >= 3
 // hari — syarat yang sama dengan hak pilih) sebelum pemilu parlemen
 // negara itu dibuka tick. Pemilu presiden TIDAK kena gate ini.
+// (v6.0.0, "Buka Politik"): pemilu parlemen PERTAMA sebuah negara hanya
+// butuh 3 pendukung per wilayah (PARLIAMENT_PETITION_FIRST) — ambang 5
+// tetap berlaku untuk siklus berikutnya (lihat parliamentPetitionNeeded
+// di api-civic.js — pembeda: ada/tidaknya pemilu parlemen 'closed').
 export const PARLIAMENT_PETITION_PER_REGION = 5;
+export const PARLIAMENT_PETITION_FIRST = 3;
+// Pemberitahuan deklarasi perang langsung presiden (v6.0.0): perang yang
+// dideklarasikan presiden selagi 0 kursi parlemen terisi baru AKTIF 24
+// jam setelah deklarasi (status 'declared' sampai tick mengaktifkannya).
+export const WAR_DECLARE_NOTICE_MS = DAY_MS;
 // Nama negara: pendiri TIDAK memilih nama lagi (v5.7.0) — negara baru
 // dibuat tanpa nama (NULL) dan nama ditetapkan parlemen lewat mosi.
 // Placeholder tampil di semua tempat yang merender nama negara.

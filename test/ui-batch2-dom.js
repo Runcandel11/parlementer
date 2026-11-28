@@ -241,7 +241,7 @@ async function main() {
     check('statistik: Perang Diumumkan 1 (1 masih berlangsung)', /Perang Diumumkan[\s\S]{0,80}1 masih berlangsung/.test(statsText));
     check('statistik: Pemberontakan 2 (dukungan aktif di 1 wilayah)', /Pemberontakan[\s\S]{0,80}dukungan aktif di 1 wilayah/.test(statsText));
     check('statistik: Kerusakan 123 + Senjata 1', statsText.includes('Kerusakan Diberikan') && /Senjata Digunakan[\s\S]{0,80}1 senjata per serangan/.test(statsText));
-    check('statistik: Bangunan 1 + Artikel 1 + Koran 1 + Kontrak 1', statsText.includes('Bangunan Berdiri') && statsText.includes('Artikel Terbit') && statsText.includes('Surat Kabar') && statsText.includes('Kontrak Disepakati'));
+    check('statistik: Bangunan 1 + Artikel 1 + Koran 1 + Transaksi 1', statsText.includes('Bangunan Berdiri') && statsText.includes('Artikel Terbit') && statsText.includes('Surat Kabar') && statsText.includes('Transaksi Dagang'));
     check('statistik: Partai 1 + Perusahaan 1', /Partai[\s\S]{0,60}1/.test(statsText) && statsText.includes('Perusahaan'));
     check('statistik: leaderboard LEVEL TERTINGGI berisi warga tes', statsText.includes('LEVEL TERTINGGI') && statsText.includes('ui_batch2'));
     check('statistik: leaderboard WARGA TERBANYAK berisi wilayah', statsText.includes('WARGA TERBANYAK') && statsText.includes(myRegionRow.name));

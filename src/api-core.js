@@ -2,7 +2,7 @@
 // pasar, valas, peta, inventaris, konvoi, misi, kronik, pencapaian, notifikasi, profil, toko.
 import crypto from 'node:crypto';
 import { hashPassword, verifyPassword } from './bcrypt-pool.js';
-import { sql, one, run, tx, forUpdate, generateReferralCode, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, missionClaimedKeys, insertMissionClaim, chronicleDoneKeys, chronicleClaimedChapters, insertChronicleClaim, markChronicleDone, isPg } from './db.js';
+import { sql, one, run, tx, forUpdate, generateReferralCode, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, bumpMissionValue, missionClaimedKeys, insertMissionClaim, chronicleDoneKeys, chronicleClaimedChapters, insertChronicleClaim, markChronicleDone, isPg } from './db.js';
 import {
   signToken, cookieOptions, COOKIE_NAME, authRequired, citizenRequired,
   loadCitizen, isValidEmail, isValidUsername, todayStr, publicId,
@@ -15,18 +15,19 @@ import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getT
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
   xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, formatCooldownMs, foodEnergy,
-  energyCapFor, DAILY_MISSIONS, DAILY_CLAIM, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
+  energyCapFor, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   DAILY_PRODUCTION, PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
   breadLimitFor, AUTO_WORK_DURATION_MS,
   SHIFT_MAX_PER_CALL,
   PRICE_BAND, WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
-  MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor,
+  MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor, worldEventEndsDay, worldEventNext,
   DAY_MS, FX_OFFER_TTL_MS, REBEL_COST, REBEL_COST_CAPITAL, REBEL_CAPITAL_NAME, WAR_DURATION_MS,
   ONLINE_WINDOW_MS, onlineStatus, INACTIVE_AFTER_MS,
   ADINPLAY_PROPERTY_ID, AD_REWARD_GOLD, AD_TOKEN_TTL_MS, AD_MIN_INTERVAL_MS,
-  ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_DAILY_CAP, BANNER_VIEW_MS,
+  ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_VIEW_MS, MONETAG_BANNER_ZONE,
+  PREMIUM_GOLD_PER_DAY, PREMIUM_MAX_TOTAL_DAYS, ADS_FREE_MIN_DAYS,
   SHARE_GOLD_PER_CLICK, SHARE_MAX_GOLD_PER_DAY, SHARE_MAX_CLICKS_PER_DAY, SHARE_CODE_CHARS,
 } from './game.js';
 
@@ -495,6 +496,11 @@ export function registerCore(app) {
         [country.id, Date.now(), country.id, Date.now()])
       : [];
     const isPremium = c.premium_until > Date.now();
+    // Bebas iklan (v6.0.10): Premium sisa LEBIH DARI 7 hari (tegas) — tag
+    // Monetag tidak dimuat klien + /api/ads/* ditolak server. premiumDaysLeft
+    // = sisa hari penuh (bulat ke bawah), 0 bila tidak premium.
+    const premiumDaysLeft = isPremium ? Math.max(0, Math.floor((c.premium_until - Date.now()) / DAY_MS)) : 0;
+    const adsFree = (c.premium_until - Date.now()) > ADS_FREE_MIN_DAYS * DAY_MS;
     // Batas energi & biaya latihan yang berlaku SAAT INI (Tahap 4):
     // 100 + 5×(level−1), +20 Premium, +10 Rumah Sakit Lapangan
     // (energyCapFor — satu rumus, dipakai juga eat + tick + regen).
@@ -507,8 +513,12 @@ export function registerCore(app) {
     const budgetTrain = budgetActive(country) === 'train';
     // Event dunia minggu ini (Tahap 6): Wabah Melanda menaikkan biaya
     // latihan +2 emas — ditampilkan di sini supaya sama dengan yang
-    // dibebankan POST /api/train.
-    const worldEvent = worldEventFor(world?.day || 1);
+    // dibebankan POST /api/train. v5.7.5 ("Event Dunia Hidup"): sertakan
+    // hari berakhirnya event + event minggu berikutnya, supaya dashboard
+    // bisa menampilkan bilah progres minggu + hitung mundur + pratinjau
+    // (server yang mempublikasikan momen berakhir, klien tinggal hitung).
+    const worldDay = world?.day || 1;
+    const worldEvent = { ...worldEventFor(worldDay), endsDay: worldEventEndsDay(worldDay), next: worldEventNext(worldDay) };
     const trainCosts = {};
     for (const [key, col] of [['strength', 'attr_str'], ['strategy', 'attr_edu'], ['charisma', 'attr_eco']]) {
       const base = trainCost(c[col]);
@@ -575,6 +585,10 @@ export function registerCore(app) {
       // Parlemen: status buka + tanggal buka (untuk countdown di HUD).
       parliamentOpen: Date.now() >= parliamentOpensAt,
       parliamentOpensAt,
+      // Bebas iklan (v6.0.10): klien memakai ini untuk tidak memuat tag
+      // Monetag + menampilkan state bebas-iklan di #/ads.
+      adsFree,
+      premiumDaysLeft,
       party, job,
       unread: Number(unread.n) + Number(unreadAnn.n), unreadDm: Number(unreadDm.n),
       world, population: Number(population.n), onlineCount: await countOnline(),
@@ -587,7 +601,7 @@ export function registerCore(app) {
       // sumber halaman di semua integrasi AdSense).
       ads: {
         enabled: ADINPLAY_PROPERTY_ID !== '', propertyId: ADINPLAY_PROPERTY_ID, rewardGold: AD_REWARD_GOLD,
-        banner: { enabled: ADSENSE_BANNER_SLOT !== '', slot: ADSENSE_BANNER_SLOT, rewardGold: BANNER_REWARD_GOLD, dailyCap: BANNER_DAILY_CAP, viewMs: BANNER_VIEW_MS },
+        banner: { enabled: ADSENSE_BANNER_SLOT !== '' || MONETAG_BANNER_ZONE !== '', slot: ADSENSE_BANNER_SLOT, provider: ADSENSE_BANNER_SLOT !== '' ? 'adsense' : 'monetag', monetagZone: MONETAG_BANNER_ZONE, rewardGold: BANNER_REWARD_GOLD, viewMs: BANNER_VIEW_MS },
       },
       // Kerja otomatis 24 jam (v4.5.0): status untuk toggle di halaman
       // Pekerjaan — aktif/mati, akhir masa aktif, jumlah shift otomatis,
@@ -604,6 +618,11 @@ export function registerCore(app) {
 
   app.post('/api/claim', authRequired, citizenRequired, r(async (req, res) => {
     const today = todayStr();
+    // Streak klaim harian (v6.0.0, Squad D): klaim kemarin (UTC) → streak
+    // +1; bolong sehari → reset ke 1. Hadiah emas naik hari 1–7
+    // (claimStreakGold: 5→11 emas), mentok hari ke-7. Bonus anggaran/
+    // ideologi (+2) tetap di atasnya seperti sebelumnya.
+    const yesterday = todayStr(new Date(Date.now() - 86400000));
     // Atomik: kunci baris warga + UPDATE bersyarat (last_claim_date <> hari
     // ini) + cek changes — dua request paralel, hanya satu yang berhasil.
     // Anggaran pasokan (Tahap 5): bila anggaran 'claim' sedang berlaku,
@@ -616,16 +635,28 @@ export function registerCore(app) {
       const budgetBonus = budgetActive(country) === 'claim' ? 2 : 0;
       const ideologyBonus = ideologyDef(country?.ideology).claimBonus;
       const bonus = Math.max(budgetBonus, ideologyBonus);
-      const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ? WHERE id = ? AND last_claim_date <> ?', [DAILY_CLAIM.gold + bonus, DAILY_CLAIM.usd, today, req.citizen.id, today]);
+      const streak = row.last_claim_date === yesterday ? (row.claim_streak || 0) + 1 : 1;
+      const streakGold = claimStreakGold(streak);
+      const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ?, claim_streak = ? WHERE id = ? AND last_claim_date <> ?', [streakGold + bonus, DAILY_CLAIM.usd, today, streak, req.citizen.id, today]);
       if (!upd.changes) throw Object.assign(new Error('Pasokan hari ini sudah diambil. Kembali besok.'), { status: 400 });
-      return { row, bonus };
+      return { row, bonus, streak, streakGold };
     });
     await addXp(locked.row, DAILY_CLAIM.xp);
     await chronicleDone(locked.row, 'claim');
-    res.json({ ok: true, reward: { gold: DAILY_CLAIM.gold + locked.bonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0 });
+    res.json({ ok: true, reward: { gold: locked.streakGold + locked.bonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0, claimStreak: locked.streak, streakDay: Math.min(7, locked.streak) });
   }));
 
   // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
+  // Bebas iklan (v6.0.10): pemain Premium sisa > 7 hari TIDAK mendapat
+  // token maupun hadiah iklan apa pun — server menolak di keempat endpoint
+  // di bawah (video + banner). Klien juga menyembunyikan penawaran iklan
+  // (#/ads tampil state bebas-iklan) + tidak memuat tag Monetag; penolakan
+  // server ini yang mengikat (klien bisa dipalsukan dari console).
+  // req.citizen.premium_until tersedia via loadCitizen (join users).
+  function adsFreeFor(c) { return (c?.premium_until || 0) - Date.now() > ADS_FREE_MIN_DAYS * DAY_MS; }
+  function rejectAdsFree(res) {
+    return res.status(403).json({ error: 'Kamu bebas iklan — Premiummu masih lebih dari 7 hari, jadi tidak ada hadiah iklan untukmu.' });
+  }
   // Alur: klien minta token tontonan (POST /api/ads/start) → video AdinPlay
   // diputar → bila selesai (callback AIP_REWARDEDGRANTED), klien panggil
   // POST /api/ads/reward dengan token itu. Hadiah TIDAK PERNAH diberikan
@@ -636,6 +667,7 @@ export function registerCore(app) {
   // Bila AdinPlay belum aktif (property ID kosong), /start menolak 503 —
   // klien menampilkan "segera hadir" dan tidak ada hadiah apa pun.
   app.post('/api/ads/start', authRequired, citizenRequired, r(async (req, res) => {
+    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
     if (!ADINPLAY_PROPERTY_ID) return res.status(503).json({ error: 'Iklan berhadiah belum aktif. Tunggu aktivasi dari admin.' });
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = Date.now() + AD_TOKEN_TTL_MS;
@@ -644,6 +676,7 @@ export function registerCore(app) {
   }));
 
   app.post('/api/ads/reward', authRequired, citizenRequired, r(async (req, res) => {
+    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
     const { token } = req.body || {};
     if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Token tontonan tidak valid.' });
     const now = Date.now();
@@ -670,29 +703,35 @@ export function registerCore(app) {
     res.json({ ok: true, reward: { gold: result.gold } });
   }));
 
-  // ---------- BANNER IKLAN ADSENSE BERHADIAH (v5.3.0) ----------
-  // Alur (meniru token flow video): klien merender slot banner AdSense;
-  // BILA banner terisi iklan (data-ad-status="filled"), klien minta token
+  // ---------- BANNER IKLAN BERHADIAH (v5.3.0 AdSense; v6.0.7 Monetag) ----------
+  // Alur (meniru token flow video): klien merender banner;
+  // BILA banner terisi/terlihat, klien minta token
   // (POST /api/ads/banner/start) → banner harus terlihat minimal
   // BANNER_VIEW_MS (10 detik) → klien panggil POST /api/ads/banner/reward
   // dengan token itu. Hadiah HANYA untuk MELIHAT banner — klik iklan
-  // TIDAK PERNAH dilacak atau diberi hadiah (kebijakan Google tentang
-  // incentivized traffic; akun AdSense yang sama dengan YouTube pemilik).
-  // Batas harian: maks BANNER_DAILY_CAP (10) grant/hari/pemain. Bila slot
-  // AdSense belum dikonfigurasi, /start menolak 503 (pola yang sama dengan
-  // video saat property ID kosong) — klien menampilkan placeholder jujur.
+  // TIDAK PERNAH dilacak atau diberi hadiah.
+  // (v6.0.7) Provider banner: AdSense bila ADSENSE_BANNER_SLOT terisi,
+  // kalau tidak Monetag In-Page Push bila MONETAG_BANNER_ZONE terisi
+  // (tag zona sudah site-wide di <head>). Deteksi "banner terlihat" milik
+  // masing-masing provider di klien (AdSense: data-ad-status="filled";
+  // Monetag: elemen iklan In-Page Push terdeteksi di DOM) — server hanya
+  // menegakkan token + 10 detik + jeda 30 detik antar grant.
+  // (29 Nov 2026, perintah pemilik) Batas harian banner DIHAPUS — hadiah
+  // +15 emas per tampilan TANPA batas (sama seperti video). Bila tidak
+  // ada provider banner yang aktif, /start menolak 503 — klien
+  // menampilkan placeholder jujur.
   // Token banner TIDAK bisa ditukar hadiah video (cek kind di kedua arah).
   app.post('/api/ads/banner/start', authRequired, citizenRequired, r(async (req, res) => {
-    if (!ADSENSE_BANNER_SLOT) return res.status(503).json({ error: 'Banner iklan belum aktif. Slot AdSense belum dikonfigurasi.' });
+    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
+    if (!ADSENSE_BANNER_SLOT && !MONETAG_BANNER_ZONE) return res.status(503).json({ error: 'Banner iklan belum aktif. Belum ada slot AdSense maupun zona Monetag yang dikonfigurasi.' });
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = Date.now() + AD_TOKEN_TTL_MS;
     await run("INSERT INTO ad_tokens (token, citizen_id, expires_at, used_at, kind) VALUES (?,?,?,NULL,'banner')", [token, req.citizen.id, expiresAt]);
-    const dayStart = Date.parse(todayStr() + 'T00:00:00Z');
-    const today = await one('SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = ? AND granted_at >= ?', [req.citizen.id, 'banner', dayStart]);
-    res.json({ ok: true, token, expiresAt, viewMs: BANNER_VIEW_MS, remainingToday: Math.max(0, BANNER_DAILY_CAP - Number(today?.n || 0)) });
+    res.json({ ok: true, token, expiresAt, viewMs: BANNER_VIEW_MS });
   }));
 
   app.post('/api/ads/banner/reward', authRequired, citizenRequired, r(async (req, res) => {
+    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
     const { token } = req.body || {};
     if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Token banner tidak valid.' });
     const now = Date.now();
@@ -707,22 +746,19 @@ export function registerCore(app) {
       const issuedAt = Number(row.expires_at) - AD_TOKEN_TTL_MS;
       if (now - issuedAt < BANNER_VIEW_MS) throw Object.assign(new Error('Banner belum cukup lama terlihat. Tunggu sebentar lagi.'), { status: 400 });
       // Jeda minimum antar grant (semua jenis iklan): 30 detik sejak grant
-      // terakhir — sama seperti video.
+      // terakhir — sama seperti video. (Batas harian banner dihapus
+      // 29 Nov 2026 atas perintah pemilik: tanpa batas, seperti video.)
       const last = await t.one('SELECT granted_at FROM ad_rewards WHERE citizen_id = ? ORDER BY granted_at DESC LIMIT 1', [req.citizen.id]);
       if (last && now - Number(last.granted_at) < AD_MIN_INTERVAL_MS) throw Object.assign(new Error('Terlalu cepat. Tunggu sebentar sebelum klaim lagi.'), { status: 400 });
-      // Batas harian banner: maks BANNER_DAILY_CAP grant/hari (UTC).
-      const dayStart = Date.parse(todayStr() + 'T00:00:00Z');
-      const today = await t.one('SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = ? AND granted_at >= ?', [req.citizen.id, 'banner', dayStart]);
-      if (Number(today?.n || 0) >= BANNER_DAILY_CAP) throw Object.assign(new Error(`Batas harian banner tercapai (${BANNER_DAILY_CAP}×/hari). Kembali besok.`), { status: 400 });
       // Tandai token terpakai + beri emas + catat audit — atomik (pola yang
       // sama dengan reward video: UPDATE bersyarat + cek changes).
       const upd = await t.run('UPDATE ad_tokens SET used_at = ? WHERE token = ? AND used_at IS NULL', [now, token]);
       if (!upd.changes) throw Object.assign(new Error('Token sudah dipakai.'), { status: 400 });
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [BANNER_REWARD_GOLD, req.citizen.id]);
       await t.run("INSERT INTO ad_rewards (citizen_id, gold, granted_at, kind) VALUES (?,?,?,'banner')", [req.citizen.id, BANNER_REWARD_GOLD, now]);
-      return { gold: BANNER_REWARD_GOLD, remainingToday: BANNER_DAILY_CAP - Number(today?.n || 0) - 1 };
+      return { gold: BANNER_REWARD_GOLD };
     });
-    res.json({ ok: true, reward: { gold: result.gold }, remainingToday: result.remainingToday });
+    res.json({ ok: true, reward: { gold: result.gold } });
   }));
 
   // ---------- LINK SHARE HARIAN (v4.6.0, perintah pemilik 28 Nov 2026) ----------
@@ -870,6 +906,8 @@ export function registerCore(app) {
     });
     await addXp(done.row, 20);
     await chronicleDone(done.row, 'train');
+    // Misi harian v6.0.0 (Squad D): latihan berhasil +1 progres 'train'.
+    await bumpMissionValue(null, req.citizen.id, 'train');
     const newLevel = done.row[col] + 1;
     // Jeda setelah latihan memakai Pendidikan SETELAH latihan ini (bila
     // yang dilatih adalah Pendidikan, level barunya yang berlaku).
@@ -969,18 +1007,28 @@ export function registerCore(app) {
   }));
 
   // ---------- MISI HARIAN ----------
+  // v6.0.0 (Squad D): tiap hari dunia tampil 4 dari pool 9 misi
+  // (dailyMissionsFor — rotasi deterministik per hari dunia). Progres
+  // 'energy'/'bread' dibaca dari kolom citizens; 'chat' + 6 misi baru
+  // (shift/trade/train/travel/read/vote) dari mission_progress — diisi
+  // event handler masing-masing (bumpMissionValue) dan direset tick harian.
+  async function missionProgressFor(t, c, key) {
+    if (key === 'energy') return c.energy_spent_today || 0;
+    if (key === 'bread') return c.bread_today || 0;
+    return missionValue(t, c.id, key);
+  }
   app.get('/api/missions', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
-    // (Tahap 7) Progres 'chat' + daftar klaim dibaca dari tabel relasional;
-    // 'energy'/'bread' dibaca dari kolom citizens (sumber kebenarannya).
-    const chat = await missionValue(null, c.id, 'chat');
+    const worldDay = await getWorldDay();
+    const todays = dailyMissionsFor(worldDay);
     const claimed = await missionClaimedKeys(null, c.id);
     res.json({
-      missions: DAILY_MISSIONS.map((d) => ({
+      worldDay,
+      missions: await Promise.all(todays.map(async (d) => ({
         ...d,
-        progress: d.key === 'energy' ? (c.energy_spent_today || 0) : d.key === 'bread' ? (c.bread_today || 0) : chat,
+        progress: await missionProgressFor(null, c, d.key),
         claimed: claimed.includes(d.key),
-      })),
+      }))),
     });
   }));
 
@@ -988,11 +1036,12 @@ export function registerCore(app) {
     const { key } = req.body || {};
     const d = DAILY_MISSIONS.find((x) => x.key === key);
     if (!d) return res.status(400).json({ error: 'Misi tidak dikenal.' });
+    const todays = dailyMissionsFor(await getWorldDay());
+    if (!todays.some((x) => x.key === key)) return res.status(400).json({ error: 'Misi ini bukan misi hari ini.' });
     // Atomik: kunci baris warga, baca progres segar, klaim sekali saja.
     await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
-      const chat = await missionValue(t, c.id, 'chat');
-      const progress = key === 'energy' ? (c.energy_spent_today || 0) : key === 'bread' ? (c.bread_today || 0) : chat;
+      const progress = await missionProgressFor(t, c, key);
       if (progress < d.target) throw Object.assign(new Error('Misi belum selesai.'), { status: 400 });
       const claimed = await missionClaimedKeys(t, c.id);
       if (claimed.includes(key)) throw Object.assign(new Error('Hadiah misi ini sudah diklaim.'), { status: 400 });
@@ -1074,17 +1123,34 @@ export function registerCore(app) {
   }));
 
   // ---------- PENCAPAIAN ----------
+  // v6.0.0 (Squad D): 3 medali butuh agregat, bukan kolom warga — dihitung
+  // di sini (media_mogul = total views artikel; party_founder = pernah
+  // memimpin partai; diplomat = jumlah voting pemilu/UU/anggaran).
+  async function achievementProgressFor(c, key) {
+    if (key === 'media_mogul') {
+      const row = await one('SELECT COALESCE(SUM(views),0) AS n FROM articles WHERE author_id = ?', [c.id]);
+      return Number(row?.n || 0);
+    }
+    if (key === 'party_founder') {
+      const row = await one('SELECT 1 AS x FROM parties WHERE leader_id = ? LIMIT 1', [c.id]);
+      return row ? 1 : 0;
+    }
+    if (key === 'diplomat') {
+      const row = await one('SELECT (SELECT COUNT(*) FROM election_votes WHERE citizen_id = ?) + (SELECT COUNT(*) FROM law_votes WHERE citizen_id = ?) + (SELECT COUNT(*) FROM budget_votes WHERE citizen_id = ?) AS n', [c.id, c.id, c.id]);
+      return Number(row?.n || 0);
+    }
+    return achievementProgress(c, key);
+  }
   app.get('/api/achievements', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
     const claimed = await sql('SELECT akey FROM achievements WHERE citizen_id = ? AND claimed = 1', [c.id]);
     const claimedSet = new Set(claimed.map((x) => x.akey));
+    const list = await Promise.all(ACHIEVEMENTS.map(async (a) => {
+      const progress = await achievementProgressFor(c, a.key);
+      return { ...a, progress, claimed: claimedSet.has(a.key), ready: progress >= a.target && !claimedSet.has(a.key) };
+    }));
     res.json({
-      achievements: ACHIEVEMENTS.map((a) => ({
-        ...a,
-        progress: achievementProgress(c, a.key),
-        claimed: claimedSet.has(a.key),
-        ready: achievementProgress(c, a.key) >= a.target && !claimedSet.has(a.key),
-      })),
+      achievements: list,
       totalGold: ACHIEVEMENTS.reduce((s, a) => s + a.reward, 0),
     });
   }));
@@ -1097,12 +1163,57 @@ export function registerCore(app) {
     // — dua klaim paralel hanya satu yang mengembalikan baris (changes=1).
     await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
-      if (achievementProgress(c, key) < a.target) throw Object.assign(new Error('Pencapaian belum tercapai.'), { status: 400 });
+      if ((await achievementProgressFor(c, key)) < a.target) throw Object.assign(new Error('Pencapaian belum tercapai.'), { status: 400 });
       const ins = await t.run('INSERT INTO achievements (citizen_id, akey, claimed) VALUES (?,?,1) ON CONFLICT (citizen_id, akey) DO NOTHING RETURNING citizen_id', [c.id, key]);
       if (!ins.changes) throw Object.assign(new Error('Hadiah sudah diklaim.'), { status: 400 });
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [a.reward, c.id]);
     });
     res.json({ ok: true, reward: a.reward });
+  }));
+
+  // ---------- SELAMA KAMU PERGI + SENSUS DUNIA (v6.0.0, Squad D) ----------
+  // GET /api/away?since=<epoch ms>: agregasi read-only sejak kunjungan
+  // terakhir klien (localStorage `parlementer_last_visit`, dikirim klien;
+  // tanpa `since` = 24 jam terakhir). Tanpa migrasi — membaca notifikasi,
+  // DM, penjualan pasar, perang, dan pemilu yang sudah tercatat.
+  // GET /api/census: ranking dari data yang ada (terkaya, terkuat, paling
+  // aktif koran, paling banyak begadang, paling rajin kerja, paling banyak
+  // dagang) — kompetisi tanpa combat, hampir tanpa biaya.
+  app.get('/api/away', authRequired, citizenRequired, r(async (req, res) => {
+    const c = req.citizen;
+    const since = Math.max(0, Number(req.query.since) || (Date.now() - 86400000));
+    const notifs = await sql('SELECT id, category, title, content, created_at FROM notifications WHERE citizen_id = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 20', [c.id, since]);
+    const unread = await one('SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND is_read = 0', [c.id]);
+    const dms = await sql('SELECT d.id, d.content, d.created_at, u.username AS from_name FROM dms d JOIN citizens dc ON dc.id = d.from_id JOIN users u ON u.id = dc.user_id WHERE d.to_id = ? AND d.created_at >= ? ORDER BY d.created_at DESC LIMIT 10', [c.id, since]);
+    const sales = await one('SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS total FROM market_tx WHERE seller_id = ? AND created_at >= ?', [c.id, since]);
+    const myCountry = await getMyCountry({ one }, c);
+    const wars = myCountry ? await sql("SELECT id, status, created_at FROM wars WHERE (attacker_country_id = ? OR defender_country_id = ?) AND created_at >= ? ORDER BY created_at DESC LIMIT 5", [myCountry.id, myCountry.id, since]) : [];
+    const elections = await sql('SELECT id, status, created_at FROM elections WHERE created_at >= ? ORDER BY created_at DESC LIMIT 5', [since]);
+    const mentions = await sql("SELECT cm.id, cm.content, cm.created_at, u.username AS from_name FROM chat_messages cm JOIN citizens cc ON cc.id = cm.citizen_id JOIN users u ON u.id = cc.user_id WHERE cm.content LIKE ? AND cm.created_at >= ? AND cm.citizen_id <> ? ORDER BY cm.created_at DESC LIMIT 10", [`%${c.username || ''}%`, since, c.id]);
+    res.json({
+      since,
+      unreadNotifications: Number(unread?.n || 0),
+      notifications: notifs,
+      dms,
+      sales: { count: Number(sales?.n || 0), total: Number(sales?.total || 0) },
+      wars, elections, mentions,
+    });
+  }));
+
+  app.get('/api/census', authRequired, citizenRequired, r(async (req, res) => {
+    const top = async (q, limit = 5) => sql(q, [limit]);
+    const richest = await top(`SELECT u.username, c.gold, c.usd, c.level FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.gold + c.usd / 18300 DESC LIMIT ?`);
+    const strongest = await top(`SELECT u.username, c.attr_str, c.level, c.total_damage FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.attr_str DESC, c.total_damage DESC LIMIT ?`);
+    const press = await top(`SELECT u.username, COALESCE(SUM(a.views),0) AS views, COUNT(a.id) AS articles FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN articles a ON a.author_id = c.id WHERE u.is_banned = 0 GROUP BY c.id, u.username HAVING COUNT(a.id) > 0 ORDER BY views DESC LIMIT ?`);
+    // "Paling banyak begadang": pesan chat jam 00:00–04:59 (waktu server).
+    // Jam dihitung per dialek: SQLite strftime vs Postgres EXTRACT.
+    const nightHour = isPg
+      ? `EXTRACT(HOUR FROM to_timestamp(cm.created_at / 1000)) < 5`
+      : `CAST(strftime('%H', datetime(cm.created_at / 1000, 'unixepoch')) AS INTEGER) < 5`;
+    const nightOwls = await top(`SELECT u.username, COUNT(*) AS n FROM chat_messages cm JOIN citizens c ON c.id = cm.citizen_id JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND ${nightHour} GROUP BY u.username ORDER BY n DESC LIMIT ?`);
+    const workers = await top(`SELECT u.username, c.shifts FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.shifts DESC LIMIT ?`);
+    const traders = await top(`SELECT u.username, c.trades_completed FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 ORDER BY c.trades_completed DESC LIMIT ?`);
+    res.json({ richest, strongest, press, nightOwls, workers, traders });
   }));
 
   // ---------- AKTIVITAS SAYA (Tahap 3, §7) ----------
@@ -1444,7 +1555,8 @@ export function registerCore(app) {
     // XP PROPORSIONAL (tiket #22 LIO, v3.1.0): tiap shift memberi XP
     // sebanding energi yang dipakai — 50 energi -> 10 XP, 1 energi ->
     // minimal 1 XP (tetap nambah, bukan 0). Jam ganda 00:00–01:00 WIB
-    // (tiket #21): XP shift ×2. Tugas Kronik "Kerjakan satu giliran"
+    // (tiket #21): XP shift ×2. Tugas Kronik "Kerjakan satu shift penuh
+    // (100 energi)"
     // TETAP hanya untuk shift PENUH (100 energi) — kalau shift 1 energi
     // ikut menyelesaikannya, itu exploit hadiah Kronik.
     async function rewardShift(spent) {
@@ -1455,6 +1567,9 @@ export function registerCore(app) {
       if (festivalXp) xpGained = Math.round(xpGained * 1.5);
       await addXp(c, xpGained);
       if (spent.full) await chronicleDone(c, 'shift');
+      // Misi harian v6.0.0 (Squad D): tiap giliran kerja yang berhasil
+      // (penuh atau sebagian) +1 progres misi 'shift'.
+      await bumpMissionValue(null, c.id, 'shift');
       return { xpGained, doubleXp: isDoubleXpHour(), festivalXp };
     }
     // Akhiran catatan XP: jam ganda dan/atau festival (keduanya bisa aktif
@@ -2145,6 +2260,9 @@ export function registerCore(app) {
       // Reputasi dagang (Tahap 6): transaksi selesai menambah 1 hitungan
       // untuk pembeli DAN penjual.
       await t.run('UPDATE citizens SET trades_completed = trades_completed + 1 WHERE id IN (?, ?)', [buyer.id, seller.id]);
+      // Misi harian v6.0.0 (Squad D): pembelian berhasil +1 progres 'trade'
+      // untuk pembeli (penjual mendapat progresnya saat pasang penawaran).
+      await bumpMissionValue(t, buyer.id, 'trade');
       // Tahap 4: pola bolak-balik mencurigakan dicatat untuk ditinjau admin.
       await checkWashTrade(t, buyer.id, seller.id, offer.commodity_id);
       return { total, sellerReceives, currency };
@@ -2175,6 +2293,8 @@ export function registerCore(app) {
       return o.id;
     });
     await chronicleDone(req.citizen, 'sell');
+    // Misi harian v6.0.0 (Squad D): pasang penawaran jual +1 progres 'trade'.
+    await bumpMissionValue(null, req.citizen.id, 'trade');
     res.json({ ok: true, offerId });
   }));
 
@@ -2306,6 +2426,10 @@ export function registerCore(app) {
       await t.run('UPDATE citizens SET purchases = purchases + 1 WHERE id = ?', [buyer.id]);
       // Reputasi dagang (Tahap 6): transaksi selesai +1 untuk keduanya.
       await t.run('UPDATE citizens SET trades_completed = trades_completed + 1 WHERE id IN (?, ?)', [buyer.id, seller.id]);
+      // Misi harian v6.0.0 (Squad D): jual ke order beli +1 progres 'trade'
+      // untuk penjual DAN pembeli (transaksi selesai untuk keduanya).
+      await bumpMissionValue(t, seller.id, 'trade');
+      await bumpMissionValue(t, buyer.id, 'trade');
       await checkWashTrade(t, buyer.id, seller.id, order.commodity_id);
       return { total: gross, sellerReceives, currency, filled: order.qty_filled + q, qty: order.qty };
     });
@@ -2577,6 +2701,8 @@ export function registerCore(app) {
       await t.run('UPDATE citizens SET travel_to_region_id = ?, travel_arrives_at = ? WHERE id = ?', [target.id, arrivesAt, locked.id]);
     });
     await chronicleDone(c, 'travel');
+    // Misi harian v6.0.0 (Squad D): perjalanan dimulai +1 progres 'travel'.
+    await bumpMissionValue(null, c.id, 'travel');
     res.json({ ok: true, region: target.name, travelMinutes: minutes, arrivesAt, inTransit: true });
   }));
 
@@ -2729,6 +2855,52 @@ export function registerCore(app) {
     res.json({ packages: SHOP_PACKAGES, premium: SHOP_PREMIUM, perks: PREMIUM_PERKS, waUrl: WA_TOPUP_URL });
   }));
 
+  // ---------- BELI PREMIUM PAKAI EMAS (v6.0.10) ----------
+  // POST /api/shop/premium-gold { days }: harga FLAT 100 emas/hari
+  // (PREMIUM_GOLD_PER_DAY), minimal 1 hari, tanpa diskon. Potong emas +
+  // perpanjang premium (dari max(sekarang, premium_until) + days hari)
+  // dalam SATU transaksi — gagal bila emas kurang, days < 1, atau total
+  // Premium melewati cap 365 hari. Potongan emas memakai UPDATE bersyarat
+  // (gold >= cost) + cek changes supaya dua request paralel tidak bisa
+  // menghabiskan emas yang sama dua kali. Pembelian dicatat di
+  // premium_sales (kind 'gold') untuk kartu admin "Premium Laku Hari Ini".
+  app.post('/api/shop/premium-gold', authRequired, citizenRequired, r(async (req, res) => {
+    const days = Math.floor(Number(req.body?.days) || 0);
+    if (!Number.isSafeInteger(days) || days < 1) return res.status(400).json({ error: 'Jumlah hari harus minimal 1.' });
+    const now = Date.now();
+    const cost = PREMIUM_GOLD_PER_DAY * days;
+    const result = await tx(async (t) => {
+      const row = await t.one(forUpdate('SELECT c.gold, c.user_id, u.premium_until FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?'), [req.citizen.id]);
+      if (!row) throw Object.assign(new Error('Warga tidak ditemukan.'), { status: 404 });
+      if (Number(row.gold) < cost) throw Object.assign(new Error(`Emas tidak cukup — butuh ${cost} emas untuk ${days} hari Premium.`), { status: 400 });
+      const until = Math.max(now, Number(row.premium_until) || 0) + days * DAY_MS;
+      if (until - now > PREMIUM_MAX_TOTAL_DAYS * DAY_MS) throw Object.assign(new Error(`Total Premium maksimal ${PREMIUM_MAX_TOTAL_DAYS} hari — kurangi jumlah harinya.`), { status: 400 });
+      const upd = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [cost, req.citizen.id, cost]);
+      if (!upd.changes) throw Object.assign(new Error('Emas tidak cukup.'), { status: 400 });
+      await t.run('UPDATE users SET premium_until = ? WHERE id = ?', [until, row.user_id]);
+      await t.run("INSERT INTO premium_sales (user_id, days, gold_paid, kind, created_at) VALUES (?,?,?, 'gold', ?)", [row.user_id, days, cost, now]);
+      return { until };
+    });
+    res.json({ ok: true, days, goldPaid: cost, premium_until: result.until });
+  }));
+
+  // ---------- KESEHATAN API (v5.7.14, inovasi backend Lane 1) ----------
+  // Endpoint publik tanpa login — dipakai monitoring/uptime check (VPS,
+  // status page) untuk memastikan server + database hidup tanpa harus
+  // login atau memuat halaman game. Pola "ping" ala API NationStates
+  // (shard `ping`: 1 bila API hidup) + endpoint status publik ala Torn:
+  // hanya-baca, tanpa data pemain, tanpa secret, tanpa efek samping.
+  // Bila DB tidak merespons → 503 agar monitor langsung tahu server
+  // tidak sehat (bukan 200 palsu). Dikecualikan dari penjaga banned di
+  // src/app.js (sama seperti /api/world) supaya selalu menjawab.
+  app.get('/api/health', r(async (req, res) => {
+    let dbOk = false;
+    try { const row = await one('SELECT 1 AS ok'); dbOk = Number(row?.ok) === 1; } catch {}
+    const body = { ok: dbOk, version: VERSION, uptimeSeconds: Math.floor(process.uptime()), db: dbOk ? 'ok' : 'error' };
+    if (!dbOk) return res.status(503).json(body);
+    res.json(body);
+  }));
+
   // Cache /api/world 30 detik (Tahap 5 — lag): isinya (hari, populasi,
   // jumlah wilayah, jumlah online) berubah lambat — populasi hanya berubah
   // saat ada pendaftaran/perjalanan, dan angka online ikut ter-cache 30
@@ -2786,8 +2958,9 @@ export function registerCore(app) {
     feed.sort((a, b) => b.at - a.at);
     const lastTrade = lastTx ? { qty: lastTx.qty, commodity: lastTx.commodity, at: lastTx.created_at } : null;
     // Event dunia minggu ini (Tahap 6) — publik, supaya landing + dashboard
-    // bisa menampilkan event yang sedang berlaku tanpa login.
-    worldCache = { version: VERSION, day, population: Number(population.n), regions: Number(regions.n), countries: Number(countries.n), onlineCount, event: worldEventFor(day), regionsOwned: Number(regionsOwned.n), activeFronts: Number(activeFronts.n), warsTotal: Number(warsTotal.n), tx24h: Number(tx24h.n), front, feed: feed.slice(0, 6), lastTrade };
+    // bisa menampilkan event yang sedang berlaku tanpa login. v5.7.5:
+    // sertakan juga hari berakhirnya + event berikutnya (sama seperti /api/me).
+    worldCache = { version: VERSION, day, population: Number(population.n), regions: Number(regions.n), countries: Number(countries.n), onlineCount: await countOnline(), event: { ...worldEventFor(day), endsDay: worldEventEndsDay(day), next: worldEventNext(day) }, regionsOwned: Number(regionsOwned.n), activeFronts: Number(activeFronts.n), warsTotal: Number(warsTotal.n), tx24h: Number(tx24h.n), front, feed: feed.slice(0, 6), lastTrade };
     worldCacheAt = now;
     res.json(worldCache);
   }));

@@ -18,7 +18,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3469;
 const DB_PATH = '/tmp/parlementer-stage6-dom.db';
-const EXPECTED_VERSION = '5.7.22';
+const EXPECTED_VERSION = '6.0.11';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -98,7 +98,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.22', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.11', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     const jarB = makeJar();
@@ -130,6 +130,10 @@ async function main() {
     const dashEvent = document.querySelector('#dash-event');
     check('Dashboard: panel event dunia ada', !!dashEvent, dashEvent?.textContent?.slice(0, 80) || '');
     check(`Dashboard: panel event menyebut "${eventName}"`, !!eventName && (dashEvent?.textContent || '').toLowerCase().includes(eventName.toLowerCase()), dashEvent?.textContent?.slice(0, 80) || '');
+    check('Dashboard: panel event menampilkan progres minggu (Hari ke 1 dari 7)', /Hari ke 1 dari 7/.test(dashEvent?.textContent || ''), dashEvent?.textContent?.slice(0, 200) || '');
+    check('Dashboard: panel event menampilkan hitung mundur ganti event', /berganti dalam 6 hari \(hari 7\)/.test(dashEvent?.textContent || ''), dashEvent?.textContent?.slice(0, 200) || '');
+    check('Dashboard: panel event menampilkan event berikutnya (Festival Rakyat)', (dashEvent?.textContent || '').includes('Berikutnya') && (dashEvent?.textContent || '').includes('Festival Rakyat'), dashEvent?.textContent?.slice(0, 200) || '');
+    check('Dashboard: panel event punya bilah progres (.event-progress)', !!dashEvent?.querySelector('.event-progress'), '');
     const dashMil = document.querySelector('#dash-military');
     check('Dashboard: panel militer ada', !!dashMil, dashMil?.textContent?.slice(0, 80) || '');
     check('Dashboard: panel militer menyebut kekuatan/pasukan', /Kekuatan|Pasukan/.test(dashMil?.textContent || ''));

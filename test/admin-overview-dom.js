@@ -1,12 +1,18 @@
-// Parlementer — tes DOM ringkasan analitik Panel Admin (v5.7.16, Lane 15).
+// Parlementer — tes DOM ringkasan analitik Panel Admin (v6.0.5, Lane 15;
+// v6.0.5: + tren pendaftaran 7 hari — newByDay di API + grafik batang
+// "Pendaftaran 7 hari terakhir" di panel).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) API: GET /api/admin/overview (admin) mengembalikan total pemain,
 //       baru hari ini, banned, premium aktif, total emas/Rupiah beredar,
-//       dan pemain per wilayah yang jumlahnya sama dengan total pemain;
+//       dan pemain per wilayah yang jumlahnya sama dengan total pemain,
+//       plus newByDay: 7 entri harian (termasuk hari ini) yang jumlahnya
+//       sama dengan total pemain;
 //   (2) PANEL ADMIN: halaman #/admin menampilkan panel #admin-overview
-//       dengan 6 kartu KPI (Total Pemain, Baru Hari Ini, Premium Aktif,
-//       Banned, Total Emas Beredar, Total Rupiah Beredar) + grafik batang
-//       "Pemain per wilayah" (17 baris, batang teramai lebar 100%);
+//       dengan 7 kartu KPI (Total Pemain, Baru Hari Ini, Premium Aktif,
+//       Banned, Total Emas Beredar, Total Rupiah Beredar, Premium Laku
+//       Hari Ini — v6.0.7) + grafik batang "Pemain per wilayah" (17 baris,
+//       batang teramai lebar 100%) + grafik "Pendaftaran 7 hari terakhir"
+//       (7 baris, jumlah = total);
 //   (3) NON-ADMIN: warga biasa membuka #/admin tidak melihat ringkasan.
 // Jalankan: flock /tmp/parl-test.lock node test/admin-overview-dom.js
 import { spawn } from 'node:child_process';
@@ -18,8 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-admin-overview-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.22';
-
+const EXPECTED_VERSION = '6.0.11';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -95,8 +100,7 @@ async function main() {
     check('Akun bootstrap menjadi admin', r.data.user.is_admin === true, `is_admin=${r.data.user.is_admin}`);
 
     r = await api(jarADM, '/api/world');
-    check('API /api/world: versi 5.7.22', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
-
+    check('API /api/world: versi 6.0.11', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (1) API overview ---
     r = await api(jarADM, '/api/admin/overview');
     const ov = r.data;
@@ -105,6 +109,7 @@ async function main() {
     check('Overview: total emas 150 (3 × 50 awal)', ov.totalGold === 150, `emas=${ov.totalGold}`);
     check('Overview: total Rupiah >= 0', ov.totalUsd >= 0, `usd=${ov.totalUsd}`);
     check('Overview: 17 wilayah, jumlah pemain per wilayah = 3', Array.isArray(ov.byRegion) && ov.byRegion.length === 17 && ov.byRegion.reduce((s, x) => s + x.players, 0) === 3, `wilayah=${ov.byRegion?.length}`);
+    check('Overview: newByDay 7 hari, jumlah = 3, hari ini = 3', Array.isArray(ov.newByDay) && ov.newByDay.length === 7 && ov.newByDay.reduce((s, x) => s + x.count, 0) === 3 && ov.newByDay[6].count === 3 && ov.newByDay[6].day === ov.day && ov.newByDay.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.day) && Number.isInteger(x.count)), `hari=${ov.newByDay?.length} jumlah=${ov.newByDay?.reduce((s, x) => s + x.count, 0)}`);
 
     // --- (2) DOM panel admin ---
     dom = await bootDom(BASE + '/#/admin', jarADM);
@@ -112,19 +117,26 @@ async function main() {
     const panel = doc.querySelector('#admin-overview');
     check('Panel admin: #admin-overview tampil', !!panel);
     const panelTxt = panel?.textContent || '';
-    for (const label of ['Total Pemain', 'Baru Hari Ini', 'Premium Aktif', 'Banned', 'Total Emas Beredar', 'Total Rupiah Beredar']) {
+    for (const label of ['Total Pemain', 'Baru Hari Ini', 'Premium Aktif', 'Banned', 'Total Emas Beredar', 'Total Rupiah Beredar', 'Premium Laku Hari Ini']) {
       check(`Ringkasan: kartu KPI "${label}" tampil`, panelTxt.includes(label));
     }
     const kpis = panel ? [...panel.querySelectorAll('[data-kpi]')] : [];
-    check('Ringkasan: 6 kartu KPI', kpis.length === 6, `kpi=${kpis.length}`);
+    check('Ringkasan: 7 kartu KPI', kpis.length === 7, `kpi=${kpis.length}`);
     const totalKpi = panel?.querySelector('[data-kpi="total"]');
     check('Ringkasan: Total Pemain bernilai 3', totalKpi && totalKpi.textContent.trim() === '3', totalKpi?.textContent?.trim());
-    const rows = panel ? [...panel.querySelectorAll('.region-bar-row')] : [];
+    const rows = panel ? [...panel.querySelectorAll('#admin-byregion .region-bar-row')] : [];
     check('Ringkasan: 17 baris wilayah tampil', rows.length === 17, `baris=${rows.length}`);
     const widths = rows.map((row) => row.querySelector('.bar > i')?.style?.width || '');
     check('Ringkasan: batang wilayah teramai lebar 100%', widths.includes('100%'), widths.join(','));
     const shownSum = rows.reduce((s, row) => s + (Number((row.querySelector('.region-bar-head b')?.textContent || '0').replace(/\D/g, '')) || 0), 0);
     check('Ringkasan: jumlah pemain di batang = 3', shownSum === 3, `jumlah=${shownSum}`);
+    const dayRows = panel ? [...panel.querySelectorAll('#admin-newbyday .region-bar-row')] : [];
+    check('Ringkasan: 7 baris pendaftaran tampil', dayRows.length === 7, `baris=${dayRows.length}`);
+    const daySum = dayRows.reduce((s, row) => s + (Number((row.querySelector('.region-bar-head b')?.textContent || '0').replace(/\D/g, '')) || 0), 0);
+    check('Ringkasan: jumlah pendaftaran 7 hari = 3', daySum === 3, `jumlah=${daySum}`);
+    const lastDayRow = dayRows[6];
+    check('Ringkasan: baris hari ini bernilai 3', lastDayRow && lastDayRow.querySelector('.region-bar-head b')?.textContent.trim() === '3', lastDayRow?.querySelector('.region-bar-head b')?.textContent?.trim());
+    check('Ringkasan: batang hari teramai lebar 100%', dayRows.map((row) => row.querySelector('.bar > i')?.style?.width || '').includes('100%'), dayRows.map((row) => row.querySelector('.bar > i')?.style?.width || '').join(','));
     dom.window.close(); dom = null;
 
     // --- (3) NON-ADMIN tidak melihat ringkasan ---

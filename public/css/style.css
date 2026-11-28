@@ -78,6 +78,17 @@ h2[tabindex="-1"]:focus { outline: none; }
 }
 .skel-h { height: 28px; width: 45%; }
 .skel-p { height: 16px; width: 100%; }
+/* Skeleton dashboard (v5.7.8): placeholder panel dashboard mengikuti bentuk
+   kartu aslinya supaya tidak ada lompatan layout saat data tiba — ubin
+   makanan 96px, ubin peta 52px, kartu inventaris 78px, bar misi 8px.
+   Teks "Memuat…" tetap ada tapi disembunyikan visual (visually-hidden)
+   supaya pembaca layar + tes progresif tetap membacanya. Shimmer sama
+   dengan skeleton halaman (1.2s), mati bila prefers-reduced-motion. */
+.skel-tile { height: 96px; margin: 0; }
+.skel-map { height: 52px; margin: 0; }
+.skel-inv { height: 78px; margin: 0; }
+.skel-bar { height: 8px; margin: 4px 0 10px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @keyframes skel-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
 
@@ -113,6 +124,23 @@ label input, label select, label textarea { margin-top: 6px; text-transform: non
 }
 .btn-danger { background: transparent; color: var(--danger); border: 1px solid #5a2326; border-radius: 8px; padding: 10px 14px; font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: .06em; }
 .btn-sm { padding: 7px 12px; font-size: 13px; }
+
+/* ---------- thumb-zone (v6.0.0, Squad F) ----------
+   Prinsip mobile 2026 (Wandr / Blue Feather / EJAW): target sentuh
+   minimal 44px supaya mudah ditekan jempol; aksi primer penuh lebar +
+   lebih tinggi dan duduk di bawah panelnya. Hanya menaikkan tinggi
+   minimum — tampilan desktop tidak berubah kecuali tombol yang memang
+   di bawah 44px. HUD sengaja TIDAK disentuh (ui-icons-dom mengunci
+   ukuran ikon HUD 38/36/32px). */
+.btn-gold, .btn-ghost, .btn-danger, .btn-buy { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.btn-sm { min-height: 44px; }
+.btn-text { min-height: 44px; display: inline-flex; align-items: center; }
+.tab { min-height: 44px; }
+.nav-item { min-height: 44px; }
+.food-card { min-height: 64px; }
+.map-tile { min-height: 44px; }
+/* Aksi primer: penuh lebar + lebih tinggi (jempol). */
+#btn-dash-shift, .btn-gold.big { width: 100%; min-height: 52px; font-size: 17px; }
 
 /* ---------- halaman login ---------- */
 .auth-view { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; position: relative; overflow: hidden;
@@ -184,6 +212,63 @@ label input, label select, label textarea { margin-top: 6px; text-transform: non
 @media (prefers-reduced-motion: reduce) {
   .hud-pill-gold.gold-bump, .gold-delta { animation: none; }
 }
+
+/* Perayaan naik level (v6.0.9 — poles Lane 13): overlay layar penuh saat
+   level warga naik (lihat celebrateLevelUp di public/js/app.js). Kartu
+   muncul pop-in, angka level besar berdenyut emas, konfeti jatuh dari
+   atas layar (24 potong <i> di .levelup-confetti; warna/bentuk/durasi/
+   jeda diatur siklus nth-child ala purecss.com/examples/confetti —
+   tanpa JS acak, tanpa canvas, tanpa library). Overlay menutup sendiri
+   ~3 detik atau saat diketuk; hormati prefers-reduced-motion (kartu
+   tetap tampil, tanpa pop/konfeti — JS juga tidak membuat potongan). */
+#levelup-overlay { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; background: rgba(4,7,14,.78); cursor: pointer; animation: levelupFade .25s ease; }
+@keyframes levelupFade { from { opacity: 0; } }
+.levelup-card { position: relative; z-index: 1; text-align: center; padding: 28px 34px 22px; margin: 0 16px; background: linear-gradient(180deg, #131c2e, #0a0f1c); border: 1px solid var(--gold); border-radius: 18px; box-shadow: 0 0 40px rgba(217,164,65,.35), 0 18px 50px rgba(0,0,0,.6); animation: levelupPop .45s var(--motion-ease-out); }
+@keyframes levelupPop { 0% { opacity: 0; transform: scale(.7) translateY(14px); } 60% { transform: scale(1.05) translateY(-2px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
+.levelup-title { font-family: 'Oswald', sans-serif; font-size: 26px; letter-spacing: .12em; color: var(--gold-bright); margin: 0; }
+.levelup-num { font-family: 'Oswald', sans-serif; font-size: 64px; line-height: 1.05; font-weight: 700; color: var(--gold-bright); animation: levelupGlow 1.2s ease-in-out infinite; }
+@keyframes levelupGlow { 0%, 100% { text-shadow: 0 0 18px rgba(242,193,78,.35); } 50% { text-shadow: 0 0 32px rgba(242,193,78,.7); } }
+.levelup-sub { color: var(--muted); margin: 6px 0 14px; font-size: 14px; }
+.levelup-confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.levelup-confetti i { position: absolute; top: -16px; display: block; animation: levelupConfettiFall 1.8s linear infinite; }
+/* Warna (siklus 8) + bentuk (siklus 5) + durasi jatuh (siklus 7) +
+   jeda mulai (siklus 11, semua negatif supaya frame pertama sudah
+   penuh — pola purecss.com). */
+.levelup-confetti i:nth-child(8n+1) { background: #f2c14e; }
+.levelup-confetti i:nth-child(8n+2) { background: #14b8a6; }
+.levelup-confetti i:nth-child(8n+3) { background: #ff6b6b; }
+.levelup-confetti i:nth-child(8n+4) { background: #38bdf8; }
+.levelup-confetti i:nth-child(8n+5) { background: #ffd444; }
+.levelup-confetti i:nth-child(8n+6) { background: #c084fc; }
+.levelup-confetti i:nth-child(8n+7) { background: #4ade80; }
+.levelup-confetti i:nth-child(8n) { background: #ff9040; }
+.levelup-confetti i:nth-child(5n+1) { width: 8px; height: 12px; }
+.levelup-confetti i:nth-child(5n+2) { width: 12px; height: 8px; border-radius: 50%; }
+.levelup-confetti i:nth-child(5n+3) { width: 6px; height: 14px; }
+.levelup-confetti i:nth-child(5n+4) { width: 14px; height: 6px; }
+.levelup-confetti i:nth-child(5n) { width: 9px; height: 9px; border-radius: 50%; }
+.levelup-confetti i:nth-child(7n+1) { animation-duration: 1.86s; }
+.levelup-confetti i:nth-child(7n+2) { animation-duration: 1.5s; }
+.levelup-confetti i:nth-child(7n+3) { animation-duration: 2.1s; }
+.levelup-confetti i:nth-child(7n+4) { animation-duration: 1.62s; }
+.levelup-confetti i:nth-child(7n+5) { animation-duration: 2.28s; }
+.levelup-confetti i:nth-child(7n+6) { animation-duration: 1.74s; }
+.levelup-confetti i:nth-child(7n) { animation-duration: 1.98s; }
+.levelup-confetti i:nth-child(11n+1) { animation-delay: -.9s; }
+.levelup-confetti i:nth-child(11n+2) { animation-delay: -.4s; }
+.levelup-confetti i:nth-child(11n+3) { animation-delay: -1.5s; }
+.levelup-confetti i:nth-child(11n+4) { animation-delay: -.2s; }
+.levelup-confetti i:nth-child(11n+5) { animation-delay: -1.1s; }
+.levelup-confetti i:nth-child(11n+6) { animation-delay: -1.9s; }
+.levelup-confetti i:nth-child(11n+7) { animation-delay: -.7s; }
+.levelup-confetti i:nth-child(11n+8) { animation-delay: -2.2s; }
+.levelup-confetti i:nth-child(11n+9) { animation-delay: -1.3s; }
+.levelup-confetti i:nth-child(11n+10) { animation-delay: -.5s; }
+.levelup-confetti i:nth-child(11n) { animation-delay: -1.7s; }
+@keyframes levelupConfettiFall { to { transform: translateY(105vh) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) {
+  #levelup-overlay, .levelup-card, .levelup-num, .levelup-confetti i { animation: none; }
+}
 .hud-actions { display: flex; gap: 6px; flex: none; }
 
 /* ---------- drawer ---------- */
@@ -225,9 +310,9 @@ a.btn-gold { display: inline-block; text-decoration: none; }
   }
   .bottom-nav-item {
     flex: 1; min-width: 0; display: flex; flex-direction: column;
-    align-items: center; gap: 2px; background: transparent; border: none;
+    align-items: center; justify-content: center; gap: 2px; background: transparent; border: none;
     color: var(--muted); font-family: 'Oswald', sans-serif; font-size: 11px;
-    letter-spacing: .04em; text-transform: uppercase; padding: 4px 0;
+    letter-spacing: .04em; text-transform: uppercase; padding: 4px 0; min-height: 48px;
   }
   .bottom-nav-item .bn-ico { font-size: 20px; line-height: 1; color: var(--gold); }
   .bottom-nav-item.active { color: var(--gold-bright); }
@@ -271,6 +356,13 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .starter-progress { margin: 4px 0 8px; }
 .starter-progress > i { transition: width .5s ease; }
 @media (prefers-reduced-motion: reduce) { .starter-progress > i { transition: none; } }.kv { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid #16213a; }
+/* Event dunia hidup (v5.7.5): ikon event berdenyut halus + bilah progres
+   minggu (memakai .bar.gold yang sudah ada). Dihormati
+   prefers-reduced-motion, mengikuti pola animasi lain di file ini. */
+#dash-event .event-icon { display: inline-block; animation: eventPulse 2.4s ease-in-out infinite; }
+#dash-event .event-progress { height: 8px; margin: 10px 0 2px; }
+@keyframes eventPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { #dash-event .event-icon { animation: none; } }
 .kv:last-child { border-bottom: none; }
 .kv .k { color: var(--muted); font-family: 'Oswald', sans-serif; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
 .kv .v { font-weight: 600; text-align: right; }
@@ -396,6 +488,10 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .modal { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .modal-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; width: 100%; max-width: 420px; max-height: calc(100vh - 32px); overflow-y: auto; }
 .modal-card h3 { font-size: 20px; margin-bottom: 4px; }
+/* Tutorial awal (v5.7.13): tombol ✕ — menutup = selesai (sama seperti
+   "Lewati"), supaya pop-up tidak muncul lagi setelah pemain menutupnya. */
+.tutorial-modal .modal-card { position: relative; }
+.tutorial-modal .modal-close { position: absolute; top: 10px; right: 10px; background: #131c2e; border: 1px solid var(--line); color: var(--gold-bright); border-radius: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; line-height: 1; font-size: 16px; cursor: pointer; }
 .modal-sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
 .report-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
 .report-reasons button { background: #0a0f1c; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 10px; font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: .05em; }
@@ -481,6 +577,15 @@ a.btn-gold { display: inline-block; text-decoration: none; }
    terjebak stacking context. Tanpa parallax/animasi berat (ringan di HP). */
 #page-bg { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; background-repeat: no-repeat; pointer-events: none; }
 #page-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.86), rgba(7,11,20,.70) 35%, rgba(7,11,20,.84)); }
+/* v6.0.1 (kedip pindah tab): lapisan crossfade latar halaman. Gambar
+   baru dipasang di #page-bg-next lalu memudar masuk (opacity saja,
+   .35 dtk) di atas latar lama; setelah selesai, gambar dipromosikan ke
+   #page-bg dan lapisan ini disembunyikan lagi. Tanpa ini, ganti
+   backgroundImage langsung = latar berkedip gelap tiap pindah tab
+   (gambar 60–225 KB belum di-cache). */
+#page-bg-next { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; background-repeat: no-repeat; pointer-events: none; opacity: 0; transition: opacity .35s ease; }
+#page-bg-next::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.86), rgba(7,11,20,.70) 35%, rgba(7,11,20,.84)); }
+#page-bg-next.on { opacity: 1; }
 #page { position: relative; }
 /* Banner hero tiap halaman: gambar konteks yang sama, tampil jelas di
    atas (judul + sub di atasnya), sementara #page-bg memberi suasana di
@@ -493,6 +598,11 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .page-hero { box-shadow: none; } }
 .page > * { animation: pageIn var(--motion-hover) ease; }
 @keyframes pageIn { from { opacity: 0; transform: translateY(6px); } }
+/* v6.0.1: animasi masuk halaman hanya di render pertama sesi
+   (route() menambah class 'routed' di #app mulai pindah tab ke-2) —
+   sebelumnya .page > * beranimasi di SETIAP mount, jadi seluruh halaman
+   berkedip/fade-in tiap ganti tab. */
+#app.routed .page > * { animation: none; }
 .modal-card { animation: popIn var(--motion-pop) var(--motion-ease-out); }
 @keyframes popIn { from { opacity: 0; transform: scale(.97); } }
 .btn-gold, .btn-ghost, .btn-danger, .hud-icon, .nav-item, .tab { transition: transform var(--motion-tap) ease, background-color var(--motion-pop) ease, border-color var(--motion-pop) ease, box-shadow var(--motion-pop) ease; }
@@ -512,6 +622,12 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   .page > *, .modal-card, .toast, .auth-view::before { animation: none; }
   .btn-gold, .btn-ghost, .btn-danger, .hud-icon, .nav-item, .tab, .card, .offer-card, .bar > i, .energy-segs i { transition: none; }
+  /* v6.0.1: crossfade latar langsung ganti (tanpa transisi opacity). */
+  #page-bg-next { transition: none; }
+  /* v5.7.5: matikan juga animasi baru (denyut KAMU, rute, modal, perang). */
+  .modal, .map-you-ring, .map-dest-ring, .map-route, .map-tile.mine .mt-dot, .map-war .map-region { animation: none; }
+  #big-map { transition: none; }
+  .page > *:nth-child(2), .page > *:nth-child(3), .page > *:nth-child(n+4) { animation-delay: 0s; }
 }
 
 /* ---------- rombak UI gaya Parlamentum: papan pasar, kartu penawaran,
@@ -775,6 +891,12 @@ button.food-card:disabled { cursor: default; }
 .map-tile.mine { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
 .map-tile .mt-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--teal); margin-right: 3px; vertical-align: 1px; }
 .map-tile .mt-dot.free { background: var(--muted2); }
+/* Titik "kamu di sini" di ubin PETA LANGSUNG ikut berdenyut pelan (v5.7.3). */
+.map-tile.mine .mt-dot { background: var(--gold-bright); animation: map-dot-pulse 2s ease-in-out infinite; }
+@keyframes map-dot-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.5); opacity: .55; }
+}
 
 /* Papan pemimpin: baris peringkat + nama + nilai + bar proporsional. */
 .leader-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #16213a; }
@@ -910,16 +1032,22 @@ body {
 /* Latar gelap seperti referensi; wilayah tanpa negara = kaca abu-abu +
    "?" (aturan warna wilayah, pemilik 27 Nov 2026); wilayah bernegara =
    warna negaranya (inline style dari COUNTRY_COLORS). */
-.big-map-panel { padding: 10px; }
+/* Full-bleed ala World Dominion (v5.7.5): panel peta tanpa krom kartu,
+   menembus padding halaman (14px) sampai tepi konten. */
+.big-map-panel { padding: 0; border: none; background: none; box-shadow: none; margin-left: -14px; margin-right: -14px; }
 .map-zoom { display: flex; gap: 6px; margin-bottom: 8px; }
 .map-zoom .btn-ghost { min-width: 36px; font-size: 16px; }
 .big-map-wrap {
-  overflow: auto;
-  background: radial-gradient(ellipse at 50% 30%, #0d1526 0%, #070b14 70%);
-  border: 1px solid var(--line); border-radius: 12px;
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  background: radial-gradient(ellipse at 50% 30%, #0a0f1c 0%, #04060b 70%);
+  border: 1px solid var(--line); border-left: none; border-right: none; border-radius: 0;
 }
-#big-map { display: block; width: 100%; height: auto; }
-.map-ocean { fill: transparent; }
+.big-map-wrap.map-panning { cursor: grabbing; }
+#big-map { display: block; width: 100%; height: auto; transition: width .45s ease-in-out; } /* zoom halus Lane 4 */
+.map-ocean { fill: #070b14; }
 .map-bg-land { fill: #101a2e; stroke: #1c2a44; stroke-width: 1; }
 .map-sea {
   font-family: 'Oswald', sans-serif; font-size: 11px; font-weight: 600;
@@ -928,10 +1056,11 @@ body {
 }
 .map-region {
   fill: #2a3648; stroke: #0a0f1c; stroke-width: 1.2;
-  cursor: pointer; transition: opacity .15s ease;
+  cursor: pointer; transition: opacity .15s ease, fill .25s ease, stroke .25s ease;
 }
-.map-region-g.free .map-region { fill: rgba(148,163,184,.30); stroke: rgba(203,213,225,.85); }
-.map-region-g.owned .map-region { stroke: rgba(10,15,28,.9); }
+.map-region-g { transition: opacity .3s ease; }
+.map-region-g.free .map-region { fill: rgba(148,163,184,.42); stroke: rgba(255,255,255,.75); }
+.map-region-g.owned .map-region { stroke: rgba(255,255,255,.5); }
 .map-region:hover, .map-region:focus-visible { stroke: var(--gold); stroke-width: 2.5; outline: none; }
 .map-region-g.selected .map-region { stroke: var(--gold); stroke-width: 2.5; filter: drop-shadow(0 0 6px rgba(212,175,55,.55)); }
 .map-region-g.match .map-region { stroke: var(--gold); stroke-width: 2.5; }
@@ -954,6 +1083,18 @@ body {
   paint-order: stroke; stroke: #0a0f1c; stroke-width: 3px;
 }
 .map-you-ring { fill: rgba(212,175,55,.18); stroke: var(--gold); stroke-width: 1.5; }
+/* Cincin denyut penanda KAMU: mengembang + memudar berulang (2 detik),
+   transform-box: fill-box supaya scale berpusat di lingkaran itu sendiri. */
+.map-you-pulse {
+  fill: none; stroke: var(--gold); stroke-width: 1.5;
+  transform-box: fill-box; transform-origin: center;
+  animation: map-you-pulse 2s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes map-you-pulse {
+  0% { transform: scale(1); opacity: .65; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
 .map-you-dot { fill: var(--gold); stroke: #0a0f1c; stroke-width: 1.5; }
 .map-you-label {
   font-family: 'Oswald', sans-serif; font-size: 12px; font-weight: 700;
@@ -964,6 +1105,82 @@ body {
   .map-label { font-size: 10px; }
   .map-country-label { font-size: 12px; }
   .map-q { font-size: 17px; }
+}
+/* Hormati preferensi sistem: matikan semua animasi/transisi peta bila
+   pengguna memilih reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  #big-map, .map-region, .map-region-g { transition: none; }
+  .map-you-pulse, .map-tile.mine .mt-dot { animation: none; }
+  .big-map-wrap { scroll-behavior: auto; }
+}
+
+/* ---------- v5.7.5 — UI fluid + peta imersif ----------
+   Referensi POLA (bukan aset): kamera pan + pinch-zoom ala game strategi
+   mobile (Infestation: kamera bisa pan + zoom, petunjuk arah berdenyut di
+   tepi layar; roguelike touch: drag = pan, cubit = zoom, tap = aksi
+   kontekstual); game feel (Steve Swink: kontrol real-time + ruang
+   simulasi + polish; Celia Hodent: usability + engage-ability). Animasi
+   HANYA transform + opacity demi 60fps di HP lemah (SitePoint/Kirupa:
+   jangan animasikan left/top/width — itu memicu layout tiap frame).
+   Aturan warna wilayah tidak berubah: tanpa negara = kaca abu-abu + "?". */
+#big-map { transition: transform .25s ease; transform-origin: 0 0; will-change: transform; }
+.big-map-wrap.map-panning #big-map { transition: none; }
+.map-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.38) 100%); }
+.big-map-wrap.map-zoomed .map-label { font-size: 13px; }
+.big-map-wrap.map-zoomed .map-q { font-size: 22px; }
+/* Penanda KAMU berdenyut (cincin membesar + memudar, transform saja). */
+.map-you-ring { transform-box: fill-box; transform-origin: center; animation: youPulse 2.2s ease-out infinite; }
+@keyframes youPulse { 0% { transform: scale(1); opacity: .9; } 70% { transform: scale(1.9); opacity: 0; } 100% { transform: scale(1.9); opacity: 0; } }
+/* Rute perjalanan: garis putus-putus berjalan + cincin tujuan berdenyut. */
+.map-route { stroke: var(--gold-bright); stroke-width: 2.5; stroke-dasharray: 7 6; fill: none; opacity: .9; animation: routeMarch 1s linear infinite; pointer-events: none; }
+@keyframes routeMarch { to { stroke-dashoffset: -13; } }
+.map-dest-ring { fill: rgba(45,212,191,.15); stroke: var(--teal); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: youPulse 2.2s ease-out infinite; pointer-events: none; }
+.map-dest-label { font-family: 'Oswald', sans-serif; font-size: 12px; font-weight: 700; fill: var(--teal); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #0a0f1c; stroke-width: 3px; }
+/* Umpan balik tekan di kartu/ubin yang bisa ditekan (tahap 4 hanya tombol). */
+.map-tile, .stat-cell, .inv-card, .food-card { transition: transform .12s ease, border-color .15s ease, box-shadow .15s ease; }
+.map-tile:active, .stat-cell:active, .inv-card:active, .food-card:active { transform: scale(.98); }
+/* Titik "KAMU" di ubin PETA LANGSUNG berdenyut pelan. */
+.map-tile.mine .mt-dot { animation: dotPulse 1.6s ease-in-out infinite; }
+@keyframes dotPulse { 50% { opacity: .3; } }
+/* Modal: overlay memudar (opacity saja), kartu tetap popIn. */
+.modal { animation: modalFade .18s ease; }
+@keyframes modalFade { from { opacity: 0; } }
+/* Halaman masuk berjenjang tipis (panel ke-2/3 menyusul 30/60ms). */
+.page > *:nth-child(2) { animation-delay: .03s; }
+.page > *:nth-child(3) { animation-delay: .06s; }
+.page > *:nth-child(n+4) { animation-delay: .09s; }
+/* Reduced motion untuk animasi v5.7.5 digabung ke blok utama di atas
+   (Tahap 4) — satu blok saja supaya tidak tercecer. */
+
+/* --- World Dominion (referensi Khalid 28 Nov 18:15 WIB, screenshot peta
+   full-bleed): kontrol overlay kanan atas, cari kiri atas, panel Lapisan
+   Peta kiri bawah — semua di atas peta, bukan panel terpisah. --- */
+.map-overlay { position: absolute; z-index: 6; background: rgba(7,11,20,.85); border: 1px solid var(--glass-border); border-radius: 10px; padding: 8px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.map-overlay-tl { top: 10px; left: 10px; }
+.map-overlay-tl input { width: 200px; margin: 0; }
+.map-overlay-tl p { margin: 4px 0 0; }
+.map-overlay-tr { top: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; }
+.map-ctl-row { display: flex; gap: 6px; align-items: center; }
+.map-ctl-row .btn-ghost { min-width: 36px; }
+#map-zoom-slider { width: 120px; accent-color: var(--gold); margin: 0; }
+.map-overlay-bl { bottom: 10px; left: 10px; }
+.map-overlay-bl h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--gold-bright); }
+.map-layers { display: flex; gap: 6px; flex-wrap: wrap; }
+.map-layers button { background: var(--glass-bg); border: 1px solid var(--glass-border); color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
+.map-layers button.active { border-color: var(--gold); color: var(--gold-bright); box-shadow: 0 0 0 1px var(--gold); }
+/* Lapisan: label negara hanya bila Politik aktif; populasi hanya bila
+   Populasi aktif; penanda perang hanya bila Perang aktif. */
+.big-map-wrap:not(.map-layer-politics) .map-country-label { display: none; }
+.map-pop { display: none; font-family: 'Oswald', sans-serif; font-size: 10px; fill: rgba(219,228,238,.75); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #0a0f1c; stroke-width: 3px; }
+.big-map-wrap.map-layer-pop .map-pop { display: block; }
+.map-war-badge { display: none; font-size: 13px; text-anchor: middle; pointer-events: none; }
+.big-map-wrap.map-layer-war .map-war-badge { display: block; }
+.big-map-wrap.map-layer-war .map-war .map-region { stroke: #ef4444; stroke-width: 2.5; animation: warPulse 1.4s ease-in-out infinite; }
+@keyframes warPulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .25; } }
+@media (max-width: 560px) {
+  .map-overlay-tl input { width: 150px; }
+  #map-zoom-slider { width: 90px; }
+  .map-overlay-bl { max-width: 46vw; }
 }
 
 /* ---------- landing page (sebelum login) ---------- */
