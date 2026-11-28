@@ -100,7 +100,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.19', world.version === '5.7.19', `version=${world.version}`);
+    check('API /api/world: versi 5.7.21', world.version === '5.7.21', `version=${world.version}`);
     // --- (1) Fungsi murni: satu sumber kebenaran (Tahap 7) ---
     const g = await import('../src/game.js');
     check('DAY_MS = 86400000 (sehari)', g.DAY_MS === 86400000, `DAY_MS=${g.DAY_MS}`);

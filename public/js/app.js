@@ -2053,6 +2053,7 @@ ROUTES.admin = async (q) => {
   if (q === 'gift-all') return renderAdminGiftAll();
   if (q === 'announcements') return renderAdminAnnouncements();
   if (q === 'flags') return renderAdminFlags();
+  if (q === 'vote-warnings') return renderAdminVoteWarnings();
   if (q === 'share') return renderAdminShare();
   if (q === 'inbox' || (q && q.startsWith('inbox?'))) {
     const params = new URLSearchParams((q.split('?')[1] || ''));
@@ -2082,6 +2083,7 @@ ROUTES.admin = async (q) => {
     <button class="tab" data-goto="#/admin/inbox">📥 Laporan &amp; Saran</button>
     <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
+    <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
   </div>
   <div class="panel" id="admin-overview"><h3>📊 RINGKASAN</h3>
@@ -2151,7 +2153,7 @@ ROUTES.admin = async (q) => {
     </div>
   </div>`).join('') || emptyState('👥', 'Tidak ada pemain', 'Coba kata kunci lain.')}
   <div class="panel"><h3>📋 LOG ADMIN</h3>
-    ${logs.actions.length ? logs.actions.map((a) => `<div class="kv"><span class="k"><b>${esc(a.admin_name)}</b> → ${esc(a.target_name)}<br><small class="muted">${esc(a.action)} · ${esc(a.detail)}</small></span><span class="v small muted">${ago(a.created_at)}</span></div>`).join('')
+    ${logs.actions.length ? logs.actions.map((a) => `<div class="kv"><span class="k"><b>${esc(a.admin_name || 'SISTEM')}</b> → ${esc(a.target_name)}<br><small class="muted">${esc(a.action)} · ${esc(a.detail)}</small></span><span class="v small muted">${ago(a.created_at)}</span></div>`).join('')
       : '<p class="muted">Belum ada aksi admin yang tercatat.</p>'}
   </div>`);
   $('#adm-search').onclick = () => { const v = $('#adm-q').value.trim(); location.hash = v ? '#/admin/' + encodeURIComponent(v) : '#/admin'; };
@@ -2261,6 +2263,23 @@ async function renderAdminAnnouncements() {
     try { await post(`/api/admin/announcements/${b.dataset.annDel}/delete`); toast('Pengumuman dihapus.'); route(); }
     catch (e) { toast(e.message); }
   });
+}
+
+// Deteksi IP voting (v5.7.8): daftar peringatan + ban otomatis dari
+// sistem deteksi voting ganda. Admin meninjau di sini sebelum ban manual.
+async function renderAdminVoteWarnings() {
+  const data = await api('/api/admin/vote-warnings');
+  $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Deteksi IP voting: 2+ akun dari 1 IP yang memberi suara/dukungan yang sama = pelanggaran. Pertama = peringatan (suara tetap dihitung), diulangi = ban otomatis (bisa banding). IP loopback/privat tidak dideteksi.', `
+  <div class="tabs">
+    <button class="tab" data-goto="#/admin">👥 Pemain</button>
+    <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
+    <button class="tab active">🕵️ Deteksi IP</button>
+  </div>
+  <div class="panel"><h3>🕵️ PERINGATAN &amp; BAN VOTING GANDA</h3>
+    ${data.warnings.length ? data.warnings.map((w) => `<div class="kv"><span class="k"><b>${esc(w.username)}</b> <span class="chip">${w.status === 'banned' ? '⛔ BAN' : '⚠️ PERINGATAN'}</span><br><small class="muted">${esc(w.kind)} · ${esc(w.choice)} · pemilu #${w.electionId} · IP ${esc(w.ip)} · ${ago(w.createdAt)}</small></span></div>`).join('')
+      : '<p class="muted">Belum ada pelanggaran voting ganda yang terdeteksi.</p>'}
+  </div>`);
 }
 
 async function renderAdminFlags() {
@@ -4424,7 +4443,7 @@ ROUTES.elections = async () => {
   const myParty = parties.mine || null;
   const isLeader = !!(myParty && myParty.leader_id === ME.citizen.id);
   const countryName = d.country ? esc(d.country.name) : 'Belum bernegara';
-  $('#page').innerHTML = page('PEMILU', 'Warga Level 5 yang sudah 3 hari menjadi warga bisa memilih.', `
+  $('#page').innerHTML = page('PEMILU', 'Semua warga bisa memilih — termasuk Level 1. Voting ganda dari 1 IP kena peringatan, diulangi kena ban.', `
   <div class="panel"><h3>🇮🇩 NEGARAMU — ${countryName.toUpperCase()}</h3>
     ${d.country ? `
     <div class="kv"><span class="k">Sistem</span><span class="v"><span class="chip">${esc(d.country.system.toUpperCase())}</span></span></div>
@@ -4432,7 +4451,7 @@ ROUTES.elections = async () => {
     ${d.country.system === 'parlementer' ? '<p class="muted small">Di sistem Parlementer, presiden dipilih hanya oleh anggota parlemen.</p>' : ''}
     ${['imperial', 'diktator'].includes(d.country.system) ? '<p class="muted small">Sistem ini tidak punya pemilu presiden otomatis — presiden menjabat sampai dimakzulkan.</p>' : ''}` : '<p class="muted">Kamu belum bernegara — tidak ada pemilu untukmu. Dirikan negara atau gabung lewat unifikasi dulu.</p>'}
     <div class="kv"><span class="k">Warga</span><span class="v">${fmt(ME.population)}</span></div>
-    <div class="kv"><span class="k">Hak pilih</span><span class="v ${d.canVote ? 'teal-text' : 'red-text'}">${d.canVote ? 'Kamu bisa memilih ✓' : 'mulai level 5'}</span></div>
+    <div class="kv"><span class="k">Hak pilih</span><span class="v ${d.canVote ? 'teal-text' : 'red-text'}">${d.canVote ? 'Kamu bisa memilih ✓' : 'Semua warga bisa memilih'}</span></div>
     <div class="kv"><span class="k">Parlemen</span><span class="v">60 kursi</span></div>
     <div class="kv"><span class="k">Presiden</span><span class="v">Lihat di halaman Negara</span></div>
   </div>
@@ -4455,7 +4474,7 @@ ROUTES.elections = async () => {
         ${petitions[e.id].regions.map((r) => `<div class="kv"><span class="k">${esc(r.name)}</span><span class="v">${r.count}/5 ${r.met ? '✓' : ''}</span></div>`).join('')}
         ${petitions[e.id].myRegionId ? '<p class="teal-text small">✓ Kamu sudah mendukung petisi ini.</p>'
           : d.canVote ? `<button class="btn-gold btn-sm" data-petition="${e.id}">DUKUNG PEMBUKAAN PEMILU</button>`
-          : '<p class="muted small">Mendukung petisi butuh Level 5 + 3 hari menjadi warga.</p>'}
+          : '<p class="muted small">Semua warga bisa mendukung petisi ini.</p>'}
       </div>` : ''}
       ${e.myVote && e.type === 'parliament' && e.myVote.party_id ? `<p class="teal-text small">✓ Kamu memilih partai: ${esc((e.parties || []).find((pt) => pt.id === e.myVote.party_id)?.name || '')}.</p>` : ''}
       ${e.status === 'open' && e.type === 'president' ? (isLeader ? `

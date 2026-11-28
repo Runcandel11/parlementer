@@ -116,7 +116,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 | Hari dunia | `getWorldDay(t?)` (`db.js`) | semua handler yang butuh event dunia |
 | Jeda latihan | `trainCooldownMs(newLevel, eduLevel)` (`game.js`) | handler latih, `/api/me` |
 | Jendela voting pemilu | `ELECTION_VOTE_MS` (`game.js`) | pemilu, tick |
-| Usia warga minimum untuk memilih | `ELECTION_VOTE_MIN_AGE_MS` (`game.js`) | pemilu (aturan BERBEDA dari jendela voting — jangan digabung) |
+| Usia warga minimum untuk memilih | `ELECTION_VOTE_MIN_AGE_MS` (`game.js`) | DIHAPUS v5.7.20 — semua warga bisa memilih (termasuk Level 1); konstanta pensiun, tidak dipakai server mana pun; anti-curang diganti deteksi IP (lihat §5) |
 | TTL penawaran valas | `FX_OFFER_TTL_MS` (`game.js`) | valas |
 | Biaya pemberontakan | `REBEL_COST` / `REBEL_COST_CAPITAL` (`game.js`) | pemberontakan |
 | Durasi perang | `WAR_DURATION_MS` (`game.js`) | perang |
@@ -872,7 +872,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   besar layar). `prefers-reduced-motion: reduce` mematikan animasi
   (latar kembali datar). Referensi: motion-background skill
   (claudepluginhub.com/skills/iart-ai-motion-design-skills/motion-background).
-  Dicek ambient-bg-dom (11): versi 5.7.18, CSS disajikan, 3 lapis +
+  Dicek ambient-bg-dom (11): versi 5.7.21, CSS disajikan, 3 lapis +
   warna palet, loop mulus, alpha ≤ 0,10, reduced-motion.
 - **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
   middleware `compression` (paket npm `compression` ^1.8.2, threshold
@@ -917,8 +917,65 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   parlemen belum penuh 15/45 + chip Kosong; fungsi murni: kosong semua
   + 31/29 + baris 8+13+17+22) + cek baru e2e [28c] (`partySeats`
   NUSA 40 + MUDA 20 = 60 terisi; merge ke master 28 Nov 2026
+  sebagai v5.7.11).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
+
+- **Hak pilih Level 1 + deteksi IP voting (v5.7.20, perintah pemilik 28 Nov
+  2026 21:36 WIB):** (1) Gerbang voting DIHAPUS — `canVote = true` untuk
+  semua warga termasuk Level 1, tanpa syarat umur akun, untuk vote pemilu
+  (presiden + parlemen) DAN dukung petisi pembuka pemilu. Nominasi calon
+  presiden (hanya kepala partai) TIDAK berubah; presiden sistem
+  Parlementer tetap dipilih MP saja. `ELECTION_VOTE_MIN_AGE_MS`
+  dipertahankan sebagai konstanta pensiun (tidak dipakai server). Subtitle
+  halaman Pemilu + baris "Hak pilih" + fallback petisi diperbarui.
+  (2) **Penangkapan IP:** `req.ip` dari Express `trust proxy: 1`
+  (`src/app.js:28`) — di belakang nginx, `req.ip` = IP asli pemain dari
+  `X-Forwarded-For` (bukan 127.0.0.1). Tanpa ini semua pemain terlihat
+  satu IP dan deteksi akan salah massal. IP disimpan per suara/dukungan
+  (`election_votes.ip`, `election_petitions.ip`, NULL untuk baris lama —
+  baris tanpa IP dilewati deteksi). **Migrasi skema 33→34**
+  `migrateV5714VoteIp` (idempotent, dual-dialek) + tabel baru
+  `vote_ip_warnings`. (3) **Aturan deteksi** (`checkVoteIpFraud`,
+  `src/api-civic.js`, dipanggil SETELAH suara tercatat — suara selalu
+  dihitung, deteksi tidak pernah menggagalkan vote; kegagalan deteksi
+  ditelan supaya vote aman): 2+ akun BERBEDA dari 1 IP publik yang sama
+  yang memberi pilihan yang SAMA (pemilu yang sama + kandidat/partai yang
+  sama, atau petisi yang sama + wilayah yang sama) = sinyal voting ganda.
+  IP loopback/privat/`unknown` dilewati — server tidak bisa membedakan
+  pengguna di baliknya (semua klien tes lokal berbagi 127.0.0.1; di
+  produksi nginx selalu meneruskan IP publik asli). **Semua warga yang
+  terlibat dalam pasangan duplikat diproses** (bukan hanya yang terakhir
+  memilih) supaya akun pertama tidak lolos begitu saja. Pelanggaran
+  PERTAMA per warga = PERINGATAN (notifikasi dalam game + baris
+  `vote_ip_warnings` status `warned` + log `admin_actions`
+  `vote_fraud_warn` oleh `admin_id = 0`/SISTEM). Pelanggaran BERIKUTNYA
+  (di pemilu/petisi lain) = BAN (mesin ban yang sudah ada: `users.is_banned
+  = 1` + `banned_reason` "Voting ganda…", log `vote_fraud_ban`, notifikasi
+  ban; banding tetap bisa lewat `POST /api/appeals` — pemain banned
+  dikecualikan dari middleware penjaga banned untuk jalur banding).
+  Pemain 1 akun TIDAK MUNGKIN terdeteksi (butuh 2+ akun berbeda).
+  **Risiko/false-positive yang diketahui:** satu rumah/kantor/sekolah
+  yang berbagi WiFi = satu IP publik — dua orang serumah yang memilih
+  sama akan sama-sama kena peringatan di pemilu pertama, dan sama-sama
+  kena BAN bila mengulang di pemilu berikutnya; satu-satunya jalan pulih
+  adalah banding (admin meninjau). Ini sesuai perintah pemilik
+  ("1 IP voting yang sama, kena peringatan, lakukan lagi, baru di ban").
+  (4) **Admin:** `GET /api/admin/vote-warnings` (adminOnly, 100 terbaru)
+  + halaman `#/admin/vote-warnings` ("🕵️ Deteksi IP", tab di Panel
+  Admin) — daftar peringatan/ban + IP + pilihan yang diduplikasi, untuk
+  ditinjau sebelum ban manual. `GET /api/admin/actions` memakai
+  `LEFT JOIN users au` supaya log sistem (`admin_id = 0`) tidak hilang
+  dari daftar (dulu `JOIN` biasa menyembunyikannya); client menampilkan
+  `admin_name || 'SISTEM'`. Dicek e2e [46] (Level 1 vote + petisi;
+  IP tersimpan dari XFF; 2 akun 1 IP vote sama → peringatan + suara tetap
+  dihitung + tidak dibanned; IP berbeda → tanpa peringatan; pelanggaran
+  kedua → ban + banding bisa; endpoint admin 6 baris) + pg-verify [35]
+  (migrasi 33→34: kolom `ip` nullable + tabel `vote_ip_warnings` +
+  status default `warned` + idempotensi) + vote-ip-dom.js (Pemilu Level 1
+  di UI + panel admin Deteksi IP).
+- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
+  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   sebagai v5.7.11).
-- **UI fluid + peta imersif v5.7.19 (28 Nov 2026, perintah pemilik 17:58 WIB
+- **UI fluid + peta imersif v5.7.21 (28 Nov 2026, perintah pemilik 17:58 WIB
   "ui nya agak aneh… benerin, cari referensi, poles, semuanya fluid" +
   referensi World Dominion dari pemilik 18:15 WIB):** presentasi saja,
   tanpa perubahan aturan main. **Kamera peta** (`ROUTES.map`): pan +
@@ -969,8 +1026,8 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   tes yang menulis travel langsung ke DB harus memanggil `window.refreshMe()`
   dulu; referensi `svg` lama di tes basi setelah reload halaman.
   **Merge v5.7.19** (28 Nov 2026, agen merge #2B): branch v575-ui-map (fork
-  f9726cd, klaim awal v5.7.5, skema 31) di-merge ke master v5.7.18 menjadi
-  v5.7.19; skema tetap 33 (tanpa migrasi). Konflik 19 file: tes + VERSION
+  f9726cd, klaim awal v5.7.5, skema 31) di-merge ke master v5.7.20 menjadi
+  v5.7.21; skema tetap 33 (tanpa migrasi). Konflik 25 file: tes + VERSION
   ambil master, style.css gabung selector reduced-motion kedua sisi
   (Lane 3 + denyut KAMU/rute), ARSITEKTUR gabung entri ini + Lane 11/3.
   CATATAN: batch ini BELUM pernah dicek visual di browser nyata — parent
