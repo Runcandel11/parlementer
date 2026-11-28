@@ -1480,7 +1480,7 @@ ROUTES.dashboard = async () => {
   </div>`; })()}
   <div class="panel" id="dash-away">
     <div class="panel-head"><h3>👋 SELAMA KAMU PERGI</h3></div>
-    <p class="muted">Memuat…</p>
+    <div role="status" aria-label="Memuat ringkasan kepergian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel skel-p" style="width:90%"></div><div class="skel skel-p" style="width:55%"></div></div>
   </div>
   <div class="panel" id="dash-missions">
     <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
