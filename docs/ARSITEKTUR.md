@@ -544,6 +544,29 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   member → profil, tanda MP, rename via UI, dashboard travel + ticker,
   panel statistik, klik partai di leaderboard, ringkasan kas).
   Tanpa migrasi skema (tetap 33).
+- **Skeleton dashboard v5.7.8 (28 Nov 2026, Lane 3 — Sofia Müller, poles
+  berkelanjutan; antrean Lane 3 kosong):** delapan panel dashboard yang
+  tadinya "Memuat…" polos kini skeleton shimmer mengikuti bentuk kartu
+  aslinya — 5 ubin makanan (`.skel-tile`, 96px), 8 ubin peta (`.skel-map`,
+  52px), 4 sel angka dunia (`.stat-cell` berisi 3 blok `.skel`), kartu
+  wilayah, 3 kartu inventaris (`.skel-inv`, 78px), konvoi, 3 baris misi
+  (`.skel-bar`, 8px), kronik. Teks "Memuat…" tidak hilang: tetap ada di
+  tiap panel sebagai `.visually-hidden` (utilitas baru: absolute 1px +
+  clip) supaya pembaca layar + tes progresif tetap membacanya; 4 panel
+  non-grid memakai `role="status"` + `aria-label`. Shimmer memakai
+  animasi skeleton halaman yang sama (`skel-shimmer` 1.2s), diam bila
+  `prefers-reduced-motion`. Skeleton hilang total begitu data tiba —
+  tile skeleton BUKAN `.food-card`/`.map-tile` jadi tidak pernah dihitung
+  sebagai konten. Satu-satunya "Memuat…" polos yang tersisa adalah panel
+  peta halaman #/map (di luar dashboard, sengaja tidak disentuh batch
+  ini). Referensi (bukan karangan): https://www.frontendhelpers.com/css-skeleton-loader
+  dan https://www.fatcowwebdesign.com/how-to-design-a-skeleton-loading-screen-css-techniques-and-ux-best-practices/.
+  Murni visual — tidak mengubah aturan main. Tanpa migrasi skema (tetap
+  31). Dicek `test/skeleton-dom.js` (51 cek baru: CSS, statis app.js,
+  live tahan-API + lepas-API) + modal-dom 155/155 + backgrounds-dom 53/53.
+  PERHATIAN VERSI: branch ini klaim 5.7.8 dari master v5.7.7, tapi master
+  sudah v5.7.12 saat push (v5.7.8–v5.7.12 sudah terpakai) — parent HARUS
+  menomori ulang saat merge.
 - **Animasi saldo emas v5.7.14 (28 Nov 2026, poles Lane 2 — perintah
   pemilik 18:12 WIB "terus poles game"; antrean Lane 2 kosong, batch
   "perusahaan ikut pindah wilayah" masih BRIEF MENYUSUL):** saat emas
@@ -893,7 +916,9 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   stage7-dom, bottom-nav-dom, ads-dom, offside-dom, topbar-dom, share-dom,
   tutorial-dom, conversion-dom, password-reset-dom, party-dom)
   diverifikasi via GitHub Actions setelah push (aturan baru 28 Nov 2026
-  — full suite pindah dari VM lokal ke Actions).- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
+  — full suite pindah dari VM lokal ke Actions).
+- **Menu Ekonomi + grup Sosial & Politik v5.7.18 (28 Nov 2026, Lane 3 — saran Vincent PL-000038, tiket Meja Bantuan, DITERIMA bos 21:59 WIB):** label menu "Pasar" diganti "Ekonomi" — drawer (grup EKONOMI), bottom nav, judul halaman `#/market` (lokal), tombol panduan "Buka Pasar" → "Buka Ekonomi", petunjuk tutorial `market:`; route `#/market` TETAP, nama dagang "Pasar Global"/"Pasar Lokal" (tab halaman + panel) tetap, tab notifikasi "Pasar" (kategori EKONOMI) tetap. Grup drawer baru "SOSIAL" berisi Pesan (`#/messages`, DM) + Obrolan (`#/chat`), pindahan dari KOMUNITAS (tinggal Pers, Dirikan Koran, Discord); grup "POLITIK" (Partai, Parlemen, Pemilu, Organisasi) sudah ada sejak lama — hanya diverifikasi. Murni navigasi, tanpa perubahan aturan main/harga/pajak, tanpa migrasi skema. Dicek test/economy-tabs-dom.js (20 cek baru: label Ekonomi di drawer + bottom nav, tidak ada label menu "Pasar", isi grup SOSIAL/POLITIK/KOMUNITAS, klik Ekonomi → `#/market` judul "EKONOMI", `#/global` tetap "PASAR GLOBAL") + bottom-nav-dom 29/29 + market-dom 15/15 + skeleton-dom 51/51.
+- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
   setengah lingkaran (hemicycle) ala parliament chart Flourish/ChartLoad:

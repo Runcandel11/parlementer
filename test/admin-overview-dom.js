@@ -1,4 +1,4 @@
-// Parlementer — tes DOM ringkasan analitik Panel Admin (v5.7.16, Lane 15).
+// Parlementer — tes DOM ringkasan analitik Panel Admin (v5.7.18, Lane 15).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) API: GET /api/admin/overview (admin) mengembalikan total pemain,
 //       baru hari ini, banned, premium aktif, total emas/Rupiah beredar,
