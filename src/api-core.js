@@ -10,11 +10,11 @@ import {
   isHeicDataUrl, HEIC_ERROR_MESSAGE,
   requireCredit, creditScoreSettled,
 } from './util.js';
-import { dbRateLimit, checkRateLimit, getRateLimitCount, resetRateLimit } from './rate-limit.js';
+import { dbRateLimit } from './rate-limit.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf } from './api-civic.js';
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
-  xpForLevel, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, formatCooldownMs, foodEnergy,
+  xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, formatCooldownMs, foodEnergy,
   energyCapFor, DAILY_MISSIONS, DAILY_CLAIM, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   DAILY_PRODUCTION, PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
@@ -24,7 +24,7 @@ import {
   PRICE_BAND, WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
   MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor,
   DAY_MS, FX_OFFER_TTL_MS, REBEL_COST, REBEL_COST_CAPITAL, REBEL_CAPITAL_NAME, WAR_DURATION_MS,
-  ONLINE_WINDOW_MS, onlineStatus,
+  ONLINE_WINDOW_MS, onlineStatus, INACTIVE_AFTER_MS,
   ADINPLAY_PROPERTY_ID, AD_REWARD_GOLD, AD_TOKEN_TTL_MS, AD_MIN_INTERVAL_MS,
   ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_DAILY_CAP, BANNER_VIEW_MS,
   SHARE_GOLD_PER_CLICK, SHARE_MAX_GOLD_PER_DAY, SHARE_MAX_CLICKS_PER_DAY, SHARE_CODE_CHARS,
@@ -45,6 +45,15 @@ export function registerCore(app) {
     xp += amount;
     const leveled = [];
     while (xp >= xpForLevel(level)) { xp -= xpForLevel(level); level += 1; leveled.push(level); }
+    // Emas naik level (v5.7.3): 5 × level BARU per level yang dilewati
+    // (Lv2 = 10, Lv3 = 15, ...). Grant atomik dalam UPDATE yang sama
+    // dengan naik level — satu statement, tidak bisa setengah jalan.
+    // Hanya level-up SETELAH batch ini live yang diganjar; level yang
+    // sudah dicapai sebelumnya tidak mendapat apa-apa (tidak ada grant
+    // dari migrasi/skema — db.js hanya mengoreksi XP lama, bukan naik level).
+    const goldBonus = leveled.reduce((s, lv) => s + levelUpGoldFor(lv), 0);
+    if (goldBonus > 0) await run('UPDATE citizens SET level = ?, xp = ?, gold = gold + ? WHERE id = ?', [level, xp, goldBonus, citizen.id]);
+    else await run('UPDATE citizens SET level = ?, xp = ? WHERE id = ?', [level, xp, citizen.id]);
     await run('UPDATE citizens SET level = ?, xp = ? WHERE id = ?', [level, xp, citizen.id]);
     // Kronik 'level5' (v5.7.3): tandai selesai saat warga MENCAPAI level 5 —
     // >= 5, bukan == 5, karena satu addXp bisa melompati beberapa level
@@ -55,7 +64,7 @@ export function registerCore(app) {
     // ada satu pun situs penanda, jadi Babak III stuck 3/4 selamanya.
     if (citizen.level < 5 && level >= 5) await chronicleDone(citizen, 'level5');
     for (const lv of leveled) {
-      await notify(citizen.id, 'SISTEM', 'Naik Level!', `Selamat! Kamu mencapai Level ${lv}.`);
+      await notify(citizen.id, 'SISTEM', 'Naik Level!', `Selamat! Kamu mencapai Level ${lv}. +${levelUpGoldFor(lv)} emas.`);
       if (lv === 5 && citizen.user_id) {
         const u = await one('SELECT referred_by FROM users WHERE id = ?', [citizen.user_id]);
         if (u?.referred_by) {
@@ -341,50 +350,19 @@ export function registerCore(app) {
     res.json({ ok: true, user: { id: result.userId, publicId: publicId(result.userId), email: email.toLowerCase(), username, referralCode: result.myCode } });
   }));
 
-  // Kunci brute-force login (v5.7.4, Lane 14 — Keamanan & Anti-Cheat):
-  // kegagalan login dihitung PER AKUN (email), bukan per IP — penyerang
-  // yang memutar IP tetap terkunci (OWASP Authentication Cheat Sheet:
-  // "count failures against the account, not the source IP address";
-  // NCSC menyarankan 5–10 percobaan; NIST SP 800-63B-4 mematok
-  // langit-langit 100). Batas in-memory 30/menit/IP di app.js tetap jadi
-  // lapis kedua (anti-spraying: satu password ke banyak akun). Hitungan
-  // disimpan di tabel rate_limits (DB-backed) supaya berlaku di semua
-  // instance serverless — batas in-memory saja bisa dilewati dengan
-  // menyebar request ke instance lain. Email tak dikenal TIDAK dihitung
-  // (tidak ada akun yang dilindungi + tidak mengisi tabel dengan kunci
-  // sampah). Pemulihan: tunggu jendela habis, atau alur Lupa Password
-  // (v5.5.0) bila password memang lupa.
-  const LOGIN_FAIL_MAX = 10;
-  const LOGIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
 
   app.post('/api/auth/login', r(async (req, res) => {
     const { email, password } = req.body || {};
     if (!isValidEmail(email) || !password) return res.status(400).json({ error: 'Email dan password wajib diisi.' });
     const user = await one('SELECT * FROM users WHERE email = ?', [email.toLowerCase()]);
     if (!user) return res.status(400).json({ error: 'Email belum terdaftar.' });
-    // Akun sudah terkunci oleh kegagalan beruntun → tolak SEBELUM cek
-    // password (password benar pun ditolak selama jendela kunci berjalan;
-    // kalau tidak, penyerang tinggal menebak sampai batas lalu memakai
-    // password benar dari daftar bocor). Akun banned yang terkunci ikut
-    // tertunda 15 menit sebelum bisa mengajukan banding — trade-off yang
-    // diterima (banding tidak hilang, hanya tertunda).
-    const failKey = 'login-fail:' + email.toLowerCase();
-    const fails = await getRateLimitCount(failKey, LOGIN_FAIL_WINDOW_MS);
-    if (fails >= LOGIN_FAIL_MAX) return res.status(429).json({ error: 'Terlalu banyak percobaan login yang gagal. Coba lagi dalam 15 menit.' });
     // Password dicek DULU (sebelum status banned) agar status ban tidak bisa
     // ditebak tanpa password. Akun banned TETAP diberi sesi login — tapi
     // hanya untuk membuka layar banned + sistem banding; semua API game
     // diblokir middleware penjaga banned (lihat src/app.js). Tanpa sesi ini,
     // pemain yang ke-ban tidak akan pernah bisa mengajukan banding.
     const ok = await verifyPassword(password, user.pass_hash);
-    if (!ok) {
-      // Hanya kegagalan yang dihitung — login sukses tidak menghabiskan kuota.
-      // Gagal catat (DB error) tidak mengubah hasil: tetap 400.
-      try { await checkRateLimit(failKey, LOGIN_FAIL_MAX, LOGIN_FAIL_WINDOW_MS); } catch { /* abaikan */ }
-      return res.status(400).json({ error: 'Password salah.' });
-    }
-    // Login sukses mereset hitungan gagal akun ini.
-    await resetRateLimit(failKey);
+    if (!ok) return res.status(400).json({ error: 'Password salah.' });
     res.cookie(COOKIE_NAME, signToken(user.id, user.token_version || 0), cookieOptions());
     const citizen = await loadCitizen(user.id);
     res.json({
@@ -460,8 +438,24 @@ export function registerCore(app) {
     // arrivesAt/remainingMs dipakai hitung mundur di UI. Bila jam tiba
     // sudah lewat, settleTravel di loadCitizen sudah menyelesaikan
     // kedatangan — penjaga > Date.now() di sini hanya pengaman.
+    // v5.7.3 — dashboard butuh rute + progres: fromRegionName = wilayah
+    // saat ini (region_id BELUM berubah selama travel — baru pindah saat
+    // tiba) dan totalMs = durasi penuh perjalanan, dihitung ulang dari
+    // rumus yang sama seperti saat travel dimulai (travelMinutesFor +
+    // +5 mnt bila event dunia hari ini Badai Besar — POST /api/regions/
+    // travel memakai rumus yang sama). Progres = 1 − remaining/total.
+    // Catatan: bila hari dunia berganti di tengah perjalanan (sangat
+    // jarang — travel hanya hitungan menit), totalMs bisa bergeser 5 mnt
+    // dan progres sedikit meleset; tampilan saja, bukan aturan main.
+    const worldRow = await one('SELECT * FROM world WHERE id = 1');
     const travel = c.travel_to_region_id && c.travel_arrives_at > Date.now()
-      ? { toRegionId: c.travel_to_region_id, toRegionName: (await one('SELECT name FROM regions WHERE id = ?', [c.travel_to_region_id]))?.name || '', arrivesAt: c.travel_arrives_at, remainingMs: Math.max(0, c.travel_arrives_at - Date.now()) }
+      ? await (async () => {
+        const toRegionName = (await one('SELECT name FROM regions WHERE id = ?', [c.travel_to_region_id]))?.name || '';
+        const stormExtra = worldEventFor(worldRow?.day || 1).key === 'badai' ? 5 : 0;
+        const totalMs = Math.max(1, (travelMinutesFor(region?.name, toRegionName) + stormExtra) * 60000);
+        const remainingMs = Math.max(0, c.travel_arrives_at - Date.now());
+        return { toRegionId: c.travel_to_region_id, toRegionName, fromRegionName: region?.name || '', arrivesAt: c.travel_arrives_at, remainingMs, totalMs, progress: Math.min(1, Math.max(0, 1 - remainingMs / totalMs)) };
+      })()
       : null;
     const parliamentOpensAt = await getParliamentOpensAt();
     const party = c.party_id ? await one('SELECT id, name, tag FROM parties WHERE id = ?', [c.party_id]) : null;
@@ -471,7 +465,7 @@ export function registerCore(app) {
     // notifikasi) — kalau tidak, pengumuman baru tidak menyalakan lencana.
     const unreadAnn = await one('SELECT COUNT(*) AS n FROM announcements a WHERE NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = a.id AND r.citizen_id = ?)', [c.id]);
     const unreadDm = await one('SELECT COUNT(*) AS n FROM dms WHERE to_id = ? AND is_read = 0', [c.id]);
-    const world = await one('SELECT * FROM world WHERE id = 1');
+    const world = worldRow;
     const population = await one('SELECT COUNT(*) AS n FROM citizens');
     const activeWars = await sql("SELECT w.*, r.name AS region_name FROM wars w JOIN regions r ON r.id = w.region_id WHERE w.status = 'active' ORDER BY w.created_at DESC");
     // UU yang sedang divoting HANYA dari negaraku (redesain dunia).
@@ -2811,6 +2805,24 @@ export function registerCore(app) {
     const topParties = await sql(`SELECT p.id, p.name, p.tag, COUNT(pm.citizen_id) AS members
       FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id
       GROUP BY p.id, p.name, p.tag ORDER BY members DESC, p.name ASC LIMIT 3`);
+    // (v5.7.3) 10 warga paling aktif + warga lama tidak aktif — HANYA
+    // dari citizens.last_seen_at (tidak ada penghitung sesi/jumlah
+    // login di DB, jadi "paling aktif" didefinisikan sebagai terakhir
+    // terlihat PALING BARU; online = dalam ONLINE_WINDOW_MS, satu
+    // definisi via onlineStatus). Tidak aktif = last_seen_at sudah ≥ 7
+    // hari (INACTIVE_AFTER_MS) atau 0 (belum pernah tercatat). Akun
+    // banned dikecualikan (pola yang sama seperti countOnline).
+    // Definisi ini dicatat di docs/ARSITEKTUR.md.
+    const topOnline = (await sql(`SELECT u.username, c.level, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+      FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND c.last_seen_at > 0
+      ORDER BY c.last_seen_at DESC LIMIT 10`))
+      .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
+    const inactive = (await sql(`SELECT u.username, c.level, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+      FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND (c.last_seen_at = 0 OR c.last_seen_at <= ?)
+      ORDER BY c.last_seen_at ASC LIMIT 10`, [Date.now() - INACTIVE_AFTER_MS]))
+      .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     // Kartu wilayahku (dashboard): skor kota, peringkat, infrastruktur,
     // kapasitas, bonus sumber daya, dukungan pemberontakan aktif.
     const myRegion = await one(`SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
@@ -2852,7 +2864,7 @@ export function registerCore(app) {
         population: Number(population.n), regions: Number(regionsN.n),
         countries: Number(countriesN.n), freeRegions: Number(freeRegions.n),
       },
-      topLevel, topRegions, topParties, fullList,
+      topLevel, topRegions, topParties, topOnline, inactive, fullList,
       myRegion: { ...myRegion, rank: Number(rankRow.n) + 1, warActive: Number(warActive.n) > 0, mySupport: Number(mySupport.n) > 0, countryCitizens: Number(myCountryCitizens.n) },
     });
   }));
