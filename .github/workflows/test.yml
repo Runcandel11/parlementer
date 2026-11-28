@@ -119,7 +119,7 @@ jobs:
           echo "Shard ${{ matrix.shard }} selesai, semua hijau."
 
   misc:
-    name: misc (xp-rollback + ssl)
+    name: misc (xp-rollback + ssl + health)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -134,3 +134,5 @@ jobs:
         run: npm run test:xp-rollback
       - name: ssl-warning
         run: npm run test:ssl
+      - name: health (GET /api/health)
+        run: npm run test:health

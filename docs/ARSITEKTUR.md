@@ -713,7 +713,27 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   stage7-dom, bottom-nav-dom, ads-dom, offside-dom, topbar-dom, share-dom,
   tutorial-dom, conversion-dom, password-reset-dom, party-dom)
   diverifikasi via GitHub Actions setelah push (aturan baru 28 Nov 2026
-  — full suite pindah dari VM lokal ke Actions).- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
+  — full suite pindah dari VM lokal ke Actions).
+- **Endpoint kesehatan API v5.7.14 (28 Nov 2026, inovasi backend Lane 1):**
+  GET /api/health publik tanpa login (src/api-core.js, dikecualikan dari
+  penjaga banned di src/app.js seperti /api/world): menjawab
+  `{ ok, version, uptimeSeconds, db }` — `db: 'ok'` bila `SELECT 1`
+  berhasil, `db: 'error'` + status 503 bila database tidak merespons
+  (monitor langsung tahu server tidak sehat, bukan 200 palsu). Hanya 4
+  kunci — tanpa data pemain, tanpa secret, tanpa efek samping. Dipakai
+  monitoring/uptime check VPS + status page tanpa harus login atau
+  memuat halaman game. Pola "ping" ala API NationStates (shard `ping`)
+  + endpoint status publik ala Torn; referensi riset:
+  https://torn-intel.com/developers (X-API-Version + rate limit publik)
+  dan https://pypi.org/project/AwesomeNations/ (shard API NationStates).
+  Temuan saat riset: ETag/304 untuk /api/world SUDAH ada dari bawaan
+  Express (terverifikasi live: `ETag: W/"..."` + If-None-Match → 304),
+  jadi tidak dibuat ulang. Dicek test/health.js (10 cek: 200 tanpa
+  login, isi + version sama dengan /api/world, hanya 4 kunci,
+  idempotent, POST → 404) + didaftarkan di job misc CI
+  (npm run test:health). Tanpa perubahan aturan main, skema, atau
+  harga. PERHATIAN VERSI: master bergerak ke 5.7.14 (Lane 2) selama
+  run ini — parent menomori ulang saat merge.- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
   setengah lingkaran (hemicycle) ala parliament chart Flourish/ChartLoad:
