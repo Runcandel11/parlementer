@@ -1496,7 +1496,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   400%"). Rumus lama Tahap 7 (−5%/level, maks −50%) sudah dibuang.
   Deskripsi atribut di dashboard harus sesuai efek sebenarnya (Pendidikan
   = "Latihan lebih cepat", Ekonomi = "Gaji shift lebih besar +3%/level").
-- **Pendidikan Kota (v5.7.6):** Pendidikan sebuah wilayah = RATA-RATA
+- **Pendidikan Kota (v5.7.17):** Pendidikan sebuah wilayah = RATA-RATA
   atribut Pendidikan warga yang berdomisili di sana (`home_region_id`),
   disimpan di `regions.education` (bilangan bulat, cap 10 — cap ini hanya
   untuk SKOR kota, BUKAN untuk bonus: bonus kota masuk rumus pengali di

@@ -2203,7 +2203,7 @@ async function main() {
   r = await A.get('/api/press/newspapers/mine');
   check('Koran hasil double-submit tetap ada 1 (bukan 0/2)', (r.data.newspapers || []).some((n) => n.id === paper3), `n=${(r.data.newspapers || []).length}`);
 
-  console.log('\n[25] Jeda latihan (cooldown 2 menit × level atribut baru; v5.7.6: pengali kecepatan tanpa cap)');
+  console.log('\n[25] Jeda latihan (cooldown 2 menit × level atribut baru; v5.7.17: pengali kecepatan tanpa cap)');
   // Pakai A (tanpa daftar baru — pendaftaran di akhir suite kena
   // rate-limit 429): A belum pernah melatih Pendidikan/Ekonomi, jadi
   // keduanya tanpa jeda. Seksi ini terakhir, jadi perubahan emas/XP A
@@ -3132,7 +3132,7 @@ async function main() {
   check('M2 tanpa negara beli global: total 102 emas (fallback 2%)', r.status === 200 && r.data.total === 102 && dbS6.prepare('SELECT gold FROM citizens WHERE id = ?').get(m2Id).gold === 398, `status=${r.status} total=${r.data.total} ${r.data.error || ''}`);
   check('M2 tanpa negara: kas negara TIDAK bertambah (pajak impor tanpa negara)', dbS6.prepare('SELECT treasury FROM country WHERE id = ?').get(nusOId).treasury === treasGoldBefore + 5, `treasury=${dbS6.prepare('SELECT treasury FROM country WHERE id = ?').get(nusOId).treasury}`);
   // --- (d) Pendidikan mempercepat latihan: pengali kecepatan tanpa cap
-  // (v5.7.6 — jeda = dasar / (1 + 0,05×Pendidikan + 0,02×Pendidikan kota)).
+  // (v5.7.17 — jeda = dasar / (1 + 0,05×Pendidikan + 0,02×Pendidikan kota)).
   let regionEduM8 = (await M8.get('/api/me')).data.region?.education ?? 0;
   r = await M8.post('/api/train', { attr: 'edu' });
   check('M8 latih Pendidikan → LV 1, jeda = 2 mnt / pengali (Pendidikan 1 + kota)', r.status === 200 && r.data.level === 1 && r.data.cooldownMs === trainCooldownMs(1, 1, regionEduM8), `status=${r.status} cooldownMs=${r.data.cooldownMs} regionEdu=${regionEduM8} ${r.data.error || ''}`);
