@@ -895,6 +895,57 @@ function showGoldDelta(delta) {
   setTimeout(() => { chip.remove(); pill.classList.remove('gold-bump'); }, 950);
 }
 
+// Perayaan naik level (v6.0.8 — poles Lane 13; referensi: LevelUpModal
+// ala Aether RPG — overlay layar penuh + konfeti saat naik level —
+// deepwiki.com/thanmaydr/aether-rpg/5.3-animations-and-visual-feedback —
+// dan konfeti CSS murni siklus nth-child — purecss.com/examples/confetti).
+// Deteksi di renderHUD (pola yang sama seperti lastGold): level baru
+// HANYA dirayakan bila naik dari nilai sebelumnya; render pertama
+// (lastLevel null) tidak merayakan supaya login biasa tidak memicu
+// overlay. Murni visual: tanpa ubah XP/level/emas, tanpa API baru.
+// Overlay menutup sendiri ~3 detik, atau diketuk / tombol Lanjutkan.
+// Hormati prefers-reduced-motion (kartu tetap tampil, tanpa konfeti
+// dan tanpa animasi pop) dan jangan rayakan saat tab tersembunyi
+// (timer tetap jalan selagi hidden — pemain akan melewatkannya) atau
+// saat akun dibanned. Naik 2+ level sekaligus = satu perayaan dengan
+// level terbaru; perayaan kedua saat overlay masih terbuka hanya
+// memperbarui angka + mengulang timer, bukan menumpuk overlay.
+let lastLevel = null;
+let levelupTimer = null;
+function celebrateLevelUp(level) {
+  if (!level || typeof document === 'undefined') return;
+  if (document.hidden) return;
+  if (ME?.user?.is_banned) return;
+  const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ov = document.getElementById('levelup-overlay');
+  if (ov) {
+    const num = ov.querySelector('.levelup-num');
+    if (num) num.textContent = 'LEVEL ' + level;
+  } else {
+    ov = document.createElement('div');
+    ov.id = 'levelup-overlay';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-label', 'Naik level ' + level);
+    ov.innerHTML = '<div class="levelup-card"><div class="levelup-title">🎉 NAIK LEVEL!</div><div class="levelup-num">LEVEL ' + level + '</div><p class="levelup-sub">Selamat! Pekerjaan dan fitur baru terbuka seiring levelmu naik.</p><button class="btn-gold levelup-btn" type="button">Lanjutkan</button></div>';
+    if (!reduced) {
+      const field = document.createElement('div');
+      field.className = 'levelup-confetti';
+      field.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < 24; i++) {
+        const piece = document.createElement('i');
+        piece.style.left = (2 + i * 4) + '%';
+        field.appendChild(piece);
+      }
+      ov.appendChild(field);
+    }
+    const dismiss = () => { if (levelupTimer) { clearTimeout(levelupTimer); levelupTimer = null; } ov.remove(); };
+    ov.addEventListener('click', dismiss);
+    document.body.appendChild(ov);
+  }
+  if (levelupTimer) clearTimeout(levelupTimer);
+  levelupTimer = setTimeout(() => { const el = document.getElementById('levelup-overlay'); if (el) el.remove(); levelupTimer = null; }, 3000);
+}
+
 function renderHUD() {
   if (!ME) return;
   // Versi game di footer drawer (dari /api/me → konstanta VERSION).
@@ -914,6 +965,10 @@ function renderHUD() {
   // lencana kecil di bawahnya = progres XP. Avatar bulat di kiri (kolom
   // .hud-side): foto profil bila ada, huruf awal bila tidak.
   $('#hud-lv').textContent = c.level;
+  // Perayaan naik level (v6.0.8): rayakan hanya bila level NAIK dari
+  // nilai sebelumnya; render pertama (lastLevel null) hanya mencatat.
+  if (lastLevel !== null && c.level > lastLevel) celebrateLevelUp(c.level);
+  lastLevel = c.level;
   $('#hud-xp').textContent = c.xp + '/' + ME.xpNext;
   const av = $('#hud-avatar');
   if (av) av.innerHTML = avatarHtml(ME.user?.avatar, c.username, 44);

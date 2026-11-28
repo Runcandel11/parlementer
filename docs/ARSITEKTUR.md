@@ -980,6 +980,29 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `login-fail:<email>` di `rate_limits` tiap boot (idempotent, fail-open).
   Batas in-memory 30/menit/IP di `src/app.js` TETAP (lapis lama, bukan
   kunci per akun — bukan yang dicabut).
+- **Perayaan Naik Level v6.0.8 (29 Nov 2026, Lane 13 — Visual & Animasi,
+  Emilia Novak; poles berkelanjutan, antrean kosong):** saat level warga
+  NAIK (terdeteksi di `renderHUD`, pola yang sama seperti `lastGold` —
+  render pertama hanya mencatat, tidak merayakan), overlay layar penuh
+  `#levelup-overlay` muncul: kartu pop-in + angka `LEVEL X` besar
+  berdenyut emas + 24 potong konfeti CSS jatuh dari atas layar
+  (warna/bentuk/durasi/jeda diatur siklus nth-child ala
+  purecss.com/examples/confetti — tanpa JS acak, tanpa canvas, tanpa
+  library; pola overlay + konfeti ala LevelUpModal Aether RPG —
+  deepwiki.com/thanmaydr/aether-rpg/5.3-animations-and-visual-feedback).
+  Overlay menutup sendiri ~3 detik atau saat diketuk / tombol Lanjutkan;
+  perayaan kedua saat overlay masih terbuka hanya memperbarui angka +
+  mengulang timer (tidak menumpuk). Tidak dirayakan saat tab tersembunyi
+  atau akun dibanned. `prefers-reduced-motion`: kartu tetap tampil,
+  tanpa konfeti dan tanpa animasi pop (JS juga tidak membuat potongan).
+  Murni visual: tanpa ubah XP/level/emas, tanpa API baru, tanpa migrasi
+  skema (tetap 38). BUKAN animasi emas — animasi perolehan emas v5.7.5
+  Lane 13 dibatalkan parent 29 Nov 2026 karena duplikat animasi emas
+  Lane 2 yang sudah live sejak v5.7.14. Dicek `test/levelup-dom.js`
+  (baru, 30 cek: naik level sungguhan XP 70 + klaim +40 XP → level 2,
+  24 konfeti, tutup-saat-diketuk, anti-tumpuk, auto-tutup ~3 dtk,
+  tanpa overlay saat level tetap, reduced-motion 0 konfeti) +
+  `gold-delta-dom` 29/29 + `motion-dom` 26/26.
 - **Dilema Harian v6.0.6 (29 Nov 2026, Squad E — ala NationStates):**
   pool statis 14 isu (`DAILY_ISSUES` di `src/game.js`, `issueForDay(day)`
   = rotasi deterministik `(hari-1) % 14`); 1 isu per hari dunia, 2–3
