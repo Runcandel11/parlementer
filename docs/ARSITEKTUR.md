@@ -468,7 +468,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
-- **Peta hidup v5.7.3 (28 Nov 2026, poles berkelanjutan Lane 4 —
+- **Peta hidup (dibangun sebagai v5.7.3, di-merge sebagai v5.7.7, 28 Nov 2026, poles berkelanjutan Lane 4 —
   perintah pemilik 18:12 WIB; antrean Lane 4 kosong):** murni visual,
   tidak mengubah aturan main/data/harga. Referensi: maplibrary.org "9
   Map Animation Techniques" (zoom 300–500ms ease-in-out, pulsing
