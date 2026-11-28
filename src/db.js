@@ -665,6 +665,7 @@ CREATE TABLE IF NOT EXISTS parties (
   tag TEXT NOT NULL,
   ideology TEXT NOT NULL DEFAULT 'Konservatif',
   leader_id INTEGER NOT NULL REFERENCES citizens(id),
+  region_id INTEGER REFERENCES regions(id),
   type TEXT NOT NULL DEFAULT 'open',
   seats INTEGER NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL
@@ -673,6 +674,7 @@ CREATE TABLE IF NOT EXISTS party_members (
   party_id INTEGER NOT NULL REFERENCES parties(id),
   citizen_id INTEGER NOT NULL REFERENCES citizens(id),
   role TEXT NOT NULL DEFAULT 'member',
+  region_id INTEGER REFERENCES regions(id),
   joined_at BIGINT NOT NULL,
   UNIQUE(party_id, citizen_id)
 );
@@ -1422,6 +1424,7 @@ export async function initDb() {
     await migrateV576ChronicleLevel5(t);
     await migrateV5710ParliamentFirstElection(t);
     await migrateV5714VoteIp(t);
+    await migratePartyBranches(t);
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
     // dan rollback, penanda ikut batal — cold start berikutnya mengulang
@@ -1517,7 +1520,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 34;
+const SCHEMA_VERSION = 35;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2412,6 +2415,66 @@ async function migrateV5714VoteIp(t) {
     const pCols = await t.sql('PRAGMA table_info(election_petitions)');
     if (!new Set(pCols.map((c) => c.name)).has('ip')) await t.exec('ALTER TABLE election_petitions ADD COLUMN ip TEXT');
   }
+}
+
+
+// v5.7.25 (skema 34 -> 35) — Partai bercabang per wilayah: wilayah asal partai
+// (parties.region_id) + cabang tempat anggota bergabung
+// (party_members.region_id). Backfill idempotent bermarker (pola
+// wage_rollback_2026_11_28): partai lama ← wilayah ketua saat ini
+// (fallback kewarganegaraan/ home_region_id); anggota lama ← wilayah
+// anggota saat ini (fallback home_region_id). Run ke-2 dilewati lewat
+// penanda — nilai yang sudah terisi tidak pernah diubah (WHERE ... IS NULL).
+// Catatan: backfill memakai wilayah anggota SAAT INI — riwayat gabung tidak
+// tersimpan, jadi anggota lama yang sudah pindah wilayah tercatat di cabang
+// wilayahnya sekarang, bukan wilayah saat ia dulu bergabung.
+const PARTY_BRANCHES_KEY = 'party_branches_2026_11_28';
+
+export async function migratePartyBranches(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('parties', 'region_id', 'INTEGER REFERENCES regions(id)');
+  await addCol('party_members', 'region_id', 'INTEGER REFERENCES regions(id)');
+  const done = await t.one('SELECT value FROM db_meta WHERE key = ?', [PARTY_BRANCHES_KEY]);
+  if (done) {
+    console.log('[migrasi party-branches] sudah pernah jalan — dilewati.');
+    return { skipped: true };
+  }
+  // Backfill per baris (loop JS, BUKAN subquery berkorelasi): pg-mem tidak
+  // bisa resolve `parties.leader_id` di dalam subquery UPDATE (pg-test +
+  // xp-rollback crash "column parties.leader_id does not exist"), sementara
+  // Postgres asli bisa — loop ini jalan di ketiganya (pg-mem, Postgres,
+  // SQLite). Caveat tetap: wilayah diambil dari data warga SAAT INI.
+  let partiesBackfilled = 0;
+  const nullParties = await t.sql('SELECT id, leader_id FROM parties WHERE region_id IS NULL');
+  for (const p of nullParties) {
+    const leader = await t.one('SELECT region_id, home_region_id FROM citizens WHERE id = ?', [p.leader_id]);
+    const r = leader?.region_id ?? leader?.home_region_id;
+    if (r !== null && r !== undefined) {
+      await t.run('UPDATE parties SET region_id = ? WHERE id = ?', [r, p.id]);
+      partiesBackfilled++;
+    }
+  }
+  let membersBackfilled = 0;
+  const nullMembers = await t.sql('SELECT party_id, citizen_id FROM party_members WHERE region_id IS NULL');
+  for (const m of nullMembers) {
+    const c = await t.one('SELECT region_id, home_region_id FROM citizens WHERE id = ?', [m.citizen_id]);
+    const r = c?.region_id ?? c?.home_region_id;
+    if (r !== null && r !== undefined) {
+      await t.run('UPDATE party_members SET region_id = ? WHERE party_id = ? AND citizen_id = ?', [r, m.party_id, m.citizen_id]);
+      membersBackfilled++;
+    }
+  }
+  const summary = { partiesBackfilled, membersBackfilled };
+  await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [PARTY_BRANCHES_KEY, JSON.stringify(summary)]);
+  console.log(`[migrasi party-branches] partai diisi=${summary.partiesBackfilled} anggota diisi=${summary.membersBackfilled}`);
+  return summary;
 }
 
 // Jejak baca chat (v5.4.0): tabel chat_read untuk lencana pesan belum dibaca

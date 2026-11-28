@@ -39,6 +39,7 @@
     "test:map-dom": "node test/map-dom.js",
     "test:credit-dom": "node test/credit-dom.js",
     "test:ticket-dom": "node test/ticket-dom.js",
+    "test:party-branch": "node test/party-branch-dom.js",
     "test:stage6-dom": "node test/stage6-dom.js",
     "test:stage7-dom": "node test/stage7-dom.js",
     "test:bottom-nav": "node test/bottom-nav-dom.js",
