@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '5.7.17';
+export const VERSION = '6.0.0';
 
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
@@ -682,6 +682,23 @@ export function unitUpkeepFor(units) {
 export function unitCountFor(units) {
   return (units || []).reduce((s, u) => s + (u.qty || 0), 0);
 }
+
+// --- Regu Militer (v6.0.0, Squad B "Perang Hidup") ---
+// Regu = kelompok warga yang bertempur bersama di front yang sama.
+// Buat regu: Level 5 + 25 emas (sekali, hangus); gabung/keluar gratis.
+// Bonus "serang bersama": bila ≥3 anggota regu menyerang front yang sama
+// dalam 24 jam, tiap serangan anggota regu di front itu +5% damage
+// (UNIT_SQUAD_BONUS_MULT). Sengaja kecil — pelengkap pengali pasukan
+// (maks ×1,5), bukan penggantinya; dan hanya dihitung dari serangan yang
+// tercatat di war_attacks (tidak bisa diklaim tanpa bertempur).
+export const UNIT_CREATE_MIN_LEVEL = 5;
+export const UNIT_CREATE_COST_GOLD = 25;
+export const UNIT_MAX_MEMBERS = 20;
+export const UNIT_NAME_MIN = 3;
+export const UNIT_NAME_MAX = 30;
+export const UNIT_SQUAD_BONUS_MIN_ATTACKERS = 3;
+export const UNIT_SQUAD_BONUS_MULT = 1.05;
+export const UNIT_SQUAD_BONUS_WINDOW_MS = DAY_MS;
 
 // --- Reputasi dagang (Tahap 6) ---
 // Tiap transaksi pasar yang SELESAI (beli penawaran / jual ke order beli)

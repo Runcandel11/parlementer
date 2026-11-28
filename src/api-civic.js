@@ -1,7 +1,7 @@
 // API kewargaan Parlementer: negara, partai, parlemen, pemilu, perang, pers, chat, DM.
 import { sql, one, run, tx, forUpdate, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, markChronicleDone } from './db.js';
 import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp } from './util.js';
-import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, PARLIAMENT_MAJORITY, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS } from './game.js';
+import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, PARLIAMENT_MAJORITY, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, UNIT_SQUAD_BONUS_MIN_ATTACKERS, UNIT_SQUAD_BONUS_MULT, UNIT_SQUAD_BONUS_WINDOW_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS } from './game.js';
 
 // Ruang chat publik yang selalu ada. Ruang wilayah (region_<id>) bersifat
 // dinamis — divalidasi terpisah di validateRoom (hanya wilayah sendiri).
@@ -35,6 +35,58 @@ export async function militaryUnitsOf(citizenId, t) {
     ? await t.sql('SELECT unit_type, qty FROM military_units WHERE citizen_id = ? AND qty > 0 ORDER BY unit_type', [citizenId])
     : await sql('SELECT unit_type, qty FROM military_units WHERE citizen_id = ? AND qty > 0 ORDER BY unit_type', [citizenId]);
   return rows;
+}
+
+// --- Regu Militer (v6.0.0, Squad B) ---
+// Satu warga = maksimal satu regu (UNIQUE citizen_id di unit_members).
+export async function squadOf(citizenId, t) {
+  const q = t ? t.one : one;
+  const row = await q(
+    `SELECT u.id, u.name, u.leader_id, um.role, um.joined_at FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE um.citizen_id = ?`,
+    [citizenId]);
+  return row || null;
+}
+export async function squadMembers(unitId, t) {
+  const q = t ? t.sql : sql;
+  return q(
+    `SELECT um.citizen_id, um.role, um.joined_at, u.username FROM unit_members um JOIN citizens c ON c.id = um.citizen_id JOIN users u ON u.id = c.user_id WHERE um.unit_id = ? ORDER BY um.joined_at ASC`,
+    [unitId]);
+}
+export async function squadPower(unitId, t) {
+  const members = await squadMembers(unitId, t);
+  let power = 0;
+  for (const m of members) power += await militaryPowerOf(m.citizen_id, t);
+  return power;
+}
+// Bonus "serang bersama" (v6.0.0): ≥3 anggota regu menyerang front yang
+// sama dalam 24 jam (dihitung dari war_attacks — serangan saat ini ikut
+// dihitung, jadi penyerang ke-3 yang memicu ambang sudah mendapat bonus).
+// attackers = yang SUDAH menyerang; attackersWithMe = termasuk penyerang
+// saat ini (dipakai ambang + tampilan "X/3").
+export async function squadAttackBonus(citizenId, warId, t) {
+  const unit = await squadOf(citizenId, t);
+  if (!unit) return { mult: 1, attackers: 0, attackersWithMe: 0, unit: null, active: false };
+  const members = await squadMembers(unit.id, t);
+  const ids = members.map((m) => Number(m.citizen_id));
+  if (!ids.length) return { mult: 1, attackers: 0, attackersWithMe: 0, unit, active: false };
+  const q = t ? t.sql : sql;
+  const since = Date.now() - UNIT_SQUAD_BONUS_WINDOW_MS;
+  const placeholders = ids.map(() => '?').join(',');
+  const rows = await q(
+    `SELECT DISTINCT citizen_id FROM war_attacks WHERE war_id = ? AND created_at >= ? AND citizen_id IN (${placeholders})`,
+    [warId, since, ...ids]);
+  const attacked = new Set(rows.map((r) => Number(r.citizen_id)));
+  const attackersWithMe = attacked.has(Number(citizenId)) ? attacked.size : attacked.size + 1;
+  const active = attackersWithMe >= UNIT_SQUAD_BONUS_MIN_ATTACKERS;
+  return { mult: active ? UNIT_SQUAD_BONUS_MULT : 1, attackers: attacked.size, attackersWithMe, unit, active };
+}
+// Notifikasi ke semua warga SATU negara (kewarganegaraan mengikuti
+// home_region_id → regions.country_id). Dipakai saat negara diserang.
+export async function notifyCountry(countryId, category, title, content = '') {
+  await run(
+    `INSERT INTO notifications (citizen_id, category, title, content, created_at)
+     SELECT c.id, ?, ?, ?, ? FROM citizens c JOIN regions r ON r.id = c.home_region_id WHERE r.country_id = ?`,
+    [category, title, content, Date.now(), countryId]);
 }
 
 // --- Helper bersama Tahap 5 (dipakai juga api-core.js + tick.js) ---
@@ -1475,10 +1527,24 @@ export function registerCivic(app) {
   }));
 
   // ---------- PERANG ----------
+  // Timeline perang (20 terakhir, semua status) + daftar wilayah terjajah
+  // untuk panel Pembebasan (resistance — v6.0.0, Squad B). Tanpa subquery
+  // berkorelasi (pg-mem): hitungan pendukung + dukungan pemanggil dihitung
+  // di JS dari tabel war_support.
   app.get('/api/wars', authRequired, citizenRequired, r(async (req, res) => {
     const wars = await sql(
       `SELECT w.*, r.name AS region_name FROM wars w JOIN regions r ON r.id = w.region_id ORDER BY w.created_at DESC LIMIT 20`);
-    res.json({ wars });
+    const supportRows = await sql('SELECT region_id, COUNT(*) AS n FROM war_support GROUP BY region_id');
+    const supportMap = new Map(supportRows.map((x) => [Number(x.region_id), Number(x.n)]));
+    const mySupport = await sql('SELECT region_id FROM war_support WHERE citizen_id = ?', [req.citizen.id]);
+    const mySet = new Set(mySupport.map((x) => Number(x.region_id)));
+    const occupiedRows = await sql(
+      `SELECT r.id, r.name, r.occupied_by, c.name AS occupier_name FROM regions r LEFT JOIN country c ON c.id = r.occupied_by WHERE r.occupied_by IS NOT NULL ORDER BY r.name`);
+    const occupied = occupiedRows.map((o) => ({
+      id: o.id, name: o.name, occupied_by: o.occupied_by, occupier_name: o.occupier_name,
+      supporters: supportMap.get(Number(o.id)) || 0, needed: 5, i_support: mySet.has(Number(o.id)),
+    }));
+    res.json({ wars, occupied });
   }));
 
   app.get('/api/wars/:id', authRequired, citizenRequired, r(async (req, res) => {
@@ -1493,9 +1559,12 @@ export function registerCivic(app) {
       [war.id]);
     const feed = await sql(
       `SELECT wa.*, u.username FROM war_attacks wa JOIN citizens c ON c.id = wa.citizen_id JOIN users u ON u.id = c.user_id
-       WHERE wa.war_id = ? ORDER BY wa.created_at DESC LIMIT 30`,
+       WHERE wa.war_id = ? ORDER BY wa.created_at DESC LIMIT 20`,
       [war.id]);
     const totals = await one('SELECT COUNT(*) AS attacks, COALESCE(SUM(damage),0) AS damage FROM war_attacks WHERE war_id = ?', [war.id]);
+    // Regu Militer (v6.0.0): status bonus "serang bersama" pemanggil di
+    // front ini — berapa anggota regu yang sudah menyerang 24 jam terakhir.
+    const sq = await squadAttackBonus(req.citizen.id, war.id);
     const atFront = req.citizen.region_id === war.region_id;
     // Bonus Tahap 5 yang sedang berlaku untuk pemanggil (untuk ditampilkan
     // jujur di halaman perang: anggaran perang / mobilisasi / pakta /
@@ -1515,7 +1584,7 @@ export function registerCivic(app) {
       `SELECT cm.name AS ammo, i.tier, i.qty FROM inventory i JOIN commodities cm ON cm.id = i.commodity_id
        WHERE i.citizen_id = ? AND cm.name IN ('Senjata','Drone') ORDER BY cm.name, i.tier ASC`, [req.citizen.id]);
     const me = await one('SELECT energy FROM citizens WHERE id = ?', [req.citizen.id]);
-    res.json({ war, fighters, feed, totals, atFront, myRegion: req.citizen.region_id, bonuses: bonus.labels, militaryPower: myPower, militaryMult: Math.round(milMult * 100) / 100, mobilizationActive: Number(country?.mobilization_until) > Date.now(), budgetWarActive: budgetActive(country) === 'war', myAmmo, myEnergy: me?.energy ?? 0, homeBonus: req.citizen.home_region_id === war.region_id, energyMin: WAR_ATTACK_ENERGY_MIN, energyMax: WAR_ATTACK_ENERGY_MAX });
+    res.json({ war, fighters, feed, totals, atFront, myRegion: req.citizen.region_id, bonuses: bonus.labels, militaryPower: myPower, militaryMult: Math.round(milMult * 100) / 100, mobilizationActive: Number(country?.mobilization_until) > Date.now(), budgetWarActive: budgetActive(country) === 'war', myAmmo, myEnergy: me?.energy ?? 0, homeBonus: req.citizen.home_region_id === war.region_id, energyMin: WAR_ATTACK_ENERGY_MIN, energyMax: WAR_ATTACK_ENERGY_MAX, myUnit: sq.unit ? { id: sq.unit.id, name: sq.unit.name, role: sq.unit.role } : null, squadAttackers24: sq.attackers, squadAttackersWithMe: sq.attackersWithMe, squadBonusActive: sq.active, squadBonusMin: UNIT_SQUAD_BONUS_MIN_ATTACKERS });
   }));
 
   // ---------- PERANG ANTAR-NEGARA (v5.7.0) ----------
@@ -1542,6 +1611,9 @@ export function registerCivic(app) {
     }
     const target = await one('SELECT * FROM country WHERE id = ?', [region.country_id]);
     await notifyAll('PERANG', `Perang dideklarasikan`, `${countryDisplayName(country)} mendeklarasikan perang terhadap ${countryDisplayName(target)} atas wilayah ${region.name}.`);
+    // (v6.0.0) Warga negara yang diserang mendapat notifikasi khusus —
+    // bukan hanya pengumuman umum di atas.
+    if (target?.id) await notifyCountry(target.id, 'PERANG', 'Negaramu diserang!', `${countryDisplayName(country)} mendeklarasikan perang terhadap ${countryDisplayName(target)} atas wilayah ${region.name}. Bertahanlah di garis depan!`);
     res.json({ ok: true, warId });
   }));
 
@@ -1586,6 +1658,11 @@ export function registerCivic(app) {
     const milMult = unitDamageMult(myPower);
     if (myPower > 0) appliedBonuses.push(`Pasukan +${Math.round((milMult - 1) * 100)}%`);
     damage = Math.round(damage * milMult);
+    // Regu Militer (v6.0.0): bonus "serang bersama" +5% bila ≥3 anggota
+    // regu menyerang front yang sama dalam 24 jam (termasuk serangan ini).
+    const sq = await squadAttackBonus(c.id, war.id);
+    if (sq.mult > 1) appliedBonuses.push(`Regu +${Math.round((sq.mult - 1) * 100)}%`);
+    damage = Math.round(damage * sq.mult);
     // Atomik: kunci baris warga, baca amunisi segar di dalam tx, potong
     // energi + amunisi + catat serangan + update skor + progres misi — semua
     // dari nilai yang dikunci (dulu misi dihitung dari objek basi di luar tx).

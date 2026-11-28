@@ -2,7 +2,7 @@
 // Dipanggil otomatis saat ada request (cek tanggal) + interval 10 menit.
 // Aman di Render free (tanpa cron eksternal): tick jalan saat ada yang membuka game.
 import { sql, one, run, getParliamentOpensAt } from './db.js';
-import { declareCountryWar } from './api-civic.js';
+import { declareCountryWar, notifyCountry, countryDisplayName } from './api-civic.js';
 import { fmtRp } from './util.js';
 import { DAILY_PRODUCTION, PRODUCTION_INPUT, MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER } from './game.js';
 
@@ -375,6 +375,11 @@ export async function runDailyTick() {
       try {
         await declareCountryWar({ one, sql, run }, country, region);
         await notify(m.proposer_id, 'PERANG', 'Mosi perang lolos', `Parlemen menyetujui perang atas ${region?.name || 'wilayah target'} — perang antar-negara dimulai.`);
+        // (v6.0.0) Perang dideklarasikan lewat mosi — beri tahu semua warga
+        // + khusus warga negara yang diserang.
+        const targetCountry = region?.country_id ? await one('SELECT * FROM country WHERE id = ?', [region.country_id]) : null;
+        await notifyAll('PERANG', 'Perang dideklarasikan', `${countryDisplayName(country)} mendeklarasikan perang terhadap ${countryDisplayName(targetCountry)} atas wilayah ${region?.name || 'wilayah target'}.`);
+        if (targetCountry?.id) await notifyCountry(targetCountry.id, 'PERANG', 'Negaramu diserang!', `${countryDisplayName(country)} mendeklarasikan perang terhadap ${countryDisplayName(targetCountry)} atas wilayah ${region?.name || 'wilayah target'}. Bertahanlah di garis depan!`);
       } catch (e) {
         await notify(m.proposer_id, 'PERANG', 'Mosi perang lolos, perang batal', `Parlemen menyetujui perang atas ${region?.name || 'wilayah target'}, tetapi targetnya sudah tidak sah saat penutupan (${e.message}) — perang tidak dideklarasikan.`);
       }

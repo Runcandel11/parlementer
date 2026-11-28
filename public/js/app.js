@@ -4136,17 +4136,46 @@ ROUTES.elections = async () => {
 };
 
 // ---------- PERANG ----------
+// ---------- PERANG (v6.0.0, Squad B) ----------
+// Timeline perang yang bisa dibaca semua orang: semua perang (aktif +
+// berakhir), terbaru dulu, dengan jenis + hasil + tanggal. Dipakai
+// halaman #/war dan #/war-world.
+const WAR_KIND_LABEL = { rebellion: 'Pemberontakan', liberation: 'Pembebasan', country_war: 'Perang Antar-Negara' };
+function warTimelineHtml(wars) {
+  const list = wars || [];
+  if (!list.length) return '<p class="muted">Belum ada perang yang pernah terjadi.</p>';
+  return list.map((w) => {
+    const kind = WAR_KIND_LABEL[w.kind] || 'Perang';
+    const result = w.status === 'active' ? 'berlangsung' : `pemenang: ${esc(w.winner || '—')}`;
+    return `<div class="kv"><span class="k">${w.status === 'active' ? '🔥' : '🏳️'} ${esc(w.name)} <span class="muted small">(${kind} · ${esc(w.region_name)})</span></span>
+      <span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)} · ${result} · ${fmtDate(w.created_at)}</span></div>`;
+  }).join('');
+}
+
 ROUTES.war = async (id) => {
   if (id) {
     const d = await api('/api/wars/' + id);
     const w = d.war;
     const total = w.score_a + w.score_d;
+    const atkPct = total ? Math.round(w.score_a / total * 100) : 50;
+    // Countdown perang (v6.0.0, war-room live): hitung dari ends_at saat
+    // render — perang 24 jam, jadi jam+menit cukup; fixture lama bisa
+    // berhari-hari, tampilkan hari bila perlu.
+    const remainMs = Number(w.ends_at || 0) - Date.now();
+    const remainTxt = w.status !== 'active' ? 'perang berakhir'
+      : remainMs <= 0 ? 'segera berakhir'
+      : remainMs >= 86400000 ? `${Math.floor(remainMs / 86400000)} hari ${Math.floor(remainMs % 86400000 / 3600000)} jam lagi`
+      : `${Math.floor(remainMs / 3600000)} jam ${Math.floor(remainMs % 3600000 / 60000)} mnt lagi`;
     $('#page').innerHTML = page(esc(w.name).toUpperCase(), `Garis depan: ${esc(w.region_name)} · ${w.status === 'active' ? 'Berlangsung' : 'Berakhir'}`, `
     <div class="stat-grid">
       <div class="stat-cell"><div class="stat-label">🔥 Penyerang</div><div class="stat-num">${fmt(w.score_a)}</div><div class="stat-sub">${total ? Math.round(w.score_a / total * 100) : 0}%</div></div>
       <div class="stat-cell"><div class="stat-label">🛡️ Pembela</div><div class="stat-num">${fmt(w.score_d)}</div><div class="stat-sub">${total ? Math.round(w.score_d / total * 100) : 0}%</div></div>
       <div class="stat-cell"><div class="stat-label">⚔️ Serangan</div><div class="stat-num">${fmt(d.totals.attacks)}</div><div class="stat-sub">total kerusakan ${fmt(d.totals.damage)}</div></div>
-      <div class="stat-cell"><div class="stat-label">⏰ Berakhir</div><div class="stat-num" style="font-size:20px">${fmtDate(w.ends_at)}</div><div class="stat-sub">${w.status === 'active' ? 'masih berlangsung' : 'pemenang: ' + esc(w.winner)}</div></div>
+      <div class="stat-cell"><div class="stat-label">⏰ Berakhir</div><div class="stat-num" style="font-size:20px">${fmtDate(w.ends_at)}</div><div class="stat-sub">${w.status === 'active' ? '⏳ ' + remainTxt : 'pemenang: ' + esc(w.winner)}</div></div>
+    </div>
+    <div class="panel"><h3>❤️ BAR HP FRONT</h3>
+      <div class="war-hpbar" title="Penyerang ${atkPct}% vs Pembela ${100 - atkPct}%"><div class="war-hpbar-atk" style="width:${atkPct}%"></div><div class="war-hpbar-def" style="width:${100 - atkPct}%"></div></div>
+      <p class="muted small">🔥 Penyerang ${fmt(w.score_a)} (${atkPct}%) · 🛡️ Pembela ${fmt(w.score_d)} (${100 - atkPct}%) — ${w.status === 'active' ? 'berakhir ' + remainTxt : 'pemenang: ' + esc(w.winner)}</p>
     </div>
     <div class="panel"><h3>⚔️ KOMANDO SERANGAN</h3>
       ${w.status !== 'active' ? '<p class="muted">Perang sudah berakhir.</p>'
@@ -4157,6 +4186,13 @@ ROUTES.war = async (id) => {
           ${d.bonuses?.length ? `<p class="muted small">Bonus aktif: ${d.bonuses.map(esc).join(' · ')}</p>` : ''}
           <p class="muted small">⚔️ Kekuatan militermu: ${d.militaryPower ?? 0} (kerusakan ×${d.militaryMult ?? 1}) — <a data-goto="#/military" style="cursor:pointer" class="gold-text">rekrut pasukan</a>.</p>
           <p class="muted small">Amunisimu: ${d.myAmmo?.length ? d.myAmmo.map((a) => `${esc(a.ammo)} T${a.tier} ×${a.qty}`).join(' · ') : 'tidak ada Senjata/Drone'}</p>
+          ${d.myUnit ? `<p class="muted small">🪖 Regumu <b>${esc(d.myUnit.name)}</b>: ${d.squadAttackers24 ?? 0}/${d.squadBonusMin ?? 3} anggota menyerang front ini (24 jam) — ${d.squadBonusActive ? '<span class="teal-text"><b>bonus Regu +5% AKTIF</b></span>' : 'ajak 2 anggota lagi menyerang untuk bonus +5% damage.'}</p>`
+            : `<p class="muted small">🪖 Belum punya regu — <a data-goto="#/military" style="cursor:pointer" class="gold-text">buat/gabung regu</a> untuk bonus serang bersama +5% damage.</p>`}
+          <div class="row"><span class="muted small">Preset energi:</span>
+            <button class="btn-ghost btn-sm" type="button" data-energy-preset="10">10</button>
+            <button class="btn-ghost btn-sm" type="button" data-energy-preset="30">30 (+40%)</button>
+            <button class="btn-ghost btn-sm" type="button" data-energy-preset="50">50 (+80%)</button>
+          </div>
           <div class="row">
             <label style="flex:1">SENJATA<select id="attack-ammo"><option value="Senjata">Senjata</option><option value="Drone">Drone (×1,5)</option></select></label>
             <label style="flex:1">TIER<select id="attack-tier"><option value="1">Tier 1</option><option value="2">Tier 2 (+15%)</option><option value="3">Tier 3 (+30%)</option><option value="4">Tier 4 (+45%)</option><option value="5">Tier 5 (+60%)</option></select></label>
@@ -4165,6 +4201,7 @@ ROUTES.war = async (id) => {
           <div class="row">
             <button class="btn-gold" data-attack="attacker">SERANG SEBAGAI PENYERANG 🔥</button>
             <button class="btn-ghost" data-attack="defender">BELAH SEBAGAI PEMBELA 🛡️</button>
+            <button class="btn-gold" data-quick-attack="attacker">⚡ SERANG CEPAT (10 energi)</button>
           </div>`}
     </div>
     <div class="panel"><h3>🏆 PEJUANG TERATAS</h3>
@@ -4173,7 +4210,7 @@ ROUTES.war = async (id) => {
         <span class="v">${fmt(f.damage)} kerusakan · ${f.attacks} serangan</span></div>`).join('')
         : '<p class="muted">Belum ada yang bertempur di front ini.</p>'}
     </div>
-    <div class="panel"><h3>📜 UMPAN FRONT</h3>
+    <div class="panel"><h3>📜 UMPAN FRONT — 20 TERAKHIR</h3>
       ${d.feed.length ? d.feed.map((a) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(a.username)}" style="cursor:pointer" title="Lihat profil ${esc(a.username)}">${esc(a.username)}</span> ${a.side === 'attacker' ? '🔥 menyerang' : '🛡️ bertahan'} · ${a.ammo}</span>
         <span class="v">${fmt(a.damage)} dmg · ${ago(a.created_at)}</span></div>`).join('')
         : '<p class="muted">Belum ada serangan.</p>'}
@@ -4187,11 +4224,22 @@ ROUTES.war = async (id) => {
       try { const r = await post(`/api/wars/${w.id}/attack`, { side, ammo, tier, energy }); toast(`Seranganmu menimbulkan ${r.damage} kerusakan! (tier ${r.tierUsed}, ${r.energyUsed} energi)${r.bonuses?.length ? ' (' + r.bonuses.join(', ') + ')' : ''}`); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
     });
+    // (v6.0.0, war-room live) Preset energi + tombol SERANG CEPAT: satu
+    // ketukan, langsung serang sebagai penyerang (Senjata T1, 10 energi).
+    $$('[data-energy-preset]').forEach((b) => b.onclick = () => {
+      const sel = $('#attack-energy');
+      if (sel) { sel.value = b.dataset.energyPreset; toast(`Energi serangan: ${b.dataset.energyPreset}.`); }
+    });
+    $$('[data-quick-attack]').forEach((b) => b.onclick = async () => {
+      try { const r = await post(`/api/wars/${w.id}/attack`, { side: b.dataset.quickAttack, ammo: 'Senjata', tier: 1, energy: 10 }); toast(`Serangan cepat menimbulkan ${r.damage} kerusakan!${r.bonuses?.length ? ' (' + r.bonuses.join(', ') + ')' : ''}`); await refreshMe(); route(); }
+      catch (e) { toast(e.message); }
+    });
     return;
   }
   const data = await api('/api/wars');
   const active = data.wars.filter((w) => w.status === 'active');
   const ended = data.wars.filter((w) => w.status !== 'active');
+  const occupied = data.occupied || [];
   $('#page').innerHTML = page('PERANG TANAH AIR', 'Front perang: pemberontakan di wilayah jajahan & perang antar-negara.', `
   ${active.length ? active.map((w) => `
     <div class="card"><h4>🔥 ${esc(w.name)}</h4>
@@ -4199,7 +4247,20 @@ ROUTES.war = async (id) => {
     <div class="kv"><span class="k">Skor</span><span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)}</span></div>
     <button class="btn-gold btn-sm" data-goto="#/war/${w.id}">BUKA FRONT</button></div>`).join('')
     : emptyState('🛡️', 'Tidak ada perang aktif', 'Perang dimulai saat 5 warga mendukung pemberontakan di sebuah wilayah (lihat Peta → wilayah → Dukung Pemberontakan).')}
+  <div class="panel"><h3>🛡️ WILAYAH TERJAJAH — PEMBEBASAN</h3>
+    ${occupied.length ? occupied.map((o) => `
+      <div class="kv"><span class="k">${esc(o.name)} <span class="muted small">dijajah ${esc(o.occupier_name || '—')}</span></span>
+      <span class="v">${o.supporters}/${o.needed} pendukung</span></div>
+      <p class="muted small">${o.i_support ? '✓ Kamu sudah mendukung pembebasan wilayah ini.' : 'Dukung pemberontakan (50 emas, 100 bila ibu kota) — perang pembebasan dimulai saat 5 warga mendukung.'}</p>
+      ${o.i_support ? '' : `<button class="btn-gold btn-sm" data-liberate="${o.id}">DUKUNG PEMBEBASAN</button>`}`).join('')
+      : '<p class="muted">Tidak ada wilayah terjajah — dunia sedang merdeka.</p>'}
+  </div>
+  <div class="panel"><h3>📜 TIMELINE PERANG</h3>${warTimelineHtml(data.wars)}</div>
   ${ended.length ? `<div class="panel"><h3>📜 PERANG BERAKHIR</h3>${ended.map((w) => `<div class="kv"><span class="k">${esc(w.name)}</span><span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)} · ${esc(w.winner)}</span></div>`).join('')}</div>` : ''}`);
+  $$('[data-liberate]').forEach((b) => b.onclick = async () => {
+    try { const res = await post('/api/regions/rebel', { region_id: Number(b.dataset.liberate) }); toast(res.warStarted ? 'PERANG MELETUS! Pemberontakan dimulai!' : `Dukungan tercatat (${res.supporters}/5).`); route(); }
+    catch (e) { toast(e.message); }
+  });
 };
 
 ROUTES['war-world'] = async () => {
@@ -4209,7 +4270,8 @@ ROUTES['war-world'] = async () => {
     <div class="card"><h4>${w.status === 'active' ? '🔥' : '🏳️'} ${esc(w.name)}</h4>
     <p class="muted small">${esc(w.region_name)} · ${fmt(w.score_a)} vs ${fmt(w.score_d)}</p>
     <button class="btn-gold btn-sm" data-goto="#/war/${w.id}">BUKA FRONT</button></div>`).join('')
-    : emptyState('🌍', 'Belum ada perang dunia', 'Dunia masih damai. Pemberontakan dimulai dari wilayah (Peta).')}`);
+    : emptyState('🌍', 'Belum ada perang dunia', 'Dunia masih damai. Pemberontakan dimulai dari wilayah (Peta).')}
+  <div class="panel"><h3>📜 TIMELINE PERANG</h3>${warTimelineHtml(data.wars)}</div>`);
 };
 
 // ---------- MILITER (Tahap 6, v4.0.0) ----------
@@ -4217,14 +4279,37 @@ ROUTES['war-world'] = async () => {
 // Kekuatan memperkuat serangan perang (pengali ×1,00–1,50, maks di 100).
 ROUTES.military = async () => {
   const d = await api('/api/military');
+  const u = await api('/api/units');
+  const myUnit = u.myUnit || null;
   const defs = Object.values(d.defs || {});
-  const owned = Object.fromEntries((d.units || []).map((u) => [u.unit_type, u.qty]));
+  const owned = Object.fromEntries((d.units || []).map((x) => [x.unit_type, x.qty]));
   $('#page').innerHTML = page('MILITER', 'Pasukanmu memperkuat setiap serangan perang — dan menelan biaya perawatan setiap hari.', `
   <div class="stat-grid">
     <div class="stat-cell"><div class="stat-label">⚔️ Kekuatan</div><div class="stat-num">${fmt(d.power)}</div><div class="stat-sub">kerusakan perang ×${d.mult}</div></div>
     <div class="stat-cell"><div class="stat-label">🪖 Pasukan</div><div class="stat-num">${fmt(d.count)}<span style="font-size:18px;color:var(--muted)">/${fmt(d.cap)}</span></div><div class="stat-sub">batas naik 10 per level</div></div>
     <div class="stat-cell"><div class="stat-label">💰 Perawatan</div><div class="stat-num">${fmtRp(d.upkeep)}</div><div class="stat-sub">Rupiah per hari</div></div>
     <div class="stat-cell"><div class="stat-label">🏆 Kekuatan Teratas</div><div class="stat-num" style="font-size:20px">${d.top?.[0] ? esc(d.top[0].username) : '—'}</div><div class="stat-sub">${d.top?.[0] ? fmt(d.top[0].power) + ' kekuatan' : 'belum ada pasukan'}</div></div>
+  </div>
+  <div class="panel"><h3>🪖 REGU MILITER</h3>
+    <p class="muted small">Bertempur bersama: bila ≥3 anggota regu menyerang front yang sama dalam 24 jam, tiap serangan anggota regu di front itu +5% damage. Buat regu: Level 5 + 25 emas.</p>
+    ${myUnit ? `
+      <div class="card"><h4>${esc(myUnit.name)}</h4>
+        <div class="kv"><span class="k">Peranmu</span><span class="v">${myUnit.role === 'leader' ? '👑 Pemimpin' : 'Anggota'}</span></div>
+        <div class="kv"><span class="k">Anggota</span><span class="v">${fmt(myUnit.member_count)} / 20</span></div>
+        <div class="kv"><span class="k">Kekuatan total regu</span><span class="v">${fmt(myUnit.power)}</span></div>
+        <div class="row">
+          <button class="btn-ghost btn-sm" data-unit-leave="${myUnit.id}">KELUAR DARI REGU</button>
+          ${myUnit.role === 'leader' ? `<button class="btn-ghost btn-sm" data-unit-disband="${myUnit.id}">BUBARKAN REGU</button>` : ''}
+          <button class="btn-gold btn-sm" data-goto="#/war">LIHAT FRONT PERANG</button>
+        </div>
+      </div>`
+      : `
+      <div class="row"><input id="unit-name" type="text" maxlength="30" placeholder="Nama regu (3–30 karakter)" aria-label="Nama regu" style="flex:1">
+      <button class="btn-gold btn-sm" data-unit-create>BUAT REGU (25 EMAS)</button></div>
+      ${u.units?.length ? u.units.map((x) => `
+        <div class="kv"><span class="k">🪖 ${esc(x.name)} <span class="muted small">oleh ${esc(x.leader_name)} · ${fmt(x.member_count)} anggota · kekuatan ${fmt(x.power)}</span></span>
+        <span class="v"><button class="btn-gold btn-sm" data-unit-join="${x.id}">GABUNG</button></span></div>`).join('')
+        : '<p class="muted">Belum ada regu — jadilah yang pertama!</p>'}`}
   </div>
   <div class="panel"><h3>🪖 REKRUT PASUKAN</h3>
     <p class="muted small">Bayar komoditas dari inventaris + Rupiah. Perawatan harian dipotong tiap pergantian hari — bila saldo kurang, unit termahal desersi dulu.</p>
@@ -4252,6 +4337,26 @@ ROUTES.military = async () => {
   $$('[data-disband]').forEach((b) => b.onclick = async () => {
     if (!confirm('Bubarkan 1 unit ini? Tidak ada pengembalian dana/barang.')) return;
     try { await post('/api/military/disband', { type: b.dataset.disband, qty: 1 }); toast('1 unit dibubarkan.'); await refreshMe(); route(); }
+    catch (e) { toast(e.message); }
+  });
+  // (v6.0.0) Regu Militer: buat / gabung / keluar / bubarkan.
+  $$('[data-unit-create]').forEach((b) => b.onclick = async () => {
+    const name = $('#unit-name')?.value || '';
+    try { const r = await post('/api/units', { name }); toast(`Regu "${name}" dibuat! Kamu pemimpinnya.`); await refreshMe(); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-unit-join]').forEach((b) => b.onclick = async () => {
+    try { await post(`/api/units/${b.dataset.unitJoin}/join`, {}); toast('Kamu bergabung dengan regu!'); await refreshMe(); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-unit-leave]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Keluar dari regu ini?')) return;
+    try { const r = await post(`/api/units/${b.dataset.unitLeave}/leave`, {}); toast(r.disbanded ? 'Kamu keluar — regu dibubarkan (tidak ada anggota lain).' : 'Kamu keluar dari regu.'); await refreshMe(); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-unit-disband]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Bubarkan regu ini? Semua anggota dikeluarkan.')) return;
+    try { await post(`/api/units/${b.dataset.unitDisband}/disband`, {}); toast('Regu dibubarkan.'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   });
 };

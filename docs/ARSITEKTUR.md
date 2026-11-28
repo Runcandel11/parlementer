@@ -984,3 +984,45 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ui-batch2-dom.js yang memakai fix v5.7.9 (lebih lengkap: offside 2 cek
   pasca-buka — banner tersembunyi + tidak lagi menyebut tanggal buka).
   Tanpa perubahan aturan main; skema tetap 33.
+
+## 10. v6.0.0 — Regu Militer / "Perang Hidup" (Squad B, 29 Nov 2026)
+
+- **Tabel baru:** `units` (id, name UNIQUE, leader_id, created_at) +
+  `unit_members` (unit_id, citizen_id, role leader/member, joined_at;
+  UNIQUE(unit_id, citizen_id) + UNIQUE(citizen_id) — satu warga maksimal
+  satu regu). Dideklarasikan di `schema()` + fungsi migrasi
+  `migrateV600WarUnits` (`src/db.js`, dipanggil di `initDb`). Migrasi
+  HANYA membuat tabel yang belum ada (probe `information_schema` /
+  `sqlite_master`) — CREATE kedua pada tabel yang sudah ada membuat
+  pg-mem crash (batasan #3 `test/pg-test.js`). **Nomor skema final
+  ditentukan parent saat merge** — `SCHEMA_VERSION` tetap 33 di branch ini.
+- **Endpoint baru** (`src/api-military.js`): `GET /api/units` (daftar regu
+  + reguku), `GET /api/units/:id` (anggota + kekuatan), `POST /api/units`
+  (buat: Level 5 + 25 emas hangus; nama 3–30 karakter, unik),
+  `POST /api/units/:id/join` (gratis, maks 20 anggota),
+  `POST /api/units/:id/leave` (pemimpin keluar → anggota tertua jadi
+  pemimpin; anggota terakhir keluar → regu dihapus),
+  `POST /api/units/:id/disband` (hanya pemimpin). `GET /api/military`
+  kini juga mengembalikan `myUnit`.
+- **Bonus "serang bersama"** (`src/api-civic.js` `squadAttackBonus`, dipakai
+  `POST /api/wars/:id/attack` + `GET /api/wars/:id`): ≥3 anggota regu
+  menyerang front yang sama dalam 24 jam (dari `war_attacks`; serangan
+  saat ini ikut dihitung) → damage ×1,05, label `Regu +5%`. Konstanta di
+  `src/game.js`: `UNIT_CREATE_MIN_LEVEL=5`, `UNIT_CREATE_COST_GOLD=25`,
+  `UNIT_MAX_MEMBERS=20`, `UNIT_SQUAD_BONUS_MULT=1.05`.
+- **War-room live** (`public/js/app.js` `ROUTES.war`): bar HP front
+  (`.war-hpbar`, CSS `public/css/style.css`), countdown perang dari
+  `ends_at`, tombol SERANG CEPAT (Senjata T1, 10 energi) + preset energi
+  10/30/50, feed damage 20 terakhir (`GET /api/wars/:id` LIMIT 30→20),
+  status regu di front. **Timeline perang** (`warTimelineHtml`, dipakai
+  `#/war` + `#/war-world`): 20 perang terakhir + jenis + hasil.
+  **Resistance:** `GET /api/wars` kini mengembalikan `occupied`
+  (wilayah terjajah + pendukung + `i_support`); panel Pembebasan di `#/war`
+  memanggil `POST /api/regions/rebel` yang sudah ada.
+- **Notifikasi perang:** `POST /api/wars/declare` → `notifyAll` (sudah ada)
+  + `notifyCountry` baru ke warga negara yang diserang; mosi perang lolos
+  di `src/tick.js` → keduanya; perang pembebasan meletus
+  (`POST /api/regions/rebel`, `src/api-core.js`) → `notifyAll` PERANG.
+- **Tes:** `test/e2e.js` [47] (regu + bonus + war-room + pembebasan +
+  notifikasi), `test/war-units-dom.js` (baru), `test/pg-verify.mjs` [35]
+  (migrasi tabel regu), `test/pg-test.js` (tabel `units`/`unit_members` ada).

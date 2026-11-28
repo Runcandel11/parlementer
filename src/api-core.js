@@ -142,6 +142,12 @@ export function registerCore(app) {
     const c = await one('SELECT id FROM citizens WHERE user_id = ?', [userId]);
     if (c) await notify(c.id, category, title, content);
   }
+  // Kirim notifikasi ke SEMUA warga (v6.0.0: perang pembebasan meletus —
+  // pola sama seperti notifyAll di api-civic.js).
+  async function notifyAll(category, title, content = '') {
+    await run('INSERT INTO notifications (citizen_id, category, title, content, created_at) SELECT id, ?, ?, ?, ? FROM citizens',
+      [category, title, content, Date.now()]);
+  }
 
   async function addItem(citizenId, commodityId, tier, qty, t) {
     const db = t || { sql, one, run };
@@ -2614,6 +2620,16 @@ export function registerCore(app) {
       }
       return { supporters: Number(count.n), warStarted };
     });
+    // (v6.0.0) Perang pembebasan meletus — beri tahu semua warga supaya
+    // yang diserang/dijajah tahu dan bisa ikut bertempur. Di luar tx di
+    // atas (notifikasi gagal tidak boleh membatalkan perang yang sudah
+    // dimulai); gagal kirim tidak menggagalkan respons.
+    if (result.warStarted) {
+      try {
+        const regName = (await one('SELECT name FROM regions WHERE id = ?', [region_id]))?.name || 'wilayah itu';
+        await notifyAll('PERANG', `Pemberontakan meletus di ${regName}`, `Lima warga memulai pembebasan ${regName} — perang pembebasan dimulai! Bertempur di garis depan.`);
+      } catch (e) { console.error('[rebel] notifikasi perang gagal:', e.message); }
+    }
     res.json({ ok: true, ...result });
   }));
 

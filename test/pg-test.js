@@ -219,6 +219,28 @@ check('Sistem di luar daftar ditolak CHECK', badSystem);
 const okCountry = await run("INSERT INTO country (name, ideology, system, capital, founded) VALUES ('Negara Tes','Sosialisme','parlementer','Jakarta','2026-11-27') RETURNING id");
 check('Negara valid bisa dibuat (Sosialisme + parlementer)', typeof okCountry.id === 'number', `id=${okCountry.id}`);
 
+console.log('\n[11] v6.0.0 — Regu Militer: tabel units + unit_members (migrasi migrateV600WarUnits)');
+for (const t of ['units', 'unit_members']) {
+  r = await one("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = ?", [t]).catch(() => null);
+  const exists = r ? Number(r.n) >= 1 : false;
+  if (!exists) {
+    try { await one(`SELECT COUNT(*) AS n FROM ${t}`); check(`Tabel ${t} ada`, true); }
+    catch { check(`Tabel ${t} ada`, false); }
+  } else check(`Tabel ${t} ada`, true);
+}
+// Satu warga = satu regu (UNIQUE citizen_id di unit_members); nama regu unik.
+const regu = await run("INSERT INTO units (name, leader_id, created_at) VALUES (?,?,?) RETURNING id", ['Regu PG', citizen.id, now]);
+check('Regu bisa dibuat', typeof regu.id === 'number', `id=${regu.id}`);
+await run("INSERT INTO unit_members (unit_id, citizen_id, role, joined_at) VALUES (?,?,'leader',?)", [regu.id, citizen.id, now]);
+let dupMember = false;
+try { await run("INSERT INTO unit_members (unit_id, citizen_id, role, joined_at) VALUES (?,?,'member',?)", [regu.id, citizen.id, now]); }
+catch { dupMember = true; }
+check('Satu warga tidak bisa jadi anggota 2× (UNIQUE citizen_id)', dupMember);
+let dupName = false;
+try { await run("INSERT INTO units (name, leader_id, created_at) VALUES (?,?,?) RETURNING id", ['Regu PG', citizen.id, now]); }
+catch { dupName = true; }
+check('Nama regu unik (duplikat ditolak)', dupName);
+
 await closeDb();
 console.log(`\n[pg-test] SELESAI: ${passed} lolos, ${failed} gagal`);
 process.exit(failed ? 1 : 0);

@@ -1533,6 +1533,26 @@ async function main() {
   await pool.query('DELETE FROM elections WHERE country_id IN (999090, 999091)');
   await pool.query('DELETE FROM country WHERE id IN (999090, 999091)');
 
+  console.log('\n[35] v6.0.0 — Regu Militer: migrasi tabel units + unit_members');
+  // Paksa migrasi: hapus tabel + turunkan versi ke 32.
+  await pool.query('DROP TABLE IF EXISTS unit_members');
+  await pool.query('DROP TABLE IF EXISTS units');
+  await pool.query("UPDATE db_meta SET value = '32' WHERE key = 'schema_version'");
+  await initDb();
+  const ver35 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Versi skema setelah migrasi = 33', ver35.rows[0]?.value === '33', `value=${ver35.rows[0]?.value}`);
+  for (const t of ['units', 'unit_members']) {
+    const ex = await pool.query('SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = $1', [t]);
+    check(`Migrasi: tabel ${t} ada`, Number(ex.rows[0]?.n) === 1, `n=${ex.rows[0]?.n}`);
+  }
+  // Idempotent: migrasi ulang tidak menduplikat tabel.
+  await pool.query("UPDATE db_meta SET value = '32' WHERE key = 'schema_version'");
+  await initDb();
+  const tbl35b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name IN ('units','unit_members')");
+  check('Idempotent: migrasi ulang tidak menduplikat tabel', Number(tbl35b.rows[0]?.n) === 2, `n=${tbl35b.rows[0]?.n}`);
+  const ver35b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Idempotent: versi tetap 33', ver35b.rows[0]?.value === '33', `value=${ver35b.rows[0]?.value}`);
+
   await pool.end();
   console.log(`\n[pg-verify] SELESAI: ${passed} lolos, ${failed} gagal`);
   process.exit(failed ? 1 : 0);

@@ -4714,6 +4714,133 @@ async function main() {
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
   db45.close();
 
+  // [47] v6.0.0 — Regu Militer + war-room live + timeline + resistance +
+  // notifikasi perang (Squad B "Perang Hidup"). Ditaruh SEBELUM [46]
+  // supaya akun uji [46] tetap paling akhir (tidak menggeser hitungan
+  // populasi/ID yang di-assert seksi sebelumnya).
+  console.log('\n[47] v6.0.0 — Regu Militer, bonus serang bersama, war-room, pembebasan');
+  setDayO(1); // minggu Panen Raya — bukan Darurat Militer, supaya damage murni
+  const U1 = new Client(); const U2 = new Client(); const U3 = new Client(); const U4 = new Client(); const U5 = new Client();
+  U1.extraHeaders = { 'X-Forwarded-For': '127.0.0.41' };
+  U2.extraHeaders = { 'X-Forwarded-For': '127.0.0.42' };
+  U3.extraHeaders = { 'X-Forwarded-For': '127.0.0.43' };
+  U4.extraHeaders = { 'X-Forwarded-For': '127.0.0.44' };
+  U5.extraHeaders = { 'X-Forwarded-For': '127.0.0.45' };
+  for (const [i, C] of [[1, U1], [2, U2], [3, U3], [4, U4], [5, U5]]) {
+    r = await C.post('/api/auth/register', { email: `regu-w${i}@test.local`, password: 'rahasia123', username: `regu_w${i}` });
+    check(`Regu: W${i} mendaftar`, r.status === 200 && r.data.ok, `status=${r.status}`);
+  }
+  const w1Id = (await U1.get('/api/me')).data.citizen.id;
+  const w2Id = (await U2.get('/api/me')).data.citizen.id;
+  const w3Id = (await U3.get('/api/me')).data.citizen.id;
+  const w4Id = (await U4.get('/api/me')).data.citizen.id;
+  const w5Id = (await U5.get('/api/me')).data.citizen.id;
+  const wRegion = (await U1.get('/api/me')).data.citizen.region_id;
+
+  // --- (a) Buat regu: gate level + emas + validasi nama.
+  r = await U1.get('/api/units');
+  check('GET /api/units: awal kosong, tanpa reguku', r.status === 200 && (r.data.units || []).length === 0 && r.data.myUnit === null, JSON.stringify(r.data));
+  r = await U1.post('/api/units', { name: 'Regu Garuda' });
+  check('Buat regu di Level 1 ditolak (400, butuh Level 5)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  r = await U2.post('/api/units', { name: 'X' });
+  check('Buat regu nama 1 karakter ditolak (400)', r.status === 400, `status=${r.status}`);
+  dbS6.prepare('UPDATE citizens SET level = 5, gold = 25 WHERE id = ?').run(w1Id);
+  r = await U1.post('/api/units', { name: 'Regu Garuda' });
+  check('Buat regu di Level 5: berhasil, 25 emas terpotong', r.status === 200 && !!r.data.unitId && r.data.myUnit?.name === 'Regu Garuda' && r.data.myUnit?.role === 'leader', JSON.stringify(r.data));
+  check('Emas U1 25 → 0 setelah buat regu', (await U1.get('/api/me')).data.citizen.gold === 0);
+  const reguId = r.data.unitId;
+  r = await U1.post('/api/units', { name: 'Regu Lain' });
+  check('Buat regu kedua saat sudah punya regu ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await U2.post('/api/units', { name: 'Regu Garuda' });
+  check('Buat regu nama sama ditolak (400, unik)', r.status === 400, `status=${r.status}`);
+
+  // --- (b) Gabung / keluar / alih pemimpin / bubarkan.
+  r = await U2.post(`/api/units/${reguId}/join`, {});
+  check('U2 gabung regu', r.status === 200 && r.data.myUnit?.member_count === 2, JSON.stringify(r.data.myUnit));
+  r = await U2.post(`/api/units/${reguId}/join`, {});
+  check('Gabung 2× ditolak (400, sudah anggota)', r.status === 400, `status=${r.status}`);
+  r = await U3.post(`/api/units/${reguId}/join`, {});
+  check('U3 gabung regu', r.status === 200 && r.data.myUnit?.member_count === 3);
+  r = await U4.post(`/api/units/${reguId}/join`, {});
+  check('U4 gabung regu (4 anggota)', r.status === 200 && r.data.myUnit?.member_count === 4);
+  r = await U5.post(`/api/units/${reguId}/join`, {});
+  check('U5 gabung regu (5 anggota)', r.status === 200 && r.data.myUnit?.member_count === 5);
+  r = await U5.post(`/api/units/${reguId}/leave`, {});
+  check('U5 keluar regu (4 anggota)', r.status === 200 && r.data.myUnit === null && !r.data.disbanded);
+  // Kekuatan total regu: U1 10 Infanteri (20) + U2 5 Drone (25) = 45.
+  dbS6.prepare("INSERT INTO military_units (citizen_id, unit_type, qty, created_at) VALUES (?,?,?,?)").run(w1Id, 'infantry', 10, Date.now());
+  dbS6.prepare("INSERT INTO military_units (citizen_id, unit_type, qty, created_at) VALUES (?,?,?,?)").run(w2Id, 'drone', 5, Date.now());
+  r = await U1.get('/api/units/' + reguId);
+  check('Detail regu: 4 anggota, kekuatan total 45', r.status === 200 && r.data.member_count === 4 && r.data.power === 45, JSON.stringify({ n: r.data.member_count, p: r.data.power }));
+  check('Detail regu: anggota membawa kekuatan masing-masing (U1 20, U2 25)', (r.data.members || []).find((m) => m.username === 'regu_w1')?.power === 20 && (r.data.members || []).find((m) => m.username === 'regu_w2')?.power === 25, JSON.stringify(r.data.members));
+  r = await U1.get('/api/military');
+  check('GET /api/military membawa myUnit (Regu Garuda)', r.data.myUnit?.name === 'Regu Garuda' && r.data.myUnit?.power === 45, JSON.stringify(r.data.myUnit));
+
+  // --- (c) Bonus "serang bersama" +5%: penyerang ke-3 regu di front sama.
+  // Tanpa unit militer di perhitungan damage (hapus dulu) supaya damage
+  // murni: dasar 20 × 1,15 (wilayah asal) = 23; penyerang ke-3: 23 × 1,05 = 24.
+  dbS6.prepare('DELETE FROM military_units WHERE citizen_id IN (?,?,?,?)').run(w1Id, w2Id, w3Id, w4Id);
+  // Wilayah perang dibebaskan PAKSA (pola safeRegionO seksi [22o]) supaya
+  // serangan tidak kena bonus negara (mobilisasi/anggaran/ideologi).
+  dbS6.prepare("UPDATE regions SET country_id = NULL, occupied_by = NULL, controller = 'bebas', controller_id = NULL WHERE id = ?").run(wRegion);
+  const warRegu = dbS6.prepare("INSERT INTO wars (name, region_id, attacker_label, defender_label, score_a, score_d, status, winner, ends_at, created_at) VALUES (?,?,?,?,0,0,'active','',?,?)")
+    .run('Perang Regu Tes', wRegion, 'Pemberontak Regu', 'Pembela Regu', Date.now() + 86400000, Date.now());
+  const warReguId = Number(warRegu.lastInsertRowid);
+  for (const id of [w1Id, w2Id, w3Id, w4Id]) {
+    dbS6.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(wRegion, wRegion, id);
+    setEnergyO(id, 100);
+    setInvO(id, senjataO, 5);
+  }
+  r = await U1.post(`/api/wars/${warReguId}/attack`, { side: 'attacker', ammo: 'Senjata' });
+  check('Serang ke-1 (U1): damage 23, tanpa bonus Regu', r.status === 200 && r.data.damage === 23 && !(r.data.bonuses || []).some((b) => b.startsWith('Regu')), `damage=${r.data.damage} bonuses=${JSON.stringify(r.data.bonuses)}`);
+  r = await U2.post(`/api/wars/${warReguId}/attack`, { side: 'attacker', ammo: 'Senjata' });
+  check('Serang ke-2 (U2): damage 23, tanpa bonus Regu (baru 2 anggota)', r.status === 200 && r.data.damage === 23 && !(r.data.bonuses || []).some((b) => b.startsWith('Regu')), `damage=${r.data.damage}`);
+  r = await U3.post(`/api/wars/${warReguId}/attack`, { side: 'attacker', ammo: 'Senjata' });
+  check('Serang ke-3 (U3): damage 24 (23 × 1,05) + label Regu +5%', r.status === 200 && r.data.damage === 24 && (r.data.bonuses || []).includes('Regu +5%'), `damage=${r.data.damage} bonuses=${JSON.stringify(r.data.bonuses)}`);
+  r = await U4.post(`/api/wars/${warReguId}/attack`, { side: 'attacker', ammo: 'Senjata' });
+  check('Serang ke-4 (U4): damage 24, bonus Regu tetap aktif', r.status === 200 && r.data.damage === 24 && (r.data.bonuses || []).includes('Regu +5%'), `damage=${r.data.damage}`);
+  r = await U1.get('/api/wars/' + warReguId);
+  check('Detail perang: feed 4 serangan (≤20), squadAttackers24 = 4, bonus aktif', r.data.feed.length === 4 && r.data.squadAttackers24 === 4 && r.data.squadBonusActive === true && r.data.myUnit?.name === 'Regu Garuda', JSON.stringify({ feed: r.data.feed.length, sq: r.data.squadAttackers24, bonus: r.data.squadBonusActive }));
+  r = await U5.get('/api/wars/' + warReguId);
+  check('Detail perang tanpa regu: myUnit null, bonus tidak aktif', r.data.myUnit === null && r.data.squadBonusActive === false, JSON.stringify({ myUnit: r.data.myUnit, bonus: r.data.squadBonusActive }));
+
+  // --- (d) Alih pemimpin + bubarkan.
+  r = await U4.post(`/api/units/${reguId}/leave`, {});
+  check('U4 keluar regu (3 anggota tersisa)', r.status === 200 && r.data.myUnit === null);
+  r = await U1.post(`/api/units/${reguId}/leave`, {});
+  check('Pemimpin U1 keluar: regu tidak bubar (masih ada anggota)', r.status === 200 && !r.data.disbanded);
+  r = await U2.get('/api/units/' + reguId);
+  check('Kepemimpinan beralih ke anggota tertua (U2)', r.data.unit?.leader_name === 'regu_w2', `leader=${r.data.unit?.leader_name}`);
+  r = await U3.post(`/api/units/${reguId}/disband`, {});
+  check('Bubarkan oleh bukan-pemimpin ditolak (403)', r.status === 403, `status=${r.status}`);
+  r = await U2.post(`/api/units/${reguId}/disband`, {});
+  check('Pemimpin U2 membubarkan regu', r.status === 200 && r.data.ok);
+  r = await U3.get('/api/units');
+  check('Daftar regu kosong setelah dibubarkan; U3 tanpa regu', (r.data.units || []).length === 0 && r.data.myUnit === null, JSON.stringify(r.data));
+
+  // --- (e) Resistance: wilayah terjajah + pembebasan + notifikasi perang.
+  const occCountry = dbS6.prepare("INSERT INTO country (name, ideology, system, capital, founded) VALUES (?,?,?,?,?)")
+    .run('Negara Penjajah Tes', 'Konservatisme', 'presidensial', 'Seed', '2026-11-28');
+  const occCountryId = Number(occCountry.lastInsertRowid);
+  const occRegion = dbS6.prepare("SELECT id FROM regions WHERE name != 'Jakarta' AND id != ? AND id NOT IN (SELECT region_id FROM wars WHERE status = 'active') LIMIT 1").get(wRegion).id;
+  dbS6.prepare('UPDATE regions SET country_id = ?, occupied_by = ? WHERE id = ?').run(occCountryId, occCountryId, occRegion);
+  r = await U1.get('/api/wars');
+  const occRow = (r.data.occupied || []).find((o) => o.id === occRegion);
+  check('GET /api/wars: wilayah terjajah tercatat (0/5 pendukung)', !!occRow && occRow.supporters === 0 && occRow.occupier_name === 'Negara Penjajah Tes' && occRow.i_support === false, JSON.stringify(occRow));
+  check('GET /api/wars: timeline memuat Perang Regu Tes', (r.data.wars || []).some((w) => w.name === 'Perang Regu Tes'), `n=${(r.data.wars || []).length}`);
+  for (const id of [w1Id, w2Id, w3Id, w4Id, w5Id]) dbS6.prepare('UPDATE citizens SET gold = 100 WHERE id = ?').run(id);
+  const supporters = [U1, U2, U3, U4, U5];
+  for (let i = 0; i < 4; i++) {
+    r = await supporters[i].post('/api/regions/rebel', { region_id: occRegion });
+    check(`Dukung pembebasan ke-${i + 1}: tercatat (${i + 1}/5), perang belum mulai`, r.status === 200 && r.data.supporters === i + 1 && r.data.warStarted === false, JSON.stringify(r.data));
+  }
+  r = await U5.post('/api/regions/rebel', { region_id: occRegion });
+  check('Dukung pembebasan ke-5: perang pembebasan meletus', r.status === 200 && r.data.supporters === 5 && r.data.warStarted === true, JSON.stringify(r.data));
+  r = await U1.get('/api/wars');
+  check('Timeline: perang pembebasan (kind liberation) tercatat', (r.data.wars || []).some((w) => w.kind === 'liberation' && w.region_id === occRegion), JSON.stringify((r.data.wars || []).map((w) => w.kind)));
+  r = await U1.get('/api/notifications');
+  check('Notifikasi: Pemberontakan meletus di wilayah terjajah', (r.data.notifications || []).some((n) => n.category === 'PERANG' && (n.title || '').startsWith('Pemberontakan meletus')), JSON.stringify((r.data.notifications || []).map((n) => n.title)));
+
   // [46] v5.7.17 — Kunci brute-force login DICABUT (hotfix regresi 23:12 WIB;
   // perintah bos: tidak dipasang ulang, selamanya). Ditaruh PALING AKHIR
   // supaya 2 akun uji tidak menggeser hitungan populasi / ID publik yang

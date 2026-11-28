@@ -855,6 +855,25 @@ CREATE TABLE IF NOT EXISTS military_units (
   created_at BIGINT NOT NULL,
   UNIQUE(citizen_id, unit_type)
 );
+-- Regu Militer (v6.0.0, Squad B): satu baris per regu + satu baris per
+-- anggota. Satu warga = maksimal satu regu (UNIQUE citizen_id di
+-- unit_members). leader_id menunjuk warga pendiri/pemimpin saat ini;
+-- bila pemimpin keluar, anggota tertua mengambil alih (lihat
+-- api-military.js); regu tanpa anggota dihapus.
+CREATE TABLE IF NOT EXISTS units (
+  id ${id},
+  name TEXT NOT NULL UNIQUE,
+  leader_id INTEGER NOT NULL REFERENCES citizens(id),
+  created_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS unit_members (
+  unit_id INTEGER NOT NULL REFERENCES units(id),
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('leader','member')),
+  joined_at BIGINT NOT NULL,
+  UNIQUE(unit_id, citizen_id),
+  UNIQUE(citizen_id)
+);
 CREATE TABLE IF NOT EXISTS war_support (
   region_id INTEGER NOT NULL REFERENCES regions(id),
   citizen_id INTEGER NOT NULL REFERENCES citizens(id),
@@ -1398,6 +1417,7 @@ export async function initDb() {
     await migrateV571Columns(t);
     await migrateV576ChronicleLevel5(t);
     await migrateV5710ParliamentFirstElection(t);
+    await migrateV600WarUnits(t);
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
     // dan rollback, penanda ikut batal — cold start berikutnya mengulang
@@ -1476,7 +1496,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'units', 'unit_members', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -2372,6 +2392,52 @@ export async function migrateV5710ParliamentFirstElection(t) {
   else await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [PARLIAMENT_FIRST_ELECTION_NOW_KEY, JSON.stringify(summary)]);
   console.log(`[migrasi parliament-first-now] dimajukan=${summary.movedCount} sudah-sekarang=${summary.alreadyNow} dilewati-punya-closed=${summary.skippedHasClosed} target=${new Date(target).toISOString()}`);
   return summary;
+}
+
+// v6.0.0 (Squad B "Perang Hidup") — Regu Militer: tabel units +
+// unit_members. Nomor skema final DITENTUKAN parent saat merge (bukan
+// hardcode di sini): fungsi ini idempotent dan hanya membuat tabel yang
+// BELUM ADA — tabelnya juga dideklarasikan di schema() di atas, jadi di
+// DB baru tabel sudah ada saat fungsi ini jalan dan CREATE dilewati.
+// Guard keberadaan WAJIB: CREATE kedua pada tabel yang sudah ada membuat
+// pg-mem crash (batasan #3 test/pg-test.js; pola chat_read v5.4.0).
+// Probe portabel: information_schema di Postgres/pg-mem, sqlite_master
+// di SQLite (keduanya terverifikasi tidak meracuni transaksi).
+export async function migrateV600WarUnits(t) {
+  const tableExists = async (name) => {
+    try {
+      const r = await t.one('SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = ?', [name]);
+      if (r) return Number(r.n) > 0;
+    } catch { /* bukan Postgres/pg-mem — lanjut ke sqlite_master */ }
+    try {
+      const r = await t.one("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?", [name]);
+      return Number(r?.n || 0) > 0;
+    } catch { return false; }
+  };
+  const id = idPk(isPg ? 'pg' : 'sqlite');
+  const created = [];
+  if (!(await tableExists('units'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS units (
+  id ${id},
+  name TEXT NOT NULL UNIQUE,
+  leader_id INTEGER NOT NULL REFERENCES citizens(id),
+  created_at BIGINT NOT NULL
+)`);
+    created.push('units');
+  }
+  if (!(await tableExists('unit_members'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS unit_members (
+  unit_id INTEGER NOT NULL REFERENCES units(id),
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('leader','member')),
+  joined_at BIGINT NOT NULL,
+  UNIQUE(unit_id, citizen_id),
+  UNIQUE(citizen_id)
+)`);
+    created.push('unit_members');
+  }
+  console.log(`[migrasi war-units] tabel dibuat: ${created.length ? created.join(', ') : '(tidak ada — sudah ada)'}`);
+  return { created };
 }
 
 // Jejak baca chat (v5.4.0): tabel chat_read untuk lencana pesan belum dibaca
