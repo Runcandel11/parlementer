@@ -1,9 +1,9 @@
-// Parlementer — tes DOM latar ambient v5.7.16 (poles Lane 8): latar belakang
+// Parlementer — tes DOM latar ambient v5.7.18 (poles Lane 8): latar belakang
 // aplikasi bernyawa pelan (mesh gradient CSS murni, tanpa JS, tanpa ubah
 // aturan main). Referensi: motion-background skill
 // (claudepluginhub.com/skills/iart-ai-motion-design-skills/motion-background).
 // Membuktikan (server sungguhan + CSS yang disajikan):
-//   (1) VERSI: /api/world melaporkan 5.7.16;
+//   (1) VERSI: /api/world melaporkan 5.7.25;
 //   (2) /css/style.css memuat keyframes ambient-drift + aturan body yang
 //       memakai 3 lapis radial-gradient (emas/teal/navy) di atas --bg;
 //   (3) Loop tanpa sambungan: keyframe 0% dan 100% identik;
