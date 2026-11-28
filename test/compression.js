@@ -88,12 +88,12 @@ async function main() {
     check('GET /api/world + gzip: Content-Encoding gzip (di atas threshold 1 KB)', worldGzip.headers['content-encoding'] === 'gzip', `plain=${worldPlain.body.length} byte enc=${worldGzip.headers['content-encoding'] || '-'}`);
     let worldJson = null;
     try { worldJson = JSON.parse(gunzipSync(worldGzip.body).toString('utf8')); } catch {}
-    check('GET /api/world + gzip: JSON terdekompres valid, versi 5.7.15', worldJson !== null && worldJson.version === '5.7.15', `version=${worldJson?.version}`);
+    check('GET /api/world + gzip: JSON terdekompres valid, versi 5.7.15', worldJson !== null && worldJson.version === '5.7.17', `version=${worldJson?.version}`);
   } else {
     check('GET /api/world di bawah threshold: tidak dikompres (hemat CPU)', !worldGzip.headers['content-encoding'], `plain=${worldPlain.body.length} byte`);
     let worldJson = null;
     try { worldJson = JSON.parse(worldPlain.body.toString('utf8')); } catch {}
-    check('GET /api/world: JSON valid, versi 5.7.15', worldJson !== null && worldJson.version === '5.7.15', `version=${worldJson?.version}`);
+    check('GET /api/world: JSON valid, versi 5.7.15', worldJson !== null && worldJson.version === '5.7.17', `version=${worldJson?.version}`);
   }
 
   // [3] Gambar tidak dikompres ulang.

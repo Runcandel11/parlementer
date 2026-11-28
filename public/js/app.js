@@ -423,6 +423,7 @@ function showAuthForm(which) {
   $('#auth-card-wrap').hidden = false;
   $('#auth-view').classList.remove('landing');
   switchAuthTab(which);
+  prefillLoginForm();
 }
 
 // Landing v5.1.0: isi angka + kabar dunia LIVE dari /api/world (data nyata).
@@ -481,6 +482,17 @@ function showAuth() {
   $('#auth-view').hidden = false;
   $('#tab-login').onclick = () => switchAuthTab('login');
   $('#tab-register').onclick = () => switchAuthTab('register');
+  // Ingat Login (v5.7.17): bila pemain mengganti email login ke alamat lain
+  // (mis. perangkat dipakai bergantian), kosongkan kata sandi yang terisi
+  // otomatis — jangan pasangkan kata sandi akun lama dengan email akun lain.
+  // Pakai 'change' (saat fokus pindah), bukan 'input', supaya kata sandi
+  // tidak terhapus di tengah pemain mengetik emailnya sendiri huruf per huruf.
+  const loginEmailInput = $('#form-login input[name="email"]');
+  if (loginEmailInput) loginEmailInput.addEventListener('change', () => {
+    const saved = readRememberedLogin();
+    const pw = $('#form-login input[name="password"]');
+    if (saved && pw && loginEmailInput.value.trim() !== saved.email) pw.value = '';
+  });
   $('#landing-register').onclick = () => showAuthForm('register');
   $('#landing-login').onclick = () => showAuthForm('login');
   // CTA seksi landing v5.1.0 (peta/front/penutup butuh login → buka daftar).
@@ -509,7 +521,12 @@ function showAuth() {
     const err = $('#login-error');
     err.hidden = true;
     try {
-      await post('/api/auth/login', { email: String(fd.get('email') || '').trim(), password: String(fd.get('password') || '') });
+      const loginEmail = String(fd.get('email') || '').trim();
+      const loginPassword = String(fd.get('password') || '');
+      await post('/api/auth/login', { email: loginEmail, password: loginPassword });
+      // Ingat Login (v5.7.17): simpan HANYA bila login berhasil — jangan
+      // simpan kata sandi yang salah.
+      saveRememberedLogin(loginEmail, loginPassword);
       showApp();
     } catch (ex) { err.textContent = ex.message; err.hidden = false; }
   };
@@ -519,11 +536,15 @@ function showAuth() {
     const err = $('#register-error');
     err.hidden = true;
     try {
+      const regEmail = String(fd.get('email') || '').trim();
+      const regPassword = String(fd.get('password') || '');
       await post('/api/auth/register', {
-        email: String(fd.get('email') || '').trim(), password: String(fd.get('password') || ''),
+        email: regEmail, password: regPassword,
         username: String(fd.get('username') || '').trim(), ref: String(fd.get('ref') || '').trim() || undefined,
         admin_code: String(fd.get('admin_code') || '').trim() || undefined,
       });
+      // Ingat Login (v5.7.17): akun baru langsung tersimpan seperti login.
+      saveRememberedLogin(regEmail, regPassword);
       toast('Selamat datang! Dunia ini masih terpecah — dirikan negaramu sendiri.');
       // Konversi Google Ads (v5.3.0): 'Pendaftaran' (send_to
       // AW-18546219743/qsZPCIw7.8AdEN-1w4tF) HANYA saat registrasi baru
@@ -574,6 +595,69 @@ function showAuth() {
       route();
     } catch (ex) { err.textContent = ex.message; err.hidden = false; }
   };
+}
+
+// ---------- INGAT LOGIN (v5.7.17) ----------
+// Perintah pemilik (28 Nov 2026, setelah log out massal insiden brute-force):
+// setelah pemain ke-log out, form login harus tetap menyimpan email +
+// kata sandi lama, supaya login ulang tinggal satu ketukan.
+// Lapisan 1 (aman, SUDAH ADA sejak dulu): form login adalah <form> sungguhan
+// dengan autocomplete="email" + autocomplete="current-password" (lihat
+// public/index.html) — password manager browser yang menyimpan + mengisi.
+// Tapi prompt itu heuristik: login di sini SPA tanpa navigasi
+// (onsubmit + fetch, lalu showApp()), dan banyak pemain ternyata tidak
+// pernah menyimpannya (prompt tidak muncul / pernah ditolak) — buktinya,
+// setelah log out massal, form mereka kosong.
+// Lapisan 2 (deterministik, trade-off): email + kata sandi terakhir yang
+// BERHASIL login/daftar disimpan di localStorage ('parlementer_last_login')
+// dan diisi ulang ke form login setiap kali kartu auth tampil.
+// ⚠️ TRADE-OFF KEAMANAN (baca sebelum mengubah): kata sandi tersimpan
+// sebagai PLAINTEXT di localStorage — skrip apa pun yang berjalan di halaman
+// ini bisa membacanya bila suatu hari ada celah XSS. Nilai ini TIDAK PERNAH
+// dikirim ke server, TIDAK PERNAH dicatat di log, dan hanya dipakai untuk
+// pre-fill form. Logout HANYA mencabut sesi server (cookie + token_version)
+// dan TIDAK PERNAH menghapus nilai ini — itu justru tujuannya. Bila pemilik
+// memutuskan risikonya tidak sepadan, hapus penyimpanan kata sandi di
+// saveRememberedLogin() (biarkan hanya email yang tersimpan) dan password
+// manager browser tetap jadi lapisan 1.
+const REMEMBERED_LOGIN_KEY = 'parlementer_last_login';
+function readRememberedLogin() {
+  try {
+    const raw = localStorage.getItem(REMEMBERED_LOGIN_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    if (!d || typeof d.email !== 'string' || typeof d.password !== 'string') return null;
+    return d;
+  } catch { return null; }
+}
+function saveRememberedLogin(email, password) {
+  try {
+    if (!email || !password) return;
+    localStorage.setItem(REMEMBERED_LOGIN_KEY, JSON.stringify({ email, password }));
+  } catch { /* abaikan — penyimpanan tidak tersedia */ }
+}
+function prefillLoginForm() {
+  try {
+    const saved = readRememberedLogin();
+    if (!saved) return;
+    const loginForm = $('#form-login');
+    if (loginForm) {
+      const em = loginForm.querySelector('input[name="email"]');
+      const pw = loginForm.querySelector('input[name="password"]');
+      // Isi hanya kolom yang masih kosong — jangan timpa yang sudah diketik
+      // pemain (mis. password manager browser sudah mengisi duluan).
+      if (em && !em.value) em.value = saved.email;
+      // Kata sandi hanya bila email yang tampil memang email tersimpan —
+      // jangan pasangkan kata sandi akun lama dengan email akun lain.
+      if (pw && !pw.value && em && em.value === saved.email) pw.value = saved.password;
+    }
+    // Form lupa password juga butuh email akun — isi dari yang tersimpan.
+    const forgotForm = $('#form-forgot');
+    if (forgotForm) {
+      const fem = forgotForm.querySelector('input[name="email"]');
+      if (fem && !fem.value) fem.value = saved.email;
+    }
+  } catch { /* abaikan */ }
 }
 function switchAuthTab(which) {
   $('#tab-login').classList.toggle('active', which === 'login');
@@ -1865,7 +1949,13 @@ ROUTES['reset-password'] = async () => {
     const err = $('#reset-error');
     err.hidden = true;
     try {
-      await post('/api/auth/reset-password', { password: String(fd.get('password') || ''), password_confirm: String(fd.get('password_confirm') || '') });
+      const newPassword = String(fd.get('password') || '');
+      await post('/api/auth/reset-password', { password: newPassword, password_confirm: String(fd.get('password_confirm') || '') });
+      // Ingat Login (v5.7.17): perbarui kata sandi tersimpan supaya tidak
+      // basi (login lama tetap terisi kata sandi baru setelah reset).
+      const saved = readRememberedLogin();
+      if (saved) saveRememberedLogin(saved.email, newPassword);
+      else if (ME?.user?.email) saveRememberedLogin(ME.user.email, newPassword);
       toast('Password baru disimpan. Selamat datang kembali!');
       await refreshMe();
       location.hash = '#/dashboard';

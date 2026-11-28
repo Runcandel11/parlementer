@@ -725,6 +725,30 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
+- **Ingat Login v5.7.17 (28 Nov 2026, perintah pemilik 23:16 WIB "simpan
+  cookies, biar kalau ke log out, mereka masih nyimpen password dan email
+  yang lama"):** setelah pemain ke-log out, form login tetap terisi email +
+  kata sandi lama. Lapisan 1 (sudah ada): form login adalah `<form>`
+  sungguhan dengan `autocomplete="email"` + `autocomplete="current-password"`
+  (public/index.html) + submit sungguhan — password manager browser yang
+  menyimpan + mengisi. Lapisan 2 (baru, deterministik): email + kata sandi
+  terakhir yang BERHASIL login/daftar disimpan di localStorage
+  (`parlementer_last_login`, JSON `{email, password}`) dan diisi ulang ke
+  form login setiap kali kartu auth tampil (`prefillLoginForm()` di
+  `showAuthForm()`; hanya kolom kosong yang diisi; kata sandi hanya bila
+  email yang tampil sama dengan email tersimpan; email form lupa password
+  ikut terisi). Logout TIDAK PERNAH menghapus simpanan ini — hanya sesi
+  server yang dicabut (cookie `parlementer_token` + `token_version` naik).
+  Penjaga: mengganti email ke alamat lain (event `change`) mengosongkan
+  kata sandi terisi otomatis. Reset password memperbarui kata sandi
+  tersimpan supaya tidak basi. ⚠️ TRADE-OFF: kata sandi tersimpan sebagai
+  PLAINTEXT di localStorage — bisa dibaca skrip halaman bila suatu hari ada
+  celah XSS; nilai tidak pernah dikirim ke server / dicatat di log. Bila
+  pemilik memutuskan risikonya tidak sepadan, hapus penyimpanan kata sandi
+  di `saveRememberedLogin()` (biarkan hanya email) — password manager tetap
+  jadi lapisan 1. Tanpa migrasi skema. Dicek test/remember-login-dom.js
+  (baru): autocomplete benar, pre-fill, tidak menimpa ketikan, penjaga
+  ganti email, login/daftar menyimpan, logout tidak menghapus.
 - **Latar ambient v5.7.15 (28 Nov 2026, poles Lane 8 — antrean kosong,
   perintah pemilik 18:12 WIB "terus poles game"):** `body` memakai 3
   lapis radial-gradient bernuansa palet game (emas rgba(217,164,65,.07),
