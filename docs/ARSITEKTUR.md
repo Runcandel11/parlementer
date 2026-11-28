@@ -517,7 +517,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   kelas `job-card` + `--i` per kartu, ADMIN tanpa meter, CSS keyframes/
   stagger/hover/reduced-motion, meter 0% di kartu gabungan 0/12, meter 50%
   + label di 'Kerja Uji' 2/4 setelah 2 warga melamar).
-- **Peta hidup (dibangun sebagai v5.7.3, di-merge sebagai v5.7.17, 28 Nov 2026, poles berkelanjutan Lane 4 —
+- **Peta hidup (dibangun sebagai v5.7.3, di-merge sebagai v5.7.18, 28 Nov 2026, poles berkelanjutan Lane 4 —
   perintah pemilik 18:12 WIB; antrean Lane 4 kosong):** murni visual,
   tidak mengubah aturan main/data/harga. Referensi: maplibrary.org "9
   Map Animation Techniques" (zoom 300–500ms ease-in-out, pulsing
