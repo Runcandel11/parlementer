@@ -28,79 +28,6 @@ const PORT = 3462;
 const DB_PATH = '/tmp/parlementer-landing-glass-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '5.7.7';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let passed = 0;
-let failed = 0;
-function check(name, cond, detail = '') {
-  if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
-  else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
-}
-
-// Cookie jar: node fetch tidak menyimpan cookie sendiri — simpan set-cookie
-// dari register dan kirim lagi, supaya boot() di jsdom login.
-let cookie = '';
-async function jarFetch(url, opts = {}) {
-  const full = typeof url === 'string' && url.startsWith('/') ? BASE + url : url;
-  const res = await fetch(full, {
-    ...opts,
-    headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
-  });
-  const sc = res.headers.get('set-cookie');
-  if (sc) cookie = sc.split(';')[0];
-  return res;
-}
-
-async function bootDom(url) {
-  const html = await (await fetch(BASE + '/')).text();
-  const htmlNoFonts = html.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/g, '')
-    .replace(/<link[^>]*fonts\.gstatic\.com[^>]*>\s*/g, '');
-  const dom = new JSDOM(htmlNoFonts, {
-    url,
-    resources: 'usable',
-    runScripts: 'dangerously',
-    pretendToBeVisual: true,
-    beforeParse(window) { window.fetch = jarFetch; },
-  });
-  const { window } = dom;
-  await new Promise((resolve) => {
-    if (window.document.readyState === 'complete') resolve();
-    else window.addEventListener('load', resolve);
-    setTimeout(resolve, 5000);
-  });
-  await sleep(1500);
-  return dom;
-}
-
-async function main() {
-  for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB_PATH + suffix); } catch {} }
-
-  console.log('[landing-glass-dom] Menyalakan server di port ' + PORT + ' ...');
-  const server = spawn('node', ['server.js'], {
-    cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), DATABASE_PATH: DB_PATH, JWT_SECRET: 'landing-glass-test-secret' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const stop = () => { try { server.kill('SIGTERM'); } catch {} };
-  let dom = null;
-  let domRef = null;
-
-  try {
-    let up = false;
-    for (let i = 0; i < 40 && !up; i++) {
-      try { const r = await fetch(BASE + '/'); up = r.status === 200; } catch { await sleep(250); }
-    }
-    check('server menyala dan halaman utama 200', up);
-    if (!up) { console.log('[landing-glass-dom] server tidak menyala'); process.exitCode = 1; return; }
-
-    // --- HTML statis + API versi ---
-    const html = await (await fetch(BASE + '/')).text();
-    check('landing: hero ada di HTML (id landing-hero)', html.includes('id="landing-hero"'));
-    check('landing: tombol emas AMBIL KEWARGANEGARAAN ada', html.includes('AMBIL KEWARGANEGARAAN'));
-    check('landing: headline DUNIA YANG BERJALAN OLEH PARA PEMAIN', html.includes('DUNIA YANG') && html.includes('BERJALAN OLEH') && html.includes('PARA PEMAIN'));
-    check('landing: 3 badge bawah ada', html.includes('GRATIS DIMAINKAN') && html.includes('DIMAINKAN DI BROWSER') && html.includes('SEMUA BISA DIDAPAT DENGAN BERMAIN'));
-    check('landing: label OPEN BETA tampil (status game saat ini)', html.includes('OPEN BETA'));
-    const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 5.7.7 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- v5.1.0: kartu preview link (OG) + favicon/logo ---
     check('OG: og:title judul baru (Dunia yang Berjalan oleh Para Pemain)', html.includes('og:title" content="Parlementer — Dunia yang Berjalan oleh Para Pemain'));
     check('OG: og:description tagline Bahasa Indonesia', html.includes('og:description" content="Bekerja, berdagang, memilih, memerintah, hingga berperang'));
@@ -164,8 +91,8 @@ async function main() {
     check('tamu: #auth-view tampil, #app tersembunyi', !document.querySelector('#auth-view').hidden && document.querySelector('#app').hidden === true);
     check('tamu: hero landing tampil', !document.querySelector('#landing-hero').hidden);
     check('tamu: kartu login/daftar tersembunyi di awal', document.querySelector('#auth-card-wrap').hidden === true);
-    check('tamu: footer landing menampilkan Parlemen v5.7.7', (document.querySelector('#landing-version')?.textContent || '').includes('Parlementer v' + EXPECTED_VERSION), document.querySelector('#landing-version')?.textContent);    const landingCredits = document.querySelector('#landing-credits')?.textContent || '';
-    check('tamu: footer landing menampilkan kredit pembuat (Khalid + Angelica)', landingCredits.includes('Khalid Talal Muhammad Zain Al-Ghunaim') && landingCredits.includes('Angelica'), landingCredits);
+    check('tamu: footer landing menampilkan Parlemen v5.7.7', (document.querySelector('#landing-version')?.textContent || '').includes('Parlementer v' + EXPECTED_VERSION), document.querySelector('#landing-version')?.textContent);
+    const landingCredits = document.querySelector('#landing-credits')?.textContent || '';    check('tamu: footer landing menampilkan kredit pembuat (Khalid + Angelica)', landingCredits.includes('Khalid Talal Muhammad Zain Al-Ghunaim') && landingCredits.includes('Angelica'), landingCredits);
     check('tamu: kredit landing menyebut Khalid CEO & Pengembang', landingCredits.includes('CEO & Pengembang'), landingCredits);
     check('tamu: kredit landing menyebut Angelica Asisten Developer', landingCredits.includes('Asisten Developer'), landingCredits);
 
@@ -207,8 +134,8 @@ async function main() {
     form.dispatchEvent(new window.Event('submit', { cancelable: true }));
     await sleep(2500);
     check('daftar dari landing: aplikasi tampil (#app), landing tidak menghadang', document.querySelector('#app').hidden === false && document.querySelector('#auth-view').hidden === true);
-    check('login: footer drawer menampilkan Parlemen v5.7.7', (document.querySelector('#drawer-version')?.textContent || '').includes('Parlementer v' + EXPECTED_VERSION), document.querySelector('#drawer-version')?.textContent);    const drawerCredits = document.querySelector('#drawer-credits')?.textContent || '';
-    check('login: footer drawer menampilkan kredit pembuat (Khalid + Angelica)', drawerCredits.includes('Khalid Talal Muhammad Zain Al-Ghunaim') && drawerCredits.includes('Angelica'), drawerCredits);
+    check('login: footer drawer menampilkan Parlemen v5.7.7', (document.querySelector('#drawer-version')?.textContent || '').includes('Parlementer v' + EXPECTED_VERSION), document.querySelector('#drawer-version')?.textContent);
+    const drawerCredits = document.querySelector('#drawer-credits')?.textContent || '';    check('login: footer drawer menampilkan kredit pembuat (Khalid + Angelica)', drawerCredits.includes('Khalid Talal Muhammad Zain Al-Ghunaim') && drawerCredits.includes('Angelica'), drawerCredits);
     check('login: kredit drawer menyebut Khalid CEO & Pengembang', drawerCredits.includes('CEO & Pengembang'), drawerCredits);
     check('login: kredit drawer menyebut Angelica Asisten Developer', drawerCredits.includes('Asisten Developer'), drawerCredits);
 
