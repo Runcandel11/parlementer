@@ -391,6 +391,9 @@ async function boot() {
     if (me.citizen) { showApp(); return; }
   } catch { /* belum login */ }
   showAuth();
+  // Pengunjung anonim (tanpa sesi) bukan pemain Premium — tag iklan
+  // dimuat seperti dulu (v6.0.10: maybeLoadMonetag memutuskan sendiri).
+  maybeLoadMonetag();
 }
 
 // Versi game (dari konstanta VERSION di src/game.js, dikirim /api/world +
@@ -860,6 +863,9 @@ async function showApp() {
 async function refreshMe() {
   try {
     ME = await api('/api/me');
+    // Tag iklan Monetag (v6.0.10): dimuat sekali setelah status Premium
+    // diketahui — pemain adsFree tidak pernah memuat tag.
+    maybeLoadMonetag();
     // Akun dibanned di tengah sesi: alihkan ke halaman banned.
     if (ME.user?.is_banned && location.hash !== '#/banned') location.hash = '#/banned';
     renderHUD();
@@ -2371,6 +2377,7 @@ ROUTES.admin = async (q) => {
       <div class="stat-cell"><span class="stat-label">Banned</span><div class="stat-num" data-kpi="banned">${fmt(ov.banned)}</div></div>
       <div class="stat-cell"><span class="stat-label">Total Emas Beredar</span><div class="stat-num gold" data-kpi="gold">${fmt(ov.totalGold)}</div></div>
       <div class="stat-cell"><span class="stat-label">Total Rupiah Beredar</span><div class="stat-num gold" data-kpi="usd">${fmtRp(ov.totalUsd)}</div></div>
+      <div class="stat-cell"><span class="stat-label">Premium Laku Hari Ini</span><div class="stat-num gold" data-kpi="premium-sold">${fmt(ov.premiumSoldToday ?? 0)}× · ${fmt(ov.premiumDaysSoldToday ?? 0)} hari · ${fmt(ov.premiumGoldToday ?? 0)} emas</div></div>
     </div>
     <h4 style="margin: 4px 0 10px; color: var(--gold-bright); font-size: 15px;">Pemain per wilayah</h4>
     <div id="admin-byregion">${regionRows}</div>
@@ -5706,7 +5713,41 @@ ROUTES.shop = async () => {
       <div class="card"><div class="panel-head"><h4>${p.months} BULAN</h4><span class="price-big" style="font-size:28px">${fmtIDR(p.price)}</span></div>
       <p class="muted small">${fmtIDR(p.perMonth)}/bulan</p>
       <a class="btn-gold" style="display:block;text-align:center;text-decoration:none" href="${wa('Premium ' + p.months + ' bulan ' + fmtIDR(p.price))}" target="_blank" rel="noopener">AMBIL PREMIUM</a></div>`).join('')}
+  </div>
+  <div class="panel" style="border-color:#8a6d1b">
+    <h3 style="color:#ffd866">🪙 BELI PREMIUM PAKAI EMAS</h3>
+    <p class="muted small">Harga flat <b>100 emas/hari</b>, tanpa diskon. Minimal 1 hari, total Premium maksimal 365 hari. Dibayar langsung dari emasmu — tanpa WhatsApp.</p>
+    <div class="kv"><span class="k">Emasmu sekarang</span><span class="v gold-text"><b>${fmt(ME?.citizen?.gold || 0)} emas</b></span></div>
+    <div class="kv"><span class="k">Premium-mu</span><span class="v">${ME?.citizen?.isPremium ? 'Aktif sampai ' + fmtDate(ME.citizen.premium_until) : 'Tidak aktif'}</span></div>
+    <div class="row"><label class="small muted" style="flex:1">JUMLAH HARI
+      <input id="prem-gold-days" type="number" min="1" max="365" value="30" style="width:100%"></label></div>
+    <p class="muted small" id="prem-gold-total"></p>
+    <div class="row"><button class="btn-gold" id="btn-buy-premium-gold" type="button" style="flex:1">🪙 BELI PREMIUM</button></div>
+    <p class="muted small" id="prem-gold-note"></p>
   </div>`);
+  // Beli Premium pakai emas (v6.0.10): total harga hidup mengikuti input.
+  const daysInput = $('#prem-gold-days');
+  const totalEl = $('#prem-gold-total');
+  const buyBtn = $('#btn-buy-premium-gold');
+  const noteEl = $('#prem-gold-note');
+  const updGoldTotal = () => {
+    const d = Math.floor(Number(daysInput?.value) || 0);
+    if (totalEl) totalEl.textContent = d > 0 ? `Total: ${fmt(d * 100)} emas untuk ${fmt(d)} hari Premium.` : 'Masukkan jumlah hari (minimal 1).';
+  };
+  if (daysInput) daysInput.addEventListener('input', updGoldTotal);
+  updGoldTotal();
+  if (buyBtn) buyBtn.onclick = async () => {
+    const d = Math.floor(Number(daysInput?.value) || 0);
+    if (!Number.isSafeInteger(d) || d < 1) { toast('Jumlah hari harus minimal 1.'); return; }
+    const cost = d * 100;
+    if (!confirm(`Beli Premium ${d} hari seharga ${fmt(cost)} emas? Emas langsung terpotong dan Premium diperpanjang.`)) return;
+    buyBtn.disabled = true;
+    try {
+      const r = await post('/api/shop/premium-gold', { days: d });
+      toast(`Premium diperpanjang ${fmt(r.days)} hari — sampai ${fmtDate(r.premium_until)}!`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); buyBtn.disabled = false; }
+  };
 };
 
 // ---------- KONVERSI GOOGLE ADS (v5.3.0) ----------
@@ -5734,6 +5775,44 @@ function firePendaftaranConversion() {
 // ke campaign).
 function fireConversionEvent(name) {
   try { if (typeof window.gtag === 'function') window.gtag('event', name); } catch (e) { /* abaikan — konversi opsional, game tetap jalan */ }
+}
+
+// ---------- TAG IKLAN MONETAG (dinamis, v6.0.10) ----------
+// Tag Monetag TIDAK statis di <head> lagi (dulu statis di index.html):
+// pemain Premium sisa > 7 hari bebas iklan — tag tidak boleh dimuat
+// untuk mereka. Tag dimuat SEKALI, setelah status Premium diketahui
+// (/api/me → ME.adsFree) atau saat pengunjung anonim (tanpa sesi).
+// Dijaga juga oleh hostname: localhost/127.0.0.1 (tes jsdom + dev lokal)
+// tidak pernah memuat tag — tag nap5k crash di jsdom (uncaught TypeError,
+// membunuh proses node). Di browser sungguhan, CSP (src/app.js) harus
+// mengizinkan host Monetag — sudah diperbaiki di master (v6.0.7, banner
+// Monetag: script-src + connect-src + 4 host Monetag); tanpa itu tag
+// ditolak browser.
+// Daftar tag (sama persis dengan yang dulu statis di <head>, 29 Nov 2026):
+// Push 12375573 (5gvci.com), Onclick 12375605 (al5sm.com), In-Page Push
+// 12375708 (nap5k.com), MultiTag 317348 (quge5.com). Meta verifikasi
+// Monetag tetap statis di <head> index.html.
+let monetagLoaded = false;
+function maybeLoadMonetag() {
+  if (monetagLoaded) return;
+  try {
+    const host = (typeof location !== 'undefined' && location.hostname) || '';
+    if (host === 'localhost' || host === '127.0.0.1') return;
+  } catch { return; }
+  if (ME && ME.adsFree) return;
+  monetagLoaded = true;
+  const append = (s) => { try { document.head.appendChild(s); } catch { /* abaikan */ } };
+  const srcTag = (src, attrs) => {
+    const s = document.createElement('script');
+    s.async = true;
+    s.src = src;
+    for (const [k, v] of Object.entries(attrs || {})) s.setAttribute(k, v);
+    append(s);
+  };
+  srcTag('https://5gvci.com/act/files/tag.min.js?z=12375573', { 'data-cfasync': 'false' });
+  (function (s) { s.dataset.zone = '12375605'; s.src = 'https://al5sm.com/tag.min.js'; })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+  (function (s) { s.dataset.zone = '12375708'; s.src = 'https://nap5k.com/tag.min.js'; })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+  srcTag('https://quge5.com/88/tag.min.js', { 'data-zone': '317348', 'data-cfasync': 'false' });
 }
 
 // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
@@ -6034,6 +6113,17 @@ async function viewMonetagBannerAd(banner) {
 }
 
 ROUTES.ads = async () => {
+  // Bebas iklan (v6.0.10): Premium sisa > 7 hari — tampilkan state
+  // bebas-iklan, tanpa penawaran video/banner. Server juga menolak
+  // /api/ads/* untuk pemain ini, jadi ini hanya tampilan.
+  if (ME.adsFree) {
+    const days = ME.premiumDaysLeft ?? 0;
+    $('#page').innerHTML = page('🎬 NONTON IKLAN', 'Kamu bebas iklan — nikmati game tanpa gangguan.', `
+    <div class="panel"><h3>💎 KAMU BEBAS IKLAN</h3>
+    <p>Premium-mu masih <b>${fmt(days)} hari</b> — tidak ada iklan video maupun banner untukmu.</p>
+    <p class="muted small">Iklan berhadiah kembali tersedia saat sisa Premiummu 7 hari atau kurang. Premium bisa diperpanjang kapan saja di <a href="#/shop">Toko</a>.</p></div>`);
+    return;
+  }
   const ads = ME.ads || { enabled: false, propertyId: '', rewardGold: 30 };
   const banner = ads.banner || { enabled: false, slot: '', provider: 'monetag', monetagZone: '', rewardGold: 15, viewMs: 10000 };
   const clientId = adsenseClientId();

@@ -1,13 +1,20 @@
 // Parlementer — tes penjaga: skrip iklan eksternal tidak disajikan di mode tes.
 // Latar: tag Monetag (nap5k.com dkk.) melempar uncaught TypeError di jsdom
 // dan membunuh proses node (exit 1) — CI DOM shard merah deterministik
-// sejak tag 12375708 masuk master (29 Nov 2026). Perbaikan: src/app.js
+// sejak tag 12375708 masuk master (29 Nov 2026). Perbaikan awal: src/app.js
 // men-strip <script> Monetag dari index.html HANYA saat server jalan tanpa
 // DATABASE_URL (mode SQLite = tes + lokal); produksi (Postgres) tidak kena.
+// v6.0.10: tag TIDAK lagi statis di index.html — dimuat dinamis dari
+// app.js (maybeLoadMonetag) setelah status Premium diketahui, dan tidak
+// pernah di localhost/127.0.0.1 (tes jsdom + dev lokal). Strip di src/app.js
+// dipertahankan sebagai lapis kedua (tidak ada yang di-strip lagi, tapi
+// tidak berbahaya).
 // Tes ini membuktikan dua arah:
 //   [1] sajian GET / dari server tes TIDAK mengandung host Monetag;
-//   [2] file public/index.html di disk TETAP mengandung semua tag Monetag
-//       (perbaikan tidak boleh "menyelesaikan" masalah dengan menghapus tag);
+//   [2] tag Monetag TETAP ada di repo — kini di public/js/app.js
+//       (maybeLoadMonetag + penjaga localhost), dan meta verifikasi
+//       tetap di index.html (perbaikan tidak boleh "menyelesaikan"
+//       masalah dengan menghapus tag);
 //   [3] hanya skrip iklan yang hilang — app.js + /api/world tetap jalan.
 // Jalankan: npm run test:no-ads
 import { spawn } from 'node:child_process';
@@ -21,7 +28,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-no-ads.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.9';
+const EXPECTED_VERSION = '6.0.10';
 const AD_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,13 +79,24 @@ async function main() {
     check(`GET /rute-tidak-ada-xyz tidak mengandung ${h}`, !fallback.includes(h));
   }
 
-  // [2] File di disk TETAP berisi semua tag (jangan "perbaiki" dengan menghapus).
-  const onDisk = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  // [2] Tag Monetag TETAP ada di repo — kini di public/js/app.js
+  // (maybeLoadMonetag, v6.0.10: injeksi dinamis setelah status Premium
+  // diketahui; pemain adsFree tidak memuat tag). Perbaikan ini TIDAK
+  // boleh "menyelesaikan" masalah dengan menghapus tag dari repo.
+  const appJsDisk = fs.readFileSync(path.join(ROOT, 'public', 'js', 'app.js'), 'utf8');
   for (const h of AD_HOSTS) {
-    check(`public/index.html di disk tetap mengandung ${h}`, onDisk.includes(h));
+    check(`public/js/app.js di disk tetap mengandung ${h}`, appJsDisk.includes(h));
   }
+  for (const z of ['12375573', '12375605', '12375708', '317348']) {
+    check(`public/js/app.js di disk tetap mengandung zona ${z}`, appJsDisk.includes(z));
+  }
+  check('public/js/app.js: maybeLoadMonetag menjaga localhost (tidak muat tag di tes)',
+    appJsDisk.includes('maybeLoadMonetag') && appJsDisk.includes("host === 'localhost'"));
+  const onDisk = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
   check('public/index.html di disk tetap mengandung meta verifikasi Monetag',
     onDisk.includes('name="monetag"'));
+  check('public/index.html di disk TIDAK lagi mengandung tag <script> Monetag (pindah ke app.js)',
+    !AD_HOSTS.some((h) => onDisk.includes(h)));
 
   // [3] Aset lain tidak ikut ter-strip.
   const appJs = await fetch(BASE + '/js/app.js');

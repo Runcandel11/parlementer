@@ -27,6 +27,7 @@ import {
   ONLINE_WINDOW_MS, onlineStatus, INACTIVE_AFTER_MS,
   ADINPLAY_PROPERTY_ID, AD_REWARD_GOLD, AD_TOKEN_TTL_MS, AD_MIN_INTERVAL_MS,
   ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_VIEW_MS, MONETAG_BANNER_ZONE,
+  PREMIUM_GOLD_PER_DAY, PREMIUM_MAX_TOTAL_DAYS, ADS_FREE_MIN_DAYS,
   SHARE_GOLD_PER_CLICK, SHARE_MAX_GOLD_PER_DAY, SHARE_MAX_CLICKS_PER_DAY, SHARE_CODE_CHARS,
 } from './game.js';
 
@@ -495,6 +496,11 @@ export function registerCore(app) {
         [country.id, Date.now(), country.id, Date.now()])
       : [];
     const isPremium = c.premium_until > Date.now();
+    // Bebas iklan (v6.0.10): Premium sisa LEBIH DARI 7 hari (tegas) — tag
+    // Monetag tidak dimuat klien + /api/ads/* ditolak server. premiumDaysLeft
+    // = sisa hari penuh (bulat ke bawah), 0 bila tidak premium.
+    const premiumDaysLeft = isPremium ? Math.max(0, Math.floor((c.premium_until - Date.now()) / DAY_MS)) : 0;
+    const adsFree = (c.premium_until - Date.now()) > ADS_FREE_MIN_DAYS * DAY_MS;
     // Batas energi & biaya latihan yang berlaku SAAT INI (Tahap 4):
     // 100 + 5×(level−1), +20 Premium, +10 Rumah Sakit Lapangan
     // (energyCapFor — satu rumus, dipakai juga eat + tick + regen).
@@ -579,6 +585,10 @@ export function registerCore(app) {
       // Parlemen: status buka + tanggal buka (untuk countdown di HUD).
       parliamentOpen: Date.now() >= parliamentOpensAt,
       parliamentOpensAt,
+      // Bebas iklan (v6.0.10): klien memakai ini untuk tidak memuat tag
+      // Monetag + menampilkan state bebas-iklan di #/ads.
+      adsFree,
+      premiumDaysLeft,
       party, job,
       unread: Number(unread.n) + Number(unreadAnn.n), unreadDm: Number(unreadDm.n),
       world, population: Number(population.n), onlineCount: await countOnline(),
@@ -637,6 +647,16 @@ export function registerCore(app) {
   }));
 
   // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
+  // Bebas iklan (v6.0.10): pemain Premium sisa > 7 hari TIDAK mendapat
+  // token maupun hadiah iklan apa pun — server menolak di keempat endpoint
+  // di bawah (video + banner). Klien juga menyembunyikan penawaran iklan
+  // (#/ads tampil state bebas-iklan) + tidak memuat tag Monetag; penolakan
+  // server ini yang mengikat (klien bisa dipalsukan dari console).
+  // req.citizen.premium_until tersedia via loadCitizen (join users).
+  function adsFreeFor(c) { return (c?.premium_until || 0) - Date.now() > ADS_FREE_MIN_DAYS * DAY_MS; }
+  function rejectAdsFree(res) {
+    return res.status(403).json({ error: 'Kamu bebas iklan — Premiummu masih lebih dari 7 hari, jadi tidak ada hadiah iklan untukmu.' });
+  }
   // Alur: klien minta token tontonan (POST /api/ads/start) → video AdinPlay
   // diputar → bila selesai (callback AIP_REWARDEDGRANTED), klien panggil
   // POST /api/ads/reward dengan token itu. Hadiah TIDAK PERNAH diberikan
@@ -647,6 +667,7 @@ export function registerCore(app) {
   // Bila AdinPlay belum aktif (property ID kosong), /start menolak 503 —
   // klien menampilkan "segera hadir" dan tidak ada hadiah apa pun.
   app.post('/api/ads/start', authRequired, citizenRequired, r(async (req, res) => {
+    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
     if (!ADINPLAY_PROPERTY_ID) return res.status(503).json({ error: 'Iklan berhadiah belum aktif. Tunggu aktivasi dari admin.' });
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = Date.now() + AD_TOKEN_TTL_MS;
@@ -655,6 +676,7 @@ export function registerCore(app) {
   }));
 
   app.post('/api/ads/reward', authRequired, citizenRequired, r(async (req, res) => {
+    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
     const { token } = req.body || {};
     if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Token tontonan tidak valid.' });
     const now = Date.now();
@@ -700,6 +722,7 @@ export function registerCore(app) {
   // menampilkan placeholder jujur.
   // Token banner TIDAK bisa ditukar hadiah video (cek kind di kedua arah).
   app.post('/api/ads/banner/start', authRequired, citizenRequired, r(async (req, res) => {
+    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
     if (!ADSENSE_BANNER_SLOT && !MONETAG_BANNER_ZONE) return res.status(503).json({ error: 'Banner iklan belum aktif. Belum ada slot AdSense maupun zona Monetag yang dikonfigurasi.' });
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = Date.now() + AD_TOKEN_TTL_MS;
@@ -708,6 +731,7 @@ export function registerCore(app) {
   }));
 
   app.post('/api/ads/banner/reward', authRequired, citizenRequired, r(async (req, res) => {
+    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
     const { token } = req.body || {};
     if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Token banner tidak valid.' });
     const now = Date.now();
@@ -2829,6 +2853,35 @@ export function registerCore(app) {
   // ---------- TOKO & DUNIA ----------
   app.get('/api/shop', authRequired, r(async (req, res) => {
     res.json({ packages: SHOP_PACKAGES, premium: SHOP_PREMIUM, perks: PREMIUM_PERKS, waUrl: WA_TOPUP_URL });
+  }));
+
+  // ---------- BELI PREMIUM PAKAI EMAS (v6.0.10) ----------
+  // POST /api/shop/premium-gold { days }: harga FLAT 100 emas/hari
+  // (PREMIUM_GOLD_PER_DAY), minimal 1 hari, tanpa diskon. Potong emas +
+  // perpanjang premium (dari max(sekarang, premium_until) + days hari)
+  // dalam SATU transaksi — gagal bila emas kurang, days < 1, atau total
+  // Premium melewati cap 365 hari. Potongan emas memakai UPDATE bersyarat
+  // (gold >= cost) + cek changes supaya dua request paralel tidak bisa
+  // menghabiskan emas yang sama dua kali. Pembelian dicatat di
+  // premium_sales (kind 'gold') untuk kartu admin "Premium Laku Hari Ini".
+  app.post('/api/shop/premium-gold', authRequired, citizenRequired, r(async (req, res) => {
+    const days = Math.floor(Number(req.body?.days) || 0);
+    if (!Number.isSafeInteger(days) || days < 1) return res.status(400).json({ error: 'Jumlah hari harus minimal 1.' });
+    const now = Date.now();
+    const cost = PREMIUM_GOLD_PER_DAY * days;
+    const result = await tx(async (t) => {
+      const row = await t.one(forUpdate('SELECT c.gold, c.user_id, u.premium_until FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?'), [req.citizen.id]);
+      if (!row) throw Object.assign(new Error('Warga tidak ditemukan.'), { status: 404 });
+      if (Number(row.gold) < cost) throw Object.assign(new Error(`Emas tidak cukup — butuh ${cost} emas untuk ${days} hari Premium.`), { status: 400 });
+      const until = Math.max(now, Number(row.premium_until) || 0) + days * DAY_MS;
+      if (until - now > PREMIUM_MAX_TOTAL_DAYS * DAY_MS) throw Object.assign(new Error(`Total Premium maksimal ${PREMIUM_MAX_TOTAL_DAYS} hari — kurangi jumlah harinya.`), { status: 400 });
+      const upd = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [cost, req.citizen.id, cost]);
+      if (!upd.changes) throw Object.assign(new Error('Emas tidak cukup.'), { status: 400 });
+      await t.run('UPDATE users SET premium_until = ? WHERE id = ?', [until, row.user_id]);
+      await t.run("INSERT INTO premium_sales (user_id, days, gold_paid, kind, created_at) VALUES (?,?,?, 'gold', ?)", [row.user_id, days, cost, now]);
+      return { until };
+    });
+    res.json({ ok: true, days, goldPaid: cost, premium_until: result.until });
   }));
 
   // ---------- KESEHATAN API (v5.7.14, inovasi backend Lane 1) ----------

@@ -11,7 +11,7 @@
 //   (4) TIDAK ada skrip AdinPlay yang dimuat saat ID kosong;
 //   (5) POST /api/ads/start ditolak 503 saat iklan belum aktif;
 //   (6) /api/me melaporkan ads.enabled=false + rewardGold 30;
-//   (7) VERSI: /api/world melaporkan 6.0.9;
+//   (7) VERSI: /api/world melaporkan 6.0.10;
 //   (8) Banner Monetag (zona In-Page Push 12375708, tag site-wide):
 //       /api/me melaporkan banner.enabled=true + provider=monetag +
 //       monetagZone=12375708 + rewardGold 15 + viewMs 10000 + TANPA
@@ -48,7 +48,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3471;
 const DB_PATH = '/tmp/parlementer-ads-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.9';
+const EXPECTED_VERSION = '6.0.10';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -121,7 +121,7 @@ async function main() {
 
     // (7) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.9', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.10', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // CSP (v6.0.7): tanpa host Monetag di script-src/connect-src, tag
     // ditolak browser sungguhan dan iklan tidak pernah tampil — jsdom
     // tidak menegakkan CSP, jadi cek header di sini; verifikasi visual
@@ -209,13 +209,15 @@ async function main() {
     const claimBtn0 = document.querySelector('#btn-claim-banner');
     check('Banner Monetag: tombol klaim ADA tapi DISABLED (tidak ada iklan)', !!claimBtn0 && claimBtn0.disabled === true);
     check('Banner Monetag: status menunggu iklan', (document.querySelector('#banner-status')?.textContent || '').includes('Menunggu iklan Monetag'), document.querySelector('#banner-status')?.textContent);
-    // Tag site-wide dicek dari FILE public/index.html di disk — HTML yang
+    // Tag site-wide dicek dari FILE public/js/app.js di disk — sejak v6.0.10
+    // tag TIDAK lagi statis di index.html, melainkan dimuat dinamis oleh
+    // maybeLoadMonetag (pemain adsFree tidak pernah memuat tag). HTML yang
     // disajikan server mode tes (SQLite) sengaja di-strip dari <script>
     // Monetag supaya jsdom tidak crash (src/app.js, commit f095f8c);
     // test/no-ads-in-test-mode.js menjaga strip itu.
-    const indexOnDisk = fs.readFileSync(`${ROOT}public/index.html`, 'utf8');
-    check('File public/index.html memuat tag Monetag site-wide (nap5k zona 12375708)',
-      indexOnDisk.includes('nap5k.com/tag.min.js') && indexOnDisk.includes("dataset.zone='12375708'"));
+    const appJsOnDisk = fs.readFileSync(`${ROOT}public/js/app.js`, 'utf8');
+    check('maybeLoadMonetag memuat tag Monetag site-wide (nap5k zona 12375708)',
+      appJsOnDisk.includes('nap5k.com/tag.min.js') && appJsOnDisk.includes("dataset.zone = '12375708'"));
     const rawHtml = await (await fetch(BASE + '/')).text();
     check('HTML yang disajikan mode tes TIDAK memuat <script> Monetag (di-strip)',
       !rawHtml.includes('nap5k.com') && !rawHtml.includes('quge5.com') && !rawHtml.includes('al5sm.com') && !rawHtml.includes('5gvci.com'));

@@ -5457,7 +5457,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.9', r.version === '6.0.9', `version=${r.version}`);
+  check('Versi dunia 6.0.10', r.version === '6.0.10', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -5591,6 +5591,98 @@ async function main() {
   V6L.extraHeaders = { 'X-Forwarded-For': '127.0.0.99' };
   r = await V6L.post('/api/auth/login', { email: 'warga_v6@test.local', password: 'rahasia123' });
   check('login warga V6 tetap berhasil setelah fitur v6 (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+
+  // [53] v6.0.10 — Premium Emas + Bebas Iklan: beli Premium pakai emas
+  // (100 emas/hari flat, cap total 365 hari), adsFree = Premium sisa
+  // > 7 hari (server tolak /api/ads/*), statistik "Premium Laku Hari
+  // Ini" di overview admin (pembelian emas + grant manual PEMBELIAN;
+  // grant HADIAH tidak dihitung). Ditaruh PALING AKHIR (seperti [51]/[52])
+  // supaya akun uji tidak menggeser hitungan populasi / ID publik seksi
+  // sebelumnya. Catatan: premiumDaysLeft = floor — beli 30 hari lalu
+  // langsung dicek = 29 (30 hari dikurangi selisih milidetik), jadi
+  // assert memakai rentang, bukan angka mutlak.
+  console.log('\n[53] v6.0.10 — Premium Emas + Bebas Iklan: 100 emas/hari, adsFree > 7 hari, statistik admin');
+  const PR1 = new Client(); const PR2 = new Client();
+  for (const c of [PR1, PR2]) c.extraHeaders = { 'X-Forwarded-For': '203.0.113.53' };
+  r = await PR1.post('/api/auth/register', { email: 'premium1@test.local', password: 'rahasia123', username: 'warga_premium1' });
+  check('Daftar warga_premium1 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await PR2.post('/api/auth/register', { email: 'premium2@test.local', password: 'rahasia123', username: 'warga_premium2' });
+  check('Daftar warga_premium2 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const pr1UserId = (await PR1.get('/api/me')).data.citizen.user_id;
+  const pr2UserId = (await PR2.get('/api/me')).data.citizen.user_id;
+  let mePr1 = (await PR1.get('/api/me')).data;
+  check('/api/me: pemain baru adsFree false, premiumDaysLeft 0', mePr1.adsFree === false && mePr1.premiumDaysLeft === 0, `adsFree=${mePr1.adsFree} days=${mePr1.premiumDaysLeft}`);
+  // Tanpa adsFree, /api/ads/start memberi token (server e2e di-boot
+  // dengan ADINPLAY_PROPERTY_ID test) — kontrol positif: endpoint
+  // berfungsi, jadi 403 di bawah memang penolakan adsFree, bukan
+  // endpoint rusak.
+  r = await PR1.post('/api/ads/start', {});
+  check('Tanpa adsFree: /api/ads/start 200 + token 64 hex', r.status === 200 && typeof r.data.token === 'string' && r.data.token.length === 64, `status=${r.status}`);
+  // Validasi pembelian.
+  r = await PR1.post('/api/shop/premium-gold', { days: 0 });
+  check('Beli Premium 0 hari ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await PR1.post('/api/shop/premium-gold', { days: -5 });
+  check('Beli Premium -5 hari ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await PR1.post('/api/shop/premium-gold', { days: 1 });
+  check('Beli 1 hari tanpa emas ditolak 400 (emas tidak cukup)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  // Isi emas via admin, lalu beli.
+  r = await ADM.post('/api/admin/gold', { user_id: pr1UserId, amount: 1000 });
+  check('Admin: beri +1000 emas ke PR1', r.status === 200 && r.data.ok, `status=${r.status}`);
+  mePr1 = (await PR1.get('/api/me')).data;
+  check('Emas PR1: 50 → 1050', mePr1.citizen.gold === 1050, `emas=${mePr1.citizen.gold}`);
+  // Cap total 365 hari: beli 366 hari ditolak — pertama karena emas
+  // kurang (1.050 < 36.600), lalu dengan emas cukup karena cap.
+  r = await PR1.post('/api/shop/premium-gold', { days: 366 });
+  check('Beli 366 hari ditolak 400 (emas kurang)', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/gold', { user_id: pr1UserId, amount: 40000 });
+  check('Admin: beri +40000 emas ke PR1 (untuk uji cap)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await PR1.post('/api/shop/premium-gold', { days: 366 });
+  check('Beli 366 hari dengan emas cukup ditolak 400 (cap 365 hari)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  mePr1 = (await PR1.get('/api/me')).data;
+  check('Emas PR1 tidak berkurang setelah pembelian gagal (atomik)', mePr1.citizen.gold === 41050, `emas=${mePr1.citizen.gold}`);
+  // Beli 30 hari (3.000 emas) — sukses.
+  const ovBefore = (await ADM.get('/api/admin/overview')).data;
+  r = await PR1.post('/api/shop/premium-gold', { days: 30 });
+  check('Beli Premium 30 hari sukses: -3000 emas, premium_until +30 hari', r.status === 200 && r.data.ok && r.data.days === 30 && r.data.goldPaid === 3000 && r.data.premium_until > Date.now() + 29 * 86400000, `status=${r.status} ${JSON.stringify(r.data)}`);
+  mePr1 = (await PR1.get('/api/me')).data;
+  check('Emas PR1: 41050 → 38050 setelah beli 30 hari', mePr1.citizen.gold === 38050, `emas=${mePr1.citizen.gold}`);
+  check('/api/me: adsFree true + premiumDaysLeft ~29 setelah beli 30 hari', mePr1.adsFree === true && mePr1.premiumDaysLeft >= 29 && mePr1.premiumDaysLeft <= 30, `adsFree=${mePr1.adsFree} days=${mePr1.premiumDaysLeft}`);
+  // adsFree: keempat endpoint iklan ditolak 403.
+  r = await PR1.post('/api/ads/start', {});
+  check('adsFree: /api/ads/start ditolak 403', r.status === 403, `status=${r.status}`);
+  r = await PR1.post('/api/ads/reward', { token: 'x' });
+  check('adsFree: /api/ads/reward ditolak 403', r.status === 403, `status=${r.status}`);
+  r = await PR1.post('/api/ads/banner/start', {});
+  check('adsFree: /api/ads/banner/start ditolak 403', r.status === 403, `status=${r.status}`);
+  r = await PR1.post('/api/ads/banner/reward', { token: 'x' });
+  check('adsFree: /api/ads/banner/reward ditolak 403', r.status === 403, `status=${r.status}`);
+  // Perpanjang dari sisa yang ada (bukan dari sekarang): beli 10 hari lagi.
+  r = await PR1.post('/api/shop/premium-gold', { days: 10 });
+  check('Perpanjang 10 hari sukses: -1000 emas', r.status === 200 && r.data.ok && r.data.goldPaid === 1000, `status=${r.status}`);
+  mePr1 = (await PR1.get('/api/me')).data;
+  check('/api/me: premiumDaysLeft ~39 setelah perpanjang (30+10)', mePr1.premiumDaysLeft >= 39 && mePr1.premiumDaysLeft <= 40, `days=${mePr1.premiumDaysLeft}`);
+  check('Emas PR1: 38050 → 37050 setelah perpanjang 10 hari', mePr1.citizen.gold === 37050, `emas=${mePr1.citizen.gold}`);
+  // Statistik admin: delta sejak ovBefore — 2 pembelian emas (30+10
+  // hari, 4.000 emas). Grant manual PEMBELIAN dicatat, HADIAH tidak.
+  let ovAfter = (await ADM.get('/api/admin/overview')).data;
+  check('Overview: premiumSoldToday +2 setelah 2 pembelian emas', ovAfter.premiumSoldToday === ovBefore.premiumSoldToday + 2, `sebelum=${ovBefore.premiumSoldToday} sesudah=${ovAfter.premiumSoldToday}`);
+  check('Overview: premiumDaysSoldToday +40 hari', ovAfter.premiumDaysSoldToday === ovBefore.premiumDaysSoldToday + 40, `sebelum=${ovBefore.premiumDaysSoldToday} sesudah=${ovAfter.premiumDaysSoldToday}`);
+  check('Overview: premiumGoldToday +4000 emas', ovAfter.premiumGoldToday === ovBefore.premiumGoldToday + 4000, `sebelum=${ovBefore.premiumGoldToday} sesudah=${ovAfter.premiumGoldToday}`);
+  // Grant manual: kind default server = 'hadiah' — PEMBELIAN harus
+  // dikirim eksplisit (1 bulan = 30 hari, gold_paid 0).
+  r = await ADM.post('/api/admin/premium', { user_id: pr2UserId, months: 1, kind: 'pembelian' });
+  check('Admin: grant Premium PEMBELIAN 1 bulan ke PR2', r.status === 200 && r.data.ok, `status=${r.status}`);
+  ovAfter = (await ADM.get('/api/admin/overview')).data;
+  check('Overview: premiumSoldToday +1 setelah grant PEMBELIAN', ovAfter.premiumSoldToday === ovBefore.premiumSoldToday + 3, `sesudah=${ovAfter.premiumSoldToday}`);
+  check('Overview: premiumDaysSoldToday +30 hari (grant PEMBELIAN)', ovAfter.premiumDaysSoldToday === ovBefore.premiumDaysSoldToday + 70, `sesudah=${ovAfter.premiumDaysSoldToday}`);
+  check('Overview: premiumGoldToday tetap (grant manual tanpa emas)', ovAfter.premiumGoldToday === ovBefore.premiumGoldToday + 4000, `sesudah=${ovAfter.premiumGoldToday}`);
+  r = await ADM.post('/api/admin/premium', { user_id: pr2UserId, months: 1, kind: 'hadiah' });
+  check('Admin: grant Premium HADIAH 1 bulan ke PR2', r.status === 200 && r.data.ok, `status=${r.status}`);
+  ovAfter = (await ADM.get('/api/admin/overview')).data;
+  check('Overview: grant HADIAH TIDAK mengubah statistik penjualan', ovAfter.premiumSoldToday === ovBefore.premiumSoldToday + 3 && ovAfter.premiumDaysSoldToday === ovBefore.premiumDaysSoldToday + 70 && ovAfter.premiumGoldToday === ovBefore.premiumGoldToday + 4000, `sold=${ovAfter.premiumSoldToday} days=${ovAfter.premiumDaysSoldToday} gold=${ovAfter.premiumGoldToday}`);
+  // PR2 kini premium ~60 hari → adsFree juga.
+  const mePr2 = (await PR2.get('/api/me')).data;
+  check('/api/me PR2: adsFree true setelah grant 2 bulan', mePr2.adsFree === true && mePr2.premiumDaysLeft >= 59, `adsFree=${mePr2.adsFree} days=${mePr2.premiumDaysLeft}`);
 
   dbS6.close();
 

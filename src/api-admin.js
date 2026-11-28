@@ -109,6 +109,10 @@ export function registerAdmin(app) {
     const newRow = await one('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?', [dayStart]);
     const bannedRow = await one('SELECT COUNT(*) AS n FROM users WHERE is_banned = 1');
     const premRow = await one('SELECT COUNT(*) AS n FROM users WHERE premium_until > ?', [now]);
+    // Penjualan Premium hari ini (v6.0.10): dari premium_sales (pembelian
+    // emas + grant manual PEMBELIAN); batas hari UTC — todayStr, sama
+    // seperti statistik harian lain di overview ini.
+    const salesToday = await one('SELECT COUNT(*) AS n, COALESCE(SUM(days), 0) AS days, COALESCE(SUM(gold_paid), 0) AS gold FROM premium_sales WHERE created_at >= ?', [dayStart]);
     const sums = await one('SELECT COALESCE(SUM(gold), 0) AS gold, COALESCE(SUM(usd), 0) AS usd FROM citizens');
     const byRegion = await sql(
       `SELECT r.name AS name, COUNT(c.id) AS players
@@ -139,6 +143,9 @@ export function registerAdmin(app) {
       newToday: Number(newRow.n),
       banned: Number(bannedRow.n),
       premiumActive: Number(premRow.n),
+      premiumSoldToday: Number(salesToday.n),
+      premiumDaysSoldToday: Number(salesToday.days),
+      premiumGoldToday: Number(salesToday.gold),
       totalGold: Number(sums.gold),
       totalUsd: Number(sums.usd),
       newByDay,
@@ -316,6 +323,13 @@ export function registerAdmin(app) {
     await tx(async (t) => {
       await t.run('UPDATE users SET premium_until = ? WHERE id = ?', [until, target.id]);
       await logAction(t, req.userId, target.id, 'premium', `Premium ${m} bulan (sampai ${new Date(until).toLocaleDateString('id-ID')}) (${kind})`);
+      // Penjualan Premium (v6.0.10): grant manual kind PEMBELIAN (top-up
+      // WhatsApp yang dipenuhi admin) dicatat sebagai penjualan — 1 bulan
+      // = 30 hari, gold_paid 0 (dibayar Rupiah, bukan emas). Grant HADIAH
+      // TIDAK dicatat (bukan penjualan).
+      if (kind === 'pembelian') {
+        await t.run("INSERT INTO premium_sales (user_id, days, gold_paid, kind, created_at) VALUES (?,?,0,'manual',?)", [target.id, m * 30, now]);
+      }
       const note = kind === 'pembelian'
         ? { title: 'Pembelian diterima', content: `Premium ${m} bulan diterima dari pembelian.` }
         : { title: 'Kamu mendapat Premium!', content: `Admin memberimu Premium ${m} bulan. Nikmati keuntungannya!` };

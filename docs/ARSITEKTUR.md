@@ -1019,6 +1019,42 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   Migrasi: `migrateIssuePicks` idempotent (`CREATE TABLE IF NOT EXISTS`,
   tanpa menulis `db_meta`) — skema 37 → 38; tabel HANYA dibuat di migrasi,
   bukan di `schema()` (CREATE kedua menabrak batasan pg-mem #3). Dicek e2e [46] + `test/issues-dom.js` (baru).
+- **Premium Emas + Bebas Iklan v6.0.10 (29 Nov 2026, perintah bos 03:47 WIB
+  — prioritas):** (1) Bebas iklan: Premium sisa LEBIH DARI 7 hari
+  (`premium_until - now > 7×DAY_MS`, tegas) → `adsFree` — tag Monetag
+  TIDAK dimuat (`maybeLoadMonetag` di `public/js/app.js`: dimuat sekali
+  setelah `/api/me`, dilewati bila `ME.adsFree`; pengunjung anonim
+  dimuat; localhost/127.0.0.1 tidak pernah — penjaga jsdom, karena tag
+  nap5k crash di jsdom), `#/ads` tampil state "💎 KAMU BEBAS IKLAN",
+  dan server menolak keempat `POST /api/ads/*` dengan 403
+  (`adsFreeFor`/`rejectAdsFree` di `src/api-core.js` — penolakan server
+  yang mengikat, klien bisa dipalsukan). `/api/me` mengirim `adsFree` +
+  `premiumDaysLeft` (floor). Tag Monetag TIDAK lagi statis di
+  `public/index.html` — daftar tag + zona tetap sama (Push 12375573,
+  Onclick 12375605, In-Page Push 12375708, MultiTag 317348); meta
+  verifikasi tetap statis di `<head>`. Strip Monetag di `src/app.js`
+  (mode tes) dipertahankan sebagai lapis kedua. (2) Beli Premium pakai
+  emas: `POST /api/shop/premium-gold { days }` — FLAT 100 emas/hari
+  (`PREMIUM_GOLD_PER_DAY`), min 1 hari, cap total 365 hari
+  (`PREMIUM_MAX_TOTAL_DAYS`), potong emas + perpanjang
+  (`max(now, premium_until) + days`) + catat penjualan dalam SATU
+  transaksi (UPDATE bersyarat `gold >= cost` + cek `changes` — dua
+  request paralel tidak bisa menghabiskan emas yang sama). UI: kartu
+  "🪙 BELI PREMIUM PAKAI EMAS" di `#/shop` (input hari + total hidup +
+  `confirm()` + toast + `refreshMe()`). (3) Statistik admin: tabel baru
+  `premium_sales` (`user_id`, `days`, `gold_paid`, kind
+  `'gold'|'manual'`, `created_at` + indeks `created_at`; migrasi
+  `migratePremiumSales` idempotent, skema 38 → 39 — tabel HANYA di
+  migrasi, pola `issue_picks`); `GET /api/admin/overview` mengirim
+  `premiumSoldToday` / `premiumDaysSoldToday` / `premiumGoldToday`
+  (batas hari UTC — `todayStr`, sama seperti statistik harian lain);
+  kartu KPI ke-7 "Premium Laku Hari Ini" di panel RINGKASAN
+  (`data-kpi="premium-sold"`). Pembelian emas dicatat kind `'gold'`;
+  grant manual `POST /api/admin/premium` kind PEMBELIAN dicatat kind
+  `'manual'` (1 bulan = 30 hari, `gold_paid` 0); grant HADIAH TIDAK
+  dicatat. Dicek e2e [53] + `test/premium-gold-dom.js` (baru) +
+  pg-verify [39] + pg-test. Catatan: `grantKind()` default server =
+  `'hadiah'` — PEMBELIAN harus dikirim eksplisit dari panel admin.
 - **Teman & Sosial v6.0.3 (29 Nov 2026, Squad C):** tabel baru
   `friendships` (migrasi `migrateV6Friends` — pasangan terurut a<b +
   UNIQUE, `requested_by`, status `pending`/`accepted`; tolak/batal/hapus

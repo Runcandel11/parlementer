@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.9';
+export const VERSION = '6.0.10';
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
 // aktif: menu menampilkan "segera hadir" dan TIDAK ada iklan yang
@@ -145,6 +145,15 @@ export const BANNER_REWARD_GOLD = 15;
 // Banner harus terlihat di layar minimal 10 detik sebelum hadiah bisa
 // diklaim (ditegakkan server dari waktu terbit token + timer klien).
 export const BANNER_VIEW_MS = 10 * 1000;
+
+// --- Premium pakai emas + bebas iklan (v6.0.10) ---
+// Beli Premium pakai emas: FLAT 100 emas/hari (perintah pemilik 29 Nov
+// 2026), minimal 1 hari, total Premium maksimal 365 hari (cap yang sama
+// dengan hadiah massal premium). Premium sisa LEBIH DARI 7 hari = bebas
+// iklan (tag Monetag tidak dimuat + /api/ads/* ditolak).
+export const PREMIUM_GOLD_PER_DAY = 100;
+export const PREMIUM_MAX_TOTAL_DAYS = 365;
+export const ADS_FREE_MIN_DAYS = 7;
 
 // --- Satuan waktu dasar (Tahap 7) ---
 // Satu sumber kebenaran untuk "sehari" dalam milidetik — semua konstanta

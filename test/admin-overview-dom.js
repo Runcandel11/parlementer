@@ -8,10 +8,11 @@
 //       plus newByDay: 7 entri harian (termasuk hari ini) yang jumlahnya
 //       sama dengan total pemain;
 //   (2) PANEL ADMIN: halaman #/admin menampilkan panel #admin-overview
-//       dengan 6 kartu KPI (Total Pemain, Baru Hari Ini, Premium Aktif,
-//       Banned, Total Emas Beredar, Total Rupiah Beredar) + grafik batang
-//       "Pemain per wilayah" (17 baris, batang teramai lebar 100%) +
-//       grafik "Pendaftaran 7 hari terakhir" (7 baris, jumlah = total);
+//       dengan 7 kartu KPI (Total Pemain, Baru Hari Ini, Premium Aktif,
+//       Banned, Total Emas Beredar, Total Rupiah Beredar, Premium Laku
+//       Hari Ini — v6.0.7) + grafik batang "Pemain per wilayah" (17 baris,
+//       batang teramai lebar 100%) + grafik "Pendaftaran 7 hari terakhir"
+//       (7 baris, jumlah = total);
 //   (3) NON-ADMIN: warga biasa membuka #/admin tidak melihat ringkasan.
 // Jalankan: flock /tmp/parl-test.lock node test/admin-overview-dom.js
 import { spawn } from 'node:child_process';
@@ -23,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-admin-overview-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.9';
+const EXPECTED_VERSION = '6.0.10';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -99,7 +100,7 @@ async function main() {
     check('Akun bootstrap menjadi admin', r.data.user.is_admin === true, `is_admin=${r.data.user.is_admin}`);
 
     r = await api(jarADM, '/api/world');
-    check('API /api/world: versi 6.0.9', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.10', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (1) API overview ---
     r = await api(jarADM, '/api/admin/overview');
     const ov = r.data;
@@ -116,11 +117,11 @@ async function main() {
     const panel = doc.querySelector('#admin-overview');
     check('Panel admin: #admin-overview tampil', !!panel);
     const panelTxt = panel?.textContent || '';
-    for (const label of ['Total Pemain', 'Baru Hari Ini', 'Premium Aktif', 'Banned', 'Total Emas Beredar', 'Total Rupiah Beredar']) {
+    for (const label of ['Total Pemain', 'Baru Hari Ini', 'Premium Aktif', 'Banned', 'Total Emas Beredar', 'Total Rupiah Beredar', 'Premium Laku Hari Ini']) {
       check(`Ringkasan: kartu KPI "${label}" tampil`, panelTxt.includes(label));
     }
     const kpis = panel ? [...panel.querySelectorAll('[data-kpi]')] : [];
-    check('Ringkasan: 6 kartu KPI', kpis.length === 6, `kpi=${kpis.length}`);
+    check('Ringkasan: 7 kartu KPI', kpis.length === 7, `kpi=${kpis.length}`);
     const totalKpi = panel?.querySelector('[data-kpi="total"]');
     check('Ringkasan: Total Pemain bernilai 3', totalKpi && totalKpi.textContent.trim() === '3', totalKpi?.textContent?.trim());
     const rows = panel ? [...panel.querySelectorAll('#admin-byregion .region-bar-row')] : [];
