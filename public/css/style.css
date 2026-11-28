@@ -78,6 +78,17 @@ h2[tabindex="-1"]:focus { outline: none; }
 }
 .skel-h { height: 28px; width: 45%; }
 .skel-p { height: 16px; width: 100%; }
+/* Skeleton dashboard (v5.7.8): placeholder panel dashboard mengikuti bentuk
+   kartu aslinya supaya tidak ada lompatan layout saat data tiba — ubin
+   makanan 96px, ubin peta 52px, kartu inventaris 78px, bar misi 8px.
+   Teks "Memuat…" tetap ada tapi disembunyikan visual (visually-hidden)
+   supaya pembaca layar + tes progresif tetap membacanya. Shimmer sama
+   dengan skeleton halaman (1.2s), mati bila prefers-reduced-motion. */
+.skel-tile { height: 96px; margin: 0; }
+.skel-map { height: 52px; margin: 0; }
+.skel-inv { height: 78px; margin: 0; }
+.skel-bar { height: 8px; margin: 4px 0 10px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @keyframes skel-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
 

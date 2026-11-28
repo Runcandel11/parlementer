@@ -478,6 +478,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
+- **Batch V3 v5.7.24 (29 Nov 2026, agen merge #19 — batching pertama, perintah bos optimalisasi):** lane3-frontend-ui (Menu Ekonomi + grup Sosial/Politik) + lane10-social (Chat Partai) digabung dalam satu versi + satu run Actions; tanpa migrasi skema (skema master kini 34 dari vote-IP v5.7.20; batch ini tidak menambah migrasi). Lokal hijau 238 cek (economy-tabs 20, party-chat 26, chat 95, party 32, bottom-nav 29, market 15, remember-login 21). Perbaikan ikut: remember-login-dom.js EXPECTED_VERSION 5.7.17 → 5.7.24 (penyebab CI master merah shard 6); party-chat-dom.js 5.7.16 → 5.7.24. Re-sync #1: master bergerak ke v5.7.20 (vote-IP) saat antre — merge ulang + re-bump 5.7.19 → 5.7.21; cherry-pick fix Festival flake e2e [44] dari v5711 (f43324f). Re-sync #2: master bergerak ke v5.7.22 (UI fluid) — merge ulang + re-bump 5.7.21 → 5.7.24 (5.7.23 diambil v577 atas perintah bos 00:33 WIB); fix Festival diganti versi master b52f422 (otoritatif); economy-tabs-dom.js tunggu server siap (loop retry 10 dtk, bukan sleep 1200 ms — ECONNREFUSED saat VM sibuk). Flake chat-dom (94/1 sekali, re-run 95/95): interval refreshMe 30 dtk bisa mendarat di jeda 6 dtk antara dirikan partai dan render kartu — ME.party terisi, tombol GABUNG disembunyikan dengan benar (guard v5.7.1); perilaku produk benar, tesnya racy sejak v5.7.1.
 - **Ticket batch v5.7.18 (28 Nov 2026, saran ronde 17:46 WIB yang diterima):**
   6 saran + 1 investigasi bug. **(1) Profil member partai bisa diklik:**
   nama member di halaman detail partai (`#/parties/<id>`, termasuk ketua
@@ -544,6 +545,29 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   member → profil, tanda MP, rename via UI, dashboard travel + ticker,
   panel statistik, klik partai di leaderboard, ringkasan kas).
   Tanpa migrasi skema (tetap 33).
+- **Skeleton dashboard v5.7.8 (28 Nov 2026, Lane 3 — Sofia Müller, poles
+  berkelanjutan; antrean Lane 3 kosong):** delapan panel dashboard yang
+  tadinya "Memuat…" polos kini skeleton shimmer mengikuti bentuk kartu
+  aslinya — 5 ubin makanan (`.skel-tile`, 96px), 8 ubin peta (`.skel-map`,
+  52px), 4 sel angka dunia (`.stat-cell` berisi 3 blok `.skel`), kartu
+  wilayah, 3 kartu inventaris (`.skel-inv`, 78px), konvoi, 3 baris misi
+  (`.skel-bar`, 8px), kronik. Teks "Memuat…" tidak hilang: tetap ada di
+  tiap panel sebagai `.visually-hidden` (utilitas baru: absolute 1px +
+  clip) supaya pembaca layar + tes progresif tetap membacanya; 4 panel
+  non-grid memakai `role="status"` + `aria-label`. Shimmer memakai
+  animasi skeleton halaman yang sama (`skel-shimmer` 1.2s), diam bila
+  `prefers-reduced-motion`. Skeleton hilang total begitu data tiba —
+  tile skeleton BUKAN `.food-card`/`.map-tile` jadi tidak pernah dihitung
+  sebagai konten. Satu-satunya "Memuat…" polos yang tersisa adalah panel
+  peta halaman #/map (di luar dashboard, sengaja tidak disentuh batch
+  ini). Referensi (bukan karangan): https://www.frontendhelpers.com/css-skeleton-loader
+  dan https://www.fatcowwebdesign.com/how-to-design-a-skeleton-loading-screen-css-techniques-and-ux-best-practices/.
+  Murni visual — tidak mengubah aturan main. Tanpa migrasi skema (tetap
+  31). Dicek `test/skeleton-dom.js` (51 cek baru: CSS, statis app.js,
+  live tahan-API + lepas-API) + modal-dom 155/155 + backgrounds-dom 53/53.
+  PERHATIAN VERSI: branch ini klaim 5.7.8 dari master v5.7.7, tapi master
+  sudah v5.7.12 saat push (v5.7.8–v5.7.12 sudah terpakai) — parent HARUS
+  menomori ulang saat merge.
 - **Animasi saldo emas v5.7.14 (28 Nov 2026, poles Lane 2 — perintah
   pemilik 18:12 WIB "terus poles game"; antrean Lane 2 kosong, batch
   "perusahaan ikut pindah wilayah" masih BRIEF MENYUSUL):** saat emas
@@ -693,7 +717,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   cek lama yang menegaskan tanggal hardcode itu ikut diubah karena
   batch ini mengubah barisnya.
 - **Mosi parlemen di dashboard v5.7.21 (28 Nov 2026, Lane 5 — Elena Kovács, inovasi; perintah pemilik 22:44 WIB "suruh seluruh agen yang nganggur cari ide dan terapkan"):** dashboard sebelumnya HANYA menampilkan UU yang sedang divoting (panel "UU SEDANG DIVOTING" dari `ME.votingLaws`) — mosi perang (penentu perang!) dan mosi nama (penentu nama negara) tidak pernah terlihat kecuali pemain membuka halaman Parlemen. Kini panel yang sama menjadi "🗳 SEDANG DIVOTING" dan ikut menampilkan mosi perang (`⚔️ Mosi perang ke <negara target> (<wilayah>) — X Ya / Y Tidak`) + mosi nama (`🏷️ Mosi nama negara: "<nama>" — X Ya / Y Tidak`), lengkap dengan tombol "Buka Parlemen". Inspirasi: eRepublik — kongres mengusulkan dan memvoting UU, deklarasi perang (Natural Enemy), dan lain-lain (rujukan: en.wikipedia.org/wiki/ERepublik) — voting sepenting perang sebelumnya tidak terlihat di beranda Parlementer. Mekanisme: `GET /api/me` kini mengirim `votingMotions: [{kind: 'war'|'name', id, yes, no, endsAt, target, region, proposer}]` — satu query `UNION ALL` atas `war_motions` + `name_motions` (status 'voting', `ends_at` > sekarang, hanya negara pemain; target perang = `COALESCE(nama negara target, 'Belum Dinamai')`, target nama = nama yang diusulkan) di `src/api-core.js`, tanpa migrasi skema, tanpa ubah aturan main — murni tampilan + satu field API baca-saja. Panel tampil bila ada UU ATAU mosi (`(ME.votingMotions || [])` defensif). Dicek suite DOM baru `test/voting-motions-dom.js` (**19/19 hijau**: /api/me berisi mosi perang + mosi nama; panel + skor tampil; pemain tanpa negara kosong + panel absen; mosi kedaluwarsa hilang dari API + dashboard setelah `refreshMe()`) + 3 cek baru e2e (votingMotions kosong di awal; mosi nama + mosi perang muncul di /api/me saat diusulkan) — **e2e 1353/1353 hijau** (diukur saat klaim 5.7.13; re-bump mekanis ke 5.7.15 oleh run 22:52 karena master bergerak ke 5.7.14 — Lane 2 animasi emas, 1cb95a7). **Batch Koran DIBATALKAN bos 28 Nov 22:50 WIB** (bukan lagi BLOCKED — batal).
-- **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
+- **Chat Partai v5.7.16 (28 Nov 2026, Lane 10 — Ingrid Halvorsen; saran Vincent PL-000038, tiket Meja Bantuan, DITERIMA — hadiah 50 emas sudah diberikan):** tiap partai punya satu ruang chat sendiri (ruangan `party_<id>` di tabel `chat_messages` yang sama — tanpa tabel baru, tanpa migrasi skema). Server sudah mengenal ruangan `party_` sejak lama (`validateRoom` memeriksa `citizens.party_id`, `roomTitle` = 'OBROLAN PARTAI'); batch ini menyambungkan sisanya: `GET /api/chat/unread` ikut menghitung pesan partai (kunci `partai`) + `POST /api/chat/read` mengizinkan ruangan partainya sendiri (keduanya hanya bila warga berpartai). Klien: tab PARTAI di Obrolan (dinamis via `chatTabs()` — hanya bila `ME.party`, null-safe untuk tamu), rute `#/chat/partai` + `#/chat/party_<id>` (tanpa partai → dilempar ke #/parties; partai lain → dilempar ke tab PARTAI), tombol 💬 CHAT PARTAI di kartu PARTAIMU + halaman detail partai (hanya member/sekretaris/ketua, bukan pelamar). Batas ikut chat yang sudah ada: pesan 1–500 karakter, jeda 5 detik, skor kredit <20 tidak bisa chat. Dicek `test/party-chat-dom.js` 26/26 baru + e2e [11b] 13 cek baru (kirim/baca antar anggota, bukan-anggota 404 baca+kirim, tidak bocor ke global, unread partai 1→0, partai dibubarkan di akhir supaya dunia bersih) + chat-dom 95/95 + party-dom 32/32 + e2e 1365/1365. Catatan: `chatTabs()` dibuat fungsi (bukan konstanta) karena keanggotaan bisa berubah tanpa reload; guard rute memanggilnya sebelum login sehingga harus null-safe (`ME && ME.party`).- **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
   Halvorsen, poles berkelanjutan; antrean Lane 10 kosong):** chat + DM
   kini mengelompokkan pesan beruntun ala WhatsApp/Discord/Telegram
   (rujukan: ethora.com/blog/chat-app-ui-ux-design — "Messages from the
@@ -716,7 +740,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   lanjutan). Catatan tes: [J2] sempat gagal karena race `route()` ganda
   di [J] (daftar tampak kosong — pola yang sama sudah didokumentasikan di
   komentar [G]); diperbaiki dengan navigasi ulang via hash saja.
-- **Pop-up tutorial tak muncul lagi setelah ditutup v5.7.23 (28 Nov 2026,
+- **Pop-up tutorial tak muncul lagi setelah ditutup v5.7.25 (28 Nov 2026,
   Lane 9 — Freya Andersen; saran Vrix di Discord #general︲chat):**
   overlay tutorial (v5.2.0) sudah punya penanda `citizens.tutorial_done`
   — selesai/lewati menutup permanen — tapi pemain yang menutup tab /
@@ -909,7 +933,9 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   stage7-dom, bottom-nav-dom, ads-dom, offside-dom, topbar-dom, share-dom,
   tutorial-dom, conversion-dom, password-reset-dom, party-dom)
   diverifikasi via GitHub Actions setelah push (aturan baru 28 Nov 2026
-  — full suite pindah dari VM lokal ke Actions).- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
+  — full suite pindah dari VM lokal ke Actions).
+- **Menu Ekonomi + grup Sosial & Politik v5.7.18 (28 Nov 2026, Lane 3 — saran Vincent PL-000038, tiket Meja Bantuan, DITERIMA bos 21:59 WIB):** label menu "Pasar" diganti "Ekonomi" — drawer (grup EKONOMI), bottom nav, judul halaman `#/market` (lokal), tombol panduan "Buka Pasar" → "Buka Ekonomi", petunjuk tutorial `market:`; route `#/market` TETAP, nama dagang "Pasar Global"/"Pasar Lokal" (tab halaman + panel) tetap, tab notifikasi "Pasar" (kategori EKONOMI) tetap. Grup drawer baru "SOSIAL" berisi Pesan (`#/messages`, DM) + Obrolan (`#/chat`), pindahan dari KOMUNITAS (tinggal Pers, Dirikan Koran, Discord); grup "POLITIK" (Partai, Parlemen, Pemilu, Organisasi) sudah ada sejak lama — hanya diverifikasi. Murni navigasi, tanpa perubahan aturan main/harga/pajak, tanpa migrasi skema. Dicek test/economy-tabs-dom.js (20 cek baru: label Ekonomi di drawer + bottom nav, tidak ada label menu "Pasar", isi grup SOSIAL/POLITIK/KOMUNITAS, klik Ekonomi → `#/market` judul "EKONOMI", `#/global` tetap "PASAR GLOBAL") + bottom-nav-dom 29/29 + market-dom 15/15 + skeleton-dom 51/51.
+- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
   setengah lingkaran (hemicycle) ala parliament chart Flourish/ChartLoad:
