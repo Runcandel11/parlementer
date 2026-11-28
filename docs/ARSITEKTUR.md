@@ -478,7 +478,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
-- **Ticket batch v5.7.15 (28 Nov 2026, saran ronde 17:46 WIB yang diterima):**
+- **Ticket batch v5.7.18 (28 Nov 2026, saran ronde 17:46 WIB yang diterima):**
   6 saran + 1 investigasi bug. **(1) Profil member partai bisa diklik:**
   nama member di halaman detail partai (`#/parties/<id>`, termasuk ketua
   di baris atas + pelamar pending) memakai `data-goto="#/profile/<username>"`
@@ -534,7 +534,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   diklik adalah **nama partai di leaderboard Statistik** (`partyRows` —
   teks polos tanpa `data-goto`) — diperbaiki batch ini (nama partai di
   Statistik kini `data-goto="#/parties/<id>"`, termasuk daftar LIHAT SEMUA
-  yang memakai `partyRows` yang sama). Dicek e2e [44] (rename: hak akses
+  yang memakai `partyRows` yang sama). Dicek e2e [47] (rename: hak akses
   403, tanpa perubahan/invalid/duplikat 400, saldo kurang 400 + nama
   tetap, 404, notifikasi anggota, potong tepat 50; level-up: Lv1→2 +10,
   Lv2→3 +15, lompat Lv1→3 +10+15, tanpa naik level tanpa bonus;
