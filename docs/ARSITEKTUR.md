@@ -593,6 +593,21 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   kelas `job-card` + `--i` per kartu, ADMIN tanpa meter, CSS keyframes/
   stagger/hover/reduced-motion, meter 0% di kartu gabungan 0/12, meter 50%
   + label di 'Kerja Uji' 2/4 setelah 2 warga melamar).
+- **Peta hidup (dibangun sebagai v5.7.3, di-merge sebagai v5.7.18, 28 Nov 2026, poles berkelanjutan Lane 4 —
+  perintah pemilik 18:12 WIB; antrean Lane 4 kosong):** murni visual,
+  tidak mengubah aturan main/data/harga. Referensi: maplibrary.org "9
+  Map Animation Techniques" (zoom 300–500ms ease-in-out, pulsing
+  location marker) + expertbeacon.com (SVG pulse). (1) Penanda KAMU di
+  peta besar punya cincin denyut `.map-you-pulse` (SVG circle, keyframes
+  scale 1→2,4 + opacity .65→0, 2 detik, `transform-box: fill-box`). (2)
+  Zoom peta bertransisi `#big-map { transition: width .45s ease-in-out }`
+  (sebelumnya loncat instan 100→150→220%). (3) `.map-region` transisi
+  fill/stroke .25s + `.map-region-g` transisi opacity .3s (pencarian
+  meredup halus). (4) Titik "kamu" di ubin PETA LANGSUNG dashboard
+  (`.map-tile.mine .mt-dot`) berdenyut pelan (keyframes
+  `map-dot-pulse`). (5) `prefers-reduced-motion: reduce` mematikan
+  semua animasi/transisi peta. Dicek map-dom (8) (denyut sepusat dengan
+  cincin KAMU + semua aturan CSS ada).
 - **Tempo gerak bersama + micro-interactions v5.7.6 (28 Nov 2026, poles
   berkelanjutan Lane 3 — antrean kosong; perintah pemilik 18:12 WIB
   "terus poles game"):** CSS saja, tanpa perubahan aturan main. Token
