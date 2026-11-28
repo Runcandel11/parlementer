@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "bcryptjs": "^2.4.3",
+    "compression": "^1.8.2",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.1"
@@ -46,14 +47,17 @@
     "test:topbar": "node test/topbar-dom.js",
     "test:share": "node test/share-dom.js",
     "test:tutorial": "node test/tutorial-dom.js",
+    "test:ambient-bg": "node test/ambient-bg-dom.js",
     "test:conversion": "node test/conversion-dom.js",
     "test:password-reset": "node test/password-reset-dom.js",
     "test:party": "node test/party-dom.js",
     "test:parliament-hemicycle": "node test/parliament-hemicycle-dom.js",
     "test:motion": "node test/motion-dom.js",
     "test:backgrounds": "node test/backgrounds-dom.js",
+    "test:compression": "node test/compression.js",
     "test:load": "node scripts/loadtest.mjs",
-    "test:recovery": "node scripts/recovery-test.mjs"
+    "test:recovery": "node scripts/recovery-test.mjs",
+    "test:gold-delta": "node test/gold-delta-dom.js"
   },
   "type": "module",
   "version": "1.0.0"
