@@ -665,7 +665,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   klaim Babak III +25 emas, 2× ditolak) + pg-verify [33] (migrasi 31→32:
   lv11+lv5 di-backfill, lv4+lv1 tidak, lv7 yang sudah ditandai tidak
   didobel, penanda + ringkasan JSON, idempotensi).
-- **Kunci brute-force login v5.7.14 (28 Nov 2026, Lane 14 — Keamanan &
+- **Kunci brute-force login v5.7.15 (28 Nov 2026, Lane 14 — Keamanan &
   Anti-Cheat; audit celah):** `POST /api/auth/login` sebelumnya HANYA
   dilindungi batas in-memory 30/menit/IP di `src/app.js` — di serverless
   (Vercel) batas itu per instance, jadi penyerang yang menyebar request
