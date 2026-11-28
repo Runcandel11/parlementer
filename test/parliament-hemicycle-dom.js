@@ -1,4 +1,4 @@
-// Parlementer — tes DOM diagram hemicycle parlemen v5.7.13 (jsdom + server sungguhan).
+// Parlementer — tes DOM diagram hemicycle parlemen v5.7.11 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma API):
 //   (1) Halaman #/parliament menampilkan diagram hemicycle SVG: 60 titik
 //       (1 titik = 1 kursi), diwarnai PER PARTAI sesuai party_seats
