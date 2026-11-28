@@ -715,7 +715,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   lanjutan). Catatan tes: [J2] sempat gagal karena race `route()` ganda
   di [J] (daftar tampak kosong — pola yang sama sudah didokumentasikan di
   komentar [G]); diperbaiki dengan navigasi ulang via hash saja.
-- **Pop-up tutorial tak muncul lagi setelah ditutup v5.7.18 (28 Nov 2026,
+- **Pop-up tutorial tak muncul lagi setelah ditutup v5.7.19 (28 Nov 2026,
   Lane 9 — Freya Andersen; saran Vrix di Discord #general︲chat):**
   overlay tutorial (v5.2.0) sudah punya penanda `citizens.tutorial_done`
   — selesai/lewati menutup permanen — tapi pemain yang menutup tab /

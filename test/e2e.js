@@ -4716,7 +4716,7 @@ async function main() {
   check('Populasi wilayah kunjungan TIDAK menghitung NM45 (bukan warga domisili)',
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
   db45.close();
-  console.log('\n[47] v5.7.18 — Ticket batch: rename partai, emas naik level, timer travel, top online, kas negara');
+  console.log('\n[47] v5.7.19 — Ticket batch: rename partai, emas naik level, timer travel, top online, kas negara');
   const db47 = new DatabaseSync(DB_PATH);
   // --- (a) Rename partai: hak akses + validasi + potong atomik 50 emas ---
   const R1 = new Client(); const R2 = new Client(); const R3 = new Client();
