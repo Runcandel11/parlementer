@@ -701,6 +701,21 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `login-fail:<email>` di `rate_limits` tiap boot (idempotent, fail-open).
   Batas in-memory 30/menit/IP di `src/app.js` TETAP (lapis lama, bukan
   kunci per akun — bukan yang dicabut).
+- **Teman & Sosial v6.0.0 (29 Nov 2026, Squad C):** tabel baru
+  `friendships` (migrasi `migrateV6Friends` — pasangan terurut a<b +
+  UNIQUE, `requested_by`, status `pending`/`accepted`; tolak/batal/hapus
+  = DELETE baris; nomor skema final ditentukan saat merge, SCHEMA_VERSION
+  tidak di-hardcode di branch). Endpoint baru di `src/api-social.js`:
+  `GET /api/friends` (teman + incoming + outgoing; tiap item membawa
+  `online`/`last_seen_label` dari `onlineStatus(last_seen_at)` yang sama
+  dengan heartbeat `/api/me`), `POST /api/friends/request|accept|
+  decline|cancel|remove` (mutual — hanya yang diminta bisa terima/tolak;
+  permintaan ke yang diblokir dua arah ditolak; notifikasi SOSIAL ke
+  penerima saat diminta + ke pengirim saat diterima). UI: panel 👥 TEMAN
+  di profil sendiri (daftar + online + tombol 💬 DM ke
+  `#/messages/<id>` + tambah lewat nama) + tombol aksi di profil warga
+  lain (Tambah / Terima / Tolak / Batalkan / Hapus Teman). Dicek e2e [47]
+  + friends-dom 19/19 + pg-test (tabel `friendships` ada).
 - **Usulan parlemen hanya MP + pemilu parlemen pertama dibuka sekarang
   (v5.7.4, 28 Nov 2026, perintah pemilik 20:01 WIB — PRIORITAS).**
   `POST /api/parliament/law`, `/war-motion`, `/name` kini menolak 403 bila

@@ -1398,6 +1398,7 @@ export async function initDb() {
     await migrateV571Columns(t);
     await migrateV576ChronicleLevel5(t);
     await migrateV5710ParliamentFirstElection(t);
+    await migrateV6Friends(t);
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
     // dan rollback, penanda ikut batal — cold start berikutnya mengulang
@@ -2372,6 +2373,32 @@ export async function migrateV5710ParliamentFirstElection(t) {
   else await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [PARLIAMENT_FIRST_ELECTION_NOW_KEY, JSON.stringify(summary)]);
   console.log(`[migrasi parliament-first-now] dimajukan=${summary.movedCount} sudah-sekarang=${summary.alreadyNow} dilewati-punya-closed=${summary.skippedHasClosed} target=${new Date(target).toISOString()}`);
   return summary;
+}
+
+// Teman & Sosial (v6.0.0, Squad C): tabel friendships — permintaan teman
+// mutual (kedua belah pihak setuju). Pasangan disimpan terurut (a < b) +
+// UNIQUE supaya tidak ada baris ganda dua arah (pola country_alliances);
+// requested_by = citizen yang mengirim permintaan (tetap tersimpan meski
+// pasangan terurut); status 'pending' (menunggu jawaban) | 'accepted'
+// (berteman). Tolak / batal / hapus teman = DELETE baris (tanpa status
+// 'declined' — jejak tidak diperlukan). Tabel dibuat DI SINI, bukan di
+// schema() di atas: schema() jalan SEBELUM migrasi di initDb yang sama,
+// jadi CREATE kedua akan menabrak batasan pg-mem #3 (lihat komentar
+// chat_read di bawah). Nomor skema final ditentukan parent saat merge —
+// fungsi ini TIDAK menaikkan SCHEMA_VERSION sendiri.
+export async function migrateV6Friends(t) {
+  await t.exec(`CREATE TABLE IF NOT EXISTS friendships (
+    citizen_a_id INTEGER NOT NULL REFERENCES citizens(id),
+    citizen_b_id INTEGER NOT NULL REFERENCES citizens(id),
+    requested_by INTEGER NOT NULL REFERENCES citizens(id),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted')),
+    created_at BIGINT NOT NULL,
+    responded_at BIGINT NOT NULL DEFAULT 0,
+    UNIQUE(citizen_a_id, citizen_b_id)
+  )`);
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_friendships_a ON friendships(citizen_a_id)');
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_friendships_b ON friendships(citizen_b_id)');
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_friendships_requested ON friendships(requested_by, status)');
 }
 
 // Jejak baca chat (v5.4.0): tabel chat_read untuk lencana pesan belum dibaca

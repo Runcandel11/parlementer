@@ -198,7 +198,7 @@ const opensAt = Number(po?.value);
 check('parliament_opens_at tersimpan di db_meta', Number.isFinite(opensAt) && opensAt > 0, `value=${po?.value}`);
 check('parliament_opens_at = 28 Nov 2026 20:00 WIB', opensAt === Date.parse('2026-11-28T20:00:00+07:00'), `value=${opensAt}`);
 // Tabel baru ada.
-for (const t of ['party_seats', 'country_joins', 'country_join_votes']) {
+for (const t of ['party_seats', 'country_joins', 'country_join_votes', 'friendships']) {
   r = await one("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = ?", [t]).catch(() => null);
   const exists = r ? Number(r.n) === 1 : false;
   // pg-mem tidak selalu punya information_schema — fallback: query langsung.

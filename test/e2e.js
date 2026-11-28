@@ -4743,6 +4743,101 @@ async function main() {
   BR3.extraHeaders = { 'X-Forwarded-For': '203.0.113.99' };
   r = await BR3.post('/api/auth/login', { email: 'warga1@test.local', password: 'rahasia123' });
   check('Akun lain tetap bisa login', r.status === 200 && r.data.ok, `status=${r.status}`);
+
+  // [47] v6.0.0 — Teman & Sosial (Squad C): permintaan mutual, daftar
+  // teman di profil, indikator online, DM cepat ke teman. Ditaruh PALING
+  // AKHIR (seperti [46]) supaya 3 akun uji tidak menggeser hitungan
+  // populasi / ID publik yang di-assert seksi-seksi sebelumnya. Klien uji
+  // pakai X-Forwarded-For sendiri (batas 20 pendaftaran/IP/24 jam).
+  console.log('\n[47] v6.0.0 — Teman: kirim/terima permintaan, daftar + online, DM cepat');
+  const F1 = new Client(); const F2 = new Client(); const F3 = new Client();
+  for (const c of [F1, F2, F3]) c.extraHeaders = { 'X-Forwarded-For': '203.0.113.47' };
+  r = await F1.post('/api/auth/register', { email: 'teman1@test.local', password: 'rahasia123', username: 'warga_teman1' });
+  check('Daftar warga_teman1 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await F2.post('/api/auth/register', { email: 'teman2@test.local', password: 'rahasia123', username: 'warga_teman2' });
+  check('Daftar warga_teman2 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await F3.post('/api/auth/register', { email: 'teman3@test.local', password: 'rahasia123', username: 'warga_teman3' });
+  check('Daftar warga_teman3 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const f1Id = (await F1.get('/api/me')).data.citizen.id;
+  const f2Id = (await F2.get('/api/me')).data.citizen.id;
+  const f3Id = (await F3.get('/api/me')).data.citizen.id;
+  r = await (await fetch(BASE + '/api/world')).json();
+  check('Versi dunia 6.0.0', r.version === '6.0.0', `version=${r.version}`);
+  // Daftar awal kosong.
+  r = await F1.get('/api/friends');
+  check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
+  // Validasi permintaan.
+  r = await F1.post('/api/friends/request', { username: 'tidak_ada_warga' });
+  check('Minta teman ke username tak ada: 404', r.status === 404, `status=${r.status}`);
+  r = await F1.post('/api/friends/request', { username: 'warga_teman1' });
+  check('Minta teman ke diri sendiri: 400', r.status === 400, `status=${r.status}`);
+  // Alur utama: F1 → F2, F2 terima.
+  r = await F1.post('/api/friends/request', { username: 'warga_teman2' });
+  check('F1 kirim permintaan ke F2', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await F1.get('/api/friends');
+  check('F1: outgoing berisi warga_teman2', r.data.outgoing.length === 1 && r.data.outgoing[0].username === 'warga_teman2');
+  r = await F2.get('/api/friends');
+  check('F2: incoming berisi warga_teman1', r.data.incoming.length === 1 && r.data.incoming[0].username === 'warga_teman1');
+  r = await F1.post('/api/friends/request', { username: 'warga_teman2' });
+  check('Permintaan ganda ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await F1.post('/api/friends/accept', { username: 'warga_teman2' });
+  check('Pengirim TIDAK bisa menerima permintaannya sendiri (400)', r.status === 400, `status=${r.status}`);
+  r = await F2.post('/api/friends/accept', { username: 'warga_teman1' });
+  check('F2 terima permintaan F1', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await F1.get('/api/friends');
+  check('F1: berteman dengan warga_teman2', r.data.friends.length === 1 && r.data.friends[0].username === 'warga_teman2' && r.data.outgoing.length === 0);
+  r = await F2.get('/api/friends');
+  check('F2: berteman dengan warga_teman1', r.data.friends.length === 1 && r.data.friends[0].username === 'warga_teman1' && r.data.incoming.length === 0);
+  r = await F1.post('/api/friends/request', { username: 'warga_teman2' });
+  check('Minta teman ke yang sudah berteman: 400', r.status === 400, `status=${r.status}`);
+  // Indikator online: F2 baru memanggil /api/me (heartbeat < 5 menit).
+  r = await F2.get('/api/me');
+  check('Heartbeat F2 (/api/me) 200', r.status === 200);
+  r = await F1.get('/api/friends');
+  check('F1 melihat F2 online', r.data.friends[0].online === true, `online=${r.data.friends[0].online}`);
+  // DM cepat ke teman (pakai citizen_id dari daftar teman).
+  r = await F1.post('/api/dms/' + f2Id, { content: 'Halo teman!' });
+  check('DM cepat F1 → F2 berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await F2.get('/api/dms/' + f1Id);
+  check('F2 membaca DM dari F1', r.status === 200 && r.data.messages.some((m) => m.content === 'Halo teman!'));
+  // Tolak: F1 → F3, F3 tolak, lalu F1 bisa kirim lagi.
+  r = await F1.post('/api/friends/request', { username: 'warga_teman3' });
+  check('F1 kirim permintaan ke F3', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await F3.post('/api/friends/decline', { username: 'warga_teman1' });
+  check('F3 tolak permintaan F1', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await F1.get('/api/friends');
+  check('Setelah ditolak: outgoing F1 kosong', r.data.outgoing.length === 0);
+  r = await F1.post('/api/friends/request', { username: 'warga_teman3' });
+  check('Setelah ditolak: F1 bisa kirim lagi', r.status === 200 && r.data.ok, `status=${r.status}`);
+  // Batalkan: F1 batalkan permintaan ke F3.
+  r = await F1.post('/api/friends/cancel', { username: 'warga_teman3' });
+  check('F1 batalkan permintaan ke F3', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await F3.get('/api/friends');
+  check('Setelah dibatalkan: incoming F3 kosong', r.data.incoming.length === 0);
+  // Blokir: F2 blokir F3 → F3 tidak bisa minta teman ke F2.
+  r = await F2.post('/api/chat/block', { citizen_id: f3Id });
+  check('F2 blokir F3', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await F3.post('/api/friends/request', { username: 'warga_teman2' });
+  check('Yang diblokir tidak bisa kirim permintaan (400)', r.status === 400, `status=${r.status}`);
+  r = await F2.post('/api/chat/unblock', { citizen_id: f3Id });
+  check('F2 buka blokir F3', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await F3.post('/api/friends/request', { username: 'warga_teman2' });
+  check('Setelah dibuka blokirnya: F3 bisa kirim permintaan', r.status === 200 && r.data.ok, `status=${r.status}`);
+  await F2.post('/api/friends/decline', { username: 'warga_teman3' });
+  // Hapus teman: F1 hapus F2 → kedua daftar kosong.
+  r = await F1.post('/api/friends/remove', { username: 'warga_teman2' });
+  check('F1 hapus F2 dari teman', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await F1.get('/api/friends');
+  check('Setelah dihapus: daftar teman F1 kosong', r.data.friends.length === 0);
+  r = await F2.get('/api/friends');
+  check('Setelah dihapus: daftar teman F2 kosong', r.data.friends.length === 0);
+  r = await F1.post('/api/friends/remove', { username: 'warga_teman2' });
+  check('Hapus yang bukan teman: 400', r.status === 400, `status=${r.status}`);
+  // Tanpa login: 401.
+  const FANON = new Client();
+  r = await FANON.get('/api/friends');
+  check('GET /api/friends tanpa login: 401', r.status === 401, `status=${r.status}`);
+
   setDayO(1);
 
   dbS6.close();
