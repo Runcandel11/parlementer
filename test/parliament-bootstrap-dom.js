@@ -101,7 +101,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.0', world.version === '6.0.0', `version=${world.version}`);
+    check('API /api/world: versi 6.0.1', world.version === '6.0.1', `version=${world.version}`);
 
     // Setup: pendiri A (presiden negara A) + calon menteri + pendiri B
     // (negara B, target perang). DB segar: semua wilayah merdeka.
