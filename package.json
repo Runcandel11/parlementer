@@ -65,6 +65,7 @@
     "test:load": "node scripts/loadtest.mjs",
     "test:recovery": "node scripts/recovery-test.mjs",
     "test:gold-delta": "node test/gold-delta-dom.js",
+    "test:parliament-bootstrap": "node test/parliament-bootstrap-dom.js",
     "test:remember-login": "node test/remember-login-dom.js"
   },
   "type": "module",

@@ -1,7 +1,7 @@
 // API kewargaan Parlementer: negara, partai, parlemen, pemilu, perang, pers, chat, DM.
 import { sql, one, run, tx, forUpdate, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, markChronicleDone } from './db.js';
 import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp } from './util.js';
-import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, PARLIAMENT_MAJORITY, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD } from './game.js';
+import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, PARLIAMENT_MAJORITY, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_PETITION_FIRST, WAR_DECLARE_NOTICE_MS, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD } from './game.js';
 
 // Ruang chat publik yang selalu ada. Ruang wilayah (region_<id>) bersifat
 // dinamis — divalidasi terpisah di validateRoom (hanya wilayah sendiri).
@@ -18,6 +18,17 @@ export async function notify(citizenId, category, title, content = '') {
 export async function notifyAll(category, title, content = '') {
   await run('INSERT INTO notifications (citizen_id, category, title, content, created_at) SELECT id, ?, ?, ?, ? FROM citizens',
     [category, title, content, Date.now()]);
+}
+
+// Kirim notifikasi ke semua warga SATU NEGARA (kewarganegaraan =
+// home_region_id di wilayah negara itu). Dipakai v6.0.0 "Buka Politik":
+// petisi wilayah terpenuhi + pemilu parlemen dibuka.
+export async function notifyCountry(countryId, category, title, content = '') {
+  await run(
+    `INSERT INTO notifications (citizen_id, category, title, content, created_at)
+     SELECT c.id, ?, ?, ?, ? FROM citizens c JOIN regions r ON r.id = c.home_region_id
+     WHERE r.country_id = ?`,
+    [category, title, content, Date.now(), countryId]);
 }
 
 // --- Deteksi IP voting ganda (v5.7.8) ---
@@ -220,6 +231,31 @@ export async function isMpCitizen(citizen) {
     [citizen.party_id, citizen.home_region_id]);
   return !!row;
 }
+// Jumlah kursi parlemen yang sedang terisi di sebuah negara (0 = belum
+// ada MP yang duduk — keadaan bootstrap v6.0.0 "Buka Politik").
+export async function seatedMpCount(countryId) {
+  if (!countryId) return 0;
+  const row = await one('SELECT COALESCE(SUM(seats),0) AS n FROM party_seats WHERE country_id = ?', [countryId]);
+  return Number(row?.n) || 0;
+}
+// Apakah parlemen negara ini PERNAH duduk? Ya bila ada pemilu parlemen
+// yang sudah ditutup (kursi dibagikan saat penutupan) ATAU ada kursi
+// terisi saat ini. Dipakai gate penamaan langsung (v6.0.0): begitu
+// parlemen pertama duduk, nama hanya bisa lewat mosi.
+export async function parliamentEverSeated(countryId) {
+  if (!countryId) return false;
+  const closed = await one("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'closed' LIMIT 1", [countryId]);
+  if (closed) return true;
+  return (await seatedMpCount(countryId)) > 0;
+}
+// Ambang petisi pembuka pemilu parlemen (v6.0.0): pemilu PERTAMA sebuah
+// negara hanya butuh 3 pendukung per wilayah; siklus berikutnya tetap 5.
+// "Pertama" = belum pernah ada pemilu parlemen 'closed' di negara itu.
+export async function parliamentPetitionNeeded(countryId) {
+  if (!countryId) return PARLIAMENT_PETITION_PER_REGION;
+  const hadClosed = await one("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'closed' LIMIT 1", [countryId]);
+  return hadClosed ? PARLIAMENT_PETITION_PER_REGION : PARLIAMENT_PETITION_FIRST;
+}
 // Apakah ada perjanjian dagang AKTIF antara organisasi pembeli & penjual?
 // Bila ya, pajak penghasilan transaksi mereka dipotong setengah.
 export async function hasTradePact(t, buyerId, sellerId) {
@@ -262,8 +298,8 @@ export async function checkWarTarget(t, attackerCountry, region) {
   const targetCountry = await t.one('SELECT * FROM country WHERE id = ?', [region.country_id]);
   if (!targetCountry) throw Object.assign(new Error('Negara pemilik wilayah tidak ditemukan.'), { status: 400 });
   if (await areAllied(t, attackerCountry.id, targetCountry.id)) throw Object.assign(new Error(`${countryDisplayName(targetCountry)} adalah sekutu negaramu — negara aliansi tidak bisa diserang.`), { status: 400 });
-  const active = await t.one("SELECT id FROM wars WHERE region_id = ? AND status = 'active'", [region.id]);
-  if (active) throw Object.assign(new Error('Sudah ada perang aktif di wilayah ini.'), { status: 400 });
+  const active = await t.one("SELECT id FROM wars WHERE region_id = ? AND status IN ('active','declared')", [region.id]);
+  if (active) throw Object.assign(new Error('Sudah ada perang aktif / dideklarasikan di wilayah ini.'), { status: 400 });
   return targetCountry;
 }
 
@@ -281,6 +317,24 @@ export async function declareCountryWar(t, attackerCountry, region) {
     `INSERT INTO wars (name, region_id, attacker_label, defender_label, kind, attacker_country_id, defender_country_id, ends_at, created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id`,
     [`Perang ${region.name}`, region.id, aName, dName, 'country_war', attackerCountry.id, targetCountry.id, Date.now() + WAR_DURATION_MS, Date.now()]);
   return ins.id;
+}
+
+// Deklarasi perang LANGSUNG presiden (v6.0.0 "Buka Politik") — hanya
+// selagi 0 kursi parlemen terisi. Perang TIDAK langsung aktif: status
+// 'declared', baru aktif 24 jam kemudian (WAR_DECLARE_NOTICE_MS) saat
+// tick mengaktifkannya (lihat activateDeclaredWars di tick.js) —
+// pemberitahuan 24 jam ke semua warga. Durasi perang (WAR_DURATION_MS)
+// dihitung SEJAK aktif, jadi ends_at = deklarasi + notice + durasi.
+// Mengembalikan { id, startsAt }.
+export async function declareCountryWarDelayed(t, attackerCountry, region) {
+  const targetCountry = await checkWarTarget(t, attackerCountry, region);
+  const now = Date.now();
+  const aName = countryDisplayName(attackerCountry);
+  const dName = countryDisplayName(targetCountry);
+  const ins = await t.run(
+    `INSERT INTO wars (name, region_id, attacker_label, defender_label, kind, attacker_country_id, defender_country_id, status, ends_at, created_at) VALUES (?,?,?,?,?,?,?,'declared',?,?) RETURNING id`,
+    [`Perang ${region.name}`, region.id, aName, dName, 'country_war', attackerCountry.id, targetCountry.id, now + WAR_DECLARE_NOTICE_MS + WAR_DURATION_MS, now]);
+  return { id: ins.id, startsAt: now + WAR_DECLARE_NOTICE_MS };
 }
 
 // Pengali kerusakan perang dari bonus Tahap 5 (anggaran perang, mobilisasi,
@@ -337,9 +391,11 @@ export function registerCivic(app) {
       }
     }
     const memberRegions = country ? await sql('SELECT id, name, type FROM regions WHERE country_id = ? ORDER BY name', [country.id]) : [];
+    // Perang yang sedang berjalan ATAU baru dideklarasikan (v6.0.0:
+    // status 'declared' menunggu 24 jam sebelum aktif) di negara ini.
     const wars = country
-      ? await sql("SELECT w.*, r.name AS region_name FROM wars w JOIN regions r ON r.id = w.region_id WHERE w.status = 'active' AND r.country_id = ?", [country.id])
-      : await sql("SELECT w.*, r.name AS region_name FROM wars w JOIN regions r ON r.id = w.region_id WHERE w.status = 'active'");
+      ? await sql("SELECT w.*, r.name AS region_name FROM wars w JOIN regions r ON r.id = w.region_id WHERE w.status IN ('active','declared') AND r.country_id = ?", [country.id])
+      : await sql("SELECT w.*, r.name AS region_name FROM wars w JOIN regions r ON r.id = w.region_id WHERE w.status IN ('active','declared')");
     const treasuryTx = country
       ? await sql('SELECT * FROM treasury_tx WHERE country_id = ? ORDER BY created_at DESC LIMIT 20', [country.id])
       : [];
@@ -402,6 +458,18 @@ export function registerCivic(app) {
       alliances: alliances.map((a) => ({ id: a.id, otherId: a.other_id, otherName: a.other_name || COUNTRY_NAME_PLACEHOLDER, status: a.status, outgoing: a.proposer_id === req.citizen.id })),
       myDonateItems: myDonateItems.map((i) => ({ name: i.name, qty: Number(i.qty) })),
       myJoinVotes: Object.fromEntries(myJoinVotes.map((v) => [v.join_id, v.vote])),
+      // (v6.0.0 "Buka Politik") Daftar warga negara (id + nama) — dipakai
+      // dropdown pengangkatan menteri oleh presiden. + dua flag bootstrap:
+      // directNameAllowed = presiden/pendiri boleh menetapkan nama negara
+      // langsung (nama masih kosong + parlemen belum pernah duduk, sekali
+      // saja); directWarAllowed = presiden boleh deklarasi perang langsung
+      // selagi 0 kursi parlemen terisi.
+      members: country ? (await sql(
+        `SELECT c.id, u.username FROM citizens c JOIN users u ON u.id = c.user_id
+         JOIN regions r ON r.id = c.home_region_id WHERE r.country_id = ? ORDER BY u.username ASC`,
+        [country.id])).map((m) => ({ id: m.id, username: m.username })) : [],
+      directNameAllowed: !!country && !country.name && (country.president_id === req.citizen.id || country.founder_id === req.citizen.id) && !(await parliamentEverSeated(country.id)),
+      directWarAllowed: !!country && country.president_id === req.citizen.id && (await seatedMpCount(country.id)) === 0,
       // Tahap 5: jabatan pemanggil + status wewenang menteri (untuk UI).
       myMinisterRole: ministerRole(country, req.citizen.id),
       isPresident: !!country && country.president_id === req.citizen.id,
@@ -547,7 +615,7 @@ export function registerCivic(app) {
       return ins.id;
     });
     await chronicleDone(c, 'country');
-    await notify(c.id, 'POLITIK', 'Negara baru berdiri!', `Kamu mendirikan negara baru (${ide.label}, ${sys.label}) dengan ibu kota ${myRegion.name}. Negara ini belum bernama — parlemen yang akan menetapkan namanya. Pemilu presiden pertama dibuka ${new Date(now + PRESIDENT_ELECTION_DELAY_DAYS * DAY_MS).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.`);
+    await notify(c.id, 'POLITIK', 'Negara baru berdiri!', `Kamu mendirikan negara baru (${ide.label}, ${sys.label}) dengan ibu kota ${myRegion.name}. Negara ini belum bernama — kamu (sebagai presiden/pendiri) bisa menetapkan namanya langsung di halaman Negara sebelum parlemen pertama duduk; setelah itu nama ditetapkan parlemen lewat mosi. Pemilu presiden pertama dibuka ${new Date(now + PRESIDENT_ELECTION_DELAY_DAYS * DAY_MS).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.`);
     res.json({ ok: true, countryId });
   }));
 
@@ -668,6 +736,30 @@ export function registerCivic(app) {
     await run(`UPDATE country SET ${col} = ? WHERE id = ?`, [citizen_id, country.id]);
     await notify(citizen_id, 'POLITIK', 'Kamu diangkat jadi menteri', `Presiden ${countryDisplayName(country)} mengangkatmu sebagai menteri (${role}).`);
     res.json({ ok: true });
+  }));
+
+  // ---------- NAMA NEGARA LANGSUNG (v6.0.0 "Buka Politik") ----------
+  // Presiden/pendiri boleh menetapkan nama negara LANGSUNG (tanpa mosi)
+  // sampai parlemen pertama duduk — SEKALI saja: nama masih kosong
+  // (NULL) + belum pernah ada pemilu parlemen yang ditutup / kursi
+  // terisi. Setelah itu nama hanya bisa diubah lewat mosi parlemen
+  // (POST /api/parliament/name). Nama unik (case-insensitive), 3–40 karakter.
+  app.post('/api/country/name', authRequired, citizenRequired, r(async (req, res) => {
+    const { name } = req.body || {};
+    const country = await getMyCountry({ one }, req.citizen);
+    if (!country) return res.status(400).json({ error: 'Kamu belum bernegara.' });
+    if (country.president_id !== req.citizen.id && country.founder_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya Presiden atau pendiri negara yang bisa menetapkan nama negara langsung.' });
+    if (country.name) return res.status(400).json({ error: 'Nama negara sudah ditetapkan — perubahan nama selanjutnya lewat mosi parlemen.' });
+    if (await parliamentEverSeated(country.id)) return res.status(400).json({ error: 'Parlemen sudah pernah duduk — nama negara kini ditetapkan lewat mosi parlemen.' });
+    const cleanName = String(name || '').trim();
+    if (!cleanName || cleanName.length < COUNTRY_NAME_MIN || cleanName.length > COUNTRY_NAME_MAX) return res.status(400).json({ error: `Nama negara ${COUNTRY_NAME_MIN}–${COUNTRY_NAME_MAX} karakter.` });
+    const taken = await one('SELECT id FROM country WHERE LOWER(name) = LOWER(?)', [cleanName]);
+    if (taken) return res.status(400).json({ error: 'Nama negara sudah dipakai.' });
+    await run('UPDATE country SET name = ? WHERE id = ? AND name IS NULL', [cleanName, country.id]);
+    const after = await one('SELECT name FROM country WHERE id = ?', [country.id]);
+    if (after?.name !== cleanName) return res.status(400).json({ error: 'Nama negara sudah ditetapkan — perubahan nama selanjutnya lewat mosi parlemen.' });
+    await notifyCountry(country.id, 'POLITIK', 'Negara resmi bernama', `Negaramu kini bernama ${cleanName}.`);
+    res.json({ ok: true, name: cleanName });
   }));
 
   // ---------- ANGGARAN NEGARA ---------- (Tahap 5 — Menteri Ekonomi)
@@ -1267,6 +1359,12 @@ export function registerCivic(app) {
     // negara: pajak 0%, upah ×1, perjalanan 1 tiket.
     res.json({
       totalSeats: 60, filledSeats: Number(seats.n), majority: 31, isMp,
+      // (v6.0.0 "Buka Politik") — penamaan langsung presiden/pendiri
+      // (nama masih kosong + parlemen belum pernah duduk) & deklarasi
+      // perang langsung presiden (0 kursi terisi). UI memakai ini untuk
+      // menampilkan jalur bootstrap selagi parlemen kosong.
+      directNameAllowed: !!country && !country.name && (country.president_id === c.id || country.founder_id === c.id) && !(await parliamentEverSeated(country.id)),
+      directWarAllowed: !!country && country.president_id === c.id && Number(seats.n) === 0,
       partySeats: partySeats.map((ps) => ({ id: ps.id, name: ps.name, seats: Number(ps.seats) })),
       parliamentOpen: par.open, parliamentOpensAt: par.opensAt,
       nextElection,
@@ -1648,9 +1746,11 @@ export function registerCivic(app) {
 
   // ---------- PETISI PEMBUKA PEMILU PARLEMEN (v5.7.0, Tugas 6) ----------
   // Pemilu parlemen HANYA dibuka bila MASING-MASING wilayah di negara itu
-  // punya minimal 5 warga pendukung (PARLIAMENT_PETITION_PER_REGION).
-  // Syarat mendukung (v5.7.8) = semua warga, termasuk Level 1, tanpa
-  // syarat umur akun — sama seperti hak pilih. Anti-curang lewat deteksi IP.
+  // punya minimal 5 warga pendukung (PARLIAMENT_PETITION_PER_REGION) —
+  // kecuali pemilu parlemen PERTAMA: cukup 3 (v6.0.0, lihat
+  // parliamentPetitionNeeded). Syarat mendukung (v5.7.8) = semua warga,
+  // termasuk Level 1, tanpa syarat umur akun — sama seperti hak pilih.
+  // Anti-curang lewat deteksi IP.
   // Petisi berlaku per siklus pemilu — pemilu baru butuh petisi baru.
   app.get('/api/elections/:id/petition', authRequired, citizenRequired, r(async (req, res) => {
     const e = await one('SELECT * FROM elections WHERE id = ?', [req.params.id]);
@@ -1659,6 +1759,7 @@ export function registerCivic(app) {
     const myCountry = await getMyCountry({ one }, req.citizen);
     if (!myCountry || e.country_id !== myCountry.id) return res.status(403).json({ error: 'Pemilu ini bukan dari negaramu.' });
     const regions = await sql('SELECT id, name FROM regions WHERE country_id = ? ORDER BY name ASC', [e.country_id]);
+    const needed = await parliamentPetitionNeeded(e.country_id);
     const out = [];
     let allMet = regions.length > 0;
     for (const r of regions) {
@@ -1666,9 +1767,9 @@ export function registerCivic(app) {
         `SELECT COUNT(*) AS n FROM election_petitions ep JOIN citizens c ON c.id = ep.citizen_id AND c.home_region_id = ep.region_id
          WHERE ep.election_id = ? AND ep.region_id = ?`, [e.id, r.id]);
       const count = row?.n || 0;
-      const met = count >= PARLIAMENT_PETITION_PER_REGION;
+      const met = count >= needed;
       if (!met) allMet = false;
-      out.push({ regionId: r.id, name: r.name, count, needed: PARLIAMENT_PETITION_PER_REGION, met });
+      out.push({ regionId: r.id, name: r.name, count, needed, met });
     }
     const mine = await one('SELECT region_id FROM election_petitions WHERE election_id = ? AND citizen_id = ?', [e.id, req.citizen.id]);
     res.json({ election: { id: e.id, status: e.status, opensAt: e.opens_at }, regions: out, allMet, myRegionId: mine?.region_id || null });
@@ -1687,12 +1788,20 @@ export function registerCivic(app) {
     const ins = await run('INSERT INTO election_petitions (election_id, region_id, citizen_id, created_at, ip) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING election_id',
       [e.id, region.id, c.id, Date.now(), clientIp(req)]);
     if (!ins.changes) return res.status(400).json({ error: 'Kamu sudah mendukung petisi pemilu ini.' });
+    const needed = await parliamentPetitionNeeded(e.country_id);
     const row = await one(
       `SELECT COUNT(*) AS n FROM election_petitions ep JOIN citizens c2 ON c2.id = ep.citizen_id AND c2.home_region_id = ep.region_id
        WHERE ep.election_id = ? AND ep.region_id = ?`, [e.id, region.id]);
     const count = row?.n || 0;
+    const met = count >= needed;
+    // (v6.0.0) Petisi satu wilayah BARU terpenuhi (tepat mencapai ambang)
+    // → beri tahu semua warga negara supaya momentum terlihat.
+    if (met && count === needed) {
+      await notifyCountry(e.country_id, 'POLITIK', `Petisi ${region.name} terpenuhi`,
+        `Petisi pembuka pemilu parlemen terpenuhi di ${region.name} (${count}/${needed} pendukung). Pemilu parlemen dibuka begitu petisi terpenuhi di semua wilayah.`);
+    }
     try { await checkVoteIpFraud({ ip: clientIp(req), kind: 'petition', electionId: e.id, choiceCol: 'region_id', choiceVal: region.id }); } catch (err) { console.error('[deteksi-ip] gagal:', err.message); }
-    res.json({ ok: true, regionId: region.id, regionName: region.name, count, needed: PARLIAMENT_PETITION_PER_REGION, met: count >= PARLIAMENT_PETITION_PER_REGION });
+    res.json({ ok: true, regionId: region.id, regionName: region.name, count, needed, met });
   }));
 
   // ---------- PERANG ----------
@@ -1742,6 +1851,10 @@ export function registerCivic(app) {
   // ---------- PERANG ANTAR-NEGARA (v5.7.0) ----------
   // Deklarasi perang HANYA oleh Menteri Pertahanan (Kemenhan) — jalur
   // kedua adalah mosi parlemen (lihat /api/parliament/war-motion).
+  // (v6.0.0 "Buka Politik") Jalur ketiga: PRESIDEN boleh deklarasi
+  // langsung selagi 0 kursi parlemen terisi — perang baru AKTIF 24 jam
+  // kemudian (status 'declared', pemberitahuan ke semua warga). Begitu
+  // ada MP yang duduk, jalur ini tertutup: kembali ke Kemenhan / mosi.
   // Perang berlangsung 24 jam memakai mesin perang yang sama dengan
   // pemberontakan; bila penyerang menang, wilayah target DIJAJAH
   // (occupied_by = negara penyerang; lihat tick.js §5).
@@ -1749,9 +1862,32 @@ export function registerCivic(app) {
     const { region_id } = req.body || {};
     const country = await getMyCountry({ one }, req.citizen);
     if (!country) return res.status(400).json({ error: 'Kamu belum bernegara — perang antar-negara hanya bisa dideklarasikan oleh sebuah negara.' });
-    if (ministerRole(country, req.citizen.id) !== 'defense') return res.status(403).json({ error: 'Hanya Menteri Pertahanan (Kemenhan) yang bisa mendeklarasikan perang — atau lewat mosi parlemen.' });
     const region = await one('SELECT * FROM regions WHERE id = ?', [region_id]);
     if (!region) return res.status(404).json({ error: 'Wilayah tidak ditemukan.' });
+    // Jalur presiden langsung (v6.0.0): hanya bila pemanggil presiden
+    // DAN parlemen masih kosong (0 kursi). Bukan Kemenhan? Tetap boleh
+    // lewat jalur ini — yang dicek jabatan presiden + kursi kosong.
+    if (ministerRole(country, req.citizen.id) !== 'defense' && country.president_id === req.citizen.id && (await seatedMpCount(country.id)) === 0) {
+      let declared;
+      try {
+        declared = await tx(async (t) => {
+          const reg = await t.one(forUpdate('SELECT * FROM regions WHERE id = ?'), [region.id]);
+          return declareCountryWarDelayed(t, country, reg);
+        });
+      } catch (e) {
+        return res.status(e.status || 400).json({ error: e.message });
+      }
+      const target = await one('SELECT * FROM country WHERE id = ?', [region.country_id]);
+      await notifyAll('PERANG', 'Perang dideklarasikan — dimulai 24 jam lagi',
+        `${countryDisplayName(country)} mendeklarasikan perang terhadap ${countryDisplayName(target)} atas wilayah ${region.name}. Perang AKTIF 24 jam lagi (${new Date(declared.startsAt).toLocaleString('id-ID', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}).`);
+      return res.json({ ok: true, warId: declared.id, startsAt: declared.startsAt, delayed: true });
+    }
+    if (ministerRole(country, req.citizen.id) !== 'defense') {
+      const seats = await seatedMpCount(country.id);
+      return res.status(403).json({ error: seats > 0
+        ? 'Parlemen sudah duduk — perang hanya bisa dideklarasikan Menteri Pertahanan (Kemenhan) atau lewat mosi parlemen.'
+        : 'Hanya Presiden (selagi parlemen masih kosong) atau Menteri Pertahanan (Kemenhan) yang bisa mendeklarasikan perang — atau lewat mosi parlemen.' });
+    }
     let warId;
     try {
       warId = await tx(async (t) => {
