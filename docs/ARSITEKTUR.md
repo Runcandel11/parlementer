@@ -478,7 +478,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
-- **Ticket batch v5.7.3 (28 Nov 2026, saran ronde 17:46 WIB yang diterima):**
+- **Ticket batch v5.7.15 (28 Nov 2026, saran ronde 17:46 WIB yang diterima):**
   6 saran + 1 investigasi bug. **(1) Profil member partai bisa diklik:**
   nama member di halaman detail partai (`#/parties/<id>`, termasuk ketua
   di baris atas + pelamar pending) memakai `data-goto="#/profile/<username>"`
@@ -543,7 +543,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   langsung `treasury_tx`; is_mp true/false) + ticket-batch-dom (klik
   member → profil, tanda MP, rename via UI, dashboard travel + ticker,
   panel statistik, klik partai di leaderboard, ringkasan kas).
-  Tanpa migrasi skema (tetap 31).
+  Tanpa migrasi skema (tetap 33).
 - **Animasi saldo emas v5.7.14 (28 Nov 2026, poles Lane 2 — perintah
   pemilik 18:12 WIB "terus poles game"; antrean Lane 2 kosong, batch
   "perusahaan ikut pindah wilayah" masih BRIEF MENYUSUL):** saat emas
