@@ -1,4 +1,4 @@
-// Parlementer — tes endpoint kesehatan API (v5.7.26, inovasi backend Lane 1).
+// Parlementer — tes endpoint kesehatan API (v5.7.27, inovasi backend Lane 1).
 // Memverifikasi GET /api/health di src/api-core.js:
 //   [1] menjawab 200 tanpa login (tanpa cookie/sesi) — endpoint publik;
 //   [2] isi: { ok: true, version: '5.7.27', uptimeSeconds: bilangan ≥ 0,
