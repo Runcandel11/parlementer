@@ -585,7 +585,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   bilah 0%, aria progressbar, baris dinamis tanpa tanggal kedaluwarsa);
   cek lama yang menegaskan tanggal hardcode itu ikut diubah karena
   batch ini mengubah barisnya.
-- **Pengelompokan pesan beruntun v5.7.5 (28 Nov 2026, Lane 10 — Ingrid
+- **Pengelompokan pesan beruntun v5.7.12 (28 Nov 2026, Lane 10 — Ingrid
   Halvorsen, poles berkelanjutan; antrean Lane 10 kosong):** chat + DM
   kini mengelompokkan pesan beruntun ala WhatsApp/Discord/Telegram
   (rujukan: ethora.com/blog/chat-app-ui-ux-design — "Messages from the
