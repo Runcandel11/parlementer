@@ -468,7 +468,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
-- **Tempo gerak bersama + micro-interactions v5.7.3 (28 Nov 2026, poles
+- **Tempo gerak bersama + micro-interactions v5.7.6 (28 Nov 2026, poles
   berkelanjutan Lane 3 — antrean kosong; perintah pemilik 18:12 WIB
   "terus poles game"):** CSS saja, tanpa perubahan aturan main. Token
   `--motion-*` di `:root` (`tap 100ms, pop 150ms, hover 200ms,
