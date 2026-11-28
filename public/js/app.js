@@ -1171,16 +1171,28 @@ ROUTES.dashboard = async () => {
   const stepBreadDone = (c.bread_today || 0) > 0;
   const stepPartyDone = !!ME.party;
   const starterAllDone = stepWorkDone && stepBreadDone && stepPartyDone;
+  // v5.7.5 (Freya, Lane 9 — poles onboarding): bilah progres checklist.
+  // Pola checklist + bilah progres di atasnya adalah pola onboarding
+  // terkuat (goal-gradient: pemain mempercepat langkah saat garis finis
+  // terlihat; sumber: fullstory.com/blog/user-onboarding-checklist/ dan
+  // kompassify.com/blog/onboarding-progress-bar-guide). Hitungan dari
+  // DATA NYATA yang sama seperti centang langkahnya.
+  const starterDoneCount = (stepWorkDone ? 1 : 0) + (stepBreadDone ? 1 : 0) + (stepPartyDone ? 1 : 0);
+  const starterPct = Math.round((starterDoneCount / 3) * 100);
   $('#page').innerHTML = page('DASHBOARD', `Hari ${ME.world.day} · Populasi dunia: ${fmt(ME.population)} warga · <span title="Pemain aktif dalam 5 menit terakhir">🟢 ${fmt(ME.onlineCount ?? 0)} online</span>`, `
   <div class="panel" id="dash-starter">
     <div class="panel-head"><h3>🧭 MULAI DI SINI — 3 LANGKAH PERTAMA</h3><button class="btn-gold btn-sm" type="button" data-goto="#/book">📖 CARA MAIN</button></div>
     ${starterAllDone
       ? '<p class="teal-text" style="margin:6px 0">✅ 3 langkah awal selesai — selamat bermain! Naikkan level, kumpulkan emas, dan rebut kursi parlemen.</p>'
       : `<p class="muted small" style="margin:6px 0">Baru main? Ikuti 3 langkah ini — tidak perlu scroll ke bawah.</p>
+    <p class="muted small" style="margin:6px 0 4px"><span id="starter-progress-label">${starterDoneCount} dari 3 langkah selesai</span></p>
+    <div class="bar gold starter-progress" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${starterDoneCount}" aria-label="Progres langkah awal"><i id="starter-progress-fill" style="width:${starterPct}%"></i></div>
     <div class="kv"><span class="k">${stepWorkDone ? '✅' : '⬜'} <b>1. Kerja</b> — lamar pekerjaan ADMIN di menu Pekerjaan, lalu tekan KERJAKAN SATU GILIRAN</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/jobs">Buka Pekerjaan ›</button></span></div>
     <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> <b>2. Beli roti &amp; makan</b> — beli Makanan di Pasar Global, makan biar energi penuh</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/market">Buka Pasar ›</button></span></div>
     <div class="kv"><span class="k">${stepPartyDone ? '✅' : '⬜'} <b>3. Gabung partai</b> — atau pindah wilayah lewat Peta</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parties">Buka Partai ›</button></span></div>`}
-    <p class="muted small" style="margin:8px 0 0">🏛️ Parlemen dibuka <b>malam ini 28 Nov jam 20.00 WIB</b> — sambil menunggu, naikkan level, kerja, dan gabung partai.</p>
+    ${ME.parliamentOpen
+      ? '<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen sudah dibuka — buka halaman Parlemen untuk ikut memilih UU.</p>'
+      : `<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen dibuka ${fmtCountdown(Number(ME.parliamentOpensAt) - Date.now())} lagi — sambil menunggu, naikkan level, kerja, dan gabung partai.</p>`}
   </div>
   ${ME.activeWars.length ? `<div class="panel"><h3>⚔️ SEDANG TERJADI</h3>
     ${ME.activeWars.map((w) => `<div class="kv"><span class="k">${esc(w.name)}</span><span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)}</span></div>`).join('')}
@@ -1401,9 +1413,17 @@ ROUTES.dashboard = async () => {
     const foodQty = (t) => foods.find((f) => f.tier === t)?.qty || 0;
     // v5.7.1 (Clueless): langkah 2 checklist "Mulai di Sini" ikut
     // tercoret bila inventaris sudah berisi Makanan (roti).
-    if (foods.some((f) => (f.qty || 0) > 0)) {
+    // v5.7.5: bilah progres ikut bergerak live (label + lebar isi + aria).
+    if (foods.some((f) => (f.qty || 0) > 0) && !stepBreadDone) {
       const ico = $('#step-bread-ico');
       if (ico) ico.textContent = '✅';
+      const newCount = starterDoneCount + 1;
+      const lbl = $('#starter-progress-label');
+      if (lbl) lbl.textContent = `${newCount} dari 3 langkah selesai`;
+      const fill = $('#starter-progress-fill');
+      if (fill) fill.style.width = `${Math.round((newCount / 3) * 100)}%`;
+      const bar = document.querySelector('.starter-progress');
+      if (bar) bar.setAttribute('aria-valuenow', String(newCount));
     }
     el.innerHTML = [1, 2, 3, 4, 5].map((t) => {
       const q = foodQty(t);
@@ -1919,13 +1939,21 @@ ROUTES.admin = async (q) => {
     return renderAdminInbox(params.get('status') || '');
   }
   const query = q ? decodeURIComponent(q) : '';
-  const [list, logs, appeals, status] = await Promise.all([
+  const [list, logs, appeals, status, ov] = await Promise.all([
     api('/api/admin/players' + (query ? '?q=' + encodeURIComponent(query) : '')),
     api('/api/admin/actions'),
     api('/api/admin/appeals'),
     api('/api/admin/status'),
+    api('/api/admin/overview'),
   ]);
   const pendingAppeals = appeals.appeals.filter((a) => a.status === 'menunggu').length;
+  // Ringkasan analitik (v5.7.5): kartu KPI di atas + satu grafik batang
+  // "pemain per wilayah" — batang mulai dari nol, skala sama (lebar relatif
+  // terhadap wilayah teramai), label langsung di tiap baris.
+  const maxRegion = Math.max(0, ...ov.byRegion.map((x) => x.players));
+  const regionRows = ov.byRegion.map((x) => `
+    <div class="region-bar-row"><div class="region-bar-head"><span>${esc(x.name)}</span><b>${fmt(x.players)}</b></div>
+    <div class="bar gold"><i style="width:${maxRegion ? Math.max(x.players > 0 ? 2 : 0, Math.round((x.players / maxRegion) * 100)) : 0}%"></i></div></div>`).join('');
   $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Hanya akun admin yang bisa melihat halaman ini.', `
   <div class="tabs">
     <button class="tab active">👥 Pemain</button>
@@ -1935,6 +1963,19 @@ ROUTES.admin = async (q) => {
     <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
+  </div>
+  <div class="panel" id="admin-overview"><h3>📊 RINGKASAN</h3>
+    <p class="muted small">Data ${esc(ov.day)} — dihitung dari tabel yang sama dengan daftar pemain di bawah.</p>
+    <div class="stat-grid">
+      <div class="stat-cell"><span class="stat-label">Total Pemain</span><div class="stat-num" data-kpi="total">${fmt(ov.totalPlayers)}</div></div>
+      <div class="stat-cell"><span class="stat-label">Baru Hari Ini</span><div class="stat-num" data-kpi="new">${fmt(ov.newToday)}</div></div>
+      <div class="stat-cell"><span class="stat-label">Premium Aktif</span><div class="stat-num gold" data-kpi="premium">${fmt(ov.premiumActive)}</div></div>
+      <div class="stat-cell"><span class="stat-label">Banned</span><div class="stat-num" data-kpi="banned">${fmt(ov.banned)}</div></div>
+      <div class="stat-cell"><span class="stat-label">Total Emas Beredar</span><div class="stat-num gold" data-kpi="gold">${fmt(ov.totalGold)}</div></div>
+      <div class="stat-cell"><span class="stat-label">Total Rupiah Beredar</span><div class="stat-num gold" data-kpi="usd">${fmtRp(ov.totalUsd)}</div></div>
+    </div>
+    <h4 style="margin: 4px 0 10px; color: var(--gold-bright); font-size: 15px;">Pemain per wilayah</h4>
+    ${regionRows}
   </div>
   <div class="panel"><h3>🔍 CARI PEMAIN</h3>
     <p class="muted small">Jalan darurat admin (kode bootstrap): <b>${status?.bootstrapActive ? 'AKTIF — registrasi dengan kode yang benar bisa membuat admin' : 'TIDAK AKTIF — tidak ada jalan membuat admin lewat registrasi (aman)'}</b></p>
@@ -2782,14 +2823,18 @@ ROUTES.jobs = async () => {
   };
   const localJobs = groupJobs(data.jobs.filter((j) => j.region_id === myRegionId));
   const otherJobs = groupJobs(data.jobs.filter((j) => j.region_id !== myRegionId));
-  const jobCard = (g, local) => {
+  const jobCard = (g, local, idx = 0) => {
     const j = g.job;
     const inGroup = ME.citizen.job_id && g.rows.some((r) => r.id === ME.citizen.job_id);
     const applyRow = g.rows.find((r) => r.is_admin || (r.seats_taken || 0) < (r.seats || 0));
+    // v5.7.5: meter keterisian kursi (visual saja — angka tetap dari teks
+    // "X/Y kursi" di atasnya); ADMIN tanpa batas kursi jadi tanpa meter.
+    const seatPct = j.is_admin || !g.seats ? 0 : Math.min(100, Math.round((g.workers / g.seats) * 100));
     return `
-      <div class="card" data-job-region="${j.region_id}" data-group-size="${g.rows.length}">
+      <div class="card job-card" style="--i:${idx}" data-job-region="${j.region_id}" data-group-size="${g.rows.length}">
         <h4>${esc(j.title)} ${j.is_admin ? '<span class="chip">ADMIN</span>' : ''}</h4>
         <p class="muted small">${esc(j.company_name || 'Pemerintah')} · ${esc(j.region_name)} · Level ${j.level_min}+ · ${j.is_admin ? 'Tanpa batas kursi' : `${g.workers}/${g.seats} kursi`}</p>
+        ${j.is_admin ? '' : `<div class="seat-bar${seatPct >= 100 ? ' full' : ''}" role="img" aria-label="${g.workers} dari ${g.seats} kursi terisi"><div class="seat-fill" style="width:${seatPct}%"></div></div>`}
         ${g.rows.length > 1 ? `<p class="muted small">📋 ${g.rows.length} lowongan serupa digabung — kursi dijumlahkan.</p>` : ''}
         <p class="small">${esc(j.description || '')}</p>
         <div class="kv"><span class="k">${j.salary_type === 'goods' ? 'Upah (bahan mentah)' : j.salary_type === 'share' ? 'Bagi hasil' : 'Gaji tetap'}</span><span class="v gold-text">${payLabel(j)}</span></div>
@@ -2820,12 +2865,12 @@ ROUTES.jobs = async () => {
     ${autoWorkBlock()}</div>` : `${doubleXpChip()}`}
   <div class="panel"><h3>📍 DI WILAYAHMU${myRegionName ? ' — ' + esc(myRegionName.toUpperCase()) : ''}</h3>
     ${data.adminPayMult && data.adminPayMult !== 1 ? `<p class="muted small">Upah ADMIN saat ini ${Math.round(data.adminPayMult * 100)}% dari upah dasar (UU yang berlaku).</p>` : ''}
-    ${localJobs.length ? `<div id="jobs-local-list">${localJobs.map((j) => jobCard(j, true)).join('')}</div>` : emptyState('💼', 'Belum ada lowongan di wilayahmu', 'Lowongan ADMIN dan perusahaan warga akan muncul di sini.')}
+    ${localJobs.length ? `<div id="jobs-local-list">${localJobs.map((g, i) => jobCard(g, true, i)).join('')}</div>` : emptyState('💼', 'Belum ada lowongan di wilayahmu', 'Lowongan ADMIN dan perusahaan warga akan muncul di sini.')}
   </div>
   <div class="panel"><h3>🌍 WILAYAH LAIN</h3>
     <p class="muted small">Lowongan di luar wilayahmu — kamu harus bepergian dulu ke wilayah itu sebelum bisa melamar.</p>
     <button class="btn-ghost btn-sm" id="btn-jobs-other" type="button">🌍 Tampilkan lowongan wilayah lain (${fmt(otherJobs.length)})</button>
-    <div id="jobs-other-list" hidden>${otherJobs.map((j) => jobCard(j, false)).join('')}</div>
+    <div id="jobs-other-list" hidden>${otherJobs.map((g, i) => jobCard(g, false, i)).join('')}</div>
   </div>`);
   $('#btn-shift')?.addEventListener('click', doShift);
   $('#btn-autowork')?.addEventListener('click', async () => {
