@@ -142,6 +142,16 @@ async function main() {
     check('Dashboard: tombol Buka Parlemen tampil', txt().includes('Buka Parlemen'));
 
     // --- (3) Pemain tanpa negara: votingMotions kosong + panel absen ---
+    // (deterministik: register memakai wilayah awal acak — vm_b bisa spawn
+    //  di wilayah yang sama dengan vm_a dan ikut "punya negara". Pindahkan
+    //  domisili vm_b ke wilayah tanpa negara sebelum dicek.)
+    {
+      const meB0 = (await api(jarB, '/api/me', undefined, 'GET')).data;
+      const db = new DatabaseSync(DB_PATH);
+      const freeRegion = db.prepare('SELECT id FROM regions WHERE country_id IS NULL AND id != ? LIMIT 1').get(homeRegion);
+      db.prepare('UPDATE citizens SET home_region_id = ?, region_id = ? WHERE id = ?').run(freeRegion.id, freeRegion.id, meB0.citizen.id);
+      db.close();
+    }
     const meB = (await api(jarB, '/api/me', undefined, 'GET')).data;
     check('API /api/me (tanpa negara): votingMotions kosong', Array.isArray(meB.votingMotions) && meB.votingMotions.length === 0, JSON.stringify(meB.votingMotions));
     domB = await bootDom(BASE + '/#/dashboard', jarB);
