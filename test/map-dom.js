@@ -111,6 +111,20 @@ async function main() {
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     const meA = r.data;
 
+    // Spawn pemain BARU itu acak (register: ORDER BY RANDOM()): bila jatuh
+    // di Jakarta, ekor render peta (selectRegion(data.mine)) sudah memilih
+    // Jakarta sebelum seksi (8) — cek (d) "klik setelah drag diabaikan"
+    // gagal padahal supresinya bekerja. Terbukti 2× gagal di CI (run
+    // #46162699814 + #46166301807; keduanya spawn Jakarta — koordinat
+    // [-6.21,106.85] di log WD "wilayah pemain diketahui"). Paksa spawn =
+    // Kepulauan Riau (id 1) supaya tes deterministik; mine/home dibaca
+    // dinamis dari API sesudahnya, jadi cek KAMU/Lokasi saya tetap valid.
+    {
+      const dbSpawn = new DatabaseSync(DB_PATH);
+      dbSpawn.prepare("UPDATE citizens SET region_id = 1, home_region_id = 1 WHERE user_id = (SELECT id FROM users WHERE username = 'warga_peta')").run();
+      dbSpawn.close();
+    }
+
     // --- (0) API: /api/regions menyertakan koordinat ibu kota ---
     r = await api(jarA, '/api/regions');
     const regions = r.data.regions || [];
