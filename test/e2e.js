@@ -5042,6 +5042,88 @@ async function main() {
   db46.close();
   setDayO(1);
 
+  console.log('\n[49] v6.0.0 — Kronik Babak 6 "Penguasa" (dirikan/gabung negara, vote, serang, artikel, Level 15)');
+  const K6 = new Client();
+  K6.extraHeaders = { 'X-Forwarded-For': '127.0.0.71' };
+  const db49 = new DatabaseSync(DB_PATH);
+  r = await K6.post('/api/auth/register', { email: 'kronik6@test.local', password: 'rahasia123', username: 'kronik6' });
+  check('Daftar kronik6', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const k6Id = (await K6.get('/api/me')).data.citizen.id;
+  // Baseline: Babak 6 ada (6 babak, 25 tugas), 5 tugas, hadiah 50, semua belum selesai.
+  r = await K6.get('/api/chronicle');
+  const ch6 = (r.data.chapters || []).find((x) => x.chapter === 6);
+  check('GET /api/chronicle: 6 babak / 25 tugas', (r.data.chapters || []).length === 6 && (r.data.chapters || []).reduce((s, x) => s + x.total, 0) === 25, JSON.stringify((r.data.chapters || []).map((x) => `${x.chapter}:${x.done}/${x.total}`)));
+  check('Baseline: Babak 6 "Penguasa" 0/5, hadiah 50', ch6?.title === 'Penguasa' && ch6?.done === 0 && ch6?.total === 5 && ch6?.reward === 50 && ch6?.claimed === false, JSON.stringify(ch6));
+  check('Baseline: 5 tugas Babak 6 (country6/vote6/attack6/article6/level15)', ['country6', 'vote6', 'attack6', 'article6', 'level15'].every((k) => ch6?.tasks.some((t) => t.key === k && t.done === false)), JSON.stringify(ch6?.tasks));
+  // Klaim Babak 6 DITOLAK selama tugas belum selesai.
+  r = await K6.post('/api/chronicle/claim', { chapter: 6 });
+  check('Klaim Babak 6 ditolak 400 (tugas belum selesai)', r.status === 400, `status=${r.status}`);
+  // --- level15: XP 10480 + 1 latihan (+20 XP dasar; pengali jam ganda/
+  // festival hanya menambah, ambang Level 16 di 12000 — tetap Level 15).
+  db49.prepare('UPDATE citizens SET xp = 10480 WHERE id = ?').run(k6Id);
+  r = await K6.post('/api/train', { attr: 'str' });
+  check('Latihan str (+20 XP) 200', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meK6 = await K6.get('/api/me');
+  check('Satu latihan melompati level 1 -> 15 (XP 10480 + 20)', meK6.data.citizen.level === 15, `level=${meK6.data.citizen.level} xp=${meK6.data.citizen.xp}`);
+  r = await K6.get('/api/chronicle');
+  check('Naik level menandai tugas level15 selesai (>= 15)', (r.data.chapters || []).find((x) => x.chapter === 6)?.tasks.find((t) => t.key === 'level15')?.done === true, JSON.stringify((r.data.chapters || []).find((x) => x.chapter === 6)));
+  // --- country6: dirikan negara di wilayah merdeka (Level 15 + emas
+  // naik level sudah > 100; wilayah asal dipindah bila sudah bernegara).
+  let k6Region = meK6.data.citizen.home_region_id;
+  if (db49.prepare('SELECT country_id FROM regions WHERE id = ?').get(k6Region)?.country_id) {
+    const freeReg = db49.prepare('SELECT id FROM regions WHERE country_id IS NULL ORDER BY id LIMIT 1').get();
+    check('Ada wilayah merdeka untuk mendirikan negara', !!freeReg, 'tidak ada wilayah merdeka tersisa');
+    k6Region = freeReg.id;
+    db49.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(k6Region, k6Region, k6Id);
+  }
+  r = await K6.post('/api/countries', { ideology: 'Konservatisme', system: 'presidensial' });
+  check('Dirikan negara (tugas country6)', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const k6CountryId = r.data.countryId;
+  r = await K6.get('/api/chronicle');
+  check('Mendirikan negara menandai tugas country6 selesai', (r.data.chapters || []).find((x) => x.chapter === 6)?.tasks.find((t) => t.key === 'country6')?.done === true, JSON.stringify((r.data.chapters || []).find((x) => x.chapter === 6)));
+  // --- vote6: buka pemilu presiden negara baru via DB, daftarkan diri
+  // sebagai kandidat, pilih lewat endpoint asli (sistem presidensial —
+  // tanpa gate MP; IP unik 127.0.0.71, satu suara, tanpa peringatan).
+  const presK6 = db49.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'president' AND status = 'scheduled'").get(k6CountryId);
+  check('Pemilu presiden terjadwal untuk negara baru', !!presK6, `countryId=${k6CountryId}`);
+  db49.prepare("UPDATE elections SET status = 'open', opens_at = ?, closes_at = ? WHERE id = ?").run(Date.now() - 3600000, Date.now() + 3600000, presK6.id);
+  db49.prepare('INSERT INTO election_candidates (election_id, citizen_id, party_id, votes) VALUES (?,?,NULL,0)').run(presK6.id, k6Id);
+  r = await K6.post(`/api/elections/${presK6.id}/vote`, { candidate_id: k6Id });
+  check('Vote pemilu presiden negara sendiri (tugas vote6)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await K6.get('/api/chronicle');
+  check('Memilih menandai tugas vote6 selesai', (r.data.chapters || []).find((x) => x.chapter === 6)?.tasks.find((t) => t.key === 'vote6')?.done === true, JSON.stringify((r.data.chapters || []).find((x) => x.chapter === 6)));
+  // --- attack6: perang aktif di wilayah sendiri (DB) + serang via endpoint
+  // asli (Senjata T1 starter masih ada; energi 100 cukup untuk 10).
+  const warK6 = db49.prepare("INSERT INTO wars (name, region_id, attacker_label, defender_label, score_a, score_d, status, winner, ends_at, created_at) VALUES (?,?,?,?,0,0,'active','',?,?)").run('Perang Kronik 6', k6Region, 'Pemberontak', 'Negara Kronik', Date.now() + 86400000, Date.now()).lastInsertRowid;
+  r = await K6.post(`/api/wars/${warK6}/attack`, { side: 'defender', ammo: 'Senjata' });
+  check('Serang di garis depan perang (tugas attack6)', r.status === 200 && r.data.ok && typeof r.data.damage === 'number', `status=${r.status} ${r.data.error || ''}`);
+  r = await K6.get('/api/chronicle');
+  check('Menyerang menandai tugas attack6 selesai', (r.data.chapters || []).find((x) => x.chapter === 6)?.tasks.find((t) => t.key === 'attack6')?.done === true, JSON.stringify((r.data.chapters || []).find((x) => x.chapter === 6)));
+  // --- article6: buat koran (5 emas) + terbitkan artikel via endpoint asli.
+  r = await K6.post('/api/press/newspaper', { name: 'Koran Penguasa' });
+  check('Buat koran "Koran Penguasa"', r.status === 200 && !!r.data.newspaperId, `status=${r.status} ${r.data.error || ''}`);
+  const paperK6 = r.data.newspaperId;
+  r = await K6.post('/api/press/articles', { newspaper_id: paperK6, title: 'Penguasa Baru Telah Tiba', content: 'Ini adalah artikel pertama sang penguasa, ditulis dari ibu kota negara yang baru saja berdiri.' });
+  check('Terbitkan artikel (tugas article6)', r.status === 200 && !!r.data.articleId, `status=${r.status} ${r.data.error || ''}`);
+  r = await K6.get('/api/chronicle');
+  const ch6Done = (r.data.chapters || []).find((x) => x.chapter === 6);
+  check('Babak 6 5/5 selesai', ch6Done?.done === 5 && ch6Done?.total === 5, JSON.stringify(ch6Done));
+  // Idempotent: latihan lagi tidak mendobel baris level15.
+  r = await K6.post('/api/train', { attr: 'edu' });
+  check('Latihan edu kedua 200', r.status === 200 && r.data.ok, `status=${r.status}`);
+  check('level15 tercatat tepat 1× (idempotent)', db49.prepare("SELECT COUNT(*) AS n FROM chronicle_done WHERE citizen_id = ? AND ckey = 'level15'").get(k6Id).n === 1, `n=${db49.prepare("SELECT COUNT(*) AS n FROM chronicle_done WHERE citizen_id = ? AND ckey = 'level15'").get(k6Id).n}`);
+  // Klaim Babak 6: +50 emas, sekali saja.
+  const goldBefore6 = (await K6.get('/api/me')).data.citizen.gold;
+  r = await K6.post('/api/chronicle/claim', { chapter: 6 });
+  check('Klaim Babak 6 200 (+50 emas)', r.status === 200 && r.data.ok && r.data.reward === 50, `status=${r.status} reward=${r.data.reward}`);
+  const goldAfter6 = (await K6.get('/api/me')).data.citizen.gold;
+  check('Emas bertambah tepat +50 dari klaim Babak 6', Math.abs(goldAfter6 - goldBefore6 - 50) < 0.01, `before=${goldBefore6} after=${goldAfter6}`);
+  r = await K6.post('/api/chronicle/claim', { chapter: 6 });
+  check('Klaim Babak 6 2× ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await K6.get('/api/chronicle');
+  check('GET /api/chronicle: Babak 6 done 5/5 + sudah diklaim', (r.data.chapters || []).find((x) => x.chapter === 6)?.done === 5 && (r.data.chapters || []).find((x) => x.chapter === 6)?.claimed === true, JSON.stringify((r.data.chapters || []).find((x) => x.chapter === 6)));
+  db49.close();
+
   dbS6.close();
 
   dbN.close();

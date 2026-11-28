@@ -1236,6 +1236,7 @@ const CHRONICLE_QUOTES = {
   3: 'Uang tidak tidur. Bangun usahamu selagi yang lain masih bermimpi.',
   4: 'Negara ini milik mereka yang mau bersuara — di parlemen, bukan di pinggir jalan.',
   5: 'Sejarah ditulis oleh mereka yang berani maju ke garis depan.',
+  6: 'Level 10 bukan garis finis — di sinilah permainan yang sesungguhnya dimulai. Penguasa tidak menunggu sejarah; ia menulisnya.',
 };
 const TASK_HINTS = {
   claim: 'Tekan peti yang bersinar di tab kecil di bawah header, kiri atas. Peti terisi sekali sehari.',
@@ -1246,8 +1247,14 @@ const TASK_HINTS = {
   map: 'Buka Peta Dunia dari menu dan lihat wilayah-wilayah yang ada.',
   market: 'Buka Pasar Lokal dari menu dan lihat-lihat barang yang dijual.',
   country: 'Buka halaman Negara dari menu.',
+  // Babak 6 "Penguasa" (v6.0.0): hint tugas lanjutan.
+  country6: 'Dirikan negara di halaman Negara (Level 10 + 100 emas), atau usulkan wilayahmu bergabung ke negara yang ada.',
+  vote6: 'Buka halaman Parlemen / Pemilu saat ada pemilu terbuka di negaramu, lalu berikan suaramu.',
+  attack6: 'Buka halaman Perang saat ada perang aktif di wilayahmu, lalu tekan SERANG di garis depan.',
+  article6: 'Buat koranmu di halaman Pers, lalu terbitkan satu artikel.',
+  level15: 'Kerja, latih atribut, dan klaim pasokan harian sampai Level 15.',
 };
-const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
 // ---------- DASHBOARD ----------
 // Render progresif (perbaikan lag dashboard): kerangka dari data ME (hero,
@@ -1306,6 +1313,15 @@ ROUTES.dashboard = async () => {
       ? '<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen sudah dibuka — buka halaman Parlemen untuk ikut memilih UU.</p>'
       : `<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen dibuka ${fmtCountdown(Number(ME.parliamentOpensAt) - Date.now())} lagi — sambil menunggu, naikkan level, kerja, dan gabung partai.</p>`}
   </div>
+  ${c.level >= 10 ? `<div class="panel" id="dash-after10">
+    <div class="panel-head"><h3>👑 SETELAH LEVEL 10 — JADI PENGUASA</h3><button class="btn-gold btn-sm" type="button" data-goto="#/chronicle">📖 KRONIK BABAK VI ›</button></div>
+    <p class="muted small" style="margin:6px 0">Sudah Level 10 tapi bingung “lalu apa”? Ini peta jalanmu — selesaikan <b>Kronik Babak VI “Penguasa”</b> (+50 emas):</p>
+    <div class="kv"><span class="k">🏳️ <b>Bernegara</b> — dirikan negaramu sendiri atau gabung negara yang ada</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/country">Buka Negara ›</button></span></div>
+    <div class="kv"><span class="k">🗳️ <b>Memilih</b> — ikut pemilu presiden &amp; parlemen negaramu</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parliament">Buka Parlemen ›</button></span></div>
+    <div class="kv"><span class="k">⚔️ <b>Berperang</b> — serang di garis depan saat negaramu berperang</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/war">Lihat Perang ›</button></span></div>
+    <div class="kv"><span class="k">📰 <b>Menulis</b> — terbitkan artikel di koranmu, dibaca seluruh dunia</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/press">Buka Pers ›</button></span></div>
+    <div class="kv"><span class="k">📈 <b>Level 15</b> — kerja, latih atribut, klaim harian, terus naik</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/chronicle">Lihat Kronik ›</button></span></div>
+  </div>` : ''}
   ${ME.activeWars.length ? `<div class="panel"><h3>⚔️ SEDANG TERJADI</h3>
     ${ME.activeWars.map((w) => `<div class="kv"><span class="k">${esc(w.name)}</span><span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)}</span></div>`).join('')}
     <button class="btn-gold btn-sm" data-goto="#/war">Lihat Perang</button></div>` : ''}

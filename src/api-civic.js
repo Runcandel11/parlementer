@@ -547,6 +547,7 @@ export function registerCivic(app) {
       return ins.id;
     });
     await chronicleDone(c, 'country');
+    await chronicleDone(c, 'country6'); // Kronik Babak 6 "Penguasa" (v6.0.0).
     await notify(c.id, 'POLITIK', 'Negara baru berdiri!', `Kamu mendirikan negara baru (${ide.label}, ${sys.label}) dengan ibu kota ${myRegion.name}. Negara ini belum bernama — parlemen yang akan menetapkan namanya. Pemilu presiden pertama dibuka ${new Date(now + PRESIDENT_ELECTION_DELAY_DAYS * DAY_MS).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.`);
     res.json({ ok: true, countryId });
   }));
@@ -581,6 +582,9 @@ export function registerCivic(app) {
       await t.run('INSERT INTO country_join_votes (join_id, citizen_id, vote) VALUES (?,?,?) ON CONFLICT DO NOTHING RETURNING join_id', [j.id, c.id, 'yes']);
       return j.id;
     });
+    // Kronik Babak 6 "Penguasa" (v6.0.0): mengusulkan wilayah bergabung ke
+    // negara = "gabung negara" (pasangan dari mendirikan negara di atas).
+    await chronicleDone(c, 'country6');
     res.json({ ok: true, joinId });
   }));
 
@@ -1549,6 +1553,7 @@ export function registerCivic(app) {
         await t.run('UPDATE election_candidates SET votes = votes + 1 WHERE election_id = ? AND party_id = ?', [e.id, party_id]);
       });
       await chronicleDone(c, 'vote');
+      await chronicleDone(c, 'vote6'); // Kronik Babak 6 "Penguasa" (v6.0.0).
       // Deteksi IP (v5.7.8): suara tetap dihitung; deteksi tidak pernah
       // menggagalkan vote — kegagalan di sini ditelan supaya vote aman.
       try { await checkVoteIpFraud({ ip: clientIp(req), kind: 'vote', electionId: e.id, choiceCol: 'party_id', choiceVal: party_id }); } catch (err) { console.error('[deteksi-ip] gagal:', err.message); }
@@ -1563,6 +1568,7 @@ export function registerCivic(app) {
       await t.run('UPDATE election_candidates SET votes = votes + 1 WHERE election_id = ? AND citizen_id = ?', [e.id, candidate_id]);
     });
     await chronicleDone(c, 'vote');
+    await chronicleDone(c, 'vote6'); // Kronik Babak 6 "Penguasa" (v6.0.0).
     try { await checkVoteIpFraud({ ip: clientIp(req), kind: 'vote', electionId: e.id, choiceCol: 'candidate_id', choiceVal: candidate_id }); } catch (err) { console.error('[deteksi-ip] gagal:', err.message); }
     res.json({ ok: true });
   }));
@@ -1750,6 +1756,7 @@ export function registerCivic(app) {
       // sudah ditambah di UPDATE di atas. Kolom JSON-nya sudah dihapus.
     });
     await chronicleDone(c, 'attack');
+    await chronicleDone(c, 'attack6'); // Kronik Babak 6 "Penguasa" (v6.0.0).
     res.json({ ok: true, damage, bonuses: appliedBonuses, breakdown: { base: baseDamage, tier: useTier, tierMult: Math.round((1 + 0.15 * (useTier - 1)) * 100) / 100, energy: useEnergy, energyMult: Math.round((1 + 0.02 * (useEnergy - WAR_ATTACK_ENERGY_MIN)) * 100) / 100, ammo: useAmmo, home, homeMult: home ? WAR_HOME_BONUS_MULT : 1 }, energyUsed: useEnergy, tierUsed: useTier });
   }));
 
@@ -1930,6 +1937,7 @@ export function registerCivic(app) {
       'INSERT INTO articles (newspaper_id, author_id, title, content, cover, cover_sm, topic, created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id',
       [np.id, req.citizen.id, title, content, coverUrl, coverSmUrl, topics.includes(topic) ? topic : 'Pengumuman', Date.now()]);
     await chronicleDone(req.citizen, 'article');
+    await chronicleDone(req.citizen, 'article6'); // Kronik Babak 6 (v6.0.0).
     res.json({ ok: true, articleId: a.id });
   }));
 

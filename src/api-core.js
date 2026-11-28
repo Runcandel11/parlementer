@@ -63,6 +63,9 @@ export function registerCore(app) {
     // setiap addXp warga level 5+. Sebelum v5.7.3 kunci ini yatim: tidak
     // ada satu pun situs penanda, jadi Babak III stuck 3/4 selamanya.
     if (citizen.level < 5 && level >= 5) await chronicleDone(citizen, 'level5');
+    // Kronik 'level15' (v6.0.0, Babak 6 "Penguasa"): pola yang sama seperti
+    // level5 — >= 15, bukan == 15, karena satu addXp bisa melompati ambang.
+    if (citizen.level < 15 && level >= 15) await chronicleDone(citizen, 'level15');
     for (const lv of leveled) {
       await notify(citizen.id, 'SISTEM', 'Naik Level!', `Selamat! Kamu mencapai Level ${lv}. +${levelUpGoldFor(lv)} emas.`);
       if (lv === 5 && citizen.user_id) {

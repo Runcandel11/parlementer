@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '5.7.21';
+export const VERSION = '6.0.0';
 
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
@@ -445,7 +445,7 @@ export const CHAT_COOLDOWN_MS = 5000;
 export const CHAT_COUNT_WINDOW_MS = 30000;
 export const CHAT_COUNT_MIN_WORDS = 3;
 
-// --- Kronik (tutorial) — 5 babak, 20 tugas ---
+// --- Kronik (tutorial) — 6 babak, 25 tugas ---
 export const CHRONICLE = [
   {
     chapter: 1, title: 'Roti dan Kerja', reward: 10,
@@ -490,6 +490,21 @@ export const CHRONICLE = [
     tasks: [
       { key: 'attack', label: 'Serang di garis depan perang' },
       { key: 'article', label: 'Tulis satu artikel pers' },
+    ],
+  },
+  {
+    // Babak 6 "Penguasa" (v6.0.0, Squad G): jawaban untuk pemain yang
+    // "clueless" setelah Level 10 (akusuperman, Lv10 #4 server) — lima
+    // langkah menuju endgame: bernegara, memilih, berperang, menulis,
+    // Level 15. Kunci baru (country6/vote6/attack6/article6/level15)
+    // supaya tugas menuntut aksi BARU, bukan auto-selesai dari Babak 4–5.
+    chapter: 6, title: 'Penguasa', reward: 50,
+    tasks: [
+      { key: 'country6', label: 'Dirikan atau gabung negara' },
+      { key: 'vote6', label: 'Ikut memilih dalam pemilu' },
+      { key: 'attack6', label: 'Serang di garis depan perang' },
+      { key: 'article6', label: 'Terbitkan satu artikel pers' },
+      { key: 'level15', label: 'Capai Level 15' },
     ],
   },
 ];
