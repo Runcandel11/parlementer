@@ -926,6 +926,29 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
+- **"Buka Politik" v6.0.0 (29 Nov 2026, upgrade besar — parlemen 0 kursi
+  membuat mosi perang/nama mustahil + menteri terkunci total):** tanpa
+  migrasi skema (tetap 35). (0) UI angkat menteri di halaman Negara
+  (presiden memilih warga dari dropdown → `POST /api/country/appoint`
+  yang sudah ada sejak v5.7.0 tapi tak pernah dipanggil klien) — membuka
+  Anggaran (Menteri Ekonomi), Mobilisasi (Pertahanan), Hari Libur (Dalam
+  Negeri). (1) Nama negara langsung: presiden/pendiri boleh menetapkan
+  nama SEKALI via `POST /api/country/name` selagi nama masih NULL +
+  parlemen belum pernah duduk (`parliamentEverSeated`: tidak ada pemilu
+  parlemen 'closed' + 0 kursi); setelah itu hanya mosi parlemen.
+  (2) Perang langsung presiden: selagi 0 kursi terisi, presiden boleh
+  deklarasi lewat `POST /api/wars/declare` — perang berstatus 'declared'
+  dan baru AKTIF 24 jam kemudian (`activateDeclaredWars` di `maybeTick`,
+  sengaja di luar tick harian supaya tidak telat sehari; durasi perang
+  dihitung sejak aktif, `ends_at` = deklarasi + 24 jam + durasi);
+  `checkWarTarget` menolak wilayah yang sudah punya perang
+  'active'/'declared'; begitu ada MP, jalur ini 403 (Kemenhan/mosi).
+  (3) Petisi pemilu parlemen PERTAMA: 3 pendukung/wilayah
+  (`PARLIAMENT_PETITION_FIRST`), siklus berikutnya tetap 5
+  (`parliamentPetitionNeeded`: ada/tidaknya pemilu parlemen 'closed').
+  (4) Notifikasi: petisi satu wilayah terpenuhi (`notifyCountry` saat
+  hitungan tepat mencapai ambang) + pemilu parlemen dibuka (tick §3).
+  Dicek e2e [47] + parliament-bootstrap-dom.js (baru).
 - **Ingat Login v5.7.17 (28 Nov 2026, perintah pemilik 23:16 WIB "simpan
   cookies, biar kalau ke log out, mereka masih nyimpen password dan email
   yang lama"):** setelah pemain ke-log out, form login tetap terisi email +
@@ -1143,7 +1166,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (Lane 3 + denyut KAMU/rute), ARSITEKTUR gabung entri ini + Lane 11/3.
   CATATAN: batch ini BELUM pernah dicek visual di browser nyata — parent
   memeriksa tampilan peta setelah deploy.
-- **Kedip pindah tab v5.7.28 (29 Nov 2026, perintah pemilik 00:45 WIB — PRIORITAS, setelah v5.7.22 live UI malah berkedip tiap ganti tab):** akar masalah tiga lapis, semua jalan di SETIAP route: (1) `applyPageBg()` memasang ulang `style.backgroundImage` di `#page-bg` tiap route — gambar 60–225 KB tidak di-preload, jadi tiap ganti tab latar berkedip gelap selagi gambar baru diunduh/decode; (2) `route()` langsung menimpa `#page` dengan skeleton shimmer tiap route; (3) `.page > *` beranimasi `pageIn` (fade + naik 6px) di SETIAP mount karena innerHTML dipasang ulang. Perbaikan: (1) `preloadPageBgs()` muat 12 gambar latar sekali setelah load pertama (ditunda 1,2 dtk); `applyPageBg()` lewati DOM bila latar tujuan sama, bila berubah gambar baru masuk lewat lapisan `#page-bg-next` yang memudar masuk (opacity .35 dtk) lalu dipromosikan ke `#page-bg` setelah 400 ms; (2) skeleton HANYA bila halaman lama termuat >200 ms (guard `innerHTML` tak berubah) — halaman render instan tidak pernah melihat skeleton, halaman sangat lambat tetap menampilkan loading; (3) animasi masuk hanya di render pertama sesi (`#app` tanpa class `routed`; `route()` menambah `routed` mulai pindah tab ke-2; CSS `#app.routed .page > * { animation: none; }`); `prefers-reduced-motion` mematikan transisi crossfade. Tanpa perubahan aturan main, tanpa migrasi skema. Dicek route-flicker-dom.js baru (port 3480) 34/34: tes GAGAL 22/34 sebelum fix (termasuk 1 mutasi style tiap pindah tab latar-sama + skeleton muncul di t=100 ms untuk halaman lambat 150 ms) dan HIJAU sesudahnya; regresi backgrounds-dom + ui-fluid-dom + skeleton-dom hijau. Pelajaran tes: jsdom mengabaikan subclass `Image` (`new.target` tidak dipakai) — mata-mata preload harus membungkus konstruktor + pasang accessor `src` per-instance. Batasan: jsdom tidak mengukur kedip visual (paint) — verifikasi visual akhir di browser sungguhan (parent).
+- **Kedip pindah tab v6.0.1 (29 Nov 2026, perintah pemilik 00:45 WIB — PRIORITAS, setelah v5.7.22 live UI malah berkedip tiap ganti tab):** akar masalah tiga lapis, semua jalan di SETIAP route: (1) `applyPageBg()` memasang ulang `style.backgroundImage` di `#page-bg` tiap route — gambar 60–225 KB tidak di-preload, jadi tiap ganti tab latar berkedip gelap selagi gambar baru diunduh/decode; (2) `route()` langsung menimpa `#page` dengan skeleton shimmer tiap route; (3) `.page > *` beranimasi `pageIn` (fade + naik 6px) di SETIAP mount karena innerHTML dipasang ulang. Perbaikan: (1) `preloadPageBgs()` muat 12 gambar latar sekali setelah load pertama (ditunda 1,2 dtk); `applyPageBg()` lewati DOM bila latar tujuan sama, bila berubah gambar baru masuk lewat lapisan `#page-bg-next` yang memudar masuk (opacity .35 dtk) lalu dipromosikan ke `#page-bg` setelah 400 ms; (2) skeleton HANYA bila halaman lama termuat >200 ms (guard `innerHTML` tak berubah) — halaman render instan tidak pernah melihat skeleton, halaman sangat lambat tetap menampilkan loading; (3) animasi masuk hanya di render pertama sesi (`#app` tanpa class `routed`; `route()` menambah `routed` mulai pindah tab ke-2; CSS `#app.routed .page > * { animation: none; }`); `prefers-reduced-motion` mematikan transisi crossfade. Tanpa perubahan aturan main, tanpa migrasi skema. Dicek route-flicker-dom.js baru (port 3480) 34/34: tes GAGAL 22/34 sebelum fix (termasuk 1 mutasi style tiap pindah tab latar-sama + skeleton muncul di t=100 ms untuk halaman lambat 150 ms) dan HIJAU sesudahnya; regresi backgrounds-dom + ui-fluid-dom + skeleton-dom hijau. Pelajaran tes: jsdom mengabaikan subclass `Image` (`new.target` tidak dipakai) — mata-mata preload harus membungkus konstruktor + pasang accessor `src` per-instance. Batasan: jsdom tidak mengukur kedip visual (paint) — verifikasi visual akhir di browser sungguhan (parent).
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris  per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
   `share_clicks` (UNIQUE owner+IP+hari) — jejak klik link share, satu

@@ -18,8 +18,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-admin-overview-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.28';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const EXPECTED_VERSION = '6.0.1';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -94,8 +93,7 @@ async function main() {
     check('Akun bootstrap menjadi admin', r.data.user.is_admin === true, `is_admin=${r.data.user.is_admin}`);
 
     r = await api(jarADM, '/api/world');
-    check('API /api/world: versi 5.7.28', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
-    // --- (1) API overview ---
+    check('API /api/world: versi 6.0.1', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);    // --- (1) API overview ---
     r = await api(jarADM, '/api/admin/overview');
     const ov = r.data;
     check('Overview: total 3 pemain, 3 baru hari ini, 0 banned', r.status === 200 && ov.totalPlayers === 3 && ov.newToday === 3 && ov.banned === 0, `total=${ov.totalPlayers} baru=${ov.newToday} banned=${ov.banned}`);

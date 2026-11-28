@@ -95,8 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '5.7.28';
-// --- Iklan berhadiah AdinPlay (v4.4.0) ---
+export const VERSION = '6.0.1';// --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
 // aktif: menu menampilkan "segera hadir" dan TIDAK ada iklan yang
 // ditampilkan atau hadiah yang diberikan. Pemilik mengisi ID ini setelah
@@ -834,7 +833,16 @@ export const NAME_MOTION_VOTE_DAYS = 7;
 // negara butuh minimal 5 warga pendukung (level >= 5 + usia akun >= 3
 // hari — syarat yang sama dengan hak pilih) sebelum pemilu parlemen
 // negara itu dibuka tick. Pemilu presiden TIDAK kena gate ini.
+// (v6.0.0, "Buka Politik"): pemilu parlemen PERTAMA sebuah negara hanya
+// butuh 3 pendukung per wilayah (PARLIAMENT_PETITION_FIRST) — ambang 5
+// tetap berlaku untuk siklus berikutnya (lihat parliamentPetitionNeeded
+// di api-civic.js — pembeda: ada/tidaknya pemilu parlemen 'closed').
 export const PARLIAMENT_PETITION_PER_REGION = 5;
+export const PARLIAMENT_PETITION_FIRST = 3;
+// Pemberitahuan deklarasi perang langsung presiden (v6.0.0): perang yang
+// dideklarasikan presiden selagi 0 kursi parlemen terisi baru AKTIF 24
+// jam setelah deklarasi (status 'declared' sampai tick mengaktifkannya).
+export const WAR_DECLARE_NOTICE_MS = DAY_MS;
 // Nama negara: pendiri TIDAK memilih nama lagi (v5.7.0) — negara baru
 // dibuat tanpa nama (NULL) dan nama ditetapkan parlemen lewat mosi.
 // Placeholder tampil di semua tempat yang merender nama negara.
