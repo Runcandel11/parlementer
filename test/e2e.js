@@ -659,10 +659,26 @@ async function main() {
   r = await ADM.get('/api/admin/players');
   check('Admin: daftar pemain tampil (12 pemain)', r.status === 200 && r.data.players.length === 12, `jumlah=${r.data.players?.length}`);
   check('Daftar pemain menampilkan ID publik PL-000002', r.data.players.some((p) => p.publicId === 'PL-000002' && p.username === 'warga_dua'));
+
+  // --- Ringkasan analitik admin (v5.7.5) ---
+  r = await B.get('/api/admin/overview');
+  check('Non-admin: GET /api/admin/overview ditolak 403', r.status === 403);
+  const ANON = new Client();
+  r = await ANON.get('/api/admin/overview');
+  check('Tanpa login: GET /api/admin/overview ditolak 401', r.status === 401);
+  r = await ADM.get('/api/admin/overview');
+  const ov1 = r.data;
+  check('Admin: overview tampil (12 pemain, 12 baru hari ini, 0 banned)', r.status === 200 && ov1.totalPlayers === 12 && ov1.newToday === 12 && ov1.banned === 0, `total=${ov1.totalPlayers} baru=${ov1.newToday} banned=${ov1.banned}`);
+  check('Overview: ada premium aktif (bonus referral)', ov1.premiumActive >= 1, `premium=${ov1.premiumActive}`);
+  check('Overview: total emas & Rupiah > 0', ov1.totalGold > 0 && ov1.totalUsd >= 0, `emas=${ov1.totalGold} usd=${ov1.totalUsd}`);
+  check('Overview: pemain per wilayah berjumlah 12 & tiap baris bernama', Array.isArray(ov1.byRegion) && ov1.byRegion.reduce((s, x) => s + x.players, 0) === 12 && ov1.byRegion.every((x) => x.name && Number.isInteger(x.players)), `wilayah=${ov1.byRegion?.length}`);
+
   r = await ADM.post('/api/admin/gold', { user_id: 2, amount: 25 });
   check('Admin: beri +25 emas ke B', r.status === 200 && r.data.ok);
   r = await B.get('/api/me');
   check('Emas B: 50 → 75', r.data.citizen.gold === 75, `emas=${r.data.citizen.gold}`);
+  r = await ADM.get('/api/admin/overview');
+  check('Overview: total emas naik 25 setelah grant (+25 ke B)', r.data.totalGold === ov1.totalGold + 25, `emas=${r.data.totalGold} (sebelum ${ov1.totalGold})`);
   r = await ADM.post('/api/admin/premium', { user_id: 2, months: 3 });
   check('Admin: beri Premium 3 bulan ke B', r.status === 200 && r.data.ok);
   r = await B.get('/api/me');
@@ -1709,6 +1725,15 @@ async function main() {
   const seats2 = db28.prepare('SELECT seats FROM party_seats WHERE party_id = ? AND country_id = ?').get(party2Id, nusantaraId);
   check('Partai Nusantara dapat 40 kursi (2/3 suara)', seats1?.seats === 40, `kursi=${seats1?.seats}`);
   check('Partai Muda dapat 20 kursi (1/3 suara)', seats2?.seats === 20, `kursi=${seats2?.seats}`);
+  // v5.7.3 — hemicycle parlemen: /api/parliament mengirim alokasi kursi
+  // per partai (untuk diwarnai per partai di diagram).
+  r = await C.get('/api/parliament');
+  check('GET /api/parliament: partySeats NUSA 40 + MUDA 20 (kursi terbanyak dulu), jumlah = 60 kursi terisi',
+    r.status === 200 && Array.isArray(r.data.partySeats) && r.data.partySeats.length === 2
+    && r.data.partySeats[0].name === 'Partai Nusantara' && r.data.partySeats[0].seats === 40
+    && r.data.partySeats[1].name === 'Partai Muda' && r.data.partySeats[1].seats === 20
+    && r.data.partySeats.reduce((a, p) => a + p.seats, 0) === r.data.filledSeats && r.data.filledSeats === 60,
+    `status=${r.status} partySeats=${JSON.stringify(r.data.partySeats)} filled=${r.data.filledSeats}`);
   // Regresi bug live 27 Nov 2026: GET /api/parties 500 di Postgres begitu
   // ada partai (ORDER BY "seats" ambigu: p.* sudah membawa parties.seats
   // + alias subquery `seats`). SQLite diam-diam memilih salah satunya,
