@@ -483,6 +483,143 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `map-dot-pulse`). (5) `prefers-reduced-motion: reduce` mematikan
   semua animasi/transisi peta. Dicek map-dom (8) (denyut sepusat dengan
   cincin KAMU + semua aturan CSS ada).
+- **Tempo gerak bersama + micro-interactions v5.7.6 (28 Nov 2026, poles
+  berkelanjutan Lane 3 — antrean kosong; perintah pemilik 18:12 WIB
+  "terus poles game"):** CSS saja, tanpa perubahan aturan main. Token
+  `--motion-*` di `:root` (`tap 100ms, pop 150ms, hover 200ms,
+  card 300ms, ease-out cubic-bezier(0.22,1,0.36,1)` — skala dari skill
+  motion-and-hover-polish, awesomeskills.dev, MIT) menggantikan angka
+  durasi acak di blok polish Tahap 4 (pageIn/popIn/toastIn, transisi
+  tombol, popover). `.card` / `.offer-card` terangkat tipis saat hover
+  di desktop (`translateY(-2px)` + border emas redup + bayangan;
+  `.card.selected` dikecualikan supaya cincin emasnya tidak tertimpa).
+  Isi bar (`.bar > i`, energi/XP/dll) dan segmen energi (`.energy-segs i`)
+  berubah dengan transisi halus. Layar login punya latar hidup:
+  lapisan cahaya emas `::before` di `.auth-view` melayang pelan
+  (`authDrift` 14s alternate). Semua animasi/transisi baru dimatikan
+  oleh `prefers-reduced-motion`. Dicek motion-dom (26) — token,
+  pemakaian token, hover kartu, transisi bar/segmen, keyframes
+  authDrift, reduced-motion; tanpa migrasi skema (tetap 31).
+- **Background kontekstual per halaman v5.7.4 (28 Nov 2026):** tiap halaman
+  diberi gambar latar sesuai konteksnya (perintah pemilik 17:48 WIB —
+  halaman Perang di screenshot pemilik terpotong-potong pita-pita + area
+  hitam). Mekanisme: lapisan `#page-bg` fixed full-bleed (`position:
+  fixed; inset: 0; background-size: cover`, z-index 0 — di bawah HUD 40 /
+  drawer 60 / modal 80) + overlay gelap `::after` (gradient rgba(7,11,20))
+  supaya teks terbaca; `#page` `position: relative` TANPA z-index (elemen
+  fixed di dalamnya — modal/popover — tidak terjebak stacking context).
+  `route()` memanggil `applyPageBg(slug)` tiap pindah halaman (peta
+  `PAGE_BG` di `public/js/app.js`, 40 route → 12 gambar; route tak dikenal
+  jatuh ke `city`); helper `page()` merender banner `.page-hero` (gambar
+  yang sama, judul + sub di atasnya). 12 gambar lokal di
+  `public/img/backgrounds/` (total ~1,7 MB, tiap file ≤ ~220 KB; sumber +
+  lisensi di `SOURCES.md` — 11 Wikimedia Commons bebas + 1 foto gratis
+  Vecteezy): city (skyline Jakarta) → dashboard/notifikasi/aktivitas/
+  statistik/admin/bagikan/negara; war (reruntuhan Louvain 1914) → perang/
+  dunia perang/militer; market (pasar apung) → pasar/global/FX; factory
+  (pabrik garmen) → pekerjaan/perusahaan; parliament (sidang Parlemen
+  Eropa) → parlemen/pemilu/partai; map (peta Dunn 1794) → peta/wilayah;
+  press (mesin cetak 1961) → pers/koran; night (Dotonbori malam) → chat/
+  pesan; shop (koin emas) → toko/iklan; book (buku tua) → panduan/bantuan/
+  kronik/kontak; profile (Monas) → profil/pengaturan/pencapaian/inventaris;
+  convoy (konvoi truk) → konvoi/kontrak/organisasi. Tanpa migrasi skema
+  (tetap 31). Dicek `test/backgrounds-dom.js` (53 cek: semua route terpetakan
+  + semua file ada + semua gambar 200 image/jpeg + latar & hero berganti
+  per halaman + fallback city + CSS fixed/cover/overlay). **Perbaikan tes
+  (v5.7.5):** 3 cek e2e [6b] soal parlemen terkunci kini deterministik —
+  skenario menggeser `parliament_opens_at` ke 1 jam ke depan di DB, cek
+  parlemen terkunci + usul UU/anggaran ditolak 403, lalu kembalikan ke
+  1795870800000 (pola [28e]); cek hardcode "terkunci" sebelumnya kedaluwarsa
+  begitu jam buka parlemen (28 Nov 2026 20:00 WIB) lewat dan sempat
+  menggagalkan e2e 20:09 WIB.
+- **Kronik yatim `level5` + `market` v5.7.3 (28 Nov 2026, laporan Vincent
+  di Discord #bugs):** Vincent level 11 stuck Babak III 3/4 — "Capai
+  Level 5" tidak pernah selesai. Akar: dua kunci Kronik TIDAK PUNYA situs
+  penanda sama sekali. **`level5`:** ditandai di `addXp` (src/api-core.js)
+  saat warga pertama kali melewati level 5 (`level lama < 5 && level baru
+  >= 5` — `>=`, bukan `==`, karena satu addXp bisa melompati level) +
+  migrasi backfill idempotent `migrateV576ChronicleLevel5` (skema 31→32,
+  penanda `chronicle_level5_backfill_2026_11_28`, pola migrateWageRollback)
+  yang menandai semua warga level >= 5 yang sudah ada — termasuk Vincent —
+  supaya klaim Babak III (+25 emas) lewat tombol klaim normal, TANPA
+  hadiah manual. **`market`:** `POST /api/chronicle/visit` kini menerima
+  `'market'` juga (kunci tidak dikenal tetap 400); klien memanggil visit
+  `{key:'market'}` saat merender `marketPage` (dipakai #/market lokal dan
+  #/global) — cerminkan pola `'map'` di `ROUTES.map`. TIDAK ada backfill
+  untuk `market` (pemain tinggal buka pasar sekali). **Audit penutup
+  (28 Nov 2026, 20/20 kunci punya situs penanda — tidak ada lagi kunci
+  yatim):** Babak I — claim api-core:577, job 1320, shift 1410 (hanya shift
+  PENUH 100 energi), train 825, eat 865, map visit 998, market visit 998,
+  country api-civic:441; Babak II — travel api-core:2532, buy 2105, sell
+  2130/2265, chat5 api-civic:2043; Babak III — company 1783, fx 2348/2376,
+  level5 api-core:56, party api-civic:847/869; Babak IV — law 1081, vote
+  1104/1372/1383; Babak V — attack 1569, article 1749. Dicek e2e [44]
+  (baseline false; visit tidak dikenal 400; visit market → done; XP 990 +
+  20 latihan melompati level 1→5 → level5 done; klaim Babak III ditolak
+  sebelum lengkap; level5 tepat 1×; company/fx/party lewat endpoint asli;
+  klaim Babak III +25 emas, 2× ditolak) + pg-verify [33] (migrasi 31→32:
+  lv11+lv5 di-backfill, lv4+lv1 tidak, lv7 yang sudah ditandai tidak
+  didobel, penanda + ringkasan JSON, idempotensi).
+- **Usulan parlemen hanya MP + pemilu parlemen pertama dibuka sekarang
+  (v5.7.4, 28 Nov 2026, perintah pemilik 20:01 WIB — PRIORITAS).**
+  `POST /api/parliament/law`, `/war-motion`, `/name` kini menolak 403 bila
+  pengusul bukan anggota parlemen (`isMpCitizen`: partai pengusul punya
+  kursi di negara asal warga lewat `party_seats`); voting SUDAH MP-only
+  sebelumnya, pemakzulan SUDAH MP-only. **Anggaran
+  (`POST /api/country/budget`) ikut dibatasi MP** — Menteri Ekonomi yang
+  bukan MP tidak bisa mengusulkan (presiden bisa mengangkat MP jadi Menteri
+  Ekonomi); aliansi tetap presiden-saja (tidak divoting parlemen, tidak
+  diubah); deklarasi perang LANGSUNG oleh Kemenhan TETAP (desain eksplisit
+  v5.7.0 — hanya pengusulan mosi yang dibatasi). **Konsekuensi: sampai
+  pemilu parlemen pertama selesai + kursi dialokasikan, TIDAK ADA yang bisa
+  mengusulkan** (masa kosong) — pemilu pertama dipercepat untuk
+  mempersingkatnya. **Pemilu parlemen pertama:** `opens_at =
+  max(parOpensAt, now)` — di `POST /api/countries` (dulu `now + 3 hari`) +
+  di `ensureElections` (dulu `max(parOpensAt, now + 30 hari)`); siklus 30
+  hari HANYA untuk pemilu berikutnya (ada pemilu parlemen tertutup
+  sebelumnya). Petisi ≥5 pendukung/wilayah TETAP berlaku (gate pembukaan di
+  tick §3, bukan penjadwalan). Pemilu presiden tetap +7 hari (by design,
+  JANGAN diubah). **Migrasi skema 32→33**
+  `migrateV5710ParliamentFirstElection` (penanda
+  `parliament_first_election_now_2026_11_28`, idempotent): memajukan pemilu
+  parlemen `scheduled` yang `opens_at`-nya masih di masa depan ke
+  `max(parOpensAt, now)` (closes = opens + 3 hari) HANYA untuk negara yang
+  belum pernah punya pemilu parlemen tertutup; negara yang sudah tertutup
+  dilewati. Migrasi sengaja TANPA subquery berkorelasi (2 query sederhana +
+  saring di JS) karena pg-mem di test/pg-test.js tidak bisa menyelesaikan
+  referensi `elections.country_id` dari subquery (crash ColumnNotFound —
+  di Postgres/SQLite asli query itu jalan). Efek live: pemilu parlemen "Belum Dinamai" (Kepri) pindah dari
+  02 Des 2026 ke ~saat deploy, lalu dibuka tick berikutnya begitu petisinya
+  5/5 (saat deploy masih 0/5). **Tampilan jadwal:** `GET /api/country` +
+  `GET /api/parliament` kini mengembalikan `nextElection` (pemilu
+  scheduled/open terdekat negara pemanggil); halaman Negara menampilkan
+  baris "Pemilu Berikutnya" (mis. "Parlemen — 29 Nov 2026") + tautan ke
+  Pemilu; halaman Parlemen menampilkan tanggal di kartu "Pemilu
+  Berikutnya"; halaman Pemilu SUDAH menampilkan `opens_at` + panel petisi
+  per wilayah (n/5) + tombol Dukung — diverifikasi, tidak diduplikasi.
+  **Anomali Diktator (DICATAT, bukan bug):** halaman Pemilu bilang sistem
+  Diktator "tidak punya pemilu presiden otomatis" tapi ada pemilu presiden
+  SCHEDULED 05–08 Des — baris itu sah: `POST /api/countries` menjadwalkan
+  pemilu presiden SEKALI saat pendirian untuk mengisi jabatan yang kosong
+  (presiden belum ada), sementara teks halaman soal pemilu OTOMATIS berkala
+  (`systemDef.autoPresidentElection = false`); baris TIDAK dihapus.
+  **Populasi wilayah (perbaikan definisi):** `GET /api/regions`,
+  `GET /api/regions/:id`, dan dashboard `myRegion` menghitung `population`
+  dari `home_region_id` (kewarganegaraan), bukan `region_id` (lokasi saat
+  ini) — sebelumnya peta menampilkan 42 (semua yang sedang berada di Kepri)
+  sementara halaman Negara 37 (warga domisili); definisi domisili yang
+  benar adalah home-based (konsisten dengan demografi detail wilayah "warga
+  yang berdomisili"). **Catatan laporan browser 28 Nov 18:28 WIB:** string
+  "Belum dijadwalkan" TIDAK ADA di kode — halaman Negara dulu memang tidak
+  menampilkan jadwal pemilu sama sekali (bukan teks itu). Dicek e2e [45]
+  (bukan-MP 403 di 4 jalur usulan; MP sukses + bayar 5 emas UU; nama
+  duplikat 400; pendirian negara baru → parlemen ≈ sekarang + presiden +7
+  hari; pemilu berikutnya +30 hari tepat 1; nextElection di /api/country +
+  /api/parliament; populasi home-based) + pg-verify [34] (migrasi 32→33:
+  pemilu pertama dimajukan, negara yang sudah tertutup dilewati, penanda +
+  ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
+  Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
+  panel petisi 0/5 + Dukung → 1/5).
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
