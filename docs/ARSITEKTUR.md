@@ -672,7 +672,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
-- **Diagram hemicycle parlemen v5.7.10 (28 Nov 2026, Lane 5 — poles
+- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
   setengah lingkaran (hemicycle) ala parliament chart Flourish/ChartLoad:
@@ -696,7 +696,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   parlemen belum penuh 15/45 + chip Kosong; fungsi murni: kosong semua
   + 31/29 + baris 8+13+17+22) + cek baru e2e [28c] (`partySeats`
   NUSA 40 + MUDA 20 = 60 terisi; merge ke master 28 Nov 2026
-  sebagai v5.7.10).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
+  sebagai v5.7.11).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
   `share_clicks` (UNIQUE owner+IP+hari) — jejak klik link share, satu
