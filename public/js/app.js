@@ -354,7 +354,7 @@ function playThock() {
 document.addEventListener('click', (e) => {
   const go = e.target?.closest?.('[data-goto]');
   if (go) { location.hash = go.dataset.goto; return; }
-  // COBA LAGI (v5.7.14 — halaman gagal load): muat ulang datanya lewat
+  // COBA LAGI (v5.7.15 — halaman gagal load): muat ulang datanya lewat
   // route() lagi, TANPA reload halaman penuh (sesi/state tetap utuh).
   if (e.target?.closest?.('[data-retry]')) { route(); return; }
   if (e.target?.closest?.('[data-reload]')) location.reload();
@@ -368,7 +368,7 @@ document.addEventListener('pointerdown', (e) => {
   else playTap();
 });
 
-// Timeout + retry untuk SEMUA panggilan API (v5.7.14 — halaman macet di
+// Timeout + retry untuk SEMUA panggilan API (v5.7.15 — halaman macet di
 // skeleton selamanya): request yang menggantung (server restart saat
 // auto-pull, jaringan putus sesaat) dulu tidak pernah selesai karena
 // fetch tanpa timeout tidak pernah reject. Sekarang tiap percobaan
@@ -1113,7 +1113,7 @@ function route() {
     // begitu sampai di dashboard; di halaman lain tidak dibajak.
     maybeShowTutorial();
   }).catch((e) => {
-    // Halaman gagal dimuat (v5.7.14 — dulu skeleton tidak pernah hilang):
+    // Halaman gagal dimuat (v5.7.15 — dulu skeleton tidak pernah hilang):
     // skeleton HARUS hilang — ganti dengan error state + tombol COBA LAGI
     // yang memuat ulang datanya (route() lagi, tanpa reload halaman penuh
     // supaya sesi/state tetap). "Muat Ulang Halaman" tetap ada sebagai
