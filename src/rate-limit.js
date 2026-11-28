@@ -28,6 +28,7 @@ export async function checkRateLimit(key, max, windowMs) {
   });
 }
 
+
 // Middleware Express: keyFn(req) mengembalikan kunci (atau null = lewati).
 // Bila DB error, fail-open (log saja) agar gangguan DB tidak memblokir
 // semua pemain; batas tetap ditegakkan saat DB sehat.

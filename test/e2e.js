@@ -4725,6 +4725,35 @@ async function main() {
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
   db45.close();
 
+  // [46] v5.7.17 — Kunci brute-force login DICABUT (hotfix regresi 23:12 WIB;
+  // perintah bos: tidak dipasang ulang, selamanya). Ditaruh PALING AKHIR
+  // supaya 2 akun uji tidak menggeser hitungan populasi / ID publik yang
+  // di-assert seksi-seksi sebelumnya. Perilaku yang diuji: gagal login
+  // beruntun TIDAK PERNAH mengunci — percobaan ke-11+ dengan password salah
+  // tetap 400, dan password benar setelah 12 gagal tetap login (200).
+  // Klien uji pakai X-Forwarded-For sendiri supaya tidak menabrak batas
+  // in-memory 30/menit/IP di app.js.
+  console.log('\n[46] v5.7.17 — Kunci brute-force login dicabut (gagal beruntun tidak mengunci)');
+  const BR = new Client();
+  BR.extraHeaders = { 'X-Forwarded-For': '203.0.113.99' };
+  r = await BR.post('/api/auth/register', { email: 'warga_brute@test.local', password: 'rahasia123', username: 'warga_brute' });
+  check('Daftar akun uji brute-force berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const BR2 = new Client();
+  BR2.extraHeaders = { 'X-Forwarded-For': '203.0.113.99' };
+  let saw429 = false;
+  for (let i = 1; i <= 12; i++) {
+    r = await BR2.post('/api/auth/login', { email: 'warga_brute@test.local', password: 'salah123' });
+    if (r.status === 429) saw429 = true;
+    check(`Gagal login ke-${i} ditolak (400, tanpa kunci)`, r.status === 400, `status=${r.status}`);
+  }
+  check('Tidak ada 429 setelah 12 gagal beruntun', !saw429);
+  r = await BR2.post('/api/auth/login', { email: 'warga_brute@test.local', password: 'rahasia123' });
+  check('Password benar setelah 12 gagal tetap login (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  // Akun lain tetap tidak terpengaruh.
+  const BR3 = new Client();
+  BR3.extraHeaders = { 'X-Forwarded-For': '203.0.113.99' };
+  r = await BR3.post('/api/auth/login', { email: 'warga1@test.local', password: 'rahasia123' });
+  check('Akun lain tetap bisa login', r.status === 200 && r.data.ok, `status=${r.status}`);
   setDayO(1);
 
   dbS6.close();
