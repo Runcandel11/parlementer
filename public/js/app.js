@@ -1159,16 +1159,28 @@ ROUTES.dashboard = async () => {
   const stepBreadDone = (c.bread_today || 0) > 0;
   const stepPartyDone = !!ME.party;
   const starterAllDone = stepWorkDone && stepBreadDone && stepPartyDone;
+  // v5.7.5 (Freya, Lane 9 — poles onboarding): bilah progres checklist.
+  // Pola checklist + bilah progres di atasnya adalah pola onboarding
+  // terkuat (goal-gradient: pemain mempercepat langkah saat garis finis
+  // terlihat; sumber: fullstory.com/blog/user-onboarding-checklist/ dan
+  // kompassify.com/blog/onboarding-progress-bar-guide). Hitungan dari
+  // DATA NYATA yang sama seperti centang langkahnya.
+  const starterDoneCount = (stepWorkDone ? 1 : 0) + (stepBreadDone ? 1 : 0) + (stepPartyDone ? 1 : 0);
+  const starterPct = Math.round((starterDoneCount / 3) * 100);
   $('#page').innerHTML = page('DASHBOARD', `Hari ${ME.world.day} · Populasi dunia: ${fmt(ME.population)} warga · <span title="Pemain aktif dalam 5 menit terakhir">🟢 ${fmt(ME.onlineCount ?? 0)} online</span>`, `
   <div class="panel" id="dash-starter">
     <div class="panel-head"><h3>🧭 MULAI DI SINI — 3 LANGKAH PERTAMA</h3><button class="btn-gold btn-sm" type="button" data-goto="#/book">📖 CARA MAIN</button></div>
     ${starterAllDone
       ? '<p class="teal-text" style="margin:6px 0">✅ 3 langkah awal selesai — selamat bermain! Naikkan level, kumpulkan emas, dan rebut kursi parlemen.</p>'
       : `<p class="muted small" style="margin:6px 0">Baru main? Ikuti 3 langkah ini — tidak perlu scroll ke bawah.</p>
+    <p class="muted small" style="margin:6px 0 4px"><span id="starter-progress-label">${starterDoneCount} dari 3 langkah selesai</span></p>
+    <div class="bar gold starter-progress" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${starterDoneCount}" aria-label="Progres langkah awal"><i id="starter-progress-fill" style="width:${starterPct}%"></i></div>
     <div class="kv"><span class="k">${stepWorkDone ? '✅' : '⬜'} <b>1. Kerja</b> — lamar pekerjaan ADMIN di menu Pekerjaan, lalu tekan KERJAKAN SATU GILIRAN</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/jobs">Buka Pekerjaan ›</button></span></div>
     <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> <b>2. Beli roti &amp; makan</b> — beli Makanan di Pasar Global, makan biar energi penuh</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/market">Buka Pasar ›</button></span></div>
     <div class="kv"><span class="k">${stepPartyDone ? '✅' : '⬜'} <b>3. Gabung partai</b> — atau pindah wilayah lewat Peta</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parties">Buka Partai ›</button></span></div>`}
-    <p class="muted small" style="margin:8px 0 0">🏛️ Parlemen dibuka <b>malam ini 28 Nov jam 20.00 WIB</b> — sambil menunggu, naikkan level, kerja, dan gabung partai.</p>
+    ${ME.parliamentOpen
+      ? '<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen sudah dibuka — buka halaman Parlemen untuk ikut memilih UU.</p>'
+      : `<p class="muted small" style="margin:8px 0 0">🏛️ Parlemen dibuka ${fmtCountdown(Number(ME.parliamentOpensAt) - Date.now())} lagi — sambil menunggu, naikkan level, kerja, dan gabung partai.</p>`}
   </div>
   ${ME.activeWars.length ? `<div class="panel"><h3>⚔️ SEDANG TERJADI</h3>
     ${ME.activeWars.map((w) => `<div class="kv"><span class="k">${esc(w.name)}</span><span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)}</span></div>`).join('')}
@@ -1389,9 +1401,17 @@ ROUTES.dashboard = async () => {
     const foodQty = (t) => foods.find((f) => f.tier === t)?.qty || 0;
     // v5.7.1 (Clueless): langkah 2 checklist "Mulai di Sini" ikut
     // tercoret bila inventaris sudah berisi Makanan (roti).
-    if (foods.some((f) => (f.qty || 0) > 0)) {
+    // v5.7.5: bilah progres ikut bergerak live (label + lebar isi + aria).
+    if (foods.some((f) => (f.qty || 0) > 0) && !stepBreadDone) {
       const ico = $('#step-bread-ico');
       if (ico) ico.textContent = '✅';
+      const newCount = starterDoneCount + 1;
+      const lbl = $('#starter-progress-label');
+      if (lbl) lbl.textContent = `${newCount} dari 3 langkah selesai`;
+      const fill = $('#starter-progress-fill');
+      if (fill) fill.style.width = `${Math.round((newCount / 3) * 100)}%`;
+      const bar = document.querySelector('.starter-progress');
+      if (bar) bar.setAttribute('aria-valuenow', String(newCount));
     }
     el.innerHTML = [1, 2, 3, 4, 5].map((t) => {
       const q = foodQty(t);
@@ -3810,6 +3830,65 @@ async function partyDetail(id) {
 }
 
 // ---------- PARLEMEN ----------
+// v5.7.3 — Diagram hemicycle parlemen (ala parliament chart Flourish /
+// ChartLoad: tiap titik = 1 kursi, disusun setengah lingkaran, diwarnai
+// per partai + garis mayoritas + animasi muncul bertahap).
+// Referensi: https://flourish.studio/blog/how-to-make-parliament-chart/
+// dan https://www.chartload.com/charts/parliament-chart/
+// Fungsi murni (tanpa DOM) supaya bisa diuji langsung dari tes DOM.
+const HEMI_COLORS = ['#3b82f6', '#f59e0b', '#ef4444', '#10b981', '#a855f7', '#ec4899', '#14b8a6', '#eab308'];
+const HEMI_EMPTY = '#26324a';
+function hemicycleRowCounts(totalSeats, radii) {
+  const sum = radii.reduce((a, b) => a + b, 0);
+  const raw = radii.map((r) => (totalSeats * r) / sum);
+  const counts = raw.map((x) => Math.floor(x));
+  let rest = totalSeats - counts.reduce((a, b) => a + b, 0);
+  // Sisa dibagikan ke baris dengan pecahan terbesar (largest remainder).
+  const order = raw.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; k < rest && k < order.length; k++) counts[order[k][1]]++;
+  return counts;
+}
+function renderHemicycle(partySeats, totalSeats, filledSeats, majority) {
+  const total = Math.max(0, Number(totalSeats) || 60);
+  const filled = Math.min(total, Math.max(0, Number(filledSeats) || 0));
+  const maj = Math.max(1, Number(majority) || 31);
+  const parts = Array.isArray(partySeats) ? partySeats : [];
+  // Warna per kursi: blok partai berurutan (kursi terbanyak dulu, sesuai
+  // urutan partySeats dari server); sisa kursi terisi tanpa partai memakai
+  // palet bergilir; kursi kosong abu-abu.
+  const seatColor = [];
+  parts.forEach((p, pi) => {
+    const n = Math.max(0, Number(p.seats) || 0);
+    for (let i = 0; i < n && seatColor.length < filled; i++) seatColor.push(HEMI_COLORS[pi % HEMI_COLORS.length]);
+  });
+  for (let i = seatColor.length; i < filled; i++) seatColor.push(HEMI_COLORS[i % HEMI_COLORS.length]);
+  for (let i = seatColor.length; i < total; i++) seatColor.push(HEMI_EMPTY);
+  const cx = 160, cy = 178, radii = [58, 88, 118, 148];
+  const rows = hemicycleRowCounts(total, radii);
+  let idx = 0;
+  const circles = [];
+  let majorityAngle = null;
+  rows.forEach((n, ri) => {
+    for (let j = 0; j < n; j++) {
+      const ang = (Math.PI * (180 - ((j + 0.5) * 180) / n)) / 180;
+      const x = (cx + radii[ri] * Math.cos(ang)).toFixed(1);
+      const y = (cy - radii[ri] * Math.sin(ang)).toFixed(1);
+      if (idx === maj - 1) majorityAngle = ang;
+      circles.push(`<circle class="hemi-dot" cx="${x}" cy="${y}" r="6" fill="${seatColor[idx]}" style="--d:${idx * 9}ms"><title>Kursi ${idx + 1} dari ${total}</title></circle>`);
+      idx++;
+    }
+  });
+  // Garis mayoritas: dari pusat melewati kursi ke-`maj`, sampai tepi luar.
+  let majLine = '';
+  if (majorityAngle !== null) {
+    const x2 = (cx + 156 * Math.cos(majorityAngle)).toFixed(1);
+    const y2 = (cy - 156 * Math.sin(majorityAngle)).toFixed(1);
+    majLine = `<line class="hemi-majority" x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" />`;
+  }
+  const legend = parts.map((p, pi) => `<span class="hemi-chip"><i style="background:${HEMI_COLORS[pi % HEMI_COLORS.length]}"></i>${esc(p.name)} — ${Number(p.seats) || 0} kursi</span>`).join('')
+    + (total - filled > 0 ? `<span class="hemi-chip"><i style="background:${HEMI_EMPTY}"></i>Kosong — ${total - filled} kursi</span>` : '');
+  return `<div class="hemi-wrap"><svg class="hemi-svg" viewBox="0 0 320 185" role="img" aria-label="Diagram kursi parlemen: ${filled} dari ${total} kursi terisi">${majLine}${circles.join('')}</svg>${legend ? `<div class="hemi-legend">${legend}</div>` : ''}</div>`;
+}
 ROUTES.parliament = async () => {
   const d = await api('/api/parliament');
   // Parlemen TERKUNCI sampai dibuka 28 Nov 2026 20:00 WIB (redesain dunia): tampilkan
@@ -3826,14 +3905,9 @@ ROUTES.parliament = async () => {
   // mengosongkan seluruh halaman parlemen (mock tes / gangguan jaringan).
   let regionsData = { regions: [] };
   try { regionsData = await api('/api/regions'); } catch (e) { /* tetap tampil tanpa daftar wilayah */ }
-  const seatColors = ['#3b82f6', '#f59e0b', '#ef4444', '#10b981', '#a855f7', '#ec4899', '#14b8a6', '#eab308'];
-  const dots = [];
-  for (let i = 0; i < d.totalSeats; i++) {
-    dots.push(`<span class="seat-dot" style="background:${i < d.filledSeats ? seatColors[i % seatColors.length] : '#26324a'}"></span>`);
-  }
+  const eff = d.effects || { taxIncome: 2, adminPayMult: 1, travelTickets: 1, budgetKind: null, budgetUntil: 0, mobilizationUntil: 0 };
   const LAW_KIND_LABEL = { tax_income: 'Pajak Penghasilan', admin_pay: 'Upah ADMIN', travel: 'Biaya Perjalanan', ideology: 'Ideologi Negara', system: 'Sistem Pemerintahan', general: 'UU Umum' };
   const BUDGET_LABEL = { claim: 'Pasokan Harian +2 Emas', train: 'Latihan 10% Lebih Murah', war: 'Dana Perang (+10% Kerusakan)' };
-  const eff = d.effects || { taxIncome: 2, adminPayMult: 1, travelTickets: 1, budgetKind: null, budgetUntil: 0, mobilizationUntil: 0 };
   const countryName = d.country ? esc(d.country.name) : 'Belum bernegara';
   $('#page').innerHTML = page('PARLEMEN', `${countryName} · 60 kursi · Mayoritas 31`, `
   <div class="tabs">
@@ -3848,7 +3922,7 @@ ROUTES.parliament = async () => {
     <div class="stat-cell"><div class="stat-label">🗳️ Pemilu Berikutnya</div><div class="stat-num" style="font-size:20px">${d.nextElection ? fmtDate(d.nextElection.opensAt) : '—'}</div><div class="stat-sub">${d.nextElection ? (d.nextElection.type === 'president' ? 'Presiden' : 'Parlemen') + (d.nextElection.status === 'open' ? ' · sedang berlangsung' : ' · terjadwal') : 'belum ada jadwal'}</div></div>
   </div>
   <div class="panel"><h3>🏛️ DEWAN <span class="muted small">${d.filledSeats} dari 60 kursi terisi</span></h3>
-    <div class="seat-chart">${dots.join('')}</div>
+    ${renderHemicycle(d.partySeats, d.totalSeats, d.filledSeats, d.majority)}
     <p style="text-align:center" class="gold-text">◆ MAYORITAS ${d.majority}</p>
     <p class="muted small" style="text-align:center">${d.isMp ? 'Kamu anggota parlemen — kamu bisa memilih UU.' : 'Partaimu belum punya kursi. Menangkan pemilu parlemen untuk masuk dewan.'}</p>
   </div>
