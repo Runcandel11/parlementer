@@ -2733,6 +2733,23 @@ export function registerCore(app) {
     res.json({ packages: SHOP_PACKAGES, premium: SHOP_PREMIUM, perks: PREMIUM_PERKS, waUrl: WA_TOPUP_URL });
   }));
 
+  // ---------- KESEHATAN API (v5.7.14, inovasi backend Lane 1) ----------
+  // Endpoint publik tanpa login — dipakai monitoring/uptime check (VPS,
+  // status page) untuk memastikan server + database hidup tanpa harus
+  // login atau memuat halaman game. Pola "ping" ala API NationStates
+  // (shard `ping`: 1 bila API hidup) + endpoint status publik ala Torn:
+  // hanya-baca, tanpa data pemain, tanpa secret, tanpa efek samping.
+  // Bila DB tidak merespons → 503 agar monitor langsung tahu server
+  // tidak sehat (bukan 200 palsu). Dikecualikan dari penjaga banned di
+  // src/app.js (sama seperti /api/world) supaya selalu menjawab.
+  app.get('/api/health', r(async (req, res) => {
+    let dbOk = false;
+    try { const row = await one('SELECT 1 AS ok'); dbOk = Number(row?.ok) === 1; } catch {}
+    const body = { ok: dbOk, version: VERSION, uptimeSeconds: Math.floor(process.uptime()), db: dbOk ? 'ok' : 'error' };
+    if (!dbOk) return res.status(503).json(body);
+    res.json(body);
+  }));
+
   // Cache /api/world 30 detik (Tahap 5 — lag): isinya (hari, populasi,
   // jumlah wilayah, jumlah online) berubah lambat — populasi hanya berubah
   // saat ada pendaftaran/perjalanan, dan angka online ikut ter-cache 30

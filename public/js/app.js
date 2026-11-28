@@ -3714,7 +3714,11 @@ ROUTES.country = async () => {
   <div class="panel"><h3>⚔️ PERANG ANTAR-NEGARA</h3>
     <p class="muted small">Menang perang = wilayah target DIJAJAH negaramu. Kalah = wilayah tetap milik negara asal. Tidak bisa menyerang sekutu.</p>
     ${d.myMinisterRole === 'defense' ? `<label>SERANG WILAYAH (NEGARA LAIN)<select id="declare-region">${(regionsData.regions || []).filter((r) => r.country_id && r.country_id !== c.id && !r.occupied_by).map((r) => `<option value="${r.id}">${esc(r.name)} — ${esc(r.country_name)}</option>`).join('')}</select></label>
-    <button class="btn-danger btn-sm" id="btn-declare-war">DEKLARASIKAN PERANG</button>` : '<p class="muted small">Perang antar-negara hanya bisa dideklarasikan oleh Menteri Pertahanan (Kemenhan) — atau lewat mosi parlemen (halaman Parlemen).</p>'}
+    <button class="btn-danger btn-sm" id="btn-declare-war">DEKLARASIKAN PERANG</button>`
+    : d.directWarAllowed ? `<p class="muted small">Parlemen masih kosong (0 kursi) — sebagai Presiden kamu bisa mendeklarasikan perang langsung. Perang baru AKTIF 24 jam setelah deklarasi (semua warga diberitahu). Begitu ada anggota parlemen yang duduk, jalur ini tertutup — perang hanya lewat Kemenhan atau mosi parlemen.</p>
+    <label>SERANG WILAYAH (NEGARA LAIN)<select id="declare-region-direct">${(regionsData.regions || []).filter((r) => r.country_id && r.country_id !== c.id && !r.occupied_by).map((r) => `<option value="${r.id}">${esc(r.name)} — ${esc(r.country_name)}</option>`).join('')}</select></label>
+    <button class="btn-danger btn-sm" id="btn-declare-war-direct">DEKLARASIKAN PERANG · AKTIF 24 JAM LAGI</button>`
+    : '<p class="muted small">Perang antar-negara hanya bisa dideklarasikan oleh Menteri Pertahanan (Kemenhan) — atau lewat mosi parlemen (halaman Parlemen).</p>'}
   </div>
   <div class="panel"><h3>👑 PEMERINTAHAN</h3>
     <div class="kv"><span class="k">${esc(d.presidentTitle)}</span><span class="v">${esc(d.president)}</span></div>
@@ -3724,6 +3728,18 @@ ROUTES.country = async () => {
     <div class="kv"><span class="k">Menteri Pertahanan</span><span class="v">${esc(d.ministers.defense)}</span></div>
     <div class="kv"><span class="k">Pemilu Berikutnya</span><span class="v">${d.nextElection ? `${d.nextElection.type === 'president' ? 'Presiden' : 'Parlemen'} — ${fmtDate(d.nextElection.opensAt)}${d.nextElection.status === 'open' ? ' (sedang berlangsung)' : ''}` : 'Belum ada jadwal'}</span></div>
     <p class="muted small"><a href="#/elections" style="color:var(--gold)">Lihat halaman Pemilu →</a></p>
+    ${d.isPresident && d.members?.length ? `
+    <h3 style="margin-top:12px">🤵 ANGKAT MENTERI</h3>
+    <p class="muted small">Menteri membuka wewenang negara: Ekonomi mengusulkan anggaran, Pertahanan memobilisasi + deklarasi perang, Dalam Negeri menetapkan hari libur. Presiden bisa mengganti menteri kapan saja.</p>
+    ${[['economy', 'Menteri Ekonomi'], ['foreign', 'Menteri Luar Negeri'], ['home', 'Menteri Dalam Negeri'], ['defense', 'Menteri Pertahanan']].map(([role, label]) => `
+    <div class="row"><select id="appoint-${role}" style="flex:1">
+      <option value="">— Pilih ${label} —</option>
+      ${d.members.map((m) => `<option value="${m.id}">${esc(m.username)}</option>`).join('')}
+    </select><button class="btn-gold btn-sm" data-appoint-minister="${role}">ANGKAT</button></div>`).join('')}` : ''}
+    ${d.directNameAllowed ? `
+    <h3 style="margin-top:12px">📛 TETAPKAN NAMA NEGARA</h3>
+    <p class="muted small">Parlemen belum duduk — sebagai Presiden/pendiri kamu bisa menetapkan nama negara langsung, SEKALI saja. Setelah itu nama hanya bisa diubah lewat mosi parlemen.</p>
+    <div class="row"><input id="country-name-direct" type="text" placeholder="cth: Federasi Nusantara" maxlength="40" style="flex:1"><button class="btn-gold btn-sm" id="btn-set-name-direct">TETAPKAN NAMA</button></div>` : ''}
     ${d.isPresident ? `
     <h3 style="margin-top:12px">⚖️ WEWENANG PRESIDEN</h3>
     <label>IDEOLOGI NEGARA<select id="country-ideology">
@@ -3790,7 +3806,7 @@ ROUTES.country = async () => {
       <button class="btn-gold" id="btn-holiday">TETAPKAN HARI LIBUR</button>` : ''}
     ${!d.myMinisterRole ? '<p class="muted small">Kamu bukan menteri. Wewenang ini hanya untuk Menteri Ekonomi, Pertahanan, dan Dalam Negeri.</p>' : ''}
   </div>
-  ${d.wars.length ? `<div class="panel"><h3>⚔️ PERANG AKTIF</h3>${d.wars.map((w) => `<div class="kv"><span class="k">${esc(w.name)}</span><span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)}</span></div>`).join('')}</div>` : ''}` : `
+  ${d.wars.length ? `<div class="panel"><h3>⚔️ PERANG AKTIF</h3>${d.wars.map((w) => `<div class="kv"><span class="k">${esc(w.name)}${w.status === 'declared' ? ' ⏳' : ''}</span><span class="v">${w.status === 'declared' ? 'dimulai ' + fmtDate(w.created_at + 24 * 60 * 60 * 1000) : fmt(w.score_a) + ' vs ' + fmt(w.score_d)}</span></div>`).join('')}</div>` : ''}` : `
   <div class="panel"><h3>🕊️ WILAYAHMU BELUM BERNEGARA</h3>
     <p>Wilayah kewarganegaraanmu adalah <b>${esc(d.myRegion?.name || '')}</b> — wilayah ini belum bernegara. Kamu bisa mendirikan negara sendiri (wilayahmu jadi ibu kota) atau mengusulkan wilayahmu bergabung dengan negara yang sudah ada.</p>
     <div class="kv"><span class="k">Wilayahmu</span><span class="v">${esc(d.myRegion?.name || '')} · ${esc(d.myRegion?.type || '')}</span></div>
@@ -3814,7 +3830,7 @@ ROUTES.country = async () => {
   </div>` : ''}
   <div class="panel"><h3>🏴 DIRIKAN NEGARA</h3>
     <p class="muted small">Syarat: Level ${rules.minLevel} + ${rules.costGold} emas. Wilayahmu (${esc(d.myRegion?.name || '')}) jadi ibu kota + wilayah pertama. Pendiri BUKAN otomatis presiden — presiden dipilih lewat pemilu (calon lewat kepala partai). Pemilu presiden pertama 7 hari setelah didirikan; pemilu parlemen paling cepat saat parlemen dibuka (28 Nov 2026 20:00 WIB).</p>
-    <p class="muted small">Nama negara TIDAK dipilih pendiri — parlemen yang akan menetapkan namanya lewat mosi (nama sementara: "Belum Dinamai").</p>
+    <p class="muted small">Nama negara TIDAK dipilih pendiri saat mendirikan — tapi presiden/pendiri bisa menetapkannya langsung di halaman ini (panel PEMERINTAHAN) sebelum parlemen pertama duduk; setelah itu nama ditetapkan parlemen lewat mosi.</p>
     <label>IDEOLOGI<select id="country-ideology-new">
       ${d.ideologies.map((x) => `<option value="${esc(x.id)}">${esc(x.label)} — ${esc(x.desc)}</option>`).join('')}
     </select></label>
@@ -3895,6 +3911,28 @@ ROUTES.country = async () => {
   $('#btn-declare-war')?.addEventListener('click', async () => {
     if (!confirm('Deklarasikan perang antar-negara? Perang berlangsung 24 jam. Menang = wilayah target dijajah negaramu.')) return;
     try { const r = await post('/api/wars/declare', { region_id: Number($('#declare-region').value) }); toast('Perang dideklarasikan!'); location.hash = '#/war/' + r.warId; }
+    catch (e) { toast(e.message); }
+  });
+  // (v6.0.0) Deklarasi perang LANGSUNG presiden — aktif 24 jam lagi.
+  $('#btn-declare-war-direct')?.addEventListener('click', async () => {
+    if (!confirm('Deklarasikan perang langsung sebagai Presiden? Perang baru AKTIF 24 jam lagi — semua warga diberitahu sekarang. Menang = wilayah target dijajah negaramu.')) return;
+    try { const r = await post('/api/wars/declare', { region_id: Number($('#declare-region-direct').value) }); toast('Perang dideklarasikan! Aktif 24 jam lagi — semua warga sudah diberitahu.'); location.hash = '#/war/' + r.warId; }
+    catch (e) { toast(e.message); }
+  });
+  // (v6.0.0) Angkat menteri — POST /api/country/appoint (server sudah ada).
+  $$('[data-appoint-minister]').forEach((b) => b.onclick = async () => {
+    const role = b.dataset.appointMinister;
+    const sel = $('#appoint-' + role);
+    if (!sel?.value) { toast('Pilih dulu warga yang akan diangkat.'); return; }
+    try { await post('/api/country/appoint', { role, citizen_id: Number(sel.value) }); toast('Menteri diangkat!'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  // (v6.0.0) Tetapkan nama negara langsung (sekali, sebelum parlemen duduk).
+  $('#btn-set-name-direct')?.addEventListener('click', async () => {
+    const name = $('#country-name-direct').value.trim();
+    if (!name) { toast('Tulis dulu nama negara.'); return; }
+    if (!confirm(`Tetapkan nama negara menjadi "${name}"? Ini hanya bisa dilakukan SEKALI sebelum parlemen duduk.`)) return;
+    try { await post('/api/country/name', { name }); toast(`Negara kini bernama ${name}!`); route(); }
     catch (e) { toast(e.message); }
   });
   $$('[data-jvote]').forEach((b) => b.onclick = async () => {
@@ -4339,6 +4377,7 @@ ROUTES.parliament = async () => {
   </div>
   <div class="panel"><h3>⚔️ MOSI PERANG</h3>
     <p class="muted small">Hanya anggota parlemen yang bisa mengusulkan. Usulkan perang antar-negara ke wilayah negara lain. Voting parlemen 3 hari · lolos bila YA ≥ 31 · biaya 5 emas. Tidak bisa menyerang negara sekutu. Menang perang = wilayah target DIJAJAH.</p>
+    ${d.directWarAllowed ? '<p class="teal-text small">Parlemen masih kosong (0 kursi) — Presiden bisa mendeklarasikan perang langsung di halaman Negara (perang aktif 24 jam lagi). Begitu ada MP yang duduk, jalur itu tertutup.</p>' : ''}
     <label>SERANG WILAYAH<select id="war-motion-region">
       ${(regionsData.regions || []).filter((r) => r.country_id && d.country && r.country_id !== d.country.id && !r.occupied_by).map((r) => `<option value="${r.id}">${esc(r.name)} — ${esc(r.country_name)}</option>`).join('')}
     </select></label>
@@ -4354,6 +4393,7 @@ ROUTES.parliament = async () => {
   </div>
   <div class="panel"><h3>📛 PENETAPAN NAMA NEGARA</h3>
     <p class="muted small">Nama negara DITENTUKAN parlemen — hanya anggota parlemen yang bisa mengusulkan nama. Nama saat ini: <b>${d.country ? esc(d.country.name) : '—'}</b>${d.country?.nameUnset ? ' (belum dinamai)' : ''}. Voting 7 hari · lolos bila YA ≥ 31 · biaya 5 emas (gratis untuk Menteri Ekonomi).</p>
+    ${d.directNameAllowed ? '<p class="teal-text small">Parlemen belum duduk — Presiden/pendiri bisa menetapkan nama langsung (sekali saja) di halaman Negara → panel PEMERINTAHAN.</p>' : ''}
     <label>NAMA YANG DIUSULKAN<input id="name-motion-name" placeholder="cth: Federasi Nusantara" maxlength="40"></label>
     <button class="btn-gold" id="btn-name-motion">USULKAN NAMA · 5 EMAS</button>
     ${d.nameMotions?.length ? d.nameMotions.map((m) => {
@@ -4490,9 +4530,9 @@ ROUTES.elections = async () => {
           : '<p class="muted">Belum ada kandidat.</p>')}
       ${e.type === 'parliament' && e.status === 'scheduled' && petitions[e.id] ? `
       <div class="card" style="margin-top:10px"><h4>📝 PETISI PEMBUKA PEMILU</h4>
-        <p class="muted small">Pemilu parlemen hanya dibuka bila MASING-MASING wilayah negaramu punya minimal 5 warga pendukung. Petisi baru tiap siklus pemilu.</p>
+        <p class="muted small">Pemilu parlemen hanya dibuka bila MASING-MASING wilayah negaramu punya minimal ${petitions[e.id].regions[0]?.needed || 5} warga pendukung${petitions[e.id].regions[0]?.needed === 3 ? ' (pemilu parlemen pertama: cukup 3 — siklus berikutnya 5)' : ''}. Petisi baru tiap siklus pemilu.</p>
         ${petitions[e.id].allMet ? '<p class="teal-text small">✓ Petisi terpenuhi di semua wilayah — pemilu akan dibuka otomatis saat waktunya tiba.</p>' : ''}
-        ${petitions[e.id].regions.map((r) => `<div class="kv"><span class="k">${esc(r.name)}</span><span class="v">${r.count}/5 ${r.met ? '✓' : ''}</span></div>`).join('')}
+        ${petitions[e.id].regions.map((r) => `<div class="kv"><span class="k">${esc(r.name)}</span><span class="v">${r.count}/${r.needed} ${r.met ? '✓' : ''}</span></div>`).join('')}
         ${petitions[e.id].myRegionId ? '<p class="teal-text small">✓ Kamu sudah mendukung petisi ini.</p>'
           : d.canVote ? `<button class="btn-gold btn-sm" data-petition="${e.id}">DUKUNG PEMBUKAAN PEMILU</button>`
           : '<p class="muted small">Semua warga bisa mendukung petisi ini.</p>'}
@@ -4517,7 +4557,7 @@ ROUTES.elections = async () => {
     catch (e) { toast(e.message); }
   });
   $$('[data-petition]').forEach((b) => b.onclick = async () => {
-    try { const r = await post(`/api/elections/${b.dataset.petition}/petition`, {}); toast(`Dukungan tercatat — ${esc(r.regionName)} kini ${r.count}/5 pendukung.`); route(); }
+    try { const r = await post(`/api/elections/${b.dataset.petition}/petition`, {}); toast(`Dukungan tercatat — ${esc(r.regionName)} kini ${r.count}/${r.needed} pendukung.`); route(); }
     catch (e) { toast(e.message); }
   });
   $$('[data-evote]').forEach((b) => b.onclick = async () => {
@@ -4543,7 +4583,8 @@ ROUTES.war = async (id) => {
     const d = await api('/api/wars/' + id);
     const w = d.war;
     const total = w.score_a + w.score_d;
-    $('#page').innerHTML = page(esc(w.name).toUpperCase(), `Garis depan: ${esc(w.region_name)} · ${w.status === 'active' ? 'Berlangsung' : 'Berakhir'}`, `
+    const startsAt = w.status === 'declared' ? w.created_at + 24 * 60 * 60 * 1000 : null;
+    $('#page').innerHTML = page(esc(w.name).toUpperCase(), `Garis depan: ${esc(w.region_name)} · ${w.status === 'active' ? 'Berlangsung' : w.status === 'declared' ? 'Deklarasi perang — dimulai ' + fmtDate(startsAt) : 'Berakhir'}`, `
     <div class="stat-grid">
       <div class="stat-cell"><div class="stat-label">🔥 Penyerang</div><div class="stat-num">${fmt(w.score_a)}</div><div class="stat-sub">${total ? Math.round(w.score_a / total * 100) : 0}%</div></div>
       <div class="stat-cell"><div class="stat-label">🛡️ Pembela</div><div class="stat-num">${fmt(w.score_d)}</div><div class="stat-sub">${total ? Math.round(w.score_d / total * 100) : 0}%</div></div>
@@ -4551,7 +4592,8 @@ ROUTES.war = async (id) => {
       <div class="stat-cell"><div class="stat-label">⏰ Berakhir</div><div class="stat-num" style="font-size:20px">${fmtDate(w.ends_at)}</div><div class="stat-sub">${w.status === 'active' ? 'masih berlangsung' : 'pemenang: ' + esc(w.winner)}</div></div>
     </div>
     <div class="panel"><h3>⚔️ KOMANDO SERANGAN</h3>
-      ${w.status !== 'active' ? '<p class="muted">Perang sudah berakhir.</p>'
+      ${w.status === 'declared' ? `<p class="muted">⏳ Perang ini dideklarasikan langsung oleh presiden dan baru AKTIF ${fmtDate(startsAt)} (24 jam setelah deklarasi). Semua warga sudah diberitahu — serangan dibuka begitu perang aktif.</p>`
+        : w.status !== 'active' ? '<p class="muted">Perang sudah berakhir.</p>'
         : !d.atFront ? `<p class="red-text"><b>TIDAK DI GARIS DEPAN</b> — Kamu harus berada di ${esc(w.region_name)} untuk menyerang.</p>
           <button class="btn-gold" data-goto="#/regions/${w.region_id}">TERBANG KE SANA →</button>`
         : `<p class="muted small">Energi ${d.myEnergy ?? ME.citizen.energy}/100 · Amunisi 1 unit per serangan — tier yang dipilih (tier lebih tinggi = damage lebih besar).</p>
@@ -4593,8 +4635,13 @@ ROUTES.war = async (id) => {
   }
   const data = await api('/api/wars');
   const active = data.wars.filter((w) => w.status === 'active');
-  const ended = data.wars.filter((w) => w.status !== 'active');
+  const declared = data.wars.filter((w) => w.status === 'declared');
+  const ended = data.wars.filter((w) => w.status !== 'active' && w.status !== 'declared');
   $('#page').innerHTML = page('PERANG TANAH AIR', 'Front perang: pemberontakan di wilayah jajahan & perang antar-negara.', `
+  ${declared.length ? `<div class="panel"><h3>⏳ PERANG DIDELARASIKAN — AKTIF 24 JAM LAGI</h3>${declared.map((w) => `
+    <div class="card"><h4>⏳ ${esc(w.name)}</h4>
+    <p class="muted small">${esc(w.region_name)} · ${esc(w.attacker_label)} vs ${esc(w.defender_label)} · aktif ${fmtDate(w.created_at + 24 * 60 * 60 * 1000)}</p>
+    <button class="btn-gold btn-sm" data-goto="#/war/${w.id}">BUKA FRONT</button></div>`).join('')}</div>` : ''}
   ${active.length ? active.map((w) => `
     <div class="card"><h4>🔥 ${esc(w.name)}</h4>
     <p class="muted small">${esc(w.region_name)} · ${esc(w.attacker_label)} vs ${esc(w.defender_label)} · berakhir ${fmtDate(w.ends_at)}</p>
@@ -5726,6 +5773,11 @@ async function maybeShowAnnouncement() {
 // perangkat lain tetap tidak melihatnya). Overlay TIDAK memaksa 20 tugas
 // Kronik — hanya memperkenalkan awal permainan dan mengarahkan ke Kronik.
 // Bisa diputar ulang dari Buku Panduan / Pengaturan ("Lihat Tutorial Lagi").
+// v5.7.13 (saran Vrix): menutup pop-up dengan cara APA PUN = selesai —
+// tombol ✕ dan klik latar juga memanggil finishTutorial, supaya pemain
+// yang menutup tab / me-refresh di tengah tutorial (flag tetap 0) tidak
+// melihat pop-up lagi di setiap login; POST /api/tutorial/done di-retry
+// sekali bila gagal, supaya flag server tidak ketinggalan 0.
 const TUTORIAL_STEPS = [
   { title: 'Selamat datang di Parlementer!', text: 'Kamu warga baru di dunia yang dijalankan para pemain — bukan bot. Tur singkat ini mengenalkan alur inti game. Bisa dilewati kapan saja dengan tombol Lewati.', route: '#/dashboard' },
   { title: 'Energi adalah bahan bakarmu', text: 'Bar energi di bawah pulih +2 per menit. Bekerja, berlatih, dan berperang memakai energi. Habis? Makan roti atau ambil pasokan harian.', route: '#/dashboard' },
@@ -5757,7 +5809,11 @@ function showTutorial() {
   const am = $('#announce-modal'); if (am) am.hidden = true;
 }
 async function finishTutorial(via) {
-  try { await post('/api/tutorial/done', { via }); } catch { /* tutup tetap jalan walau server gagal */ }
+  // Penanda selesai HARUS sampai ke server — bila POST pertama gagal
+  // (mis. jaringan/VPS lambat), coba sekali lagi; tanpa ini, flag di
+  // server tetap 0 dan pop-up muncul lagi di login berikutnya (v5.7.13).
+  try { await post('/api/tutorial/done', { via }); }
+  catch { try { await post('/api/tutorial/done', { via }); } catch { /* tutup tetap jalan walau server gagal */ } }
   if (ME?.citizen) ME.citizen.tutorial_done = 1;
   $('#tutorial-modal').hidden = true;
 }
@@ -5778,6 +5834,13 @@ $('#tutorial-next').onclick = () => {
   else finishTutorial('complete');
 };
 $('#tutorial-skip').onclick = () => finishTutorial('skip');
+// v5.7.13 — menutup pop-up dengan cara APA PUN = tutorial selesai (sama
+// seperti "Lewati"): tombol ✕ dan klik latar modal juga menandai selesai
+// di server, supaya pop-up tidak muncul lagi setelah pemain menutupnya.
+// Tanpa ini, pemain yang menutup tab / me-refresh di tengah tutorial
+// (flag tetap 0) melihat pop-up lagi di setiap login dan dashboard.
+$('#tutorial-close').onclick = () => finishTutorial('close');
+$('#tutorial-modal').addEventListener('click', (e) => { if (e.target.id === 'tutorial-modal') finishTutorial('close'); });
 
 // ---------- ROUTE KHUSUS: press/:id & chat sub-room ----------
 const _route = route;
