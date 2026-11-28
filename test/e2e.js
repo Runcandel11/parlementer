@@ -719,6 +719,7 @@ async function main() {
   check('Overview: ada premium aktif (bonus referral)', ov1.premiumActive >= 1, `premium=${ov1.premiumActive}`);
   check('Overview: total emas & Rupiah > 0', ov1.totalGold > 0 && ov1.totalUsd >= 0, `emas=${ov1.totalGold} usd=${ov1.totalUsd}`);
   check('Overview: pemain per wilayah berjumlah 12 & tiap baris bernama', Array.isArray(ov1.byRegion) && ov1.byRegion.reduce((s, x) => s + x.players, 0) === 12 && ov1.byRegion.every((x) => x.name && Number.isInteger(x.players)), `wilayah=${ov1.byRegion?.length}`);
+  check('Overview: newByDay 7 hari, jumlah = 12, hari ini = 12', Array.isArray(ov1.newByDay) && ov1.newByDay.length === 7 && ov1.newByDay.reduce((s, x) => s + x.count, 0) === 12 && ov1.newByDay[6].count === 12 && ov1.newByDay[6].day === ov1.day, `hari=${ov1.newByDay?.length} jumlah=${ov1.newByDay?.reduce((s, x) => s + x.count, 0)}`);
 
   r = await ADM.post('/api/admin/gold', { user_id: 2, amount: 25 });
   check('Admin: beri +25 emas ke B', r.status === 200 && r.data.ok);
@@ -5366,12 +5367,12 @@ async function main() {
     `partai=${legacyRow2?.region_id} anggota=${legacyMember2?.region_id}`);
   db44c.close();
 
-  // [51] v6.0.2 — Teman & Sosial (Squad C): permintaan mutual, daftar
+  // [51] v6.0.3 — Teman & Sosial (Squad C): permintaan mutual, daftar
   // teman di profil, indikator online, DM cepat ke teman. Ditaruh PALING
   // AKHIR (seperti [46]) supaya 3 akun uji tidak menggeser hitungan
   // populasi / ID publik yang di-assert seksi-seksi sebelumnya. Klien uji
   // pakai X-Forwarded-For sendiri (batas 20 pendaftaran/IP/24 jam).
-  console.log('\n[51] v6.0.2 — Teman: kirim/terima permintaan, daftar + online, DM cepat');
+  console.log('\n[51] v6.0.3 — Teman: kirim/terima permintaan, daftar + online, DM cepat');
   const FR1 = new Client(); const FR2 = new Client(); const FR3 = new Client();
   for (const c of [FR1, FR2, FR3]) c.extraHeaders = { 'X-Forwarded-For': '203.0.113.47' };
   r = await FR1.post('/api/auth/register', { email: 'teman1@test.local', password: 'rahasia123', username: 'warga_teman1' });
@@ -5384,7 +5385,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.2', r.version === '6.0.2', `version=${r.version}`);
+  check('Versi dunia 6.0.3', r.version === '6.0.3', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);

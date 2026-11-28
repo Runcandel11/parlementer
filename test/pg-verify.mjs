@@ -1616,7 +1616,7 @@ async function main() {
   const ver36b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
   check('Idempotent: versi tetap 36', ver36b.rows[0]?.value === '36', `value=${ver36b.rows[0]?.value}`);
 
-  console.log('\n[37] v6.0.2 — Teman & Sosial: tabel friendships (skema 36)');
+  console.log('\n[37] v6.0.3 — Teman & Sosial: tabel friendships (skema 36)');
   // Paksa migrasi penuh skema 36: hapus tabel + turunkan versi.
   await pool.query('DROP TABLE IF EXISTS friendships');
   await pool.query("UPDATE db_meta SET value = '35' WHERE key = 'schema_version'");

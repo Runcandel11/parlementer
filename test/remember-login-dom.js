@@ -1,4 +1,4 @@
-// Parlementer — tes DOM fitur Ingat Login v5.7.17 (jsdom + server sungguhan).
+// Parlementer — tes DOM fitur Ingat Login v6.0.2 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma API):
 //   (1) Form login adalah <form> sungguhan dengan autocomplete="email" +
 //       autocomplete="current-password" (lapisan password manager browser);
@@ -22,7 +22,8 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3479;
 const DB_PATH = '/tmp/parlementer-remember-login-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.2';const REMEMBER_KEY = 'parlementer_last_login';
+const EXPECTED_VERSION = '6.0.3';
+const REMEMBER_KEY = 'parlementer_last_login';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

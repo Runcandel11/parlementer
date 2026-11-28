@@ -2478,7 +2478,7 @@ export async function migratePartyBranches(t) {
   return summary;
 }
 
-// Teman & Sosial (v6.0.2, Squad C): tabel friendships — permintaan teman
+// Teman & Sosial (v6.0.3, Squad C): tabel friendships — permintaan teman
 // mutual (kedua belah pihak setuju). Pasangan disimpan terurut (a < b) +
 // UNIQUE supaya tidak ada baris ganda dua arah (pola country_alliances);
 // requested_by = citizen yang mengirim permintaan (tetap tersimpan meski
@@ -2488,7 +2488,7 @@ export async function migratePartyBranches(t) {
 // schema() di atas: schema() jalan SEBELUM migrasi di initDb yang sama,
 // jadi CREATE kedua akan menabrak batasan pg-mem #3 (lihat komentar
 // chat_read di bawah). Migrasi skema 35 -> 36 (SCHEMA_VERSION dinaikkan
-// saat merge ke 6.0.2).
+// saat merge ke 6.0.3).
 export async function migrateV6Friends(t) {
   await t.exec(`CREATE TABLE IF NOT EXISTS friendships (
     citizen_a_id INTEGER NOT NULL REFERENCES citizens(id),
