@@ -534,7 +534,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   1795870800000 (pola [28e]); cek hardcode "terkunci" sebelumnya kedaluwarsa
   begitu jam buka parlemen (28 Nov 2026 20:00 WIB) lewat dan sempat
   menggagalkan e2e 20:09 WIB.
-- **Timeout + retry API & error state halaman v5.7.13 (28 Nov 2026,
+- **Timeout + retry API & error state halaman v5.7.14 (28 Nov 2026,
   perintah pemilik 21:18 WIB + screenshot speedtest 419,66 Mbps/ping 6 ms
   vs halaman macet di skeleton):** akar — `api()` dulu `fetch` polos
   TANPA timeout: request yang menggantung (server restart saat auto-pull,
@@ -736,7 +736,26 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
-- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
+- **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
+  middleware `compression` (paket npm `compression` ^1.8.2, threshold
+  1 KB default) dipasang paling awal di `createApp()` (src/app.js) —
+  semua respons teks > 1 KB dikompres bila klien mengirim
+  `Accept-Encoding: gzip`: JSON API + HTML/CSS/JS statis. Gambar tidak
+  dikompres (sudah terkompres). Terukur di tes: `public/js/app.js`
+  354.064 → 97.572 byte (−72%). Tanpa `Accept-Encoding`, respons
+  dikirim apa adanya; header `Vary: Accept-Encoding` disetel agar cache
+  proxy tidak salah sajikan. Tidak ada perubahan aturan main, skema,
+  atau harga — murni penghematan bandwidth + load lebih cepat di
+  koneksi lambat. Dicek test/compression.js (9 cek: gzip JS + isi utuh
+  setelah gunzip, /api/world di bawah threshold tidak dikompres,
+  favicon tidak dikompres, Vary) + suite: pg-test 46/46 + e2e 1301/1301
+  hijau + pg-verify 287/287 + pg-concurrency 38/38 + compression 9/9
+  (28 Nov 2026, run 20:51 WIB — compression diverifikasi ulang hijau);
+  total lokal 20 suite / 2404 tes, 0 gagal. Sisa 11 suite (stage6-dom,
+  stage7-dom, bottom-nav-dom, ads-dom, offside-dom, topbar-dom, share-dom,
+  tutorial-dom, conversion-dom, password-reset-dom, party-dom)
+  diverifikasi via GitHub Actions setelah push (aturan baru 28 Nov 2026
+  — full suite pindah dari VM lokal ke Actions).- **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
   setengah lingkaran (hemicycle) ala parliament chart Flourish/ChartLoad:
