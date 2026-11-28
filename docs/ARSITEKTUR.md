@@ -749,6 +749,19 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
+- **Latar ambient v5.7.15 (28 Nov 2026, poles Lane 8 — antrean kosong,
+  perintah pemilik 18:12 WIB "terus poles game"):** `body` memakai 3
+  lapis radial-gradient bernuansa palet game (emas rgba(217,164,65,.07),
+  teal rgba(45,212,191,.05), navy rgba(38,68,120,.10)) di atas `--bg`,
+  `background-size: 200% 200%` + animasi `ambient-drift` 28 dtk
+  ease-in-out infinite; keyframe 0% = 100% (loop tanpa sambungan),
+  50% bergeser. CSS murni, tanpa JS, tanpa ubah aturan main; alpha
+  ≤ 0,10 supaya teks tetap kontras (panel solid menutupi sebagian
+  besar layar). `prefers-reduced-motion: reduce` mematikan animasi
+  (latar kembali datar). Referensi: motion-background skill
+  (claudepluginhub.com/skills/iart-ai-motion-design-skills/motion-background).
+  Dicek ambient-bg-dom (11): versi 5.7.15, CSS disajikan, 3 lapis +
+  warna palet, loop mulus, alpha ≤ 0,10, reduced-motion.
 - **Kompresi gzip respons v5.7.13 (28 Nov 2026, poles backend Lane 1):**
   middleware `compression` (paket npm `compression` ^1.8.2, threshold
   1 KB default) dipasang paling awal di `createApp()` (src/app.js) —

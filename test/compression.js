@@ -1,4 +1,4 @@
-// Parlementer — tes kompresi gzip respons (v5.7.13, poles backend).
+// Parlementer — tes kompresi gzip respons (v5.7.15, poles backend).
 // Memverifikasi middleware `compression` di src/app.js:
 //   [1] JSON API besar + aset statis JS dikirim gzip bila klien mengirim
 //       Accept-Encoding: gzip (hemat bandwidth, load lebih cepat);
