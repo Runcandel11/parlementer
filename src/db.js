@@ -798,6 +798,10 @@ CREATE TABLE IF NOT EXISTS election_votes (
   -- dari keduanya terisi per baris.
   candidate_id INTEGER,
   party_id INTEGER,
+  -- IP pemilih saat memberi suara (v5.7.8, deteksi voting ganda): diisi
+  -- dari req.ip (X-Forwarded-For + trust proxy). NULL untuk suara lama
+  -- (sebelum fitur ini) — baris tanpa IP dilewati deteksi.
+  ip TEXT,
   UNIQUE(election_id, citizen_id)
 );
 -- Petisi pembuka pemilu parlemen (v5.7.0, Tugas 6): dukungan warga agar
@@ -809,7 +813,26 @@ CREATE TABLE IF NOT EXISTS election_petitions (
   region_id INTEGER NOT NULL REFERENCES regions(id),
   citizen_id INTEGER NOT NULL REFERENCES citizens(id),
   created_at BIGINT NOT NULL,
+  -- IP pendukung saat mendukung petisi (v5.7.8, deteksi voting ganda) —
+  -- sama seperti election_votes.ip (NULL untuk dukungan lama).
+  ip TEXT,
   UNIQUE(election_id, citizen_id)
+);
+-- Peringatan / ban otomatis dari deteksi IP voting ganda (v5.7.8):
+-- satu baris per pelanggaran yang terdeteksi. status 'warned' =
+-- pelanggaran pertama (suara tetap dihitung); 'banned' = pelanggaran
+-- berulang → akun dibanned (mesin ban yang sudah ada, bisa banding).
+-- choice = label pilihan yang diduplikasi, mis. 'vote:candidate_id:2',
+-- 'vote:party_id:3', 'petition:region_id:5'.
+CREATE TABLE IF NOT EXISTS vote_ip_warnings (
+  id ${id},
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  ip TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  election_id INTEGER NOT NULL,
+  choice TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'warned',
+  created_at BIGINT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS wars (
   id ${id},
@@ -1398,6 +1421,7 @@ export async function initDb() {
     await migrateV571Columns(t);
     await migrateV576ChronicleLevel5(t);
     await migrateV5710ParliamentFirstElection(t);
+    await migrateV5714VoteIp(t);
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
     // dan rollback, penanda ikut batal — cold start berikutnya mengulang
@@ -1476,7 +1500,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -1493,7 +1517,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 33;
+const SCHEMA_VERSION = 34;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2372,6 +2396,22 @@ export async function migrateV5710ParliamentFirstElection(t) {
   else await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [PARLIAMENT_FIRST_ELECTION_NOW_KEY, JSON.stringify(summary)]);
   console.log(`[migrasi parliament-first-now] dimajukan=${summary.movedCount} sudah-sekarang=${summary.alreadyNow} dilewati-punya-closed=${summary.skippedHasClosed} target=${new Date(target).toISOString()}`);
   return summary;
+}
+
+// Migrasikan kolom IP voting (v5.7.8, deteksi voting ganda) untuk database
+// lama: election_votes.ip + election_petitions.ip. Idempotent: kolom yang
+// sudah ada tidak disentuh. Tabel vote_ip_warnings dibuat lewat schema()
+// (CREATE TABLE IF NOT EXISTS) yang jalan di transaksi migrasi yang sama.
+async function migrateV5714VoteIp(t) {
+  if (isPg) {
+    await t.exec('ALTER TABLE election_votes ADD COLUMN IF NOT EXISTS ip TEXT');
+    await t.exec('ALTER TABLE election_petitions ADD COLUMN IF NOT EXISTS ip TEXT');
+  } else {
+    const vCols = await t.sql('PRAGMA table_info(election_votes)');
+    if (!new Set(vCols.map((c) => c.name)).has('ip')) await t.exec('ALTER TABLE election_votes ADD COLUMN ip TEXT');
+    const pCols = await t.sql('PRAGMA table_info(election_petitions)');
+    if (!new Set(pCols.map((c) => c.name)).has('ip')) await t.exec('ALTER TABLE election_petitions ADD COLUMN ip TEXT');
+  }
 }
 
 // Jejak baca chat (v5.4.0): tabel chat_read untuk lencana pesan belum dibaca
