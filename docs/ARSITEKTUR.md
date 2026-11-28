@@ -622,7 +622,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
-- **UI fluid + peta imersif v5.7.5 (28 Nov 2026, perintah pemilik 17:58 WIB
+- **UI fluid + peta imersif v5.7.9 (28 Nov 2026, perintah pemilik 17:58 WIB
   "ui nya agak aneh… benerin, cari referensi, poles, semuanya fluid" +
   referensi World Dominion dari pemilik 18:15 WIB):** presentasi saja,
   tanpa perubahan aturan main. **Kamera peta** (`ROUTES.map`): pan +
@@ -672,6 +672,13 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   pakai konstanta yang sama; `route()` tidak me-refresh `ME` (cache) —
   tes yang menulis travel langsung ke DB harus memanggil `window.refreshMe()`
   dulu; referensi `svg` lama di tes basi setelah reload halaman.
+  **Merge v5.7.9** (28 Nov 2026, agen merge #2): branch v575-ui-map (fork
+  f9726cd, klaim awal v5.7.5, skema 31) di-merge ke master v5.7.8 menjadi
+  v5.7.9; skema tetap 33 (tanpa migrasi). Konflik 17 file: tes + VERSION
+  ambil master, style.css gabung selector reduced-motion kedua sisi
+  (Lane 3 + denyut KAMU/rute), ARSITEKTUR gabung entri ini + Lane 11/3.
+  CATATAN: batch ini BELUM pernah dicek visual di browser nyata — parent
+  memeriksa tampilan peta setelah deploy.
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   mengambil bahan dari sini, BUKAN dari inventaris pemilik;
