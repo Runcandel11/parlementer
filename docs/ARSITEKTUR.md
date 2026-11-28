@@ -500,7 +500,12 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   bergabung dengan partai {display_name}.", sebelumnya gabung open
   tanpa notifikasi); `approve` memakai cabang pelamar (tidak berubah);
   `GET /api/chat/:room` mengganti `party_name` kartu undangan partai
-  dengan display name pembaca. **Client:** daftar partai + PARTAIMU +
+  dengan display name pembaca. **Catatan implementasi backfill:**
+  loop JS per baris (SELECT baris NULL → UPDATE per id) — subquery
+  berkorelasi `UPDATE ... (SELECT ... parties.leader_id)` crash di
+  pg-mem ("column parties.leader_id does not exist", pg-test +
+  xp-rollback gagal) meski Postgres asli bisa; loop jalan di pg-mem,
+  Postgres, dan SQLite. **Client:** daftar partai + PARTAIMU +
   judul detail memakai `display_name`; detail menampilkan baris
   "Wilayah asal" + label member "· Markas" / "· cabang {wilayah}";
   toast gabung memakai `display_name`. Dicek e2e [44] (wilayah asal

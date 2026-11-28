@@ -2282,22 +2282,32 @@ export async function migratePartyBranches(t) {
     console.log('[migrasi party-branches] sudah pernah jalan — dilewati.');
     return { skipped: true };
   }
-  const nullParties = await t.one('SELECT COUNT(*) AS n FROM parties WHERE region_id IS NULL');
-  const nullMembers = await t.one('SELECT COUNT(*) AS n FROM party_members WHERE region_id IS NULL');
-  // Wilayah asal partai = wilayah ketua saat ini (fallback home_region_id).
-  await t.run(`UPDATE parties SET region_id = COALESCE(
-      (SELECT c.region_id FROM citizens c WHERE c.id = parties.leader_id),
-      (SELECT c.home_region_id FROM citizens c WHERE c.id = parties.leader_id))
-    WHERE region_id IS NULL`);
-  // Cabang anggota = wilayah anggota saat ini (fallback home_region_id).
-  await t.run(`UPDATE party_members SET region_id = COALESCE(
-      (SELECT c.region_id FROM citizens c WHERE c.id = party_members.citizen_id),
-      (SELECT c.home_region_id FROM citizens c WHERE c.id = party_members.citizen_id))
-    WHERE region_id IS NULL`);
-  const summary = {
-    partiesBackfilled: Number(nullParties?.n) || 0,
-    membersBackfilled: Number(nullMembers?.n) || 0,
-  };
+  // Backfill per baris (loop JS, BUKAN subquery berkorelasi): pg-mem tidak
+  // bisa resolve `parties.leader_id` di dalam subquery UPDATE (pg-test +
+  // xp-rollback crash "column parties.leader_id does not exist"), sementara
+  // Postgres asli bisa — loop ini jalan di ketiganya (pg-mem, Postgres,
+  // SQLite). Caveat tetap: wilayah diambil dari data warga SAAT INI.
+  let partiesBackfilled = 0;
+  const nullParties = await t.sql('SELECT id, leader_id FROM parties WHERE region_id IS NULL');
+  for (const p of nullParties) {
+    const leader = await t.one('SELECT region_id, home_region_id FROM citizens WHERE id = ?', [p.leader_id]);
+    const r = leader?.region_id ?? leader?.home_region_id;
+    if (r !== null && r !== undefined) {
+      await t.run('UPDATE parties SET region_id = ? WHERE id = ?', [r, p.id]);
+      partiesBackfilled++;
+    }
+  }
+  let membersBackfilled = 0;
+  const nullMembers = await t.sql('SELECT party_id, citizen_id FROM party_members WHERE region_id IS NULL');
+  for (const m of nullMembers) {
+    const c = await t.one('SELECT region_id, home_region_id FROM citizens WHERE id = ?', [m.citizen_id]);
+    const r = c?.region_id ?? c?.home_region_id;
+    if (r !== null && r !== undefined) {
+      await t.run('UPDATE party_members SET region_id = ? WHERE party_id = ? AND citizen_id = ?', [r, m.party_id, m.citizen_id]);
+      membersBackfilled++;
+    }
+  }
+  const summary = { partiesBackfilled, membersBackfilled };
   await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [PARTY_BRANCHES_KEY, JSON.stringify(summary)]);
   console.log(`[migrasi party-branches] partai diisi=${summary.partiesBackfilled} anggota diisi=${summary.membersBackfilled}`);
   return summary;
