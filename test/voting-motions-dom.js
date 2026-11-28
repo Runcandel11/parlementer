@@ -1,4 +1,4 @@
-// Parlementer — tes DOM mosi parlemen di dashboard v5.7.15 (jsdom + server sungguhan).
+// Parlementer — tes DOM mosi parlemen di dashboard v5.7.16 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma API):
 //   (1) /api/me mengembalikan votingMotions: mosi perang + mosi nama yang
 //       sedang divoting di negara pemain (kind, target, yes/no, endsAt);
@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-voting-motions-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.15';
+const EXPECTED_VERSION = '5.7.16';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

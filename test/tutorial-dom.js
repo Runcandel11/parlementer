@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3475;
 const DB_PATH = '/tmp/parlementer-tutorial-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.15';
+const EXPECTED_VERSION = '5.7.16';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
