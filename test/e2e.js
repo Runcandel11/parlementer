@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { ONLINE_WINDOW_MS, isOnline, formatLastSeenId, onlineStatus } from '../src/game.js';
+import { ONLINE_WINDOW_MS, isOnline, formatLastSeenId, onlineStatus, xpForLevel } from '../src/game.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -2982,12 +2982,21 @@ async function main() {
   check('Event hari 8: Festival Rakyat (XP shift +50%)', r.data.worldEvent?.key === 'festival', JSON.stringify(r.data.worldEvent));
   setEnergyO(m1Id, 100);
   dbS6.prepare('UPDATE citizens SET fatigue = 0, energy_spent_today = 0 WHERE id = ?').run(m1Id);
-  const xpBeforeO = (await M1.get('/api/me')).data.citizen.xp;
+  const meBeforeFest = (await M1.get('/api/me')).data.citizen;
+  const xpBeforeO = meBeforeFest.xp;
+  const lvlBeforeO = meBeforeFest.level;
   const dblFest = (new Date().getUTCHours() + 7) % 24 === 0;
   r = await M1.post('/api/jobs/shift');
   const expectFestXp = Math.round(20 * (dblFest ? 2 : 1) * 1.5);
   check(`Festival: shift penuh XP ${expectFestXp} (+50%)`, r.status === 200 && r.data.xpGained === expectFestXp && r.data.festivalXp === true, `xpGained=${r.data.xpGained} festivalXp=${r.data.festivalXp}`);
-  check('Festival: XP warga bertambah sesuai', (await M1.get('/api/me')).data.citizen.xp === xpBeforeO + expectFestXp);
+  // XP tersimpan PER LEVEL (addXp mengurangi ambang saat naik level), jadi
+  // samakan ekspektasi dengan simulasi naik level — tanpa ini tes flake di
+  // jam ganda 00:00–01:00 WIB bila +60 XP melompati ambang level (CI 28 Nov:
+  // xpGained 60 benar, tapi total xp tampak "kurang" karena ambang dikurangi).
+  let expLvlO = lvlBeforeO; let expXpO = xpBeforeO + expectFestXp;
+  while (expXpO >= xpForLevel(expLvlO)) { expXpO -= xpForLevel(expLvlO); expLvlO += 1; }
+  const meAfterFest = (await M1.get('/api/me')).data.citizen;
+  check('Festival: XP warga bertambah sesuai', meAfterFest.level === expLvlO && meAfterFest.xp === expXpO, `level=${meAfterFest.level}/${expLvlO} xp=${meAfterFest.xp}/${expXpO}`);
   // Badai: perjalanan +5 menit.
   setDayO(15);
   r = await M1.get('/api/me');
