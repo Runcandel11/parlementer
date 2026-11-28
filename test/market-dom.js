@@ -12,11 +12,12 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3460;
-const DB_PATH = '/tmp/parlementer-market-dom.db';
+const PORT = testPort(3460);
+const DB_PATH = testDbPath('/tmp/parlementer-market-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,7 +56,8 @@ async function main() {
 
   try {
     let up = false;
-    for (let i = 0; i < 40 && !up; i++) {
+    // Tunggu server siap: 120x250ms = 30 detik (start bisa lambat saat 2 full suite paralel di 1,5 CPU — v5.7.4).
+    for (let i = 0; i < 120 && !up; i++) {
       try { const r = await fetch(BASE + '/'); up = r.status === 200; } catch { await sleep(250); }
     }
     check('server menyala dan halaman utama 200', up);
@@ -128,6 +130,16 @@ async function main() {
     check('papan: Gandum Mentah menunjukkan Milikmu: 105 (100 T1 + 5 T2)', gandumRow?.textContent.includes('Milikmu: 105'), gandumRow?.textContent.trim().slice(0, 60));
     check('papan: Besi Mentah menunjukkan Milikmu: 0 (stok kosong tetap tampil)', besiRow?.textContent.includes('Milikmu: 0'), besiRow?.textContent.trim().slice(0, 60));
     void boardText;
+
+    // --- (6) v5.7.3 — Kronik 'market': membuka #/market memanggil visit ---
+    // (pola yang sama seperti 'map' di ROUTES.map). Panggilan klien
+    // fire-and-forget — setelah render + 900 ms, barisnya harus ada di DB.
+    {
+      const dbM = new DatabaseSync(DB_PATH);
+      const mk = dbM.prepare("SELECT 1 AS x FROM chronicle_done WHERE citizen_id = ? AND ckey = 'market'").get(citizenId);
+      dbM.close();
+      check("Kronik: membuka #/market menandai tugas 'market' selesai (visit klien)", !!mk, mk ? 'tertandai' : 'tidak ada baris');
+    }
 
     // Form jual: label dropdown berisi total milik + baris dinamis per tier.
     const sellOpt = [...document.querySelectorAll('#sell-com option')].find((o) => o.textContent.includes('Gandum Mentah'));

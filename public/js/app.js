@@ -920,6 +920,32 @@ function showFatiguePopover() {
 
 // ---------- ROUTER ----------
 const ROUTES = {};
+// Background kontekstual per halaman (v5.7.4): gambar latar full-bleed
+// + banner hero di tiap halaman, sesuai konteks bagiannya. Gambar lokal
+// di public/img/backgrounds/ (sumber + lisensi: SOURCES.md di folder itu).
+// Route yang tidak terdaftar memakai 'city' (panorama kota, identitas game).
+const PAGE_BG = {
+  dashboard: 'city', chronicle: 'book', inventory: 'profile',
+  convoy: 'convoy', achievements: 'profile', notifications: 'city',
+  activity: 'city', profile: 'profile', settings: 'profile',
+  admin: 'city', market: 'market', global: 'market', fx: 'market',
+  jobs: 'factory', companies: 'factory', map: 'map', regions: 'map',
+  country: 'city', stats: 'city', contracts: 'convoy',
+  parties: 'parliament', parliament: 'parliament', elections: 'parliament',
+  war: 'war', 'war-world': 'war', military: 'war',
+  press: 'press', 'press/new': 'press', 'press/league': 'press',
+  newspaper: 'press', chat: 'night', messages: 'night', orgs: 'convoy',
+  shop: 'shop', ads: 'shop', share: 'city', help: 'book', contact: 'book',
+  book: 'book', 'reset-password': 'city',
+};
+// Gambar latar halaman yang sedang tampil (dipakai page() untuk hero).
+let CURRENT_BG = null;
+function applyPageBg(slug) {
+  const name = PAGE_BG[slug] || PAGE_BG[slug.split('/')[0]] || 'city';
+  CURRENT_BG = '/img/backgrounds/' + name + '.jpg';
+  const el = $('#page-bg');
+  if (el) el.style.backgroundImage = `url('${CURRENT_BG}')`;
+}
 // ID publik pemain: PL- + nomor urut 6 digit (mis. PL-000001).
 const pubId = (id) => 'PL-' + String(id).padStart(6, '0');
 function route() {
@@ -946,6 +972,8 @@ function route() {
   // Bottom navigation HP: tab aktif mengikuti route yang sama.
   $$('#bottom-nav .bottom-nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
   const fn = ROUTES[slug] || ROUTES.dashboard;
+  // v5.7.4: ganti latar kontekstual tiap pindah halaman.
+  applyPageBg(slug);
   // Skeleton loading (Tahap 3, §7): ganti "Memuat…" polos dengan shimmer
   // supaya perpindahan halaman terasa instan, bukan kosong.
   $('#page').innerHTML = `<div role="status" aria-label="Memuat halaman">
@@ -1045,8 +1073,8 @@ function showAppealForm() {
 }
 
 const page = (title, sub, body) => `
-  <h2 tabindex="-1">${title}</h2>
-  ${sub ? `<p class="page-sub">${sub}</p>` : ''}
+  ${CURRENT_BG ? `<div class="page-hero" style="background-image:url('${CURRENT_BG}')"><div class="page-hero-shade"></div><div class="page-hero-text"><h2 tabindex="-1">${title}</h2>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div></div>` : `<h2 tabindex="-1">${title}</h2>
+  ${sub ? `<p class="page-sub">${sub}</p>` : ''}`}
   ${body}`;
 
 const emptyState = (ico, title, sub) => `
@@ -2318,6 +2346,11 @@ const comIcon = (name) => COMMODITY_ICONS[name] || '📦';
 
 function marketPage(scope) {
   return async () => {
+    // Tandai tugas kronik 'market' (Lihat pasar) — gagal diam-diam bila
+    // sesi habis. Cerminkan pola 'map' di ROUTES.map (v5.7.3): sebelumnya
+    // tugas ini yatim (tidak ada penanda), jadi Babak I stuck 7/8.
+    // Dipanggil untuk #/market (local) maupun #/global — keduanya pasar.
+    post('/api/chronicle/visit', { key: 'market' }).catch(() => {});
     // Stok milik pemain (LIO, PL-000026): /api/inventory dimuat PARALEL
     // dengan pasar (Promise.all) supaya tidak menambah loading berurutan.
     // Bila inventaris gagal dimuat, pasar tetap tampil (stok dianggap 0).
@@ -2714,14 +2747,18 @@ ROUTES.jobs = async () => {
   };
   const localJobs = groupJobs(data.jobs.filter((j) => j.region_id === myRegionId));
   const otherJobs = groupJobs(data.jobs.filter((j) => j.region_id !== myRegionId));
-  const jobCard = (g, local) => {
+  const jobCard = (g, local, idx = 0) => {
     const j = g.job;
     const inGroup = ME.citizen.job_id && g.rows.some((r) => r.id === ME.citizen.job_id);
     const applyRow = g.rows.find((r) => r.is_admin || (r.seats_taken || 0) < (r.seats || 0));
+    // v5.7.5: meter keterisian kursi (visual saja — angka tetap dari teks
+    // "X/Y kursi" di atasnya); ADMIN tanpa batas kursi jadi tanpa meter.
+    const seatPct = j.is_admin || !g.seats ? 0 : Math.min(100, Math.round((g.workers / g.seats) * 100));
     return `
-      <div class="card" data-job-region="${j.region_id}" data-group-size="${g.rows.length}">
+      <div class="card job-card" style="--i:${idx}" data-job-region="${j.region_id}" data-group-size="${g.rows.length}">
         <h4>${esc(j.title)} ${j.is_admin ? '<span class="chip">ADMIN</span>' : ''}</h4>
         <p class="muted small">${esc(j.company_name || 'Pemerintah')} · ${esc(j.region_name)} · Level ${j.level_min}+ · ${j.is_admin ? 'Tanpa batas kursi' : `${g.workers}/${g.seats} kursi`}</p>
+        ${j.is_admin ? '' : `<div class="seat-bar${seatPct >= 100 ? ' full' : ''}" role="img" aria-label="${g.workers} dari ${g.seats} kursi terisi"><div class="seat-fill" style="width:${seatPct}%"></div></div>`}
         ${g.rows.length > 1 ? `<p class="muted small">📋 ${g.rows.length} lowongan serupa digabung — kursi dijumlahkan.</p>` : ''}
         <p class="small">${esc(j.description || '')}</p>
         <div class="kv"><span class="k">${j.salary_type === 'goods' ? 'Upah (bahan mentah)' : j.salary_type === 'share' ? 'Bagi hasil' : 'Gaji tetap'}</span><span class="v gold-text">${payLabel(j)}</span></div>
@@ -2752,12 +2789,12 @@ ROUTES.jobs = async () => {
     ${autoWorkBlock()}</div>` : `${doubleXpChip()}`}
   <div class="panel"><h3>📍 DI WILAYAHMU${myRegionName ? ' — ' + esc(myRegionName.toUpperCase()) : ''}</h3>
     ${data.adminPayMult && data.adminPayMult !== 1 ? `<p class="muted small">Upah ADMIN saat ini ${Math.round(data.adminPayMult * 100)}% dari upah dasar (UU yang berlaku).</p>` : ''}
-    ${localJobs.length ? `<div id="jobs-local-list">${localJobs.map((j) => jobCard(j, true)).join('')}</div>` : emptyState('💼', 'Belum ada lowongan di wilayahmu', 'Lowongan ADMIN dan perusahaan warga akan muncul di sini.')}
+    ${localJobs.length ? `<div id="jobs-local-list">${localJobs.map((g, i) => jobCard(g, true, i)).join('')}</div>` : emptyState('💼', 'Belum ada lowongan di wilayahmu', 'Lowongan ADMIN dan perusahaan warga akan muncul di sini.')}
   </div>
   <div class="panel"><h3>🌍 WILAYAH LAIN</h3>
     <p class="muted small">Lowongan di luar wilayahmu — kamu harus bepergian dulu ke wilayah itu sebelum bisa melamar.</p>
     <button class="btn-ghost btn-sm" id="btn-jobs-other" type="button">🌍 Tampilkan lowongan wilayah lain (${fmt(otherJobs.length)})</button>
-    <div id="jobs-other-list" hidden>${otherJobs.map((j) => jobCard(j, false)).join('')}</div>
+    <div id="jobs-other-list" hidden>${otherJobs.map((g, i) => jobCard(g, false, i)).join('')}</div>
   </div>`);
   $('#btn-shift')?.addEventListener('click', doShift);
   $('#btn-autowork')?.addEventListener('click', async () => {
@@ -3452,6 +3489,8 @@ ROUTES.country = async () => {
     <div class="kv"><span class="k">Menteri Luar Negeri</span><span class="v">${esc(d.ministers.foreign)}</span></div>
     <div class="kv"><span class="k">Menteri Dalam Negeri</span><span class="v">${esc(d.ministers.home)}</span></div>
     <div class="kv"><span class="k">Menteri Pertahanan</span><span class="v">${esc(d.ministers.defense)}</span></div>
+    <div class="kv"><span class="k">Pemilu Berikutnya</span><span class="v">${d.nextElection ? `${d.nextElection.type === 'president' ? 'Presiden' : 'Parlemen'} — ${fmtDate(d.nextElection.opensAt)}${d.nextElection.status === 'open' ? ' (sedang berlangsung)' : ''}` : 'Belum ada jadwal'}</span></div>
+    <p class="muted small"><a href="#/elections" style="color:var(--gold)">Lihat halaman Pemilu →</a></p>
     ${d.isPresident ? `
     <h3 style="margin-top:12px">⚖️ WEWENANG PRESIDEN</h3>
     <label>IDEOLOGI NEGARA<select id="country-ideology">
@@ -3911,7 +3950,7 @@ ROUTES.parliament = async () => {
     <div class="stat-cell"><div class="stat-label">🏛️ Negaramu</div><div class="stat-num" style="font-size:20px">${countryName}</div></div>
     <div class="stat-cell"><div class="stat-label">👑 ${d.country ? esc(d.country.system === 'imperial' ? 'Kaisar' : d.country.system === 'diktator' ? 'Diktator' : 'Presiden') : 'Presiden'}</div><div class="stat-num" style="font-size:20px">Lihat Negara</div></div>
     <div class="stat-cell"><div class="stat-label">💺 Kursi Terisi</div><div class="stat-num gold">${d.filledSeats}<span style="font-size:18px;color:var(--muted)">/60</span></div><div class="stat-sub">${d.filledSeats >= 60 ? 'parlemen penuh' : 'kursi kosong menunggu pemilu'}</div></div>
-    <div class="stat-cell"><div class="stat-label">🗳️ Pemilu</div><div class="stat-num" style="font-size:20px">Lihat Pemilu</div></div>
+    <div class="stat-cell"><div class="stat-label">🗳️ Pemilu Berikutnya</div><div class="stat-num" style="font-size:20px">${d.nextElection ? fmtDate(d.nextElection.opensAt) : '—'}</div><div class="stat-sub">${d.nextElection ? (d.nextElection.type === 'president' ? 'Presiden' : 'Parlemen') + (d.nextElection.status === 'open' ? ' · sedang berlangsung' : ' · terjadwal') : 'belum ada jadwal'}</div></div>
   </div>
   <div class="panel"><h3>🏛️ DEWAN <span class="muted small">${d.filledSeats} dari 60 kursi terisi</span></h3>
     <div class="seat-chart">${dots.join('')}</div>
@@ -3927,7 +3966,7 @@ ROUTES.parliament = async () => {
     <p class="muted small">Angka-angka ini diubah oleh UU yang disahkan parlemen — bukan angka tetap.</p>
   </div>
   <div class="panel"><h3>📜 USULKAN UNDANG-UNDANG</h3>
-    <p class="muted small">Butuh Level 5 · biaya notaris 5 emas (gratis untuk Menteri Ekonomi) · voting 7 hari.</p>
+    <p class="muted small">Hanya anggota parlemen (Level 5) · biaya notaris 5 emas (gratis untuk Menteri Ekonomi) · voting 7 hari.</p>
     <label>JUDUL UU<input id="law-title" placeholder="cth: Ambang batas parlemen 3%"></label>
     <label>ISI UU<textarea id="law-content" rows="3" placeholder="Tulis isi undang-undang..."></textarea></label>
     <label>JENIS UU<select id="law-kind">
@@ -3961,7 +4000,7 @@ ROUTES.parliament = async () => {
     }).join('') : '<p class="muted">Belum ada undang-undang. Jadilah pengusul pertama!</p>'}
   </div>
   <div class="panel"><h3>⚔️ MOSI PERANG</h3>
-    <p class="muted small">Usulkan perang antar-negara ke wilayah negara lain. Voting parlemen 3 hari · lolos bila YA ≥ 31 · biaya 5 emas. Tidak bisa menyerang negara sekutu. Menang perang = wilayah target DIJAJAH.</p>
+    <p class="muted small">Hanya anggota parlemen yang bisa mengusulkan. Usulkan perang antar-negara ke wilayah negara lain. Voting parlemen 3 hari · lolos bila YA ≥ 31 · biaya 5 emas. Tidak bisa menyerang negara sekutu. Menang perang = wilayah target DIJAJAH.</p>
     <label>SERANG WILAYAH<select id="war-motion-region">
       ${(regionsData.regions || []).filter((r) => r.country_id && d.country && r.country_id !== d.country.id && !r.occupied_by).map((r) => `<option value="${r.id}">${esc(r.name)} — ${esc(r.country_name)}</option>`).join('')}
     </select></label>
@@ -3976,7 +4015,7 @@ ROUTES.parliament = async () => {
     }).join('') : '<p class="muted">Belum ada mosi perang.</p>'}
   </div>
   <div class="panel"><h3>📛 PENETAPAN NAMA NEGARA</h3>
-    <p class="muted small">Nama negara DITENTUKAN parlemen. Nama saat ini: <b>${d.country ? esc(d.country.name) : '—'}</b>${d.country?.nameUnset ? ' (belum dinamai)' : ''}. Voting 7 hari · lolos bila YA ≥ 31 · biaya 5 emas (gratis untuk Menteri Ekonomi).</p>
+    <p class="muted small">Nama negara DITENTUKAN parlemen — hanya anggota parlemen yang bisa mengusulkan nama. Nama saat ini: <b>${d.country ? esc(d.country.name) : '—'}</b>${d.country?.nameUnset ? ' (belum dinamai)' : ''}. Voting 7 hari · lolos bila YA ≥ 31 · biaya 5 emas (gratis untuk Menteri Ekonomi).</p>
     <label>NAMA YANG DIUSULKAN<input id="name-motion-name" placeholder="cth: Federasi Nusantara" maxlength="40"></label>
     <button class="btn-gold" id="btn-name-motion">USULKAN NAMA · 5 EMAS</button>
     ${d.nameMotions?.length ? d.nameMotions.map((m) => {
@@ -3989,7 +4028,7 @@ ROUTES.parliament = async () => {
     }).join('') : '<p class="muted">Belum ada mosi nama.</p>'}
   </div>
   <div class="panel"><h3>💰 ANGGARAN NEGARA</h3>
-    <p class="muted small">Diisulkan Menteri Ekonomi · voting parlemen 3 hari · dibayar kas negara · efek 7 hari.</p>
+    <p class="muted small">Diisulkan Menteri Ekonomi yang juga anggota parlemen · voting parlemen 3 hari · dibayar kas negara · efek 7 hari.</p>
     ${d.budgets?.length ? d.budgets.map((b) => {
       const myVote = d.myBudgetVotes[b.id];
       return `<div class="card"><h4>${BUDGET_LABEL[b.kind] || esc(b.kind)}</h4>
