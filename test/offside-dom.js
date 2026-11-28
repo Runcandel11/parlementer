@@ -15,13 +15,81 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3472;
-const DB_PATH = '/tmp/parlementer-offside-dom.db';
+const PORT = testPort(3472);
+const DB_PATH = testDbPath('/tmp/parlementer-offside-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '5.7.8';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let passed = 0;
+let failed = 0;
+function check(name, cond, detail = '') {
+  if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
+  else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
+}
+
+// Cookie jar per pemain (node fetch tidak menyimpan cookie sendiri).
+function makeJar() {
+  let cookie = '';
+  return async (url, opts = {}) => {
+    const full = typeof url === 'string' && url.startsWith('/') ? BASE + url : url;
+    const res = await fetch(full, {
+      ...opts,
+      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+    });
+    const sc = res.headers.get('set-cookie');
+    if (sc) cookie = sc.split(';')[0];
+    return res;
+  };
+}
+async function api(jar, path, body) {
+  const res = await jar(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+async function bootDom(url, jarFetchFn) {
+  const html = await (await fetch(BASE + '/')).text();
+  const htmlNoFonts = html.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/g, '')
+    .replace(/<link[^>]*fonts\.gstatic\.com[^>]*>/g, '');
+  const dom = new JSDOM(htmlNoFonts, {
+    url,
+    resources: 'usable',
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+    beforeParse(window) { window.fetch = jarFetchFn; },
+  });
+  const { window } = dom;
+  await new Promise((resolve) => {
+    if (window.document.readyState === 'complete') resolve();
+    else window.addEventListener('load', resolve);
+    setTimeout(resolve, 5000);
+  });
+  await sleep(1800);
+  return dom;
+}
+const pageText = (dom) => dom.window.document.querySelector('#page')?.textContent || '';
+
+async function main() {
+  for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB_PATH + suffix); } catch {} }
+
+  console.log('[offside-dom] Menyalakan server di port ' + PORT + ' ...');
+  const server = spawn('node', ['server.js'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(PORT), DATABASE_PATH: DB_PATH, JWT_SECRET: 'offside-dom-test-secret', ADMIN_BOOTSTRAP_CODE: 'offside-dom-code' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const stop = () => { try { server.kill('SIGTERM'); } catch {} };
+  let dom = null;
+  try {
+    await sleep(1200);
+
+    const world = await (await fetch(BASE + '/api/world')).json();
+    check('API /api/world: versi 5.7.8', world.version === EXPECTED_VERSION, `version=${world.version}`);
+
     // --- Warga Premium (P) + admin untuk grant premium.
     const jarP = makeJar();
     const rp = await api(jarP, '/api/auth/register', { email: 'domOffP@test.local', password: 'rahasia123', username: 'warga_offp' });
@@ -44,18 +112,21 @@ const EXPECTED_VERSION = '5.7.8';
     check('Tandai pengumuman dibaca (API)', rd.status === 200, `status=${rd.status}`);
 
     // --- (3) Banner countdown: tanggal di baris kedua.
-    // Sadar-waktu (parlemen dibuka 28 Nov 2026 20:00 WIB, epoch 1795870800000):
-    // sebelum dibuka countdown tampil (tanggal di baris kedua + "28 Nov 2026");
-    // sesudah dibuka countdown disembunyikan (pcd.hidden) — itu perilaku benar.
+    // Parlemen dibuka 28 Nov 2026 20:00 WIB (epoch 1795870800000): sebelum
+    // dibuka banner tampil + tanggal di baris kedua; sesudah dibuka banner
+    // disembunyikan (app.js: ME.parliamentOpen → pcd.hidden = true).
+    // Asersi sadar-jam (v5.7.4) supaya suite tetap hijau sesudah pembukaan
+    // — sebelum 20:00 WIB checks lama lolos; sesudahnya checks baru lolos.
     dom = await bootDom(BASE + '/#/dashboard', jarP);
     const pcd = dom.window.document.querySelector('#parliament-countdown');
     check('Banner countdown parlemen ada', !!pcd);
-    const parlOpen = Date.now() >= 1795870800000;
-    if (parlOpen) {
-      check('Countdown: tersembunyi setelah parlemen dibuka', pcd?.hidden === true, `hidden=${pcd?.hidden}`);
-    } else {
+    const parOpen = Date.now() >= 1795870800000;
+    if (!parOpen) {
       check('Countdown: tanggal dipisah ke baris kedua (<br>)', (pcd?.innerHTML || '').includes('<br>'), (pcd?.innerHTML || '').slice(0, 160));
       check('Countdown: tetap menyebut "28 Nov 2026"', (pcd?.textContent || '').includes('28 Nov 2026'), (pcd?.textContent || '').slice(0, 120));
+    } else {
+      check('Countdown: banner disembunyikan setelah parlemen dibuka', pcd?.hidden === true, 'hidden=' + pcd?.hidden);
+      check('Countdown: tidak lagi menyebut tanggal buka setelah dibuka', !(pcd?.textContent || '').includes('28 Nov 2026'), (pcd?.textContent || '').slice(0, 120));
     }
 
     // --- (4) Dashboard Premium: jatah roti /25.

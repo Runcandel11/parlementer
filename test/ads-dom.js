@@ -11,7 +11,8 @@
 //   (5) POST /api/ads/start ditolak 503 saat iklan belum aktif;
 //   (6) /api/me melaporkan ads.enabled=false + rewardGold 30;
 //   (7) VERSI: /api/world melaporkan 5.7.8;
-//   (8) Banner (slot kosong): /api/me melaporkan banner.enabled=false +//       rewardGold 15 + dailyCap 10 + viewMs 10000; halaman #/ads
+//   (8) Banner (slot kosong): /api/me melaporkan banner.enabled=false +
+//       rewardGold 15 + dailyCap 10 + viewMs 10000; halaman #/ads
 //       menampilkan panel banner + placeholder "belum tersedia" + TIDAK
 //       ada tombol klaim; POST /api/ads/banner/start ditolak 503;
 //   (9) Banner (slot terisi, server kedua): <ins class="adsbygoogle">
@@ -35,6 +36,74 @@ const PORT = 3471;
 const DB_PATH = '/tmp/parlementer-ads-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '5.7.8';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let passed = 0;
+let failed = 0;
+function check(name, cond, detail = '') {
+  if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
+  else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
+}
+
+// Cookie jar per pemain (node fetch tidak menyimpan cookie sendiri).
+function makeJar(base) {
+  let cookie = '';
+  return async (url, opts = {}) => {
+    const full = typeof url === 'string' && url.startsWith('/') ? base + url : url;
+    const res = await fetch(full, {
+      ...opts,
+      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+    });
+    const sc = res.headers.get('set-cookie');
+    if (sc) cookie = sc.split(';')[0];
+    return res;
+  };
+}
+async function api(jar, path, body) {
+  const res = await jar(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+async function bootDom(url, jarFetchFn, base) {
+  const html = await (await fetch(base + '/')).text();
+  const htmlNoFonts = html.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/g, '')
+    .replace(/<link[^>]*fonts\.gstatic\.com[^>]*>/g, '');
+  const dom = new JSDOM(htmlNoFonts, {
+    url,
+    resources: 'usable',
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+    beforeParse(window) { window.fetch = jarFetchFn; },
+  });
+  const { window } = dom;
+  await new Promise((resolve) => {
+    if (window.document.readyState === 'complete') resolve();
+    else window.addEventListener('load', resolve);
+    setTimeout(resolve, 5000);
+  });
+  await sleep(1800);
+  return dom;
+}
+const pageText = (dom) => dom.window.document.querySelector('#page')?.textContent || '';
+
+async function main() {
+  for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB_PATH + suffix); } catch {} }
+
+  console.log('[ads-dom] Menyalakan server di port ' + PORT + ' (tanpa ADINPLAY_PROPERTY_ID, tanpa ADSENSE_BANNER_SLOT) ...');
+  let server = spawn('node', ['server.js'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(PORT), DATABASE_PATH: DB_PATH, JWT_SECRET: 'ads-dom-test-secret', ADINPLAY_PROPERTY_ID: '', ADSENSE_BANNER_SLOT: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stop = () => { try { server.kill('SIGTERM'); } catch {} };
+  let dom = null;
+  try {
+    await sleep(1200);
+
+    // (7) Versi dulu (tanpa login).
+    const world = await (await fetch(BASE + '/api/world')).json();
+    check('API /api/world: versi 5.7.8', world.version === EXPECTED_VERSION, `version=${world.version}`);
+
     const jar = makeJar(BASE);
     const r = await api(jar, '/api/auth/register', { email: 'domAds@test.local', password: 'rahasia123', username: 'warga_ads' });
     check('Daftar warga_ads (API)', r.status === 200 && r.data.ok);

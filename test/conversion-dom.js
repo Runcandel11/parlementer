@@ -26,6 +26,83 @@ const PORT = 3473;
 const DB_PATH = '/tmp/parlementer-conversion-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '5.7.8';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let passed = 0;
+let failed = 0;
+function check(name, cond, detail = '') {
+  if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
+  else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
+}
+
+function makeJar() {
+  let cookie = '';
+  return async (url, opts = {}) => {
+    const full = typeof url === 'string' && url.startsWith('/') ? BASE + url : url;
+    const res = await fetch(full, {
+      ...opts,
+      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+    });
+    const sc = res.headers.get('set-cookie');
+    if (sc) cookie = sc.split(';')[0];
+    return res;
+  };
+}
+async function api(jar, path, body) {
+  const res = await jar(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+async function bootDom(url, jarFetchFn) {
+  const html = await (await fetch(BASE + '/')).text();
+  const htmlNoFonts = html.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/g, '')
+    .replace(/<link[^>]*fonts\.gstatic\.com[^>]*>/g, '');
+  const dom = new JSDOM(htmlNoFonts, {
+    url,
+    resources: 'usable',
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+    beforeParse(window) { window.fetch = jarFetchFn; },
+  });
+  const { window } = dom;
+  await new Promise((resolve) => {
+    if (window.document.readyState === 'complete') resolve();
+    else window.addEventListener('load', resolve);
+    setTimeout(resolve, 5000);
+  });
+  await sleep(1800);
+  return dom;
+}
+// dataLayer berisi objek Arguments — normalisasi ke array biasa.
+function dataLayerEntries(dom) {
+  const dl = dom.window.dataLayer || [];
+  return Array.from(dl).map((e) => Array.from(e));
+}
+function countCalls(calls, name) {
+  return calls.filter((c) => c[0] === 'event' && c[1] === name).length;
+}
+// Event conversion 'Pendaftaran' (snippet persis Google).
+function countPendaftaran(calls) {
+  return calls.filter((c) => c[0] === 'event' && c[1] === 'conversion' && c[2]?.send_to === 'AW-18546219743/qsZPCIw7.8AdEN-1w4tF').length;
+}
+
+async function main() {
+  for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB_PATH + suffix); } catch {} }
+
+  console.log('[conversion-dom] Menyalakan server di port ' + PORT + ' ...');
+  const server = spawn('node', ['server.js'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(PORT), DATABASE_PATH: DB_PATH, JWT_SECRET: 'conversion-dom-test-secret' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const stop = () => { try { server.kill('SIGTERM'); } catch {} };
+  let dom = null;
+  let dom2 = null;
+  try {
+    await sleep(1200);
+    const world = await (await fetch(BASE + '/api/world')).json();
+    check('API /api/world: versi 5.7.8', world.version === EXPECTED_VERSION, `version=${world.version}`);
+
     // (1) Tag Google di HTML statis.
     const html = await (await fetch(BASE + '/')).text();
     check("gtag: script gtag.js AW-18546219743 ada di <head>", html.includes('https://www.googletagmanager.com/gtag/js?id=AW-18546219743'));
