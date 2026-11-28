@@ -15,11 +15,12 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3472;
-const DB_PATH = '/tmp/parlementer-offside-dom.db';
+const PORT = testPort(3472);
+const DB_PATH = testDbPath('/tmp/parlementer-offside-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '5.7.8';
 
@@ -111,18 +112,21 @@ async function main() {
     check('Tandai pengumuman dibaca (API)', rd.status === 200, `status=${rd.status}`);
 
     // --- (3) Banner countdown: tanggal di baris kedua.
-    // Sadar-waktu (parlemen dibuka 28 Nov 2026 20:00 WIB, epoch 1795870800000):
-    // sebelum dibuka countdown tampil (tanggal di baris kedua + "28 Nov 2026");
-    // sesudah dibuka countdown disembunyikan (pcd.hidden) — itu perilaku benar.
+    // Parlemen dibuka 28 Nov 2026 20:00 WIB (epoch 1795870800000): sebelum
+    // dibuka banner tampil + tanggal di baris kedua; sesudah dibuka banner
+    // disembunyikan (app.js: ME.parliamentOpen → pcd.hidden = true).
+    // Asersi sadar-jam (v5.7.4) supaya suite tetap hijau sesudah pembukaan
+    // — sebelum 20:00 WIB checks lama lolos; sesudahnya checks baru lolos.
     dom = await bootDom(BASE + '/#/dashboard', jarP);
     const pcd = dom.window.document.querySelector('#parliament-countdown');
     check('Banner countdown parlemen ada', !!pcd);
-    const parlOpen = Date.now() >= 1795870800000;
-    if (parlOpen) {
-      check('Countdown: tersembunyi setelah parlemen dibuka', pcd?.hidden === true, `hidden=${pcd?.hidden}`);
-    } else {
+    const parOpen = Date.now() >= 1795870800000;
+    if (!parOpen) {
       check('Countdown: tanggal dipisah ke baris kedua (<br>)', (pcd?.innerHTML || '').includes('<br>'), (pcd?.innerHTML || '').slice(0, 160));
       check('Countdown: tetap menyebut "28 Nov 2026"', (pcd?.textContent || '').includes('28 Nov 2026'), (pcd?.textContent || '').slice(0, 120));
+    } else {
+      check('Countdown: banner disembunyikan setelah parlemen dibuka', pcd?.hidden === true, 'hidden=' + pcd?.hidden);
+      check('Countdown: tidak lagi menyebut tanggal buka setelah dibuka', !(pcd?.textContent || '').includes('28 Nov 2026'), (pcd?.textContent || '').slice(0, 120));
     }
 
     // --- (4) Dashboard Premium: jatah roti /25.
