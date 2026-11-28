@@ -2694,7 +2694,7 @@ export function registerCore(app) {
   app.get('/api/world', r(async (req, res) => {
     const now = Date.now();
     if (worldCache && now - worldCacheAt < 30 * 1000) return res.json(worldCache);
-    // v5.7.7 (halaman macet): saat cache dingin, 15 query di bawah ini
+    // v5.7.9 (halaman macet): saat cache dingin, 15 query di bawah ini
     // DULU jalan berurutan — total waktunya = jumlah semuanya (di server
     // yang sedang lambat, 1-2 detik). Query-query ini saling bebas, jadi
     // dijalankan PARALEL (Promise.all; pool Postgres aman untuk query
