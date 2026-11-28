@@ -26,7 +26,7 @@ import {
   DAY_MS, FX_OFFER_TTL_MS, REBEL_COST, REBEL_COST_CAPITAL, REBEL_CAPITAL_NAME, WAR_DURATION_MS,
   ONLINE_WINDOW_MS, onlineStatus, INACTIVE_AFTER_MS,
   ADINPLAY_PROPERTY_ID, AD_REWARD_GOLD, AD_TOKEN_TTL_MS, AD_MIN_INTERVAL_MS,
-  ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_DAILY_CAP, BANNER_VIEW_MS,
+  ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_VIEW_MS, MONETAG_BANNER_ZONE,
   SHARE_GOLD_PER_CLICK, SHARE_MAX_GOLD_PER_DAY, SHARE_MAX_CLICKS_PER_DAY, SHARE_CODE_CHARS,
 } from './game.js';
 
@@ -591,7 +591,7 @@ export function registerCore(app) {
       // sumber halaman di semua integrasi AdSense).
       ads: {
         enabled: ADINPLAY_PROPERTY_ID !== '', propertyId: ADINPLAY_PROPERTY_ID, rewardGold: AD_REWARD_GOLD,
-        banner: { enabled: ADSENSE_BANNER_SLOT !== '', slot: ADSENSE_BANNER_SLOT, rewardGold: BANNER_REWARD_GOLD, dailyCap: BANNER_DAILY_CAP, viewMs: BANNER_VIEW_MS },
+        banner: { enabled: ADSENSE_BANNER_SLOT !== '' || MONETAG_BANNER_ZONE !== '', slot: ADSENSE_BANNER_SLOT, provider: ADSENSE_BANNER_SLOT !== '' ? 'adsense' : 'monetag', monetagZone: MONETAG_BANNER_ZONE, rewardGold: BANNER_REWARD_GOLD, viewMs: BANNER_VIEW_MS },
       },
       // Kerja otomatis 24 jam (v4.5.0): status untuk toggle di halaman
       // Pekerjaan — aktif/mati, akhir masa aktif, jumlah shift otomatis,
@@ -681,26 +681,30 @@ export function registerCore(app) {
     res.json({ ok: true, reward: { gold: result.gold } });
   }));
 
-  // ---------- BANNER IKLAN ADSENSE BERHADIAH (v5.3.0) ----------
-  // Alur (meniru token flow video): klien merender slot banner AdSense;
-  // BILA banner terisi iklan (data-ad-status="filled"), klien minta token
+  // ---------- BANNER IKLAN BERHADIAH (v5.3.0 AdSense; v6.0.7 Monetag) ----------
+  // Alur (meniru token flow video): klien merender banner;
+  // BILA banner terisi/terlihat, klien minta token
   // (POST /api/ads/banner/start) → banner harus terlihat minimal
   // BANNER_VIEW_MS (10 detik) → klien panggil POST /api/ads/banner/reward
   // dengan token itu. Hadiah HANYA untuk MELIHAT banner — klik iklan
-  // TIDAK PERNAH dilacak atau diberi hadiah (kebijakan Google tentang
-  // incentivized traffic; akun AdSense yang sama dengan YouTube pemilik).
-  // Batas harian: maks BANNER_DAILY_CAP (10) grant/hari/pemain. Bila slot
-  // AdSense belum dikonfigurasi, /start menolak 503 (pola yang sama dengan
-  // video saat property ID kosong) — klien menampilkan placeholder jujur.
+  // TIDAK PERNAH dilacak atau diberi hadiah.
+  // (v6.0.7) Provider banner: AdSense bila ADSENSE_BANNER_SLOT terisi,
+  // kalau tidak Monetag In-Page Push bila MONETAG_BANNER_ZONE terisi
+  // (tag zona sudah site-wide di <head>). Deteksi "banner terlihat" milik
+  // masing-masing provider di klien (AdSense: data-ad-status="filled";
+  // Monetag: elemen iklan In-Page Push terdeteksi di DOM) — server hanya
+  // menegakkan token + 10 detik + jeda 30 detik antar grant.
+  // (29 Nov 2026, perintah pemilik) Batas harian banner DIHAPUS — hadiah
+  // +15 emas per tampilan TANPA batas (sama seperti video). Bila tidak
+  // ada provider banner yang aktif, /start menolak 503 — klien
+  // menampilkan placeholder jujur.
   // Token banner TIDAK bisa ditukar hadiah video (cek kind di kedua arah).
   app.post('/api/ads/banner/start', authRequired, citizenRequired, r(async (req, res) => {
-    if (!ADSENSE_BANNER_SLOT) return res.status(503).json({ error: 'Banner iklan belum aktif. Slot AdSense belum dikonfigurasi.' });
+    if (!ADSENSE_BANNER_SLOT && !MONETAG_BANNER_ZONE) return res.status(503).json({ error: 'Banner iklan belum aktif. Belum ada slot AdSense maupun zona Monetag yang dikonfigurasi.' });
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = Date.now() + AD_TOKEN_TTL_MS;
     await run("INSERT INTO ad_tokens (token, citizen_id, expires_at, used_at, kind) VALUES (?,?,?,NULL,'banner')", [token, req.citizen.id, expiresAt]);
-    const dayStart = Date.parse(todayStr() + 'T00:00:00Z');
-    const today = await one('SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = ? AND granted_at >= ?', [req.citizen.id, 'banner', dayStart]);
-    res.json({ ok: true, token, expiresAt, viewMs: BANNER_VIEW_MS, remainingToday: Math.max(0, BANNER_DAILY_CAP - Number(today?.n || 0)) });
+    res.json({ ok: true, token, expiresAt, viewMs: BANNER_VIEW_MS });
   }));
 
   app.post('/api/ads/banner/reward', authRequired, citizenRequired, r(async (req, res) => {
@@ -718,22 +722,19 @@ export function registerCore(app) {
       const issuedAt = Number(row.expires_at) - AD_TOKEN_TTL_MS;
       if (now - issuedAt < BANNER_VIEW_MS) throw Object.assign(new Error('Banner belum cukup lama terlihat. Tunggu sebentar lagi.'), { status: 400 });
       // Jeda minimum antar grant (semua jenis iklan): 30 detik sejak grant
-      // terakhir — sama seperti video.
+      // terakhir — sama seperti video. (Batas harian banner dihapus
+      // 29 Nov 2026 atas perintah pemilik: tanpa batas, seperti video.)
       const last = await t.one('SELECT granted_at FROM ad_rewards WHERE citizen_id = ? ORDER BY granted_at DESC LIMIT 1', [req.citizen.id]);
       if (last && now - Number(last.granted_at) < AD_MIN_INTERVAL_MS) throw Object.assign(new Error('Terlalu cepat. Tunggu sebentar sebelum klaim lagi.'), { status: 400 });
-      // Batas harian banner: maks BANNER_DAILY_CAP grant/hari (UTC).
-      const dayStart = Date.parse(todayStr() + 'T00:00:00Z');
-      const today = await t.one('SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = ? AND granted_at >= ?', [req.citizen.id, 'banner', dayStart]);
-      if (Number(today?.n || 0) >= BANNER_DAILY_CAP) throw Object.assign(new Error(`Batas harian banner tercapai (${BANNER_DAILY_CAP}×/hari). Kembali besok.`), { status: 400 });
       // Tandai token terpakai + beri emas + catat audit — atomik (pola yang
       // sama dengan reward video: UPDATE bersyarat + cek changes).
       const upd = await t.run('UPDATE ad_tokens SET used_at = ? WHERE token = ? AND used_at IS NULL', [now, token]);
       if (!upd.changes) throw Object.assign(new Error('Token sudah dipakai.'), { status: 400 });
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [BANNER_REWARD_GOLD, req.citizen.id]);
       await t.run("INSERT INTO ad_rewards (citizen_id, gold, granted_at, kind) VALUES (?,?,?,'banner')", [req.citizen.id, BANNER_REWARD_GOLD, now]);
-      return { gold: BANNER_REWARD_GOLD, remainingToday: BANNER_DAILY_CAP - Number(today?.n || 0) - 1 };
+      return { gold: BANNER_REWARD_GOLD };
     });
-    res.json({ ok: true, reward: { gold: result.gold }, remainingToday: result.remainingToday });
+    res.json({ ok: true, reward: { gold: result.gold } });
   }));
 
   // ---------- LINK SHARE HARIAN (v4.6.0, perintah pemilik 28 Nov 2026) ----------

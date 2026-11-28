@@ -1,5 +1,6 @@
 // Parlementer — tes DOM menu "Nonton Iklan" berhadiah (AdinPlay, v4.4.0)
-// + banner AdSense berhadiah (v5.3.0).
+// + banner berhadiah (v5.3.0 AdSense; v6.0.7 Monetag In-Page Push)
+// + hadiah banner TANPA batas harian (29 Nov 2026, perintah pemilik).
 // Membuktikan (di jsdom + server sungguhan, property ID KOSONG —
 // server di-boot TANPA ADINPLAY_PROPERTY_ID):
 //   (1) menu "🎬 Nonton Iklan" ada di drawer (grup EKONOMI) + mengarah ke
@@ -10,20 +11,32 @@
 //   (4) TIDAK ada skrip AdinPlay yang dimuat saat ID kosong;
 //   (5) POST /api/ads/start ditolak 503 saat iklan belum aktif;
 //   (6) /api/me melaporkan ads.enabled=false + rewardGold 30;
-//   (7) VERSI: /api/world melaporkan 6.0.7;
-//   (8) Banner (slot kosong): /api/me melaporkan banner.enabled=false +
-//       rewardGold 15 + dailyCap 10 + viewMs 10000; halaman #/ads
-//       menampilkan panel banner + placeholder "belum tersedia" + TIDAK
-//       ada tombol klaim; POST /api/ads/banner/start ditolak 503;
-//   (9) Banner (slot terisi, server kedua): <ins class="adsbygoogle">
-//       ter-render dengan data-ad-client + data-ad-slot yang benar;
-//       tombol klaim ada tapi DISABLED (iklan tidak terisi di jsdom —
-//       tidak ada hadiah tanpa banner yang benar-benar tampil);
-//       POST /api/ads/banner/start memberi token 64 hex + remainingToday 10.
+//   (7) VERSI: /api/world melaporkan 6.0.8;
+//   (8) Banner Monetag (zona In-Page Push 12375708, tag site-wide):
+//       /api/me melaporkan banner.enabled=true + provider=monetag +
+//       monetagZone=12375708 + rewardGold 15 + viewMs 10000 + TANPA
+//       dailyCap; POST /api/ads/banner/start memberi token 64 hex
+//       (tanpa remainingToday); halaman #/ads menampilkan panel Monetag
+//       ("tanpa batas") + tombol klaim DISABLED (tidak ada iklan yang
+//       tampil) + TIDAK ada <ins> AdSense; route #/ads TIDAK menyuntik
+//       tag Monetag baru (tag site-wide di <head> sudah cukup);
+//   (9) Banner (slot AdSense terisi, server kedua): <ins class="adsbygoogle">
+//       ter-render dengan data-ad-client + data-ad-slot yang benar +
+//       provider=adsense; tombol klaim ada tapi DISABLED (iklan tidak
+//       terisi di jsdom — tidak ada hadiah tanpa banner yang benar-benar
+//       tampil); POST /api/ads/banner/start memberi token 64 hex
+//       (tanpa remainingToday);
+//  (10) Banner Monetag, alur lengkap dengan iklan MOCK (tag asli di-strip
+//       dari DOM tes — tag sungguhan butuh jaringan + lelang live, jadi
+//       deteksi diuji dengan elemen iklan tiruan): timer TIDAK jalan bila
+//       tidak ada iklan; begitu elemen iklan Monetag tampil, hitung mundur
+//       10 detik jalan lalu tombol klaim AKTIF dan klik memberi +15 emas
+//       (tanpa batas harian); kartu struktural tanpa penanda Monetag
+//       (fixed, tautan eksternal + gambar) juga terdeteksi.
 // Alur berhadiah lengkap video (start → reward +30, single-use,
 // kedaluwarsa, jeda minimum, tanpa cap) diuji di test/e2e.js [30] dengan
 // server yang di-boot memakai ADINPLAY_PROPERTY_ID test; alur banner
-// (+15, lihat 10 detik, cap 10/hari, kind token) di test/e2e.js [37]
+// (+15, lihat 10 detik, TANPA cap harian, kind token) di test/e2e.js [37]
 // dengan server yang di-boot memakai ADSENSE_BANNER_SLOT test.
 // Jalankan: node test/ads-dom.js  (atau: npm run test:ads)
 import { spawn } from 'node:child_process';
@@ -35,7 +48,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3471;
 const DB_PATH = '/tmp/parlementer-ads-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.7';
+const EXPECTED_VERSION = '6.0.8';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -66,8 +79,14 @@ async function api(jar, path, body) {
 
 async function bootDom(url, jarFetchFn, base) {
   const html = await (await fetch(base + '/')).text();
+  // Tag Monetag asli di-strip dari DOM tes: tag sungguhan memuat skrip
+  // dari jaringan + butuh lelang live untuk menampilkan iklan — tidak
+  // deterministik di jsdom. Deteksi diuji dengan elemen iklan tiruan
+  // (lihat (10)); keberadaan tag site-wide dicek dari HTML mentah.
   const htmlNoFonts = html.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/g, '')
-    .replace(/<link[^>]*fonts\.gstatic\.com[^>]*>/g, '');
+    .replace(/<link[^>]*fonts\.gstatic\.com[^>]*>/g, '')
+    .replace(/<script[^>]*src="[^"]*(?:quge5\.com|5gvci\.com)[^"]*"[^>]*>\s*<\/script>/g, '')
+    .replace(/<script>(?:(?!<\/script>)[\s\S])*?dataset\.zone[\s\S]*?<\/script>/g, '');
   const dom = new JSDOM(htmlNoFonts, {
     url,
     resources: 'usable',
@@ -102,7 +121,18 @@ async function main() {
 
     // (7) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.7', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.8', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    // CSP (v6.0.7): tanpa host Monetag di script-src/connect-src, tag
+    // ditolak browser sungguhan dan iklan tidak pernah tampil — jsdom
+    // tidak menegakkan CSP, jadi cek header di sini; verifikasi visual
+    // akhir tetap di browser sungguhan setelah live.
+    const csp = (await fetch(BASE + '/')).headers.get('content-security-policy') || '';
+    check('CSP script-src memuat keempat host Monetag',
+      ['https://nap5k.com', 'https://quge5.com', 'https://al5sm.com', 'https://5gvci.com'].every((h) => csp.includes(`script-src 'self'`) && csp.split('script-src')[1].split(';')[0].includes(h)),
+      csp.slice(0, 200));
+    check('CSP connect-src memuat keempat host Monetag',
+      ['https://nap5k.com', 'https://quge5.com', 'https://al5sm.com', 'https://5gvci.com'].every((h) => csp.split('connect-src')[1].split(';')[0].includes(h)),
+      csp.slice(0, 200));
 
     const jar = makeJar(BASE);
     const r = await api(jar, '/api/auth/register', { email: 'domAds@test.local', password: 'rahasia123', username: 'warga_ads' });
@@ -114,12 +144,15 @@ async function main() {
     check('/api/me: ads.rewardGold=30', me.data.ads?.rewardGold === 30, `rewardGold=${me.data.ads?.rewardGold}`);
     check('/api/me: ads.propertyId kosong', me.data.ads?.propertyId === '', `propertyId=${me.data.ads?.propertyId}`);
 
-    // (8) Banner: slot kosong → tidak aktif, tapi angka hadiah/cap tampil.
+    // (8) Banner Monetag: slot AdSense kosong tapi zona Monetag terisi →
+    // banner AKTIF via provider monetag, TANPA dailyCap (cap dihapus).
     const bn = me.data.ads?.banner || {};
-    check('/api/me: ads.banner.enabled=false saat slot kosong', bn.enabled === false, JSON.stringify(bn));
-    check('/api/me: ads.banner.slot kosong', bn.slot === '', `slot=${bn.slot}`);
+    check('/api/me: ads.banner.enabled=true (Monetag)', bn.enabled === true, JSON.stringify(bn));
+    check('/api/me: ads.banner.provider=monetag', bn.provider === 'monetag', `provider=${bn.provider}`);
+    check('/api/me: ads.banner.monetagZone=12375708', bn.monetagZone === '12375708', `zone=${bn.monetagZone}`);
+    check('/api/me: ads.banner.slot kosong (AdSense)', bn.slot === '', `slot=${bn.slot}`);
     check('/api/me: ads.banner.rewardGold=15', bn.rewardGold === 15, `rewardGold=${bn.rewardGold}`);
-    check('/api/me: ads.banner.dailyCap=10', bn.dailyCap === 10, `dailyCap=${bn.dailyCap}`);
+    check('/api/me: ads.banner.dailyCap TIDAK ADA (cap dihapus)', bn.dailyCap === undefined, `dailyCap=${bn.dailyCap}`);
     check('/api/me: ads.banner.viewMs=10000', bn.viewMs === 10000, `viewMs=${bn.viewMs}`);
 
     // (5) /api/ads/start ditolak saat iklan belum aktif.
@@ -128,9 +161,12 @@ async function main() {
     const rw = await api(jar, '/api/ads/reward', { token: 'token-palsu' });
     check('POST /api/ads/reward token palsu ditolak 400', rw.status === 400, `status=${rw.status}`);
 
-    // (8) Banner: /start ditolak 503 saat slot kosong; reward palsu 400.
+    // (8) Banner Monetag: /start memberi token (tanpa remainingToday);
+    // reward token palsu tetap 400.
     const bst = await api(jar, '/api/ads/banner/start', {});
-    check('POST /api/ads/banner/start ditolak 503 saat slot kosong', bst.status === 503, `status=${bst.status} ${bst.data.error || ''}`);
+    check('POST /api/ads/banner/start (Monetag): token 64 hex, tanpa remainingToday',
+      bst.status === 200 && typeof bst.data.token === 'string' && bst.data.token.length === 64 && bst.data.remainingToday === undefined,
+      `status=${bst.status} remaining=${bst.data.remainingToday}`);
     const brw = await api(jar, '/api/ads/banner/reward', { token: 'token-palsu' });
     check('POST /api/ads/banner/reward token palsu ditolak 400', brw.status === 400, `status=${brw.status}`);
 
@@ -162,13 +198,59 @@ async function main() {
     check('Halaman #/ads menyebut hadiah +30 emas', pageText(dom).includes('+30 emas'), pageText(dom).slice(0, 200));
     check('Halaman #/ads TIDAK memuat skrip AdinPlay', !document.querySelector('script[src*="adinplay"]'));
 
-    // (8) Banner di #/ads saat slot kosong: panel + placeholder, tanpa klaim.
+    // (8) Banner Monetag di #/ads: panel Monetag + tanpa batas + klaim
+    // DISABLED selama tidak ada iklan; TIDAK ada <ins> AdSense.
     check('Halaman #/ads menampilkan panel banner "LIHAT BANNER IKLAN"', pageText(dom).includes('LIHAT BANNER IKLAN'), pageText(dom).slice(0, 300));
     check('Halaman #/ads menyebut hadiah banner +15 emas', pageText(dom).includes('+15 emas'), pageText(dom).slice(0, 300));
-    check('Halaman #/ads menyebut batas harian banner 10×/hari', pageText(dom).includes('10×/hari'), pageText(dom).slice(0, 300));
-    check('Banner slot kosong: placeholder "belum tersedia"', pageText(dom).includes('belum tersedia'), pageText(dom).slice(0, 300));
-    check('Banner slot kosong: TIDAK ada tombol klaim', !document.querySelector('#btn-claim-banner'));
-    check('Banner slot kosong: TIDAK ada <ins> unit iklan (data-ad-slot)', !document.querySelector('ins.adsbygoogle[data-ad-slot]'));
+    check('Halaman #/ads menyebut banner Monetag', pageText(dom).includes('Monetag'), pageText(dom).slice(0, 300));
+    check('Halaman #/ads menyebut hadiah banner tanpa batas harian', pageText(dom).includes('tanpa batas harian'), pageText(dom).slice(0, 300));
+    check('Banner Monetag: TIDAK ada placeholder "belum tersedia"', !pageText(dom).includes('belum tersedia'), pageText(dom).slice(0, 300));
+    check('Banner Monetag: TIDAK ada <ins> unit iklan (data-ad-slot)', !document.querySelector('ins.adsbygoogle[data-ad-slot]'));
+    const claimBtn0 = document.querySelector('#btn-claim-banner');
+    check('Banner Monetag: tombol klaim ADA tapi DISABLED (tidak ada iklan)', !!claimBtn0 && claimBtn0.disabled === true);
+    check('Banner Monetag: status menunggu iklan', (document.querySelector('#banner-status')?.textContent || '').includes('Menunggu iklan Monetag'), document.querySelector('#banner-status')?.textContent);
+    // Tag site-wide dicek dari FILE public/index.html di disk — HTML yang
+    // disajikan server mode tes (SQLite) sengaja di-strip dari <script>
+    // Monetag supaya jsdom tidak crash (src/app.js, commit f095f8c);
+    // test/no-ads-in-test-mode.js menjaga strip itu.
+    const indexOnDisk = fs.readFileSync(`${ROOT}public/index.html`, 'utf8');
+    check('File public/index.html memuat tag Monetag site-wide (nap5k zona 12375708)',
+      indexOnDisk.includes('nap5k.com/tag.min.js') && indexOnDisk.includes("dataset.zone='12375708'"));
+    const rawHtml = await (await fetch(BASE + '/')).text();
+    check('HTML yang disajikan mode tes TIDAK memuat <script> Monetag (di-strip)',
+      !rawHtml.includes('nap5k.com') && !rawHtml.includes('quge5.com') && !rawHtml.includes('al5sm.com') && !rawHtml.includes('5gvci.com'));
+    check('Route #/ads TIDAK menyuntik <script> Monetag baru',
+      document.querySelectorAll('script[src*="nap5k.com"], script[src*="quge5.com"]').length === 0);
+
+    // (10) Alur lengkap dengan iklan MOCK (penanda eksplisit).
+    const goldBefore = (await api(jar, '/api/me')).data.citizen?.gold;
+    const mockAd = document.createElement('div');
+    mockAd.className = 'monetag-inpage-push';
+    mockAd.setAttribute('style', 'position:fixed;bottom:10px;right:10px;');
+    mockAd.innerHTML = '<a href="https://example.com/iklan"><img src="https://example.com/i.png" alt="">Promo mock</a>';
+    document.body.appendChild(mockAd);
+    await sleep(13000);
+    const claimBtn = document.querySelector('#btn-claim-banner');
+    check('Iklan mock tampil: tombol klaim AKTIF setelah 10 detik', claimBtn?.disabled === false);
+    check('Iklan mock tampil: status menyebut klaim', (document.querySelector('#banner-status')?.textContent || '').includes('klaim'), document.querySelector('#banner-status')?.textContent);
+    claimBtn?.click();
+    await sleep(1500);
+    const goldAfter = (await api(jar, '/api/me')).data.citizen?.gold;
+    check('Klik klaim banner Monetag: +15 emas', goldAfter === goldBefore + 15, `${goldBefore}→${goldAfter}`);
+
+    // Kartu struktural tanpa penanda Monetag (fixed + tautan eksternal +
+    // gambar) juga terdeteksi — tapi tombol TIDAK diklik (jeda minimum
+    // 30 detik antar grant baru saja terpakai oleh klaim pertama).
+    mockAd.remove();
+    await sleep(500);
+    const mockCard = document.createElement('div');
+    mockCard.setAttribute('style', 'position:fixed;bottom:10px;left:10px;');
+    mockCard.innerHTML = '<a href="https://example.com/promo"><img src="https://example.com/p.png" alt="">Promo struktural</a>';
+    document.body.appendChild(mockCard);
+    await sleep(13000);
+    const claimBtn2 = document.querySelector('#btn-claim-banner');
+    check('Kartu struktural terdeteksi: tombol klaim AKTIF setelah 10 detik', claimBtn2?.disabled === false);
+    mockCard.remove();
     // Catatan: pustaka adsbygoogle sendiri menyuntik <ins> tersembunyi
     // (data-ad-hi, display:none) di semua halaman — itu BUKAN unit iklan
     // kita, jadi ceknya memakai [data-ad-slot], bukan .adsbygoogle saja.
@@ -205,10 +287,12 @@ async function main() {
     const me2 = await api(jar2, '/api/me');
     const bn2 = me2.data.ads?.banner || {};
     check('/api/me (server slot): banner.enabled=true', bn2.enabled === true, JSON.stringify(bn2));
+    check('/api/me (server slot): banner.provider=adsense (AdSense didahulukan)', bn2.provider === 'adsense', `provider=${bn2.provider}`);
+    check('/api/me (server slot): banner.monetagZone=12375708', bn2.monetagZone === '12375708', `zone=${bn2.monetagZone}`);
     check('/api/me (server slot): banner.slot=1234567890', bn2.slot === '1234567890', `slot=${bn2.slot}`);
     const st2 = await api(jar2, '/api/ads/banner/start', {});
-    check('POST /api/ads/banner/start (slot terisi): token 64 hex + remainingToday 10',
-      st2.status === 200 && typeof st2.data.token === 'string' && st2.data.token.length === 64 && st2.data.remainingToday === 10,
+    check('POST /api/ads/banner/start (slot terisi): token 64 hex, tanpa remainingToday',
+      st2.status === 200 && typeof st2.data.token === 'string' && st2.data.token.length === 64 && st2.data.remainingToday === undefined,
       `status=${st2.status} remaining=${st2.data.remainingToday}`);
 
     dom = await bootDom(BASE2 + '/#/ads', jar2, BASE2);

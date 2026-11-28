@@ -1,7 +1,7 @@
 // Parlementer — tes endpoint kesehatan API (v6.0.5, inovasi backend Lane 1).
 // Memverifikasi GET /api/health di src/api-core.js:
 //   [1] menjawab 200 tanpa login (tanpa cookie/sesi) — endpoint publik;
-//   [2] isi: { ok: true, version: '6.0.7', uptimeSeconds: bilangan ≥ 0,
+//   [2] isi: { ok: true, version: '6.0.8', uptimeSeconds: bilangan ≥ 0,
 //       db: 'ok' } — version sama dengan /api/world;
 //   [3] TIDAK membocorkan data pemain/secret: hanya 4 kunci itu;
 //   [4] idempotent: panggilan berulang tetap 200 + ok true;
@@ -23,7 +23,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-health.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.7';
+const EXPECTED_VERSION = '6.0.8';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

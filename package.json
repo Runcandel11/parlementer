@@ -6,7 +6,7 @@
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.1"
   },
-  "description": "Parlementer \u2014 simulasi geopolitik online multiplayer (standalone, siap deploy ke hosting gratis)",
+  "description": "Parlementer — simulasi geopolitik online multiplayer (standalone, siap deploy ke hosting gratis)",
   "devDependencies": {
     "jsdom": "^31.0.1",
     "pg-mem": "^2.8.1"
@@ -69,7 +69,8 @@
     "test:gold-delta": "node test/gold-delta-dom.js",
     "test:parliament-bootstrap": "node test/parliament-bootstrap-dom.js",
     "test:remember-login": "node test/remember-login-dom.js",
-    "test:issues": "node test/issues-dom.js"
+    "test:issues": "node test/issues-dom.js",
+    "test:no-ads": "node test/no-ads-in-test-mode.js"
   },
   "type": "module",
   "version": "1.0.0"

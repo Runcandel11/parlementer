@@ -3908,16 +3908,16 @@ async function main() {
   r = await tutAnon.post('/api/tutorial/done', {});
   check('POST /api/tutorial/done tanpa login: 401', r.status === 401, `status=${r.status}`);
 
-  console.log('\n[37] v5.3.0 — Banner iklan AdSense berhadiah (+15, maks 10/hari, lihat 10 detik)');
+  console.log('\n[37] v5.3.0 — Banner iklan berhadiah (+15, tanpa batas harian, lihat 10 detik)');
   // Server e2e di-boot dengan ADSENSE_BANNER_SLOT test (lihat startServer).
   r = await A.get('/api/me');
   const bannerMe = r.data.ads?.banner || {};
-  check('Banner aktif di /api/me (enabled + slot + hadiah 15 + cap 10 + view 10 dtk)',
-    bannerMe.enabled === true && bannerMe.slot === 'e2e-test-banner-slot' && bannerMe.rewardGold === 15 && bannerMe.dailyCap === 10 && bannerMe.viewMs === 10000, JSON.stringify(bannerMe));
+  check('Banner aktif di /api/me (enabled + slot + hadiah 15 + provider adsense + zona Monetag + view 10 dtk)',
+    bannerMe.enabled === true && bannerMe.slot === 'e2e-test-banner-slot' && bannerMe.rewardGold === 15 && bannerMe.provider === 'adsense' && bannerMe.monetagZone === '12375708' && bannerMe.viewMs === 10000 && bannerMe.dailyCap === undefined, JSON.stringify(bannerMe));
   const goldB0 = r.data.citizen.gold;
   r = await A.post('/api/ads/banner/start');
-  check('POST /api/ads/banner/start memberi token 64 hex + remainingToday 10',
-    r.status === 200 && typeof r.data.token === 'string' && r.data.token.length === 64 && r.data.remainingToday === 10,
+  check('POST /api/ads/banner/start memberi token 64 hex (tanpa remainingToday — cap dihapus)',
+    r.status === 200 && typeof r.data.token === 'string' && r.data.token.length === 64 && r.data.remainingToday === undefined,
     `status=${r.status} remaining=${r.data.remainingToday}`);
   const btok1 = r.data.token;
   // Klaim langsung (belum 10 detik terlihat) ditolak.
@@ -3932,8 +3932,8 @@ async function main() {
     dbB.close();
   }
   r = await A.post('/api/ads/banner/reward', { token: btok1 });
-  check('Klaim banner setelah 10 detik: +15 emas, sisa 9× hari ini',
-    r.status === 200 && r.data.reward?.gold === 15 && r.data.remainingToday === 9, `status=${r.status} ${r.data.error || ''}`);
+  check('Klaim banner setelah 10 detik: +15 emas, tanpa batas harian',
+    r.status === 200 && r.data.reward?.gold === 15 && r.data.remainingToday === undefined, `status=${r.status} ${r.data.error || ''}`);
   r = await A.get('/api/me');
   check('Saldo emas naik 15 (banner)', r.data.citizen.gold === goldB0 + 15, `${goldB0}→${r.data.citizen.gold}`);
   // Token dipakai 2× ditolak.
@@ -3948,13 +3948,14 @@ async function main() {
   const btok2 = r.data.token;
   r = await A.post('/api/ads/reward', { token: btok2 });
   check('Token banner di endpoint video ditolak', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
-  // Batas harian: grant ke-2..ke-10 berhasil, ke-11 ditolak (jeda 30 detik
-  // dilewati dengan memundurkan granted_at; waktu lihat dilewati dengan
-  // memundurkan expires_at token 11 detik).
+  // TANPA batas harian (29 Nov 2026, perintah pemilik): grant ke-2..ke-11
+  // semuanya berhasil — yang dulu dibatasi 10×/hari kini tanpa batas
+  // (jeda 30 detik dilewati dengan memundurkan granted_at; waktu lihat
+  // dilewati dengan memundurkan expires_at token 11 detik).
   {
     const dbB = new DatabaseSync(DB_PATH);
     let okCount = 0;
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       const st = await A.post('/api/ads/banner/start');
       dbB.prepare('UPDATE ad_rewards SET granted_at = ? WHERE citizen_id = ?').run(Date.now() - 60000, adsId);
       dbB.prepare('UPDATE ad_tokens SET expires_at = expires_at - 11000 WHERE token = ?').run(st.data.token);
@@ -3962,15 +3963,9 @@ async function main() {
       if (rw.status === 200 && rw.data.reward?.gold === 15) okCount++;
       else { check(`Grant banner #${i + 2} berhasil`, false, `status=${rw.status} ${rw.data.error || ''}`); break; }
     }
-    check('Grant banner ke-2 sampai ke-10 berhasil (cap 10/hari)', okCount === 9, `berhasil ${okCount}/9`);
-    // Grant ke-11 (di luar cap) ditolak meski jeda + waktu lihat dilewati.
-    const st11 = await A.post('/api/ads/banner/start');
-    dbB.prepare('UPDATE ad_rewards SET granted_at = ? WHERE citizen_id = ?').run(Date.now() - 60000, adsId);
-    dbB.prepare('UPDATE ad_tokens SET expires_at = expires_at - 11000 WHERE token = ?').run(st11.data.token);
-    const rw11 = await A.post('/api/ads/banner/reward', { token: st11.data.token });
-    check('Grant banner ke-11 ditolak (batas harian 10×/hari)', rw11.status === 400, `status=${rw11.status} ${rw11.data.error || ''}`);
+    check('Grant banner ke-2 sampai ke-11 berhasil (tanpa batas harian)', okCount === 10, `berhasil ${okCount}/10`);
     const nB = dbB.prepare("SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = 'banner'").get(adsId);
-    check('Tabel audit mencatat 10 grant banner (kind=banner)', Number(nB.n) === 10, `n=${nB.n}`);
+    check('Tabel audit mencatat 11 grant banner (kind=banner)', Number(nB.n) === 11, `n=${nB.n}`);
     const nV = dbB.prepare("SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = 'video'").get(adsId);
     check('Grant video tetap tercatat kind=video (7 baris dari [30])', Number(nV.n) === 7, `n=${nV.n}`);
     dbB.close();
@@ -5462,7 +5457,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.7', r.version === '6.0.7', `version=${r.version}`);
+  check('Versi dunia 6.0.8', r.version === '6.0.8', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);

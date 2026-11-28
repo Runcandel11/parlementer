@@ -125,7 +125,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 | UU yang tersedia | `LAW_KINDS` (`game.js`) | usul UU, `lawEffectText`, tick |
 | Harga pasar acuan | `COMMODITIES` + `checkPriceBand` (`game.js`) | pasar lokal/global, chart |
 | Hadiah klik share link | `SHARE_GOLD_PER_CLICK` = 10, `SHARE_MAX_GOLD_PER_DAY` = 200, `SHARE_MAX_CLICKS_PER_DAY` = 20 (`game.js`) | klik `/s/:code`, GET `/api/share`, GET `/api/admin/share`, tes |
-| Hadiah banner AdSense | `BANNER_REWARD_GOLD` = 15, `BANNER_DAILY_CAP` = 10/hari, `BANNER_VIEW_MS` = 10 detik, `ADSENSE_BANNER_SLOT` (env, `game.js`) | POST `/api/ads/banner/start` + `/reward`, halaman #/ads, tes e2e [37] + ads-dom |
+| Hadiah banner | `BANNER_REWARD_GOLD` = 15, TANPA batas harian (cap 10/hari dihapus 29 Nov 2026), `BANNER_VIEW_MS` = 10 detik, `ADSENSE_BANNER_SLOT` (env) ATAU `MONETAG_BANNER_ZONE` = '12375708' (In-Page Push "Excited tag", `game.js`) | POST `/api/ads/banner/start` + `/reward`, halaman #/ads, tes e2e [37] + ads-dom |
 | Upah perusahaan maks | TIDAK ADA batas tetap (v5.0.0) — gaji maksimal = USD yang sedang dipegang pemilik perusahaan; gaji dipotong dari pemilik saat shift; bila pemilik tak mampu bayar, shift gagal (`performShift`, `api-core.js`) | POST `/api/companies/:id/job`, PATCH `/api/jobs/:id`, POST `/api/jobs/shift`, UI edit upah + panel CARA KERJA |
 | Shift maks per tekan | `SHIFT_MAX_PER_CALL` = 10 (`game.js`) | POST `/api/jobs/shift` (multi-shift) |
 | Pesan error HEIC | `HEIC_ERROR_MESSAGE` (`util.js`) + `IMAGE_ERROR_HEIC` (`app.js`) — jaga selaras | endpoint foto profil/perusahaan, klien `isHeicFile` |
@@ -237,24 +237,62 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   AdSense: script verifikasi `ca-pub-2013457230013617` di `<head>`
   (public/index.html) + `public/ads.txt` (satu baris, `google.com,
   pub-2013457230013617, DIRECT, f08c47fec0942fa0`) — dicek landing-glass-dom.
-- **Banner iklan AdSense berhadiah v5.3.0 (28 Nov 2026, perintah pemilik):**
+- **Banner iklan berhadiah v5.3.0 (28 Nov 2026, perintah pemilik) — AdSense;
+  v6.0.7 Monetag In-Page Push; TANPA batas harian sejak 29 Nov 2026
+  (perintah pemilik "max nya dihilangkan"):**
   opsi "Lihat Banner Iklan" di halaman #/ads, +15 emas per tampilan
-  (setengah dari video), maks 10×/hari (= 150 emas/hari). Token flow
+  (setengah dari video), TANPA batas harian. Token flow
   meniru video (`POST /api/ads/banner/start` → `/reward`, token acak
   256-bit, 5 menit, satu kali pakai) dengan kolom `kind` di `ad_tokens` +
   `ad_rewards` (skema 26, default 'video') — token banner TIDAK bisa
   ditukar hadiah video dan sebaliknya (dicek `kind` di kedua handler;
   tanpa ini token banner yang mudah didapat bisa ditukar +30 video).
-  Hadiah HANYA untuk MELIHAT: klien hanya minta token bila slot terisi
-  iklan (`data-ad-status="filled"`) dan tombol klaim aktif setelah banner
-  terlihat 10 detik (ditegakkan server dari waktu terbit token +
-  `BANNER_VIEW_MS`); klik iklan tidak pernah dilacak/diberi hadiah
-  (mitigasi kebijakan Google incentivized traffic). Slot unit iklan
-  (`ADSENSE_BANNER_SLOT`, env) BELUM ADA saat rilis — JANGAN mengarang
-  ID; tanpa slot, halaman menampilkan placeholder jujur dan `/start`
-  menolak 503 (pola yang sama dengan video saat property ID kosong).
-  Banner kosong (situs belum disetujui Google) = tidak ada token/hadiah;
-  itu keadaan yang diharapkan, bukan bug.
+  Hadiah HANYA untuk MELIHAT: klien hanya minta token bila banner
+  benar-benar tampil dan tombol klaim aktif setelah banner terlihat
+  10 detik (ditegakkan server dari waktu terbit token +
+  `BANNER_VIEW_MS`); klik iklan tidak pernah dilacak/diberi hadiah.
+  Provider banner: AdSense bila `ADSENSE_BANNER_SLOT` (env) terisi,
+  kalau tidak Monetag In-Page Push bila `MONETAG_BANNER_ZONE` =
+  '12375708' ("Excited tag") terisi — `/api/me` mengirim
+  `banner.provider` ('adsense'/'monetag') + `monetagZone`; AdSense
+  didahulukan bila keduanya ada. Slot AdSense (`ADSENSE_BANNER_SLOT`,
+  env) BELUM ADA — JANGAN mengarang ID; tanpa provider apa pun,
+  halaman menampilkan placeholder jujur dan `/start` menolak 503
+  (pola yang sama dengan video saat property ID kosong).
+  Monetag: tag zona SUDAH site-wide di `<head>` (commit 196dc73) — klien
+  TIDAK memuat tag baru, hanya mendeteksi elemen iklan In-Page Push yang
+  tampil (`viewMonetagBannerAd`, `public/js/app.js`). PENTING: CSP di
+  `src/app.js` HARUS memuat keempat host Monetag (nap5k.com, quge5.com,
+  al5sm.com, 5gvci.com) di `script-src` + `connect-src` — sebelum v6.0.7
+  CSP hanya mengizinkan 'self' + api.adinplay.com sehingga tag Monetag
+  DITOLAK browser sungguhan dan iklan tidak pernah tampil (temuan
+  29 Nov 2026, kemungkinan penyebab cek visual 03:25 kosong);
+  `img-src`/`media-src`/`frame-src` sudah `https:` jadi tidak diubah.
+  jsdom tidak menegakkan CSP — header dicek di ads-dom, verifikasi
+  visual akhir WAJIB di browser sungguhan setelah live.
+  Monetag (atribut/kelas/id `monetag`, iframe dari host tag) + cadangan
+  struktural (kartu `position:fixed` anak langsung `<body>` berisi tautan
+  eksternal + gambar/teks — UI game sendiri tidak pernah memenuhi semua
+  syarat ini). In-Page Push TIDAK BISA dipaksa masuk ke `<div>`
+  `#ad-banner-slot` — iklan melayang sebagai kartu notifikasi di pojok
+  layar; kotak slot hanya berisi penjelasan + status. Timer 10 detik
+  hanya jalan selama elemen iklan terlihat; bila iklan ditutup di tengah
+  hitungan, timer batal dan pengamatan ulang dimulai (token lama tidak
+  dipakai) — reset terjadi sinkron saat observer melihat iklan lama
+  hilang (bukan menunggu tick 1 detik) supaya iklan baru yang muncul
+  bersamaan tidak terlewat; scan awal saat halaman dibuka juga memakai
+  cadangan struktural (kartu bisa sudah tampil sebelum #/ads dibuka).
+  Observer SELALU dipasang sebelum scan awal — bila scan menemukan
+  iklan lalu iklan itu ditutup, iklan pengganti tetap terdeteksi.
+  Bila tidak ada iklan dalam 30 detik, tampil pesan + tombol
+  COBA LAGI. Sisa risiko: deteksi bersifat heuristik — bila Monetag
+  mengubah markup-nya, penanda eksplisit bisa luput (hanya cadangan
+  struktural yang menangkap); WAJIB verifikasi di browser sungguhan
+  setelah live. Cap harian lama (`BANNER_DAILY_CAP` = 10) DIHAPUS
+  29 Nov 2026 — jeda minimum antar grant 30 detik (`AD_MIN_INTERVAL_MS`)
+  tetap berlaku sebagai anti-skrip.
+  Banner AdSense kosong (situs belum disetujui Google) = tidak ada
+  token/hadiah; itu keadaan yang diharapkan, bukan bug.
 - **Conversion tracking Google Ads v5.3.0 (28 Nov 2026, perintah pemilik):**
   Google tag (gtag.js, AW-18546219743) + event conversion "Tayangan
   halaman" (`send_to: AW-18546219743/_HfVCK6Mg8EdEN-1w4tF`) di `<head>`
@@ -906,7 +944,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   klaim Babak III +25 emas, 2× ditolak) + pg-verify [33] (migrasi 31→32:
   lv11+lv5 di-backfill, lv4+lv1 tidak, lv7 yang sudah ditandai tidak
   didobel, penanda + ringkasan JSON, idempotensi).
-- **Onboarding & UI mobile v6.0.0 (29 Nov 2026, Squad F — client-only, tanpa migrasi skema):** label Kronik 'shift' kini jujur ("Kerjakan satu shift penuh (100 energi)", karena hanya shift penuh yang menandai kunci — lihat audit di atas); `TASK_HINTS` lengkap untuk Babak II–V (sebelumnya hanya Babak I), kartu KRONIKMU dashboard + halaman Kronik mengikuti babak aktif (bukan selalu Babak I), dan `doShift()` menjelaskan di toast bila shift di bawah 100 energi kenapa tugas tidak centang. Checklist MULAI DI SINI diperbaiki: "KERJAKAN SEMUA ENERGI" (bukan "SATU GILIRAN"), langkah makan roti menunjuk inventaris starter (3 roti) bukan menyuruh beli, langkah partai menjelaskan status lamaran `pending` (menunggu persetujuan ketua/sekretaris — `citizens.party_id` baru di-set saat disetujui, api-civic:873-900). Halaman tak dikenal kini 404 sungguhan (panel + tombol kembali) menggantikan fallback diam-diam ke dashboard; alias eksplisit `#/dash` → dashboard dan `#/region/<id>` → detail wilayah (dua tes lama mengandalkan fallback itu). Label peta: negara tanpa nama ("Belum Dinamai") tidak dilabel + dedupe nama identik. Urutan panel dashboard: shift → misi → kronik → latihan → wilayah → peta → angka → inventaris → konvoi → kredit → iklan → share → komunitas. Thumb-zone: target sentuh ≥44px (CTA shift 52px penuh lebar). Teks menipu diperbaiki: biaya pemberontakan ibu kota 100 emas (dinamis, bukan hardcode 50), placeholder valas 150.000 (di bawah batas 183.000), "Kontrak" → "Riwayat Dagang" (route + API tidak berubah), ikon Negara 🌍 / Kontak 📞 dibedakan dari Parlemen 🏛 / Pesan ✉️, Buku: perang "10–50 energi + 1 senjata".
+- **Onboarding **Onboarding & UI mobile v6.0.0 UI mobile v6.0.8 (29 Nov 2026, Squad F — client-only, tanpa migrasi skema):** label Kronik 'shift' kini jujur ("Kerjakan satu shift penuh (100 energi)", karena hanya shift penuh yang menandai kunci — lihat audit di atas); `TASK_HINTS` lengkap untuk Babak II–V (sebelumnya hanya Babak I), kartu KRONIKMU dashboard + halaman Kronik mengikuti babak aktif (bukan selalu Babak I), dan `doShift()` menjelaskan di toast bila shift di bawah 100 energi kenapa tugas tidak centang. Checklist MULAI DI SINI diperbaiki: "KERJAKAN SEMUA ENERGI" (bukan "SATU GILIRAN"), langkah makan roti menunjuk inventaris starter (3 roti) bukan menyuruh beli, langkah partai menjelaskan status lamaran `pending` (menunggu persetujuan ketua/sekretaris — `citizens.party_id` baru di-set saat disetujui, api-civic:873-900). Halaman tak dikenal kini 404 sungguhan (panel + tombol kembali) menggantikan fallback diam-diam ke dashboard; alias eksplisit `#/dash` → dashboard dan `#/region/<id>` → detail wilayah (dua tes lama mengandalkan fallback itu). Label peta: negara tanpa nama ("Belum Dinamai") tidak dilabel + dedupe nama identik. Urutan panel dashboard: shift → misi → kronik → latihan → wilayah → peta → angka → inventaris → konvoi → kredit → iklan → share → komunitas. Thumb-zone: target sentuh ≥44px (CTA shift 52px penuh lebar). Teks menipu diperbaiki: biaya pemberontakan ibu kota 100 emas (dinamis, bukan hardcode 50), placeholder valas 150.000 (di bawah batas 183.000), "Kontrak" → "Riwayat Dagang" (route + API tidak berubah), ikon Negara 🌍 / Kontak 📞 dibedakan dari Parlemen 🏛 / Pesan ✉️, Buku: perang "10–50 energi + 1 senjata".
 - **Kunci brute-force login v5.7.16 (28 Nov 2026, Lane 14 — Keamanan &
   Anti-Cheat; audit celah):** `POST /api/auth/login` sebelumnya HANYA
   dilindungi batas in-memory 30/menit/IP di `src/app.js` — di serverless

@@ -3,6 +3,7 @@
 //   - mode server biasa:  node server.js   (Render / lokal)
 //   - mode serverless:    api/index.js     (Vercel Serverless Function)
 // Route, middleware, dan aturan main TIDAK berubah di antara keduanya.
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import compression from 'compression';
@@ -68,14 +69,22 @@ export function createApp() {
   // https:), unit VPAID jalan di iframe lintas-origin (frame-src https:),
   // dan piksel pelacak iklan memakai img https:. Ini pelonggaran yang
   // disengaja untuk iklan; skrip tetap hanya dari 'self' + AdinPlay.
+  // DITAMBAH Monetag (v6.0.7, banner In-Page Push): tag site-wide dimuat
+  // dari nap5k.com (zona 12375708), quge5.com (MultiTag 317348),
+  // al5sm.com (OnClick 12375605) dan 5gvci.com (Push 12375573) — TANPA
+  // keempat host ini di script-src, CSP menolak tag dan iklan TIDAK PERNAH
+  // tampil di browser sungguhan (temuan 29 Nov 2026 — kemungkinan penyebab
+  // cek visual 03:25 tidak melihat iklan). connect-src ikut ditambah
+  // (tag boleh beacon/fetch ke host-nya sendiri); img-src/media-src/
+  // frame-src sudah 'https:' sehingga konten iklan tidak perlu ditambah.
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' https://api.adinplay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-      "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://api.adinplay.com; frame-src https:; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+      "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com; frame-src https:; frame-ancestors 'none'",
     );
     if (process.env.NODE_ENV === 'production') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -133,11 +142,37 @@ export function createApp() {
   registerPasswordReset(app);
   registerIssues(app);
 
+  // Mode SQLite (tes + lokal): jangan sajikan skrip iklan eksternal ke jsdom.
+  // Suite DOM memuat index.html lewat jsdom (resources: 'usable',
+  // runScripts: 'dangerously'); tag Monetag (nap5k.com dkk.) melempar
+  // uncaught TypeError di jsdom dan membunuh proses node (exit 1) — CI DOM
+  // shard merah deterministik sejak tag 12375708 masuk master (29 Nov 2026).
+  // Produksi (VPS + Vercel) selalu memakai Postgres (DATABASE_URL terisi)
+  // sehingga tidak pernah kena strip ini; file public/index.html TIDAK
+  // pernah diubah — yang di-strip hanya salinan yang disajikan ke klien.
+  // AdSense/gtag tidak di-strip (tidak crash jsdom). Tes penjaga:
+  // test/no-ads-in-test-mode.js (file tetap berisi tag, sajian tes bersih).
+  const AD_SCRIPT_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com'];
+  const STRIP_AD_SCRIPTS = !process.env.DATABASE_URL;
+  const INDEX_PATH = path.join(__dirname, '..', 'public', 'index.html');
+  function stripAdScripts(html) {
+    if (!STRIP_AD_SCRIPTS) return html;
+    return html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, (m) =>
+      AD_SCRIPT_HOSTS.some((h) => m.includes(h)) ? '' : m);
+  }
+  function sendIndex(req, res) {
+    if (!STRIP_AD_SCRIPTS) return res.sendFile(INDEX_PATH);
+    try {
+      res.type('html').send(stripAdScripts(fs.readFileSync(INDEX_PATH, 'utf8')));
+    } catch { res.sendFile(INDEX_PATH); }
+  }
+
   // Frontend statis + SPA fallback.
+  if (STRIP_AD_SCRIPTS) app.get(['/', '/index.html'], (req, res) => sendIndex(req, res));
   app.use(express.static(path.join(__dirname, '..', 'public')));
   app.get('*', (req, res) => {
     if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Endpoint tidak ditemukan.' });
-    res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
+    sendIndex(req, res);
   });
 
   // Error handler: pesan 500 generik ke klien (detail + stack hanya di log

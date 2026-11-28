@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.7';
+export const VERSION = '6.0.8';
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
 // aktif: menu menampilkan "segera hadir" dan TIDAK ada iklan yang
@@ -124,14 +124,24 @@ export const AD_MIN_INTERVAL_MS = 30 * 1000;
 // dari tag <script> adsbygoogle yang sudah ada di public/index.html.
 // Tes boleh menyuntik lewat env ADSENSE_BANNER_SLOT.
 export const ADSENSE_BANNER_SLOT = process.env.ADSENSE_BANNER_SLOT || '';
+// --- Banner Monetag In-Page Push berhadiah (v6.0.7) ---
+// Zona In-Page Push Monetag "Excited tag" (ID 12375708, situs
+// parlementer.my.id — terverifikasi dashboard Monetag 29 Nov 2026).
+// Tag zona ini SUDAH terpasang site-wide di <head> public/index.html,
+// jadi konstanta ini hanya penanda agar server/klien tahu banner Monetag
+// aktif — ID ini BUKAN rahasia (tampil di sumber halaman). Bila zona
+// diganti, ubah di sini DAN tag di index.html. Banner aktif bila slot
+// AdSense terisi ATAU zona ini terisi; AdSense didahulukan bila keduanya
+// ada (jalur AdSense dipertahankan utuh).
+export const MONETAG_BANNER_ZONE = '12375708';
 // Hadiah per tampilan banner: +15 emas (setengah dari video, perintah
 // pemilik 28 Nov 2026).
 export const BANNER_REWARD_GOLD = 15;
-// Batas harian banner: maks 10 tampilan berhadiah/hari/pemain (= 150
-// emas/hari). Mitigasi kebijakan Google (incentivized traffic): hadiah
-// HANYA untuk MELIHAT banner — jangan pernah memberi hadiah untuk klik
-// iklan, dan jangan melacak klik untuk hadiah.
-export const BANNER_DAILY_CAP = 10;
+// (29 Nov 2026, perintah pemilik "max nya dihilangkan") Batas harian
+// banner DIHAPUS — hadiah +15 emas per tampilan TANPA batas, sama seperti
+// video. Konstanta BANNER_DAILY_CAP (= 10) dihapus; jangan tambahkan cap
+// lagi tanpa perintah pemilik. Jeda minimum antar grant (30 detik,
+// AD_MIN_INTERVAL_MS) tetap berlaku sebagai anti-skrip.
 // Banner harus terlihat di layar minimal 10 detik sebelum hadiah bisa
 // diklaim (ditegakkan server dari waktu terbit token + timer klien).
 export const BANNER_VIEW_MS = 10 * 1000;
