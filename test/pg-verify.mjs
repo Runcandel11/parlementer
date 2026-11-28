@@ -1805,7 +1805,7 @@ async function main() {
   check('push_subscriptions: endpoint UNIK', Number(psUq.rows[0]?.n) >= 1, `n=${psUq.rows[0]?.n}`);
   const loCol = await pool.query("SELECT data_type FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'last_offline_notif_at'");
   check('citizens.last_offline_notif_at ada (BIGINT)', loCol.rows[0]?.data_type === 'bigint', `type=${loCol.rows[0]?.data_type}`);
-  await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999070, 'w34@test.local', 'w34', 'x', 0)`);
+  await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999070, 'w42@test.local', 'w42', 'x', 0)`);
   await pool.query(`INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, total_salary, region_id, home_region_id, created_at) VALUES (999070, 999070, 1, 0, 100, 0, 0, 0, 2, 2, 0)`);
   await pool.query(`INSERT INTO push_subscriptions (citizen_id, endpoint, p256dh, auth, created_at, updated_at) VALUES (999070, 'https://example.test/push/1', 'a', 'b', 0, 0)`);
   const psN = await pool.query('SELECT COUNT(*) AS n FROM push_subscriptions WHERE citizen_id = 999070');
@@ -1813,11 +1813,11 @@ async function main() {
   let dupErr = null;
   try { await pool.query(`INSERT INTO push_subscriptions (citizen_id, endpoint, p256dh, auth, created_at, updated_at) VALUES (999070, 'https://example.test/push/1', 'a', 'b', 0, 0)`); } catch (e) { dupErr = e; }
   check('Endpoint sama ditolak UNIQUE', !!dupErr, dupErr?.code || 'tidak error');
-  // Migrasi ulang idempotent: turunkan versi ke 32 → initDb → skema 33 + data tetap ada.
-  await pool.query("UPDATE db_meta SET value = '32' WHERE key = 'schema_version'");
+  // Migrasi ulang idempotent: turunkan versi ke 41 → initDb → skema 42 + data tetap ada.
+  await pool.query("UPDATE db_meta SET value = '41' WHERE key = 'schema_version'");
   await initDb();
-  const ver34 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 33', ver34.rows[0]?.value === '33', `value=${ver34.rows[0]?.value}`);
+  const ver42 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Versi skema setelah migrasi = 42', ver42.rows[0]?.value === '42', `value=${ver42.rows[0]?.value}`);
   const psN2 = await pool.query('SELECT COUNT(*) AS n FROM push_subscriptions WHERE citizen_id = 999070');
   check('Idempotent: langganan tidak hilang setelah migrasi ulang', Number(psN2.rows[0]?.n) === 1, `n=${psN2.rows[0]?.n}`);
   await pool.query('DELETE FROM push_subscriptions WHERE citizen_id = 999070');
