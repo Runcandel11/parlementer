@@ -4742,9 +4742,14 @@ async function main() {
   // R1 mendirikan negara dulu (dipakai tes kas negara (e) + kursi is_mp (f)).
   // Bila tidak ada wilayah merdeka tersisa di akhir suite, bebaskan satu
   // via DB (setup tes — [47] adalah seksi terakhir sebelum cleanup).
+  // JANGAN bebaskan ibu kota Nusantara: seksi [48] (dan [22]/[22d]/[28])
+  // menaruh warga di ibu kota dan mengasumsikan wilayah itu milik
+  // Nusantara — membebaskannya membuat petisi/vote ditolak 403
+  // ('Pemilu ini bukan dari negaramu'). Terjadi di CI bila ibu kota
+  // adalah wilayah id 1 (spawn acak A jatuh di Kepulauan Riau, ~1/17).
   let free47 = db47.prepare('SELECT id FROM regions WHERE country_id IS NULL ORDER BY id LIMIT 1').get();
   if (!free47) {
-    const anyR = db47.prepare('SELECT id FROM regions ORDER BY id LIMIT 1').get();
+    const anyR = db47.prepare('SELECT id FROM regions WHERE id != ? ORDER BY id LIMIT 1').get(nusantaraCapitalId);
     db47.prepare('UPDATE regions SET country_id = NULL WHERE id = ?').run(anyR.id);
     free47 = anyR;
   }
@@ -4952,6 +4957,11 @@ async function main() {
   console.log('\n[48] v5.7.20 — Hak pilih Level 1 + deteksi IP voting (peringatan -> ban)');
   const db46 = new DatabaseSync(DB_PATH);
   const now46 = Date.now();
+  // Wilayah pemilih: JANGAN percaya variabel ibu kota lama — [47] bisa
+  // membebaskan wilayah bila tidak ada wilayah merdeka tersisa. Ambil
+  // wilayah yang SAAT INI milik Nusantara (fallback ke ibu kota bila
+  // entah kenapa tidak ada).
+  const nusantaraRegion48 = db46.prepare('SELECT id FROM regions WHERE country_id = ? ORDER BY id LIMIT 1').get(nusantaraId)?.id || nusantaraCapitalId;
   // --- (a) Petisi: dua warga Level 1 dari 1 IP mendukung petisi yang sama.
   // Tutup dulu pemilu parlemen aktif Nusantara supaya idx_elections_one_active
   // (1 aktif per negara+tipe) tidak bentrok, lalu buat pemilu 'scheduled' baru.
@@ -4962,11 +4972,11 @@ async function main() {
   r = await P46.post('/api/auth/register', { email: 'p46@test.local', password: 'rahasia123', username: 'warga_p46' });
   check('P46 mendaftar (Level 1)', r.status === 200 && r.data.ok, `status=${r.status}`);
   const p46Id = (await P46.get('/api/me')).data.citizen.id;
-  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraCapitalId, nusantaraCapitalId, p46Id);
+  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraRegion48, nusantaraRegion48, p46Id);
   r = await Q46.post('/api/auth/register', { email: 'q46@test.local', password: 'rahasia123', username: 'warga_q46' });
   check('Q46 mendaftar (Level 1)', r.status === 200 && r.data.ok, `status=${r.status}`);
   const q46Id = (await Q46.get('/api/me')).data.citizen.id;
-  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraCapitalId, nusantaraCapitalId, q46Id);
+  db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraRegion48, nusantaraRegion48, q46Id);
   r = await P46.post(`/api/elections/${elParl46}/petition`, {});
   check('P46 (Level 1) dukung petisi tercatat 1/5', r.status === 200 && r.data.count === 1, `status=${r.status} ${JSON.stringify(r.data)}`);
   r = await Q46.post(`/api/elections/${elParl46}/petition`, {});
@@ -4990,7 +5000,7 @@ async function main() {
     r = await cl.post('/api/auth/register', { email, password: 'rahasia123', username });
     check(`${username} mendaftar (Level 1)`, r.status === 200 && r.data.ok, `status=${r.status}`);
     const cid = (await cl.get('/api/me')).data.citizen.id;
-    db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraCapitalId, nusantaraCapitalId, cid);
+    db46.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(nusantaraRegion48, nusantaraRegion48, cid);
     cl.cid = cid;
   }
   r = await X46.post(`/api/elections/${elPres46}/vote`, { candidate_id: 2 });
