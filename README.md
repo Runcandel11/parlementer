@@ -201,7 +201,7 @@ Alur e2e: daftar → login → klaim (+5 emas/+50 USD/+40 XP) → latih → lama
 kerja ADMIN → shift (**dibayar 44× Besi Mentah**, setara ~48,40 USD; USD tidak
 berubah) → pasar (jual/beli, pajak 2%) → makan → valas (cetak 1 emas = 10 USD)
 
-Hasil terakhir (28 Nov 2026, v5.7.7 "Animasi saldo emas"): **suite terdampak lokal hijau setelah merge master — gold-delta-dom 29/29 lolos (baru), backgrounds-dom 53/53 lolos, e2e 1344/1344 lolos; validasi penuh di GitHub Actions** — saat emas berubah, pill emas di HUD berdenyut (goldBump, scale 1 → 1,12) + chip selisih (+N hijau / -N merah) melayang naik lalu menghilang (±0,95 detik); tanpa count-up angka sungguhan; reduced-motion mematikan chip + denyut. Merge master: konflik ARSITEKTUR (dua seksi), tes + README ambil versi master lalu bump 5.7.7.
+Hasil terakhir (28 Nov 2026, v5.7.10 "Animasi saldo emas"): **suite terdampak lokal hijau setelah merge master — gold-delta-dom 29/29 lolos (baru), backgrounds-dom 53/53 lolos, e2e 1344/1344 lolos; validasi penuh di GitHub Actions** — saat emas berubah, pill emas di HUD berdenyut (goldBump, scale 1 → 1,12) + chip selisih (+N hijau / -N merah) melayang naik lalu menghilang (±0,95 detik); tanpa count-up angka sungguhan; reduced-motion mematikan chip + denyut. Merge master: konflik ARSITEKTUR (dua seksi), tes + README ambil versi master lalu bump 5.7.7.
 di dashboard saat login pertama pemain baru (tutorial_done = 0, tersimpan di server; warga lama
 di-backfill saat migrasi skema 25), tombol Lewati selalu ada, selesai/lewati menutup permanen,
 replay dari Buku Panduan/Pengaturan; pemain baru yang masuk lewat deep link tidak dibajak —

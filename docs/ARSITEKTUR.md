@@ -468,7 +468,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
-- **Animasi saldo emas v5.7.7 (28 Nov 2026, poles Lane 2 — perintah
+- **Animasi saldo emas v5.7.10 (28 Nov 2026, poles Lane 2 — perintah
   pemilik 18:12 WIB "terus poles game"; antrean Lane 2 kosong, batch
   "perusahaan ikut pindah wilayah" masih BRIEF MENYUSUL):** saat emas
   berubah, pill emas di HUD berdenyut (`goldBump`, scale 1 → 1,12) +
