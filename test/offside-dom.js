@@ -21,7 +21,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3472;
 const DB_PATH = '/tmp/parlementer-offside-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.7';
+const EXPECTED_VERSION = '5.7.8';
     // --- Warga Premium (P) + admin untuk grant premium.
     const jarP = makeJar();
     const rp = await api(jarP, '/api/auth/register', { email: 'domOffP@test.local', password: 'rahasia123', username: 'warga_offp' });

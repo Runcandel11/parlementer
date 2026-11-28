@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3467;
 const DB_PATH = '/tmp/parlementer-bottom-nav-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.7';
+const EXPECTED_VERSION = '5.7.8';
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domNav@test.local', password: 'rahasia123', username: 'warga_nav' });
     check('Daftar warga_nav (API)', r.status === 200 && r.data.ok);

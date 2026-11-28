@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3473;
 const DB_PATH = '/tmp/parlementer-topbar-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.7';
+const EXPECTED_VERSION = '5.7.8';
     // --- CSS disajikan + aturan top bar v4.6.1 ada di dalamnya.
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();

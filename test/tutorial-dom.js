@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3475;
 const DB_PATH = '/tmp/parlementer-tutorial-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.7';
+const EXPECTED_VERSION = '5.7.8';
     // --- (1) Warga baru: overlay muncul otomatis saat login pertama.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domTut@test.local', password: 'rahasia123', username: 'warga_tut' });

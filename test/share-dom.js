@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3474;
 const DB_PATH = '/tmp/parlementer-share-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.7';
+const EXPECTED_VERSION = '5.7.8';
     // --- Warga baru, boot dashboard.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domShare@test.local', password: 'rahasia123', username: 'warga_share' });

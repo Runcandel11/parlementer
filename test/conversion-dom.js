@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3473;
 const DB_PATH = '/tmp/parlementer-conversion-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '5.7.7';
+const EXPECTED_VERSION = '5.7.8';
     // (1) Tag Google di HTML statis.
     const html = await (await fetch(BASE + '/')).text();
     check("gtag: script gtag.js AW-18546219743 ada di <head>", html.includes('https://www.googletagmanager.com/gtag/js?id=AW-18546219743'));
