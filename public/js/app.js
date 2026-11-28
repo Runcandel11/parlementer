@@ -1924,6 +1924,18 @@ ROUTES.admin = async (q) => {
   const regionRows = ov.byRegion.map((x) => `
     <div class="region-bar-row"><div class="region-bar-head"><span>${esc(x.name)}</span><b>${fmt(x.players)}</b></div>
     <div class="bar gold"><i style="width:${maxRegion ? Math.max(x.players > 0 ? 2 : 0, Math.round((x.players / maxRegion) * 100)) : 0}%"></i></div></div>`).join('');
+  // Tren pendaftaran 7 hari (v5.7.13): 7 baris horizontal dengan gaya yang
+  // sama seperti batang wilayah — label tanggal pendek Indonesia, lebar
+  // relatif terhadap hari teramai; data-newday = tanggal ISO (YYYY-MM-DD).
+  const ID_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const maxDay = Math.max(0, ...(ov.newByDay || []).map((x) => x.count));
+  const dayRows = (ov.newByDay || []).map((x) => {
+    const d = new Date(x.day + 'T00:00:00Z');
+    const label = `${d.getUTCDate()} ${ID_MONTHS[d.getUTCMonth()]}`;
+    return `
+    <div class="region-bar-row" data-newday="${esc(x.day)}"><div class="region-bar-head"><span>${esc(label)}</span><b>${fmt(x.count)}</b></div>
+    <div class="bar gold"><i style="width:${maxDay ? Math.max(x.count > 0 ? 2 : 0, Math.round((x.count / maxDay) * 100)) : 0}%"></i></div></div>`;
+  }).join('');
   $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Hanya akun admin yang bisa melihat halaman ini.', `
   <div class="tabs">
     <button class="tab active">👥 Pemain</button>
@@ -1945,7 +1957,9 @@ ROUTES.admin = async (q) => {
       <div class="stat-cell"><span class="stat-label">Total Rupiah Beredar</span><div class="stat-num gold" data-kpi="usd">${fmtRp(ov.totalUsd)}</div></div>
     </div>
     <h4 style="margin: 4px 0 10px; color: var(--gold-bright); font-size: 15px;">Pemain per wilayah</h4>
-    ${regionRows}
+    <div id="admin-byregion">${regionRows}</div>
+    <h4 style="margin: 14px 0 10px; color: var(--gold-bright); font-size: 15px;">Pendaftaran 7 hari terakhir</h4>
+    <div id="admin-newbyday">${dayRows}</div>
   </div>
   <div class="panel"><h3>🔍 CARI PEMAIN</h3>
     <p class="muted small">Jalan darurat admin (kode bootstrap): <b>${status?.bootstrapActive ? 'AKTIF — registrasi dengan kode yang benar bisa membuat admin' : 'TIDAK AKTIF — tidak ada jalan membuat admin lewat registrasi (aman)'}</b></p>

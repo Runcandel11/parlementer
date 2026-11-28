@@ -562,6 +562,31 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   17 baris batang + batang teramai 100% + non-admin tidak melihat panel).
   Suite terdampak hijau lokal: e2e 1330/1330, admin-overview-dom 23/23,
   profile-admin-dom 58/58; full suite menyusul di GitHub Actions.
+- **Tren Pendaftaran 7 Hari v5.7.13 (28 Nov 2026, Lane 15 — Yuki Tanaka,
+  inovasi; perintah bos 22:44 WIB "suruh seluruh agen yang nganggur cari
+  ide dan terapkan", antrean Lane 15 kosong):** panel 📊 RINGKASAN kini
+  punya grafik kedua "Pendaftaran 7 hari terakhir" di bawah "Pemain per
+  wilayah": 7 baris horizontal dengan gaya batang yang sama
+  (`.region-bar-row` + `.bar.gold`, label tanggal pendek Indonesia "22
+  Nov", jumlah di tiap baris, lebar relatif terhadap hari teramai, batang
+  0% bila 0). Data dari field baru `newByDay` di `GET /api/admin/overview`
+  (adminOnly, hanya-baca): 7 entri `{day: 'YYYY-MM-DD', count}` dari
+  `users.created_at` — satu query ambil created_at 7 hari terakhir, lalu
+  pengelompokan per hari UTC di JS supaya SQL-nya tetap sama di SQLite
+  (e2e) dan Postgres (live) tanpa fungsi tanggal khusus DB; indeks 6 =
+  hari ini dan `day` terakhir = `ov.day`. Referensi desain: pola "new
+  players + daily curve" di dashboard analitik game — Analyse
+  (https://analyse.net/en/product: "Players online, new players... at
+  the top") dan counter "created that day" di homepage NationStates
+  (https://browsergames.top/blog/nation-building-browser-games/). Tanpa
+  migrasi skema (tetap 33), tanpa perubahan aturan main. Dicek e2e [14]
+  (+1 cek: newByDay 7 hari, jumlah = 12, hari ini = 12) +
+  `test/admin-overview-dom.js` (28 cek: 23 lama + 5 baru — API newByDay +
+  7 baris DOM + jumlah 7 hari + baris hari ini + batang teramai 100%).
+  Suite terdampak hijau lokal: e2e 1353/1353, admin-overview-dom 28/28;
+  full suite menyusul di GitHub Actions. **TABRAKAN VERSI: branch ini
+  klaim 5.7.13, master juga 5.7.13 (Lane 1 gzip, 6cbda4f) — parent HARUS
+  menomori ulang saat merge.**
 - **Checklist onboarding hidup v5.7.10 (28 Nov 2026, Freya Andersen —
   Lane 9, poles berkelanjutan):** panel "MULAI DI SINI" di dashboard
   kini punya bilah progres emas (`.bar.gold.starter-progress`, isi
