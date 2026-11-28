@@ -478,6 +478,55 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dissolve: 404 + party_id null + seats/members 0 + notifikasi mantan
   anggota & pelamar) + party-dom (6) (tombol hanya untuk ketua, klik
   Keluarkan → member hilang, klik Bubarkan → kembali ke daftar partai).
+- **Partai bercabang per wilayah v5.7.25 (28 Nov 2026, perintah pemilik
+  19:20 WIB, PRIORITAS):** "kita cuma bisa gabung partai di wilayah kita
+  berada" + "kalau di daerah lain namanya jadi cabang" (contoh: PDI
+  didirikan di Jakarta, di Riau tampil "PDI cabang Riau"). **Interpretasi
+  yang diimplementasikan (dicatat di brief, parent yang memutuskan bila
+  bos mengoreksi):** partai punya **wilayah asal** = wilayah ketua saat
+  mendirikan (`parties.region_id`); di wilayah lain tampil sebagai
+  **"{nama} cabang {wilayah pemain}"** — display dihitung server-side
+  dari wilayah PEMBACA (`region_id` lalu `home_region_id`), nama mentah
+  `name` tetap dikirim apa adanya. **Gabung selalu ke cabang wilayah
+  pemain saat itu** — `party_members.region_id` dicatat saat gabung /
+  melamar (bukan saat approve); **TIDAK ada blokir gabung lintas
+  wilayah** (alternatif blokir keras ditolak: cabang jadi tak berguna
+  untuk gabung). **Pindah wilayah tidak mengubah cabang** keanggotaan.
+  **Keputusan yang TIDAK diambil (di luar brief):** nama partai di
+  kandidat pemilu + statistik (api-civic.js:1275, partyRows) masih nama
+  mentah; `party_seats` tetap per negara, bukan per cabang. **Skema
+  34→35** (`migratePartyBranches`, penanda `party_branches_2026_11_28`,
+  idempotent): `ADD COLUMN region_id` di `parties` + `party_members`
+  (FK ke `regions(id)`); **backfill** partai lama ← wilayah ketua saat
+  ini, anggota lama ← wilayahnya saat ini (riwayat gabung tidak ada,
+  jadi anggota lama yang sudah pindah tercatat di wilayahnya sekarang,
+  bukan wilayah asal gabung — caveat ini didokumentasikan di kode).
+  **API:** `GET /api/parties` + `GET /api/parties/:id` mengembalikan
+  `display_name` / `home_region_id` / `home_region_name` /
+  `branch_region_id` / `branch_region_name` + per member/pending
+  `region_id` / `region_name` / `is_home`; `POST /api/parties` mencatat
+  wilayah asal ketua; `POST /api/parties/:id/join` mencatat cabang +
+  mengembalikan `display_name` + **notifikasi gabung baru** ("Kamu
+  bergabung dengan partai {display_name}.", sebelumnya gabung open
+  tanpa notifikasi); `approve` memakai cabang pelamar (tidak berubah);
+  `GET /api/chat/:room` mengganti `party_name` kartu undangan partai
+  dengan display name pembaca. **Catatan implementasi backfill:**
+  loop JS per baris (SELECT baris NULL → UPDATE per id) — subquery
+  berkorelasi `UPDATE ... (SELECT ... parties.leader_id)` crash di
+  pg-mem ("column parties.leader_id does not exist", pg-test +
+  xp-rollback gagal) meski Postgres asli bisa; loop jalan di pg-mem,
+  Postgres, dan SQLite. **Client:** daftar partai + PARTAIMU +
+  judul detail memakai `display_name`; detail menampilkan baris
+  "Wilayah asal" + label member "· Markas" / "· cabang {wilayah}";
+  toast gabung memakai `display_name`. Dicek e2e [44] (wilayah asal
+  saat dirikan, gabung dari Riau → cabang Riau di DB + API + notifikasi,
+  daftar/detail dilihat dari 2 wilayah, kartu chat per pembaca, lamaran
+  → approve cabang tetap, pindah wilayah cabang tetap, backfill +
+  idempotent 2× restart server), pg-verify [36] (migrasi 34→35, 2 kolom,
+  backfill + penanda + idempotent), party-branch-dom.js (kartu + PARTAIMU
+  + detail dari Riau vs Jakarta).
+
+
 - **Batch V3 v5.7.24 (29 Nov 2026, agen merge #19 — batching pertama, perintah bos optimalisasi):** lane3-frontend-ui (Menu Ekonomi + grup Sosial/Politik) + lane10-social (Chat Partai) digabung dalam satu versi + satu run Actions; tanpa migrasi skema (skema master kini 34 dari vote-IP v5.7.20; batch ini tidak menambah migrasi). Lokal hijau 238 cek (economy-tabs 20, party-chat 26, chat 95, party 32, bottom-nav 29, market 15, remember-login 21). Perbaikan ikut: remember-login-dom.js EXPECTED_VERSION 5.7.17 → 5.7.24 (penyebab CI master merah shard 6); party-chat-dom.js 5.7.16 → 5.7.24. Re-sync #1: master bergerak ke v5.7.20 (vote-IP) saat antre — merge ulang + re-bump 5.7.19 → 5.7.21; cherry-pick fix Festival flake e2e [44] dari v5711 (f43324f). Re-sync #2: master bergerak ke v5.7.22 (UI fluid) — merge ulang + re-bump 5.7.21 → 5.7.24 (5.7.23 diambil v577 atas perintah bos 00:33 WIB); fix Festival diganti versi master b52f422 (otoritatif); economy-tabs-dom.js tunggu server siap (loop retry 10 dtk, bukan sleep 1200 ms — ECONNREFUSED saat VM sibuk). Flake chat-dom (94/1 sekali, re-run 95/95): interval refreshMe 30 dtk bisa mendarat di jeda 6 dtk antara dirikan partai dan render kartu — ME.party terisi, tombol GABUNG disembunyikan dengan benar (guard v5.7.1); perilaku produk benar, tesnya racy sejak v5.7.1.
 - **Ticket batch v5.7.18 (28 Nov 2026, saran ronde 17:46 WIB yang diterima):**
   6 saran + 1 investigasi bug. **(1) Profil member partai bisa diklik:**

@@ -203,15 +203,24 @@ async function main() {
     const origFocus = window.HTMLElement.prototype.focus;
     window.HTMLElement.prototype.focus = function (...args) { focusedEls.push(this); return origFocus.apply(this, args); };
     window.api = async (path) => {
-      if (path === '/api/activity') return { transactions: [], events: [] };
+      if (path === '/api/activity') {
+        await new Promise((resolve) => { window.__releaseActivity = resolve; });
+        return { transactions: [], events: [] };
+      }
       throw new Error('api tak terduga: ' + path);
     };
     window.location.hash = '#/activity';
     window.eval('route()');
-    // Skeleton tampil SEGERA (sinkron) setelah route(), sebelum handler async selesai.
+    // v5.7.26 (anti-kedip): skeleton TIDAK lagi tampil sinkron di tiap route
+    // (itu yang bikin halaman berkedip isi → shimmer → isi). Skeleton muncul
+    // hanya bila halaman lama masih terpampang setelah 200 ms (halaman lambat).
+    const skelsNow = document.querySelectorAll('#page .skel');
+    check('skeleton TIDAK langsung tampil saat pindah tab (anti-kedip v5.7.26)', skelsNow.length === 0, `${skelsNow.length} elemen .skel`);
+    await sleep(250);
     const skels = document.querySelectorAll('#page .skel');
-    check('skeleton loading tampil saat halaman dimuat', skels.length >= 3, `${skels.length} elemen .skel`);
+    check('skeleton loading tampil saat halaman lambat (>200 ms)', skels.length >= 3, `${skels.length} elemen .skel`);
     check('skeleton punya role status (pembaca layar)', !!document.querySelector('#page [role="status"]'));
+    window.eval('window.__releaseActivity && window.__releaseActivity()');
     await sleep(300);
     const lastFocused = focusedEls[focusedEls.length - 1];
     check('route() memanggil focus() pada judul halaman setelah dimuat',
