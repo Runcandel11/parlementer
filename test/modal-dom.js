@@ -675,7 +675,7 @@ async function main() {
     window.eval('route()');
     await sleep(300);
     const chronText = document.querySelector('#page').textContent;
-    check('Halaman KRONIKMU tampil (5 babak + kutipan + tugas)', chronText.includes('Babak I — Roti dan Kerja') && chronText.includes('Babak V — Pejuang') && !!document.querySelector('#page .quote') && chronText.includes('Ambil pasokan harian'));
+    check('Halaman KRONIKMU tampil (5 babak + kutipan + tugas + petunjuk Babak II)', chronText.includes('Babak I — Roti dan Kerja') && chronText.includes('Babak V — Pejuang') && !!document.querySelector('#page .quote') && chronText.includes('Ambil pasokan harian') && chronText.includes('BEPERGIAN'));
     // Halaman Profil: hero merah + nama + wilayah.
     window.location.hash = '#/profile';
     window.eval('route()');

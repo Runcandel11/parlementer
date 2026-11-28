@@ -437,8 +437,12 @@ async function main() {
     const starter = document.querySelector('#dash-starter')?.textContent || '';
     check('dashboard: kartu MULAI DI SINI tampil di atas', starter.includes('MULAI DI SINI') && starter.includes('3 LANGKAH PERTAMA'), starter.slice(0, 120));
     check('dashboard: tombol CARA MAIN ada', !!document.querySelector('#dash-starter [data-goto="#/book"]'), starter.slice(0, 120));
-    check('dashboard: checklist menampilkan 3 langkah (kerja/roti/partai)', starter.includes('1. Kerja') && starter.includes('2. Beli roti') && starter.includes('3. Gabung partai'), starter.slice(0, 300));
-    check('dashboard: langkah roti tercoret dari paket awal (3 Makanan T1)', starter.includes('✅ 2. Beli roti'), starter.slice(0, 300));
+    check('dashboard: checklist menampilkan 3 langkah (kerja/roti/partai)', starter.includes('1. Kerja') && starter.includes('2. Makan roti') && starter.includes('3. Gabung partai'), starter.slice(0, 300));
+    check('dashboard: langkah roti tercoret dari paket awal (3 Makanan T1)', starter.includes('✅ 2. Makan roti'), starter.slice(0, 300));
+    // v6.0.0 (Squad F): nama tombol benar + langkah partai menjelaskan
+    // status lamaran "Menunggu" (bukan janji pindah wilayah).
+    check('dashboard: checklist pakai nama tombol benar "KERJAKAN SEMUA ENERGI" (bukan SATU GILIRAN)', starter.includes('KERJAKAN SEMUA ENERGI') && !starter.includes('KERJAKAN SATU GILIRAN'), starter.slice(0, 300));
+    check('dashboard: langkah partai menjelaskan status "Menunggu" (lamaran)', starter.includes('Menunggu'), starter.slice(0, 400));
     check('dashboard: checklist punya label progres "1 dari 3 langkah selesai"', starter.includes('1 dari 3 langkah selesai'), starter.slice(0, 200));
     check('dashboard: checklist punya bilah progres emas 33%', document.querySelector('#starter-progress-fill')?.style.width === '33%' && !!document.querySelector('.starter-progress.bar.gold'), document.querySelector('#starter-progress-fill')?.outerHTML || 'tidak ada');
     check('dashboard: bilah progres punya role progressbar + aria 1/3', document.querySelector('.starter-progress')?.getAttribute('role') === 'progressbar' && document.querySelector('.starter-progress')?.getAttribute('aria-valuenow') === '1', document.querySelector('.starter-progress')?.outerHTML || 'tidak ada');
@@ -453,6 +457,8 @@ async function main() {
     const faq = document.querySelector('.chat-faq')?.textContent || '';
     check('chat Global: kartu FAQ tampil di atas chat', faq.includes('PERTANYAAN YANG SERING DITANYA'), faq.slice(0, 100));
     check('chat Global: FAQ menjawab cara main + beli roti + cara kerja', faq.includes('Baru main') && faq.includes('Beli roti') && faq.includes('Cara kerja'), faq.slice(0, 200));
+    // v6.0.0 (Squad F): FAQ pakai nama tombol yang benar.
+    check('chat Global: FAQ pakai nama tombol benar "KERJAKAN SEMUA ENERGI"', faq.includes('KERJAKAN SEMUA ENERGI') && !faq.includes('KERJAKAN SATU GILIRAN'), faq.slice(0, 300));
     // Partai: naikkan level warga tes via DB, dirikan partai, bagikan ke chat.
     {
       const db = new DatabaseSync(DB_PATH);
@@ -481,6 +487,15 @@ async function main() {
     await sleep(1000);
     const mapTxt = document.querySelector('#page')?.textContent || '';
     check('halaman Peta: penjelasan pindah ke Jakarta (bepergian vs pindah kewarganegaraan)', mapTxt.includes('MAU PINDAH KE JAKARTA?') && mapTxt.includes('Bepergian') && mapTxt.includes('Pindah kewarganegaraan'), mapTxt.slice(0, 200));
+
+    // [O] v6.0.0 (Squad F): slug tak dikenal → halaman 404, bukan
+    // dashboard diam-diam.
+    window.location.hash = '#/tidak-ada';
+    window.route();
+    await sleep(1000);
+    const nfTxt = document.querySelector('#page')?.textContent || '';
+    check('404: slug tak dikenal menampilkan HALAMAN TIDAK DITEMUKAN', nfTxt.includes('HALAMAN TIDAK DITEMUKAN') && nfTxt.includes('#/tidak-ada'), nfTxt.slice(0, 200));
+    check('404: ada tombol kembali ke Dashboard', !!document.querySelector('#page [data-goto="#/dashboard"]'), nfTxt.slice(0, 200));
 
     dom.window.close();
     console.log(`\n[chat-dom] SELESAI: ${passed} lolos, ${failed} gagal`);

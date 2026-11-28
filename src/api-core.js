@@ -1531,7 +1531,8 @@ export function registerCore(app) {
     // XP PROPORSIONAL (tiket #22 LIO, v3.1.0): tiap shift memberi XP
     // sebanding energi yang dipakai — 50 energi -> 10 XP, 1 energi ->
     // minimal 1 XP (tetap nambah, bukan 0). Jam ganda 00:00–01:00 WIB
-    // (tiket #21): XP shift ×2. Tugas Kronik "Kerjakan satu giliran"
+    // (tiket #21): XP shift ×2. Tugas Kronik "Kerjakan satu shift penuh
+    // (100 energi)"
     // TETAP hanya untuk shift PENUH (100 energi) — kalau shift 1 energi
     // ikut menyelesaikannya, itu exploit hadiah Kronik.
     async function rewardShift(spent) {

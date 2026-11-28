@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.8';
+export const VERSION = '6.0.9';
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
 // aktif: menu menampilkan "segera hadir" dan TIDAK ada iklan yang
@@ -644,7 +644,7 @@ export const CHRONICLE = [
     tasks: [
       { key: 'claim', label: 'Ambil pasokan harian' },
       { key: 'job', label: 'Dapatkan pekerjaan' },
-      { key: 'shift', label: 'Kerjakan satu giliran' },
+      { key: 'shift', label: 'Kerjakan satu shift penuh (100 energi)' },
       { key: 'train', label: 'Latih satu atribut' },
       { key: 'eat', label: 'Isi ulang energi dengan roti' },
       { key: 'map', label: 'Jelajahi peta' },

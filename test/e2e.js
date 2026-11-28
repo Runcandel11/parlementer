@@ -3452,7 +3452,7 @@ async function main() {
   // warga salah itu tidak bekerja, error "Kamu belum punya pekerjaan"
   // padahal pemanggil SUDAH bekerja (panel PEKERJAANMU benar karena
   // /api/me memakai user id — bukti Kenzz: panel menampilkan KERJA - PT
-  // BESI JABAR Rp900.000.039/shift, tapi tombol KERJAKAN SATU GILIRAN
+  // BESI JABAR Rp900.000.039/shift, tapi tombol KERJAKAN SEMUA ENERGI
   // melempar error itu). Regresi: dua warga baru; citizen id Q digeser
   // menjadi user id P (P tidak bekerja) — sebelum perbaikan, shift Q
   // melempar error itu; sesudahnya shift Q berhasil, shift P (tanpa
@@ -5457,7 +5457,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.7', r.version === '6.0.7', `version=${r.version}`);
+  check('Versi dunia 6.0.9', r.version === '6.0.9', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
