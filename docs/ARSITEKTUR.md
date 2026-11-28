@@ -761,6 +761,29 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   ringkasan JSON, idempotensi) + mp-elections-dom.js (Negara: Pemilu
   Berikutnya + tautan; Parlemen: petunjuk MP-only + kartu pemilu; Pemilu:
   panel petisi 0/5 + Dukung → 1/5).
+- **"Buka Politik" v6.0.0 (29 Nov 2026, upgrade besar — parlemen 0 kursi
+  membuat mosi perang/nama mustahil + menteri terkunci total):** tanpa
+  migrasi skema (tetap 33). (0) UI angkat menteri di halaman Negara
+  (presiden memilih warga dari dropdown → `POST /api/country/appoint`
+  yang sudah ada sejak v5.7.0 tapi tak pernah dipanggil klien) — membuka
+  Anggaran (Menteri Ekonomi), Mobilisasi (Pertahanan), Hari Libur (Dalam
+  Negeri). (1) Nama negara langsung: presiden/pendiri boleh menetapkan
+  nama SEKALI via `POST /api/country/name` selagi nama masih NULL +
+  parlemen belum pernah duduk (`parliamentEverSeated`: tidak ada pemilu
+  parlemen 'closed' + 0 kursi); setelah itu hanya mosi parlemen.
+  (2) Perang langsung presiden: selagi 0 kursi terisi, presiden boleh
+  deklarasi lewat `POST /api/wars/declare` — perang berstatus 'declared'
+  dan baru AKTIF 24 jam kemudian (`activateDeclaredWars` di `maybeTick`,
+  sengaja di luar tick harian supaya tidak telat sehari; durasi perang
+  dihitung sejak aktif, `ends_at` = deklarasi + 24 jam + durasi);
+  `checkWarTarget` menolak wilayah yang sudah punya perang
+  'active'/'declared'; begitu ada MP, jalur ini 403 (Kemenhan/mosi).
+  (3) Petisi pemilu parlemen PERTAMA: 3 pendukung/wilayah
+  (`PARLIAMENT_PETITION_FIRST`), siklus berikutnya tetap 5
+  (`parliamentPetitionNeeded`: ada/tidaknya pemilu parlemen 'closed').
+  (4) Notifikasi: petisi satu wilayah terpenuhi (`notifyCountry` saat
+  hitungan tepat mencapai ambang) + pemilu parlemen dibuka (tick §3).
+  Dicek e2e [47] + parliament-bootstrap-dom.js (baru).
 - **Latar ambient v5.7.15 (28 Nov 2026, poles Lane 8 — antrean kosong,
   perintah pemilik 18:12 WIB "terus poles game"):** `body` memakai 3
   lapis radial-gradient bernuansa palet game (emas rgba(217,164,65,.07),
