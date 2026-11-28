@@ -780,8 +780,8 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   Jumlah checks tetap sama. **Catatan untuk v5.7.10 (usul MP-only):**
   bila cek MP disisipkan SEBELUM cek negara di usul UU, dua ekspektasi
   400 pasca-buka di e2e [6b] harus disesuaikan.
-- **Merge v5.7.7** (28 Nov 2026, agen merge #2): branch v579-test-parallel
-  di-merge ke master v5.7.6 (Lane 3) menjadi v5.7.7 — penyesuaian catatan di
+- **Merge v5.7.8** (28 Nov 2026, agen merge #2): branch v579-test-parallel
+  di-merge ke master v5.7.7 (Lane 11) menjadi v5.7.8 — penyesuaian catatan di
   atas SUDAH dilakukan di merge ini: e2e [6b] memakai skenario kunci
   deterministik master (parliament_opens_at diset 1 jam ke depan di DB,
   lalu dikembalikan ke 1795870800000) yang sadar MP-only — usul UU/anggaran
