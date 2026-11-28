@@ -701,6 +701,21 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `login-fail:<email>` di `rate_limits` tiap boot (idempotent, fail-open).
   Batas in-memory 30/menit/IP di `src/app.js` TETAP (lapis lama, bukan
   kunci per akun — bukan yang dicabut).
+- **Dilema Harian v6.0.0 (29 Nov 2026, Squad E — ala NationStates):**
+  pool statis 14 isu (`DAILY_ISSUES` di `src/game.js`, `issueForDay(day)`
+  = rotasi deterministik `(hari-1) % 14`); 1 isu per hari dunia, 2–3
+  pilihan; `GET /api/issues/today` + `POST /api/issues/pick`
+  (`src/api-issues.js`): sekali pilih per warga per hari
+  (UNIQUE(citizen_id, day) di tabel baru `issue_picks`); hadiah emas
+  0–15 + XP 10–30 (naik level cermin `addXp`, termasuk kronik `level5` +
+  notifikasi — payout referral Level 3 tetap cair di `addXp` berikutnya)
+  dan efek kecil ke kas negara (±5–25 emas, hanya bila bernegara,
+  dibatasi lantai 0, tercatat di `treasury_tx` kind `issue`). Angka efek
+  TIDAK dikirim ke klien (hanya label + deskripsi pilihan). Panel
+  🗳️ DILEMA HARIAN di dashboard (`public/js/app.js`, pola `fillMissions`).
+  Migrasi: `migrateIssuePicks` idempotent (`CREATE TABLE IF NOT EXISTS`,
+  tanpa menulis `db_meta`) — nomor skema final ditentukan parent saat
+  merge. Dicek e2e [46] + `test/issues-dom.js` (baru).
 - **Usulan parlemen hanya MP + pemilu parlemen pertama dibuka sekarang
   (v5.7.4, 28 Nov 2026, perintah pemilik 20:01 WIB — PRIORITAS).**
   `POST /api/parliament/law`, `/war-motion`, `/name` kini menolak 403 bila

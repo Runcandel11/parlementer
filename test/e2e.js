@@ -4714,7 +4714,81 @@ async function main() {
     regOther45?.population === homeCount45(otherRegion45), `api=${regOther45?.population} db=${homeCount45(otherRegion45)}`);
   db45.close();
 
-  // [46] v5.7.17 — Kunci brute-force login DICABUT (hotfix regresi 23:12 WIB;
+  // [46] v6.0.0 — Dilema Harian (Squad E, ala NationStates): pool statis
+  // 14 isu, 1 isu per hari dunia (rotasi deterministik), 2–3 pilihan,
+  // sekali pilih per warga per hari; hadiah emas/XP kecil + efek kecil
+  // ke kas negara. Ditaruh sebelum [47] (anti-kunci) supaya 2 akun uji
+  // baru di sini tidak menggeser hitungan populasi/ID yang di-assert
+  // seksi-seksi sebelumnya — sama seperti alasan [47] ditaruh terakhir.
+  console.log('\n[46] v6.0.0 — Dilema Harian: 1 isu/hari, sekali pilih, efek emas/XP + kas negara');
+  setDayO(1);
+  // Klien uji pakai X-Forwarded-For sendiri (seperti [47]) supaya tidak
+  // menabrak batas in-memory 30/menit/IP di app.js.
+  const DI = new Client();
+  DI.extraHeaders = { 'X-Forwarded-For': '203.0.113.96' };
+  r = await DI.post('/api/auth/register', { email: 'warga_dilema@test.local', password: 'rahasia123', username: 'warga_dilema' });
+  check('Dilema: daftar akun uji berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const DI2 = new Client();
+  DI2.extraHeaders = { 'X-Forwarded-For': '203.0.113.96' };
+  r = await DI2.get('/api/issues/today');
+  check('Dilema: tanpa login ditolak 401', r.status === 401, `status=${r.status}`);
+  r = await DI2.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'tolak' });
+  check('Dilema: pilih tanpa login ditolak 401', r.status === 401, `status=${r.status}`);
+  const meDI0 = (await DI.get('/api/me')).data;
+  const goldDI0 = meDI0.citizen.gold;
+  r = await DI.get('/api/issues/today');
+  check('Dilema hari 1: isu pajak-roti, 3 pilihan, belum memilih', r.status === 200 && r.data.day === 1 && r.data.issue?.id === 'pajak-roti' && (r.data.issue?.options || []).length === 3 && r.data.picked === null, JSON.stringify({ day: r.data.day, id: r.data.issue?.id, n: r.data.issue?.options?.length }));
+  check('Dilema: angka efek TIDAK bocor ke klien (tanpa gold/xp/treasuryGold di opsi)', r.status === 200 && !(r.data.issue?.options || []).some((o) => 'gold' in o || 'xp' in o || 'treasuryGold' in o), JSON.stringify(r.data.issue?.options));
+  r = await DI.post('/api/issues/pick', { issueId: 'wajib-militer', optionId: 'wajibkan' });
+  check('Dilema: pilih isu yang bukan hari ini ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await DI.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'tidak-ada' });
+  check('Dilema: pilih opsi tak dikenal ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await DI.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'tolak' });
+  check('Dilema: pilih "tolak" pajak-roti berhasil (+5 emas, +15 XP)', r.status === 200 && r.data.ok && r.data.gold === 5 && r.data.xp === 15, JSON.stringify(r.data));
+  const meDI1 = (await DI.get('/api/me')).data;
+  check('Dilema: emas warga benar-benar +5', meDI1.citizen.gold === goldDI0 + 5, `sebelum=${goldDI0} sesudah=${meDI1.citizen.gold}`);
+  check('Dilema: XP warga benar-benar +15', meDI1.citizen.xp === meDI0.citizen.xp + 15, `sebelum=${meDI0.citizen.xp} sesudah=${meDI1.citizen.xp}`);
+  const pickRow = dbS6.prepare('SELECT * FROM issue_picks WHERE citizen_id = ? AND day = 1').get(meDI1.citizen.id);
+  check('Dilema: baris issue_picks tercatat (isu + opsi + hadiah)', !!pickRow && pickRow.issue_id === 'pajak-roti' && pickRow.option_id === 'tolak' && pickRow.gold === 5 && pickRow.xp === 15, JSON.stringify(pickRow));
+  r = await DI.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'naikkan' });
+  check('Dilema: pilih kedua di hari yang sama ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await DI.get('/api/issues/today');
+  check('Dilema: GET hari ini kini picked (opsi tolak, +5 emas)', r.status === 200 && r.data.picked?.optionId === 'tolak' && r.data.picked?.gold === 5, JSON.stringify(r.data.picked));
+  // Hari 2: isu baru (wajib-militer), boleh memilih lagi.
+  setDayO(2);
+  r = await DI.get('/api/issues/today');
+  check('Dilema hari 2: isu berganti jadi wajib-militer, belum memilih', r.status === 200 && r.data.day === 2 && r.data.issue?.id === 'wajib-militer' && r.data.picked === null, JSON.stringify({ day: r.data.day, id: r.data.issue?.id }));
+  r = await DI.post('/api/issues/pick', { issueId: 'wajib-militer', optionId: 'wajibkan' });
+  check('Dilema hari 2: pilih "wajibkan" berhasil (+0 emas, +25 XP)', r.status === 200 && r.data.ok && r.data.gold === 0 && r.data.xp === 25, JSON.stringify(r.data));
+  // Hari 15: rotasi kembali ke isu pertama (14 isu).
+  setDayO(15);
+  r = await DI.get('/api/issues/today');
+  check('Dilema hari 15: rotasi kembali ke pajak-roti', r.status === 200 && r.data.issue?.id === 'pajak-roti', `id=${r.data.issue?.id}`);
+  setDayO(1);
+  // Efek kas negara: warga kedua yang bernegara memilih opsi subsidi
+  // (treasury −15) — kas 100 → 85 + tercatat di treasury_tx.
+  const DJ = new Client();
+  DJ.extraHeaders = { 'X-Forwarded-For': '203.0.113.95' };
+  r = await DJ.post('/api/auth/register', { email: 'warga_dilema2@test.local', password: 'rahasia123', username: 'warga_dilema2' });
+  check('Dilema kas: daftar akun uji kedua berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meDJ = (await DJ.get('/api/me')).data;
+  const homeDJ = dbS6.prepare('SELECT country_id FROM regions WHERE id = ?').get(meDJ.citizen.home_region_id);
+  let countryDJ = homeDJ?.country_id || null;
+  if (!countryDJ) {
+    const ins = dbS6.prepare("INSERT INTO country (name, ideology, system, founder_id, capital, founded, treasury, treasury_usd, tax_income, tax_production, tax_import, tax_export) VALUES (NULL,'Konservatisme','presidensial',?,?,?,100,0,2,1,2,2)").run(meDJ.citizen.id, meDJ.citizen.home_region_id, Date.now());
+    countryDJ = Number(ins.lastInsertRowid);
+    dbS6.prepare('UPDATE regions SET country_id = ? WHERE id = ?').run(countryDJ, meDJ.citizen.home_region_id);
+  } else {
+    dbS6.prepare('UPDATE country SET treasury = 100 WHERE id = ?').run(countryDJ);
+  }
+  r = await DJ.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'subsidi' });
+  check('Dilema kas: pilih "subsidi" berhasil, treasuryGold −15', r.status === 200 && r.data.ok && r.data.treasuryGold === -15 && r.data.hasCountry === true, JSON.stringify(r.data));
+  const treasuryDJ = dbS6.prepare('SELECT treasury FROM country WHERE id = ?').get(countryDJ);
+  check('Dilema kas: kas negara 100 → 85', Number(treasuryDJ?.treasury) === 85, `treasury=${treasuryDJ?.treasury}`);
+  const txDJ = dbS6.prepare("SELECT * FROM treasury_tx WHERE country_id = ? AND kind = 'issue' ORDER BY created_at DESC LIMIT 1").get(countryDJ);
+  check('Dilema kas: tercatat di treasury_tx (kind issue, −15)', !!txDJ && Number(txDJ.amount) === -15, JSON.stringify(txDJ));
+
+  // [47] v5.7.17 — Kunci brute-force login DICABUT (hotfix regresi 23:12 WIB;
   // perintah bos: tidak dipasang ulang, selamanya). Ditaruh PALING AKHIR
   // supaya 2 akun uji tidak menggeser hitungan populasi / ID publik yang
   // di-assert seksi-seksi sebelumnya. Perilaku yang diuji: gagal login
@@ -4722,7 +4796,7 @@ async function main() {
   // tetap 400, dan password benar setelah 12 gagal tetap login (200).
   // Klien uji pakai X-Forwarded-For sendiri supaya tidak menabrak batas
   // in-memory 30/menit/IP di app.js.
-  console.log('\n[46] v5.7.17 — Kunci brute-force login dicabut (gagal beruntun tidak mengunci)');
+  console.log('\n[47] v5.7.17 — Kunci brute-force login dicabut (gagal beruntun tidak mengunci)');
   const BR = new Client();
   BR.extraHeaders = { 'X-Forwarded-For': '203.0.113.99' };
   r = await BR.post('/api/auth/register', { email: 'warga_brute@test.local', password: 'rahasia123', username: 'warga_brute' });

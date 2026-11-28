@@ -1315,6 +1315,10 @@ ROUTES.dashboard = async () => {
     <h3>🎯 MISI HARIAN <span class="muted small">· masing-masing +10 emas</span></h3>
     <p class="muted">Memuat…</p>
   </div>
+  <div class="panel" id="dash-issues">
+    <h3>🗳️ DILEMA HARIAN <span class="muted small">· 1 isu per hari</span></h3>
+    <p class="muted">Memuat…</p>
+  </div>
   ${kronikHidden ? '' : `<div class="panel" id="kronik-card">
     <div class="panel-head"><h3>📖 KRONIKMU</h3></div>
     <p class="muted">Memuat…</p>
@@ -1358,6 +1362,29 @@ ROUTES.dashboard = async () => {
       catch (e) { toast(e.message); }
     });
   }).catch(() => { const el = $('#dash-missions'); if (el) el.innerHTML = `<h3>🎯 MISI HARIAN</h3><p class="muted">Gagal memuat misi. <button class="btn-text gold" type="button" data-reload="1">Muat Ulang</button></p>`; });
+  // Dilema harian (v6.0.0, Squad E): 1 isu per hari dunia, 2–3 pilihan;
+  // sekali pilih per hari. Efek emas/XP + kas negara kecil — angka efek
+  // tidak ditampilkan sebelum memilih (pemain memilih dari isi kebijakan).
+  const fillIssues = api('/api/issues/today').then((d) => {
+    const el = $('#dash-issues');
+    if (!el) return;
+    const head = `<h3>🗳️ DILEMA HARIAN <span class="muted small">· Hari ${d.day}</span></h3>`;
+    const body = `<p><b>${esc(d.issue.title)}</b></p><p class="muted small">${esc(d.issue.text)}</p>`;
+    if (d.picked) {
+      const pickedOpt = d.issue.options.find((o) => o.id === d.picked.optionId);
+      el.innerHTML = head + body + `<p class="teal-text small">✅ Kamu sudah menjawab hari ini: <b>${esc(pickedOpt?.label || d.picked.optionId)}</b> (+${d.picked.gold} emas, +${d.picked.xp} XP${d.picked.treasuryGold ? `, kas negara ${d.picked.treasuryGold > 0 ? '+' : ''}${d.picked.treasuryGold} emas` : ''}). Dilema baru besok.</p>`;
+      return;
+    }
+    el.innerHTML = head + body + d.issue.options.map((o) => `
+      <button class="btn-gold btn-sm" data-issue-option="${esc(o.id)}" type="button" style="display:block;width:100%;margin:6px 0;text-align:left;white-space:normal;height:auto;padding:8px 10px">${esc(o.label)}<br><small class="muted">${esc(o.desc)}</small></button>`).join('');
+    $$('#dash-issues [data-issue-option]').forEach((b) => b.onclick = async () => {
+      try {
+        const r = await post('/api/issues/pick', { issueId: d.issue.id, optionId: b.dataset.issueOption });
+        toast(`Keputusan dicatat: +${r.gold} emas, +${r.xp} XP${r.treasuryGold ? `, kas negara ${r.treasuryGold > 0 ? '+' : ''}${r.treasuryGold} emas` : ''}.`);
+        await refreshMe(); route();
+      } catch (e) { toast(e.message); }
+    });
+  }).catch(() => { const el = $('#dash-issues'); if (el) el.innerHTML = `<h3>🗳️ DILEMA HARIAN</h3><p class="muted">Gagal memuat dilema. <button class="btn-text gold" type="button" data-reload="1">Muat Ulang</button></p>`; });
   const fillChronicle = kronikHidden ? Promise.resolve() : api('/api/chronicle').then((ch) => {
     const el = $('#kronik-card');
     if (!el) return;

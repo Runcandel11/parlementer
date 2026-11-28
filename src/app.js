@@ -14,6 +14,7 @@ import { registerMilitary } from './api-military.js';
 import { registerAdmin } from './api-admin.js';
 import { registerAppeals } from './api-appeals.js';
 import { registerPasswordReset } from './api-password-reset.js';
+import { registerIssues } from './api-issues.js';
 import { getUserIdFromReq } from './util.js';
 import { maybeTick, ensureElections } from './tick.js';
 import { maybeAutoWork } from './auto-work.js';
@@ -128,6 +129,7 @@ export function createApp() {
   registerAdmin(app);
   registerAppeals(app);
   registerPasswordReset(app);
+  registerIssues(app);
 
   // Frontend statis + SPA fallback.
   app.use(express.static(path.join(__dirname, '..', 'public')));

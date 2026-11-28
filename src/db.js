@@ -1059,6 +1059,22 @@ CREATE TABLE IF NOT EXISTS chronicle_claims (
   claimed_at BIGINT NOT NULL,
   UNIQUE(citizen_id, chapter)
 );
+-- Dilema harian (v6.0.0, Squad E): satu pilihan per warga per hari dunia.
+-- UNIQUE(citizen_id, day) membuat pilih ganda mustahil di level database.
+-- issue_id = id isu di DAILY_ISSUES (game.js) yang tampil hari itu;
+-- option_id = pilihan yang diambil; treasury_gold = efek kas negara yang
+-- benar-benar diterapkan (0 bila warga belum bernegara).
+CREATE TABLE IF NOT EXISTS issue_picks (
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  day INTEGER NOT NULL,
+  issue_id TEXT NOT NULL,
+  option_id TEXT NOT NULL,
+  gold INTEGER NOT NULL DEFAULT 0,
+  xp INTEGER NOT NULL DEFAULT 0,
+  treasury_gold INTEGER NOT NULL DEFAULT 0,
+  picked_at BIGINT NOT NULL,
+  UNIQUE(citizen_id, day)
+);
 -- (v4.4.0) Iklan berhadiah AdinPlay — token tontonan satu kali pakai:
 -- diterbitkan POST /api/ads/start, dipakai POST /api/ads/reward, lalu
 -- ditandai used_at. Token kedaluwarsa (expires_at lewat) tidak bisa
@@ -1398,6 +1414,7 @@ export async function initDb() {
     await migrateV571Columns(t);
     await migrateV576ChronicleLevel5(t);
     await migrateV5710ParliamentFirstElection(t);
+    await migrateIssuePicks(t);
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
     // dan rollback, penanda ikut batal — cold start berikutnya mengulang
@@ -2332,6 +2349,25 @@ const PARLIAMENT_FIRST_ELECTION_NOW_KEY = 'parliament_first_election_now_2026_11
 // closes_at baris yang sudah ada — tidak membuat pemilu ganda
 // (ensureElections juga mendedupe scheduled/open). Idempotent via penanda
 // db_meta; baris yang opens_at-nya sudah <= target dibiarkan.
+// Dilema harian (v6.0.0, Squad E): buat tabel issue_picks di DB lama.
+// Idempotent (CREATE TABLE IF NOT EXISTS) — aman dipanggil ulang; nomor
+// skema final ditentukan parent saat merge, fungsi ini TIDAK mengunci
+// nomor apa pun dan tidak menulis db_meta.
+export async function migrateIssuePicks(t) {
+  await t.exec(`CREATE TABLE IF NOT EXISTS issue_picks (
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  day INTEGER NOT NULL,
+  issue_id TEXT NOT NULL,
+  option_id TEXT NOT NULL,
+  gold INTEGER NOT NULL DEFAULT 0,
+  xp INTEGER NOT NULL DEFAULT 0,
+  treasury_gold INTEGER NOT NULL DEFAULT 0,
+  picked_at BIGINT NOT NULL,
+  UNIQUE(citizen_id, day)
+)`);
+  return { ok: true };
+}
+
 export async function migrateV5710ParliamentFirstElection(t) {
   const done = await t.one('SELECT value FROM db_meta WHERE key = ?', [PARLIAMENT_FIRST_ELECTION_NOW_KEY]);
   if (done) {

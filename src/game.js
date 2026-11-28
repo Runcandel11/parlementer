@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '5.7.17';
+export const VERSION = '6.0.0';
 
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
@@ -418,6 +418,158 @@ export const DAILY_MISSIONS = [
   { key: 'bread', label: 'Makan jatah roti harian (10)', target: 10, reward: 10 },
   { key: 'chat', label: 'Tulis 5 pesan obrolan', target: 5, reward: 10 },
 ];
+
+// --- Dilema harian (v6.0.0, Squad E — ala NationStates) ---
+// Pool statis isu kebijakan: 1 isu tampil per hari dunia, rotasi
+// deterministik (hari-1) % jumlah isu, jadi semua pemain melihat isu yang
+// sama di hari yang sama. Tiap isu 2–3 pilihan; efek per pilihan:
+//   gold — emas langsung ke warga yang memilih (0–15, kecil: hadiah harian
+//     tetap kalah dari shift/iklan, bukan sumber farming);
+//   xp — pengalaman (10–30);
+//   treasuryGold — efek ke kas negara warga itu (+/− emas, kecil). Hanya
+//     berlaku bila warga bernegara; tanpa negara efek ini dilewati diam-diam
+//     (bukan error) supaya pemain baru tetap bisa memilih.
+// Angka efek TIDAK dikirim ke klien (hanya label + deskripsi) — pemain
+// memilih dari isi kebijakannya, bukan dari kalkulasi hadiah.
+export const DAILY_ISSUES = [
+  {
+    id: 'pajak-roti',
+    title: 'Pajak Roti Naik?',
+    text: 'Para pedagang pasar mengusulkan pajak tambahan atas penjualan roti. Katanya hasilnya bisa mempertebal kas negara — tapi warga miskin yang paling merasakan harganya.',
+    options: [
+      { id: 'naikkan', label: 'Naikkan pajak roti', desc: 'Kas negara bertambah, tapi warga mengeluh harga roti naik.', gold: 2, xp: 15, treasuryGold: 20 },
+      { id: 'tolak', label: 'Tolak usulan itu', desc: 'Harga roti tetap terjangkau; pedagang kecewa tapi warga senang.', gold: 5, xp: 15, treasuryGold: 0 },
+      { id: 'subsidi', label: 'Subsidi roti dari kas negara', desc: 'Roti makin murah, tapi kas negara sedikit terkuras.', gold: 8, xp: 20, treasuryGold: -15 },
+    ],
+  },
+  {
+    id: 'wajib-militer',
+    title: 'Wajib Militer?',
+    text: 'Jenderal menuntut wajib militer bagi semua warga muda. Angkatan perang akan membesar — tapi pabrik dan pasar kehilangan pekerjanya.',
+    options: [
+      { id: 'wajibkan', label: 'Wajibkan dinas militer', desc: 'Pasukan membesar; kas negara menopang logistik tambahan.', gold: 0, xp: 25, treasuryGold: -10 },
+      { id: 'sukarela', label: 'Tetap sukarela', desc: 'Prajurit yang datang benar-benar mau berjuang.', gold: 5, xp: 15, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'koran-bebas',
+    title: 'Kebebasan Pers',
+    text: 'Sebuah koran menerbitkan artikel pedas tentang pemerintah. Sebagian menteri menuntut koran itu dibredel; sebagian lagi bilang justru itulah tanda negara sehat.',
+    options: [
+      { id: 'bredel', label: 'Bredel koran itu', desc: 'Pemerintah tenang, tapi wartawan mulai menulis dengan takut.', gold: 3, xp: 10, treasuryGold: 5 },
+      { id: 'biarkan', label: 'Biarkan mereka menulis', desc: 'Pers bebas mengawasi; kepercayaan warga naik.', gold: 5, xp: 20, treasuryGold: 0 },
+      { id: 'danai', label: 'Danai koran independen', desc: 'Jurnalisme bermutu tumbuh — dengan biaya dari kas negara.', gold: 2, xp: 25, treasuryGold: -20 },
+    ],
+  },
+  {
+    id: 'impor-murah',
+    title: 'Banjir Barang Impor',
+    text: 'Barang impor murah membanjiri pasar. Konsumen senang, tapi perusahaan dalam negeri menjerit — beberapa terancam tutup.',
+    options: [
+      { id: 'bebaskan', label: 'Biarkan pasar bebas', desc: 'Harga turun untuk semua; perusahaan lokal harus berbenah.', gold: 8, xp: 15, treasuryGold: 0 },
+      { id: 'pajak-impor', label: 'Naikkan pajak impor', desc: 'Perusahaan lokal terlindungi; kas negara ikut gemuk.', gold: 2, xp: 15, treasuryGold: 25 },
+    ],
+  },
+  {
+    id: 'libur-nasional',
+    title: 'Hari Libur Baru',
+    text: 'Warga mengusulkan satu hari libur nasional baru setiap bulan. Pekerja senang — pengusaha menghitung kerugian produksi.',
+    options: [
+      { id: 'setuju', label: 'Tetapkan hari libur', desc: 'Warga beristirahat; negara menanggung sedikit ongkosnya.', gold: 5, xp: 20, treasuryGold: -10 },
+      { id: 'tolak', label: 'Tolak — kerja dulu', desc: 'Produksi jalan terus; sebagian warga menggerutu.', gold: 5, xp: 10, treasuryGold: 5 },
+    ],
+  },
+  {
+    id: 'polisi-rahasia',
+    title: 'Polisi Rahasia',
+    text: 'Menteri Dalam Negeri mengusulkan unit pengawas rahasia untuk memburu mata-mata asing. Efektif — tapi siapa yang mengawasi pengawasnya?',
+    options: [
+      { id: 'bentuk', label: 'Bentuk unitnya', desc: 'Mata-mata ketar-ketir; sebagian warga merasa diawasi.', gold: 0, xp: 25, treasuryGold: -15 },
+      { id: 'tolak', label: 'Tolak — terlalu berisiko', desc: 'Kebebasan warga terjaga; risiko spionase tetap ada.', gold: 5, xp: 15, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'beasiswa',
+    title: 'Beasiswa Nasional',
+    text: 'Universitas meminta dana beasiswa untuk warga berprestasi dari keluarga miskin. Lulusan mereka kelak mengangkat nama negara.',
+    options: [
+      { id: 'danai', label: 'Danai penuh', desc: 'Generasi terdidik tumbuh; kas negara berkurang.', gold: 2, xp: 30, treasuryGold: -25 },
+      { id: 'separuh', label: 'Danai separuh', desc: 'Kompromi: sebagian terbantu, kas tetap aman.', gold: 5, xp: 20, treasuryGold: -10 },
+      { id: 'tolak', label: 'Tunda dulu', desc: 'Dana dialihkan ke kebutuhan lain; kampus kecewa.', gold: 5, xp: 10, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'jalan-tol',
+    title: 'Proyek Jalan Tol',
+    text: 'Kontraktor menawarkan pembangunan jalan tol antarwilayah — perjalanan lebih cepat, tapi biayanya menelan sebagian besar kas negara tahun ini.',
+    options: [
+      { id: 'bangun', label: 'Bangun sekarang', desc: 'Infrastruktur megah; kas negara menipis sementara.', gold: 0, xp: 30, treasuryGold: -25 },
+      { id: 'tunda', label: 'Tunda ke tahun depan', desc: 'Kas aman; jalan tetap berlubang setahun lagi.', gold: 5, xp: 10, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'upah-minimum',
+    title: 'Upah Minimum Naik',
+    text: 'Serikat pekerja menuntut upah minimum naik 20%. Pekerja bersorak; pemilik perusahaan mengancam mengurangi lowongan.',
+    options: [
+      { id: 'naikkan', label: 'Naikkan upah', desc: 'Pekerja lebih sejahtera; sebagian lowongan menyusut.', gold: 8, xp: 20, treasuryGold: 0 },
+      { id: 'tahan', label: 'Tahan dulu', desc: 'Perusahaan tenang; pekerja menunggu giliran.', gold: 3, xp: 10, treasuryGold: 5 },
+    ],
+  },
+  {
+    id: 'festival',
+    title: 'Festival Budaya',
+    text: 'Seniman mengusulkan festival budaya tahunan — panggung, musik, dan kuliner dari semua wilayah. Meriah, tapi butuh dana.',
+    options: [
+      { id: 'gelar', label: 'Gelar festivalnya', desc: 'Negara berpesta; kas negara ikut menari — berkurang sedikit.', gold: 6, xp: 25, treasuryGold: -15 },
+      { id: 'tolak', label: 'Tidak dulu', desc: 'Dana disimpan; seniman manggung di jalanan saja.', gold: 5, xp: 10, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'hutan-lindung',
+    title: 'Hutan Lindung vs Tambang',
+    text: 'Di bawah hutan lindung ditemukan cadangan tambang bernilai besar. Menambangnya mengisi kas negara — menebang hutan yang sama.',
+    options: [
+      { id: 'tambang', label: 'Izinkan tambang', desc: 'Kas negara melimpah; hutan menyusut.', gold: 2, xp: 15, treasuryGold: 25 },
+      { id: 'lindungi', label: 'Lindungi hutannya', desc: 'Udara tetap bersih; tambang menunggu generasi berikut.', gold: 5, xp: 20, treasuryGold: 0 },
+      { id: 'terbatas', label: 'Tambang terbatas + reboisasi', desc: 'Kompromi hijau: untung sedikit, hutan tetap ditanam ulang.', gold: 4, xp: 25, treasuryGold: 10 },
+    ],
+  },
+  {
+    id: 'sensus',
+    title: 'Sensus Penduduk',
+    text: 'Biro statistik meminta sensus nasional pertama: mendata semua warga, pekerjaan, dan kekayaannya. Mahal — tapi tanpa data, negara menebak-nebak.',
+    options: [
+      { id: 'sensus', label: 'Lakukan sensus', desc: 'Data lengkap; kas negara membayar ongkosnya.', gold: 2, xp: 25, treasuryGold: -10 },
+      { id: 'tunda', label: 'Tunda sensus', desc: 'Hemat dana; kebijakan tetap jalan tanpa peta data.', gold: 5, xp: 10, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'duta-besar',
+    title: 'Buka Kedutaan',
+    text: 'Sebuah negara tetangga menawarkan pertukaran duta besar. Diplomasi resmi terbuka — beserta jamuan, gaji diplomat, dan segala protokolernya.',
+    options: [
+      { id: 'buka', label: 'Buka kedutaan', desc: 'Jalur diplomasi resmi terbuka; kas negara menanggung biayanya.', gold: 3, xp: 25, treasuryGold: -15 },
+      { id: 'tolak', label: 'Tolak halus', desc: 'Hubungan tetap lewat surat; tanpa ongkos diplomatik.', gold: 5, xp: 10, treasuryGold: 0 },
+    ],
+  },
+  {
+    id: 'lotre-negara',
+    title: 'Lotre Negara',
+    text: 'Bendahara mengusulkan lotre resmi negara: warga membeli tiket, pemenang dapat hadiah, sisanya masuk kas. Sebagian menyebutnya pajak bagi yang bermimpi.',
+    options: [
+      { id: 'izinkan', label: 'Izinkan lotre', desc: 'Kas negara terisi dari tiket; sebagian warga kecanduan berharap.', gold: 5, xp: 15, treasuryGold: 20 },
+      { id: 'larang', label: 'Larang lotre', desc: 'Warga dilindungi dari judi; kas kehilangan sumber baru.', gold: 5, xp: 15, treasuryGold: 0 },
+    ],
+  },
+];
+
+// Isu hari ini: rotasi deterministik dari hari dunia (1-based) — semua warga
+// melihat isu yang sama di hari yang sama; pool statis, tanpa RNG.
+export function issueForDay(day) {
+  const d = Math.max(1, Math.floor(Number(day) || 1));
+  return DAILY_ISSUES[(d - 1) % DAILY_ISSUES.length];
+}
 
 // --- Chat (Tahap 7) ---
 // Jeda antar pesan 5 detik (anti-spam, ditegakkan server); progres misi
