@@ -186,13 +186,16 @@ async function main() {
     check('HUD: saldo tampil sebagai Rupiah Rp9.150.000 (500 USD)', (document.querySelector('#hud-usd')?.textContent || '').includes('Rp9.150.000'), document.querySelector('#hud-usd')?.textContent);
     check('HUD: emas 50', document.querySelector('#hud-gold')?.textContent === '50', document.querySelector('#hud-gold')?.textContent);
     const pcd = document.querySelector('#parliament-countdown');
-    // Countdown tampil hanya SEBELUM parlemen dibuka (28 Nov 2026 20:00 WIB,
-    // app.js: pcd.hidden = true bila ME.parliamentOpen) — setelah dibuka ia
-    // tersembunyi by design, jadi kedua keadaan ini sama-sama benar.
-    check('HUD: countdown parlemen tampil sebelum dibuka / tersembunyi setelah dibuka',
-      !!pcd && (pcd.hidden || pcd.textContent.includes('Parlemen dibuka')),
-      pcd ? `hidden=${pcd.hidden} text=${pcd.textContent.slice(0, 60)}` : 'tidak ada');
-
+    const pcd = document.querySelector('#parliament-countdown');
+    // Parlemen dibuka 28 Nov 2026 20:00 WIB (epoch 1795870800000): sebelum
+    // dibuka countdown tampil; sesudah dibuka disembunyikan (app.js).
+    // Asersi sadar-jam (v5.7.4) supaya suite tetap hijau sesudah pembukaan.
+    const parOpen = Date.now() >= 1795870800000;
+    if (!parOpen) {
+      check('HUD: countdown parlemen tetap tampil', !!pcd && !pcd.hidden && pcd.textContent.includes('Parlemen dibuka'), pcd?.textContent.slice(0, 60));
+    } else {
+      check('HUD: countdown parlemen disembunyikan setelah dibuka', !!pcd && pcd.hidden === true, 'hidden=' + pcd?.hidden);
+    }
     // --- DASHBOARD (ref 06 + 07) ---
     const tiles = [...document.querySelectorAll('.map-tile')];
     check('dashboard: PETA LANGSUNG menampilkan 17 ubin wilayah', tiles.length === 17, `ubin=${tiles.length}`);
