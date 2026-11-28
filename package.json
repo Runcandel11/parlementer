@@ -51,14 +51,15 @@
     "test:conversion": "node test/conversion-dom.js",
     "test:password-reset": "node test/password-reset-dom.js",
     "test:party": "node test/party-dom.js",
-    "test:parliament-hemicycle": "node test/parliament-hemicycle-dom.js",
-    "test:motion": "node test/motion-dom.js",
+    "test:ticket-batch": "node test/ticket-batch-dom.js",
+    "test:parliament-hemicycle": "node test/parliament-hemicycle-dom.js",    "test:motion": "node test/motion-dom.js",
     "test:backgrounds": "node test/backgrounds-dom.js",
     "test:compression": "node test/compression.js",
     "test:loading-retry": "node test/loading-retry-dom.js",
     "test:load": "node scripts/loadtest.mjs",
     "test:recovery": "node scripts/recovery-test.mjs",
-    "test:gold-delta": "node test/gold-delta-dom.js"
+    "test:gold-delta": "node test/gold-delta-dom.js",
+    "test:remember-login": "node test/remember-login-dom.js"
   },
   "type": "module",
   "version": "1.0.0"
