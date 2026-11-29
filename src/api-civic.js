@@ -731,8 +731,13 @@ export function registerCivic(app) {
     if (country.president_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya Presiden yang bisa mengangkat menteri.' });
     const col = { economy: 'minister_economy', foreign: 'minister_foreign', home: 'minister_home', defense: 'minister_defense' }[role];
     if (!col) return res.status(400).json({ error: 'Jabatan tidak dikenal.' });
-    const target = await one('SELECT id FROM citizens WHERE id = ?', [citizen_id]);
+    // v6.0.33 — menteri harus warga negara yang mengangkat: kewarganegaraan
+    // target mengikuti home_region_id → regions.country_id (pola yang sama
+    // dengan getMyCountry). Warga negara lain / tanpa negara ditolak.
+    // Menteri yang SUDAH diangkat dari negara lain tidak dicopot retroaktif.
+    const target = await one('SELECT c.id, r.country_id AS country_id FROM citizens c LEFT JOIN regions r ON r.id = c.home_region_id WHERE c.id = ?', [citizen_id]);
     if (!target) return res.status(404).json({ error: 'Warga tidak ditemukan.' });
+    if (Number(target.country_id) !== Number(country.id)) return res.status(400).json({ error: 'Menteri harus warga negaramu — warga itu berkewarganegaraan di negara lain.' });
     await run(`UPDATE country SET ${col} = ? WHERE id = ?`, [citizen_id, country.id]);
     await notify(citizen_id, 'POLITIK', 'Kamu diangkat jadi menteri', `Presiden ${countryDisplayName(country)} mengangkatmu sebagai menteri (${role}).`);
     res.json({ ok: true });
@@ -1112,6 +1117,14 @@ export function registerCivic(app) {
     const homeRegion = c.region_id || c.home_region_id || null;
     const partyId = await tx(async (t) => {
       await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);
+      // v6.0.33 — satu warga hanya boleh memimpin SATU partai: pendiri yang
+      // sudah menjadi ketua partai lain ditolak. Partai lama tidak disentuh
+      // (grandfathered) — hanya pendirian BARU yang diblokir. Cek di dalam
+      // tx (setelah kunci baris warga) supaya dua pendirian paralel oleh
+      // warga yang sama tidak bisa lolos berbarengan. Sumber kebenaran =
+      // parties.leader_id, sama seperti daftar partai + leave/kick/dissolve.
+      const already = await t.one('SELECT id, name FROM parties WHERE leader_id = ?', [c.id]);
+      if (already) throw Object.assign(new Error(`Kamu sudah memimpin partai ${already.name}. Satu warga hanya bisa memimpin satu partai.`), { status: 400 });
       const p = await t.run(
         'INSERT INTO parties (name, tag, ideology, leader_id, region_id, type, seats, created_at) VALUES (?,?,?,?,?,?,0,?) RETURNING id',
         [name, tag, ['Progresif', 'Konservatif', 'Sosialis'].includes(ideology) ? ideology : 'Konservatif', c.id, homeRegion, ['open', 'application', 'closed'].includes(type) ? type : 'open', Date.now()]);

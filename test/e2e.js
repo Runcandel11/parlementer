@@ -4948,7 +4948,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.27', r.data.version === '6.0.27', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.33', r.data.version === '6.0.33', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5428,7 +5428,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.27', r.version === '6.0.27', `version=${r.version}`);
+  check('Versi dunia 6.0.33', r.version === '6.0.33', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6154,6 +6154,67 @@ async function main() {
   check('Setelah hapus: /api/me title null', r.data.citizen.title === null, `title=${r.data.citizen.title}`);
   r = await ADM.post('/api/admin/title/remove', { user_id: 999999 });
   check('Hapus gelar pemain tak dikenal → 404', r.status === 404, `status=${r.status}`);
+
+  // [63] v6.0.33 — Perbaikan dua lubang partai: (1) satu warga hanya boleh
+  // memimpin SATU partai — pendiri yang sudah ketua partai lain ditolak 400
+  // (partai lama tidak disentuh); (2) presiden hanya boleh mengangkat warga
+  // negaranya sendiri jadi menteri (kewarganegaraan = home_region_id).
+  console.log('\n[63] v6.0.33 — Satu warga satu partai + menteri harus warga negara sendiri');
+  const db63 = new DatabaseSync(DB_PATH);
+  // Dua wilayah paling sepi dibebaskan (pola [50]) supaya dua negara baru
+  // bisa didirikan via API + 5 warga baru dipindah ke sana, Level 10.
+  const free63 = db63.prepare(`SELECT r.id FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id WHERE r.id NOT IN (SELECT region_id FROM wars WHERE status IN ('active','declared')) GROUP BY r.id ORDER BY COUNT(c.id) ASC, r.id ASC LIMIT 2`).all().map((x) => x.id);
+  const mk63 = async (email, username, ip) => {
+    const cl = new Client();
+    cl.extraHeaders = { 'X-Forwarded-For': ip };
+    r = await cl.post('/api/auth/register', { email, password: 'rahasia123', username });
+    check(`Daftar ${username}`, r.status === 200 && r.data.ok, `status=${r.status}`);
+    return { cl, id: (await cl.get('/api/me')).data.citizen.id };
+  };
+  const P63 = await mk63('hole63_pres_a@test.local', 'hole63_pres_a', '203.0.113.63');
+  const F63 = await mk63('hole63_asing@test.local', 'hole63_asing', '203.0.113.64');
+  const S63 = await mk63('hole63_warga@test.local', 'hole63_warga', '203.0.113.65');
+  const L63 = await mk63('hole63_ketua@test.local', 'hole63_ketua', '203.0.113.66');
+  const N63 = await mk63('hole63_baru@test.local', 'hole63_baru', '203.0.113.67');
+  db63.prepare('UPDATE regions SET country_id = NULL, occupied_by = NULL, occupied_from = NULL WHERE id IN (?,?)').run(free63[0], free63[1]);
+  for (const [u, reg] of [[P63, free63[0]], [F63, free63[1]], [S63, free63[0]], [L63, free63[0]], [N63, free63[0]]]) {
+    db63.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 10, gold = 500, created_at = ? WHERE id = ?').run(reg, reg, Date.now() - 4 * 86400000, u.id);
+  }
+  r = await P63.cl.post('/api/countries', { ideology: 'Konservatisme', system: 'presidensial' });
+  check('P63 mendirikan negara A', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const countryA63 = r.data.countryId;
+  r = await F63.cl.post('/api/countries', { ideology: 'Konservatisme', system: 'presidensial' });
+  check('F63 mendirikan negara B', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const countryB63 = r.data.countryId;
+  db63.prepare('UPDATE country SET president_id = ? WHERE id = ?').run(P63.id, countryA63);
+  db63.prepare('UPDATE country SET president_id = ? WHERE id = ?').run(F63.id, countryB63);
+
+  // --- (1) Satu warga satu partai.
+  r = await L63.cl.post('/api/parties', { name: 'Partai Hole 63', tag: 'HL63', ideology: 'Progresif', type: 'open' });
+  check('L63 mendirikan partai pertama (200)', r.status === 200 && !!r.data.partyId, `status=${r.status} ${r.data.error || ''}`);
+  const partyA63 = r.data.partyId;
+  const goldFirst63 = Number(db63.prepare('SELECT gold FROM citizens WHERE id = ?').get(L63.id).gold);
+  check('Emas L63 berkurang 50 setelah dirikan partai', goldFirst63 === 450, `gold=${goldFirst63}`);
+  r = await L63.cl.post('/api/parties', { name: 'Partai Hole 64', tag: 'HL64', ideology: 'Konservatif', type: 'open' });
+  check('Ketua partai lama mendirikan partai ke-2 ditolak (400)', r.status === 400 && /sudah memimpin/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+  const goldAfterReject63 = Number(db63.prepare('SELECT gold FROM citizens WHERE id = ?').get(L63.id).gold);
+  check('Emas L63 TIDAK berkurang setelah penolakan (tx rollback)', goldAfterReject63 === 450, `gold=${goldAfterReject63}`);
+  check('DB: L63 tetap memimpin tepat 1 partai (yang pertama)', Number(db63.prepare('SELECT COUNT(*) AS n FROM parties WHERE leader_id = ?').get(L63.id).n) === 1 && Number(db63.prepare('SELECT leader_id FROM parties WHERE id = ?').get(partyA63).leader_id) === L63.id, `partyA leader=${db63.prepare('SELECT leader_id FROM parties WHERE id = ?').get(partyA63).leader_id}`);
+  r = await N63.cl.post('/api/parties', { name: 'Partai Hole 65', tag: 'HL65', ideology: 'Progresif', type: 'open' });
+  check('Warga tanpa partai mendirikan partai (200)', r.status === 200 && !!r.data.partyId, `status=${r.status} ${r.data.error || ''}`);
+
+  // --- (2) Menteri harus warga negara sendiri.
+  r = await P63.cl.post('/api/country/appoint', { role: 'economy', citizen_id: F63.id });
+  check('Presiden angkat warga negara LAIN jadi menteri ditolak (400)', r.status === 400 && /warga negaramu/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+  const minAfterReject63 = db63.prepare('SELECT minister_economy FROM country WHERE id = ?').get(countryA63).minister_economy;
+  check('DB: kursi Menteri Ekonomi A tetap kosong setelah penolakan', minAfterReject63 === null, `minister=${minAfterReject63}`);
+  r = await P63.cl.post('/api/country/appoint', { role: 'economy', citizen_id: S63.id });
+  check('Presiden angkat warga negaranya sendiri (200)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  const minAfterOk63 = Number(db63.prepare('SELECT minister_economy FROM country WHERE id = ?').get(countryA63).minister_economy);
+  check('DB: Menteri Ekonomi A = hole63_warga', minAfterOk63 === S63.id, `minister=${minAfterOk63}`);
+  r = await P63.cl.get('/api/country');
+  check('GET /api/country: Menteri Ekonomi = hole63_warga', r.data.ministers?.economy === 'hole63_warga', `ministers=${JSON.stringify(r.data.ministers)}`);
+  db63.close();
 
   dbS6.close();
 
