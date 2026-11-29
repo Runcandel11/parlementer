@@ -1567,6 +1567,24 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (tombol mengambang + CSS fixed kanan-tengah, panel buka/tutup, kirim +
   status menunggu, dot belum-dibaca muncul/hilang, panel admin daftar +
   detail + balas, agen CS tidak bisa daftar pemain).
+- **Buku Panduan masif — 214 panduan terverifikasi (v6.0.25, 29 Nov 2026,
+  perintah pemilik 09:39 WIB "tambahkan ratusan atau bahkan ribuan
+  panduan"):** database `public/js/guide-data.js` (`GUIDE_DATA` 214 entri
+  + `GUIDE_CATEGORIES` 16 kategori, tiap entri `{id, cat, title, body,
+  route?}` + komentar sumber file:baris) dimuat via `<script>` sebelum
+  `app.js`; `ROUTES.book` ditulis ulang: pencarian live (judul + isi),
+  chip kategori, tombol cepat (PENDIDIKAN KOTA / PAJAK / PERANG / ROTI),
+  entri `<details>` buka/tutup + tautan halaman terkait, penghitung
+  "214 panduan"; panel Tutorial + Riwayat Update dipertahankan. Semua
+  angka diverifikasi dari kode (harga, cooldown, cap, rumus); aturan
+  yang tidak jelas di kode dilewati, bukan ditebak. Klarifikasi jujur
+  (pertanyaan CS Gumintang): bahan mentah TIDAK punya tingkat — tidak
+  ada mekanisme "naikkan bahan ke tingkat 2" (tier hanya senjata
+  perang, skor kredit, reputasi dagang); butuh fitur baru bila pemilik
+  mau. Tanpa migrasi skema (tetap 42). Dicek e2e [58] (file tersaji,
+  ≥200 entri unik, 16 kategori, klarifikasi tier, urutan tag script,
+  ROUTES.book memakai GUIDE_DATA) + guide-massive-dom (pencarian, chip,
+  tombol cepat, buka/tutup, klarifikasi).
 - **Panel CS bisa di-scroll + lebih tinggi (v6.0.22, 29 Nov 2026,
   perintah pemilik PRIORITAS + koreksi: BUKAN drag):** panel
   `#cs-panel` kini `top: 12px; bottom: 12px` (tinggi pasti hampir

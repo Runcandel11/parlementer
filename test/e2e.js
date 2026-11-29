@@ -5049,7 +5049,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.22', r.data.version === '6.0.22', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.25', r.data.version === '6.0.25', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5529,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.22', r.version === '6.0.22', `version=${r.version}`);
+  check('Versi dunia 6.0.25', r.version === '6.0.25', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -5940,6 +5940,25 @@ async function main() {
     const nB = dbP.prepare("SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = 'premium-banner'").get(pc1Id).n;
     dbP.close();
     check('Audit ad_rewards PC1: 5× premium-video + 3× premium-banner', nV === 5 && nB === 3, `video=${nV} banner=${nB}`);
+  }
+
+  // [58] v6.0.25 — Buku Panduan masif: database 214 panduan terverifikasi dari kode.
+  console.log('\n[58] v6.0.25 — Buku Panduan masif (214 entri, 16 kategori, pencarian + chip)');
+  {
+    const gRes = await fetch(BASE + '/js/guide-data.js');
+    const gText = await gRes.text();
+    check('GET /js/guide-data.js: 200', gRes.status === 200, `status=${gRes.status}`);
+    const entryIds = (gText.match(/id: '[a-z]+-\d+'/g) || []);
+    check('Database panduan: >= 200 entri unik', entryIds.length >= 200 && new Set(entryIds).size === entryIds.length, `entri=${entryIds.length}`);
+    const cats = ['mulai', 'ekonomi', 'kerja', 'perusahaan', 'politik', 'negara', 'perang', 'pendidikan', 'sosial', 'pers', 'harian', 'travel', 'toko', 'keamanan', 'dunia', 'lainnya'];
+    check('Database panduan: 16 kategori ada', cats.every((c) => gText.includes(`id: '${c}'`)), `kategori=${cats.length}`);
+    check('Panduan bahan mentah: TIDAK klaim tingkat 2 (celah didokumentasi jujur)', gText.includes('Bahan mentah TIDAK punya tingkat') && gText.includes('mekanisme itu tidak ada di game'), 'klarifikasi ada');
+    const idxRes = await fetch(BASE + '/');
+    const idxText = await idxRes.text();
+    check('index.html memuat /js/guide-data.js SEBELUM app.js', idxText.indexOf('<script src="/js/guide-data.js">') !== -1 && idxText.indexOf('<script src="/js/guide-data.js">') < idxText.indexOf('<script src="/js/app.js">'), 'urutan tag script benar');
+    const appRes = await fetch(BASE + '/js/app.js');
+    const appText = await appRes.text();
+    check('ROUTES.book memakai GUIDE_DATA + pencarian + chip', appText.includes('GUIDE_DATA') && appText.includes('guide-search') && appText.includes('guide-chip'), 'book baru');
   }
 
   dbS6.close();

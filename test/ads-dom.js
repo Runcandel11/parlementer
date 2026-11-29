@@ -50,7 +50,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3471;
 const DB_PATH = '/tmp/parlementer-ads-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.22';
+const EXPECTED_VERSION = '6.0.25';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -123,7 +123,7 @@ async function main() {
 
     // (7) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.22', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.25', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // CSP (v6.0.7): tanpa host Monetag di script-src/connect-src, tag
     // ditolak browser sungguhan dan iklan tidak pernah tampil — jsdom
     // tidak menegakkan CSP, jadi cek header di sini; verifikasi visual
