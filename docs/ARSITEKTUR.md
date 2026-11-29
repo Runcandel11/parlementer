@@ -1587,6 +1587,9 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (tombol mengambang + CSS fixed kanan-tengah, panel buka/tutup, kirim +
   status menunggu, dot belum-dibaca muncul/hilang, panel admin daftar +
   detail + balas, agen CS tidak bisa daftar pemain).
+
+- **Donasi via QRIS (v6.0.30, 29 Nov 2026, perintah pemilik 11:28 WIB "buat bagian donasi, dan berikan qris ini untuk donasi (berapapun, tidak ada batas minimum)"):** halaman baru `#/donasi` (butuh login, `ROUTES.donasi` di `public/js/app.js`, statis — tanpa endpoint baru, tanpa perubahan data pemain): gambar QRIS GoPay Merchant pemilik (`public/qris-donasi.jpg`, JPEG 1200×1700, 217.781 byte — file sumber berekstensi .png tapi isinya JPEG, disalin apa adanya tanpa ubah isi QR) ditampilkan maks 360px; merchant GOLD PARLAMENTUM, NMID ID1026623127978, kode A01; donasi berapapun tanpa batas minimum; cara: scan dengan e-wallet/m-banking apa pun lalu kirim bukti via WhatsApp admin (https://wa.me/6285220743283, pesan terisi otomatis nama + ID pemain, pola yang sama dengan Toko); halaman menegaskan donasi TIDAK memberi emas/Premium/item. Menu Donasi di drawer (grup BANTUAN, dekat Toko) + kartu `#dash-donasi` di dashboard. Entri panduan `toko-14` (total panduan 216 → 217; penghitung #/book dinamis dari `GUIDE.length`). Tanpa migrasi skema. Dicek donasi-dom 27/27 (baru, port 3493) + guide-massive-dom 30/30 + e2e 1784/1784.
+
 - **Peta tidak lagi ketutup panel di HP (v6.0.29, 29 Nov 2026, laporan
   Vincent "map nya ketutup sama settingan nya"):** kontrol peta (kolom
   Cari, zoom + slider + Reset + Lokasi saya, panel Lapisan Peta) pindah
@@ -1600,6 +1603,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   none`. Tanpa migrasi skema (tetap 44). Dicek map-mobile-dom (baru,
   port 3492: struktur, CSS desktop/HP, perilaku cari/zoom/lapisan) +
   regresi map-dom + ui-fluid-dom.
+
 - **Buku Panduan masif — 214 panduan terverifikasi (v6.0.25, 29 Nov 2026,
   perintah pemilik 09:39 WIB "tambahkan ratusan atau bahkan ribuan
   panduan"):** database `public/js/guide-data.js` (`GUIDE_DATA` 214 entri
