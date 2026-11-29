@@ -7,8 +7,8 @@
 //       nama menampilkan petunjuk "hanya anggota parlemen", dan kartu
 //       "Pemilu Berikutnya" menampilkan tanggal pemilu;
 //   (3) Halaman Pemilu (#/elections): panel PETISI PEMBUKA PEMILU tampil
-//       untuk pemilu parlemen terjadwal (progres 0/3 per wilayah (pemilu pertama: ambang 3)) +
-//       tombol DUKUNG PEMBUKAAN PEMILU; klik tombol → progres jadi 1/3.
+//       untuk pemilu parlemen terjadwal (progres 0/1 per wilayah (pemilu pertama: ambang 1)) +
+//       tombol DUKUNG PEMBUKAAN PEMILU; klik tombol → progres jadi 1/1.
 // Jalankan: node test/mp-elections-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -19,7 +19,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-mp-elections-dom.db';
-const EXPECTED_VERSION = '6.0.37';
+const EXPECTED_VERSION = '6.0.38';
 const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -141,12 +141,12 @@ async function main() {
     document = window.document;
     txt = () => document.querySelector('#page')?.textContent || '';
     check('Pemilu: panel PETISI PEMBUKA PEMILU tampil', txt().includes('PETISI PEMBUKA PEMILU'));
-    check('Pemilu: progres petisi wilayah tampil 0/3', txt().includes("0/3"), txt().slice(0, 300));
+    check('Pemilu: progres petisi wilayah tampil 0/1', txt().includes("0/1"), txt().slice(0, 300));
     const supportBtn = document.querySelector('[data-petition]');
     check('Pemilu: tombol DUKUNG PEMBUKAAN PEMILU tampil', !!supportBtn);
     supportBtn.click();
     await sleep(1500);
-    check('Setelah Dukung: progres petisi jadi 1/3', txt().includes("1/3"), txt().slice(0, 300));
+    check('Setelah Dukung: progres petisi jadi 1/1', txt().includes("1/1"), txt().slice(0, 300));
     check('Setelah Dukung: tampil "Kamu sudah mendukung petisi ini"', txt().includes('Kamu sudah mendukung petisi ini'));
     dom.window.close();
     dom = null;

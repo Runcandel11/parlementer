@@ -11,7 +11,7 @@
 //       jam lagi) tampil; klik → perang 'declared', halaman perang
 //       menampilkan "Deklarasi perang — dimulai ...".
 //   (5) Halaman Pemilu (#/elections): panel petisi pemilu PERTAMA
-//       menampilkan progres 0/3 (bukan 0/5); klik Dukung → 1/3.
+//       menampilkan progres 0/1 (bukan 0/5); klik Dukung → 1/1.
 // Jalankan: node test/parliament-bootstrap-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3478);
 const DB_PATH = testDbPath('/tmp/parlementer-parliament-bootstrap-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.37';
+const EXPECTED_VERSION = '6.0.38';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
 let failed = 0;
@@ -196,20 +196,20 @@ async function main() {
       db.close();
     }
 
-    // --- (5) Halaman Pemilu: petisi pertama 0/3 → Dukung → 1/3 ---
+    // --- (5) Halaman Pemilu: petisi pertama 0/1 → Dukung → 1/1 ---
     dom = await bootDom(BASE + '/#/elections', jarA);
     window = dom.window;
     document = window.document;
     txt = () => document.querySelector('#page')?.textContent || '';
     check('Pemilu: panel PETISI PEMBUKA PEMILU tampil', txt().includes('PETISI PEMBUKA PEMILU'));
-    check('Pemilu: progres petisi wilayah tampil 0/3 (ambang pertama)', txt().includes('0/3'), txt().slice(0, 300));
-    check('Pemilu: teks ambang pertama (cukup 3) tampil', txt().includes('cukup 3'), txt().slice(0, 300));
+    check('Pemilu: progres petisi wilayah tampil 0/1 (ambang pertama)', txt().includes('0/1'), txt().slice(0, 300));
+    check('Pemilu: teks ambang pertama (cukup 1) tampil', txt().includes('cukup 1'), txt().slice(0, 300));
     const supportBtn = document.querySelector('[data-petition]');
     check('Pemilu: tombol DUKUNG PEMBUKAAN PEMILU tampil', !!supportBtn);
     supportBtn.click();
     await sleep(1500);
     txt = () => document.querySelector('#page')?.textContent || '';
-    check('Setelah Dukung: progres petisi jadi 1/3', txt().includes('1/3'), txt().slice(0, 300));
+    check('Setelah Dukung: progres petisi jadi 1/1', txt().includes('1/1'), txt().slice(0, 300));
     check('Setelah Dukung: tampil "Kamu sudah mendukung petisi ini"', txt().includes('Kamu sudah mendukung petisi ini'));
     dom.window.close();
     dom = null;

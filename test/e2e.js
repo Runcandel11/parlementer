@@ -4357,7 +4357,7 @@ async function main() {
   check('Tier 3 tanpa stok ditolak (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
   db40.close();
 
-  console.log('\n[41] v5.7.0 — Pemilu parlemen: petisi 3 (pertama) / 5 (siklus berikut) + vote partai');
+  console.log('\n[41] v5.7.0 — Pemilu parlemen: petisi 1 (pertama) / 5 (siklus berikut) + vote partai');
   const db41 = new DatabaseSync(DB_PATH);
   // Pemilu parlemen negara 1 (terjadwal, belum dibuka): petisi per wilayah.
   const elParl1 = db41.prepare("SELECT * FROM elections WHERE country_id = 1 AND type = 'parliament' AND status = 'scheduled'").get();
@@ -4372,17 +4372,17 @@ async function main() {
   const w41Id = (await W41.get('/api/me')).data.citizen.id;
   db41.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(targetRegionId, targetRegionId, w41Id);
   const elParlT = db41.prepare("SELECT * FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(targetCountryId);
+  // Gate: waktunya tiba tapi petisi belum lengkap (0/1) -> pemilu TIDAK dibuka.
+  db41.prepare('UPDATE elections SET opens_at = ? WHERE id = ?').run(Date.now() - 1000, elParlT.id);
+  await forceTick(W41);
+  check('Gate petisi: pemilu parlemen TIDAK dibuka meski waktunya tiba (0/1)', db41.prepare("SELECT status FROM elections WHERE id = ?").get(elParlT.id).status === 'scheduled');
   r = await W41.post(`/api/elections/${elParlT.id}/petition`, {});
-  check('Dukung petisi di Level 1 tercatat 1/3 (pemilu PERTAMA negara target; hak pilih kini semua warga)', r.status === 200 && r.data.count === 1 && r.data.met === false, `status=${r.status} ${JSON.stringify(r.data)}`);
+  check('Dukung petisi di Level 1 tercatat 1/1 — terpenuhi (pemilu PERTAMA negara target; hak pilih kini semua warga)', r.status === 200 && r.data.count === 1 && r.data.met === true, `status=${r.status} ${JSON.stringify(r.data)}`);
   const petIp = db41.prepare('SELECT ip FROM election_petitions WHERE election_id = ? AND citizen_id = ?').get(elParlT.id, w41Id);
   check('IP pendukung petisi tersimpan dari X-Forwarded-For (127.0.0.41)', petIp?.ip === '127.0.0.41', `ip=${petIp?.ip}`);
   db41.prepare('UPDATE citizens SET level = 10, gold = 500, created_at = ? WHERE id = ?').run(Date.now() - 4 * 86400000, w41Id);
   r = await W41.post(`/api/elections/${elParlT.id}/petition`, {});
   check('Dukung petisi kedua ditolak (400, satu warga satu dukungan)', r.status === 400, `status=${r.status}`);
-  // Gate: waktunya tiba tapi petisi belum lengkap -> pemilu TIDAK dibuka.
-  db41.prepare('UPDATE elections SET opens_at = ? WHERE id = ?').run(Date.now() - 1000, elParlT.id);
-  await forceTick(W41);
-  check('Gate petisi: pemilu parlemen TIDAK dibuka meski waktunya tiba (1/3)', db41.prepare("SELECT status FROM elections WHERE id = ?").get(elParlT.id).status === 'scheduled');
   // 4 pendukung lagi via DB (warga yang dipindah ke wilayah target).
   const four41 = db41.prepare('SELECT id FROM citizens WHERE id NOT IN (?,?,?) LIMIT 4').all(w41Id, m6Id, cId).map((x) => x.id);
   for (const vid of four41) {
@@ -4390,7 +4390,7 @@ async function main() {
     db41.prepare('INSERT INTO election_petitions (election_id, region_id, citizen_id, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(elParlT.id, targetRegionId, vid, Date.now());
   }
   r = await W41.get(`/api/elections/${elParlT.id}/petition`);
-  check('Petisi lengkap (5 pendukung, ambang 3) di satu-satunya wilayah -> allMet', r.status === 200 && r.data.allMet === true && r.data.regions[0].count === 5 && r.data.regions[0].needed === 3, JSON.stringify(r.data.regions));
+  check('Petisi lengkap (5 pendukung, ambang 1) di satu-satunya wilayah -> allMet', r.status === 200 && r.data.allMet === true && r.data.regions[0].count === 5 && r.data.regions[0].needed === 1, JSON.stringify(r.data.regions));
   await forceTick(W41);
   check('Petisi lengkap: pemilu parlemen DIBUKA', db41.prepare("SELECT status FROM elections WHERE id = ?").get(elParlT.id).status === 'open');
   // Vote partai: W41 dirikan partai + daftarkan ke pemilu parlemen.
@@ -5068,7 +5068,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.37', r.data.version === '6.0.37', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.37', r.data.version === '6.0.38', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5171,7 +5171,7 @@ async function main() {
   r = await BR3.post('/api/auth/login', { email: 'warga1@test.local', password: 'rahasia123' });
   check('Akun lain tetap bisa login', r.status === 200 && r.data.ok, `status=${r.status}`);
 
-  console.log('\n[50] v6.0.0 — "Buka Politik": angkat menteri, nama langsung, perang langsung, petisi 3 (pertama)');
+  console.log('\n[50] v6.0.0 — "Buka Politik": angkat menteri, nama langsung, perang langsung, petisi 1 (pertama)');
   const db50 = new DatabaseSync(DB_PATH);
   // Dua wilayah paling sepi dibebaskan (supaya dua negara baru bisa
   // didirikan via API) + 4 warga baru dipindah ke sana, Level 10, umur 4 hari.
@@ -5268,21 +5268,21 @@ async function main() {
   check('Notifikasi perang dimulai terkirim', notifStart >= 1, `notif=${notifStart}`);
   db50.prepare("UPDATE wars SET status = 'ended', winner = 'defender' WHERE id = ?").run(war50);
 
-  // --- (3) Petisi pemilu parlemen PERTAMA: ambang 3.
+  // --- (3) Petisi pemilu parlemen PERTAMA: ambang 1.
   const parElA = db50.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(countryA);
   r = await PA.cl.get(`/api/elections/${parElA.id}/petition`);
-  check('Petisi pertama negara A: needed=3, 0/3', r.status === 200 && r.data.regions.length === 1 && r.data.regions[0].needed === 3 && r.data.regions[0].count === 0, JSON.stringify(r.data.regions));
+  check('Petisi pertama negara A: needed=1, 0/1', r.status === 200 && r.data.regions.length === 1 && r.data.regions[0].needed === 1 && r.data.regions[0].count === 0, JSON.stringify(r.data.regions));
   r = await PA.cl.post(`/api/elections/${parElA.id}/petition`, {});
-  check('PA dukung petisi: 1/3', r.status === 200 && r.data.count === 1 && r.data.needed === 3 && r.data.met === false, JSON.stringify(r.data));
+  check('PA dukung petisi: 1/1 terpenuhi', r.status === 200 && r.data.count === 1 && r.data.needed === 1 && r.data.met === true, JSON.stringify(r.data));
   r = await MA.cl.post(`/api/elections/${parElA.id}/petition`, {});
-  check('MA dukung petisi: 2/3', r.status === 200 && r.data.count === 2 && r.data.met === false, JSON.stringify(r.data));
+  check('MA dukung petisi: 2/1', r.status === 200 && r.data.count === 2 && r.data.met === true, JSON.stringify(r.data));
   r = await SUP.cl.post(`/api/elections/${parElA.id}/petition`, {});
-  check('SUP dukung petisi: 3/3 terpenuhi', r.status === 200 && r.data.count === 3 && r.data.met === true, JSON.stringify(r.data));
+  check('SUP dukung petisi: 3/1 terpenuhi', r.status === 200 && r.data.count === 3 && r.data.met === true, JSON.stringify(r.data));
   const notifPet = db50.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND category = 'POLITIK' AND title LIKE 'Petisi%'").get(PA.id).n;
   check('Notifikasi petisi wilayah terpenuhi terkirim', notifPet >= 1, `notif=${notifPet}`);
   db50.prepare('UPDATE elections SET opens_at = ? WHERE id = ?').run(Date.now() - 1000, parElA.id);
   await forceTick(PA.cl);
-  check('Petisi 3/3: pemilu parlemen DIBUKA', db50.prepare('SELECT status FROM elections WHERE id = ?').get(parElA.id).status === 'open');
+  check('Petisi 1/1: pemilu parlemen DIBUKA', db50.prepare('SELECT status FROM elections WHERE id = ?').get(parElA.id).status === 'open');
   const notifOpen = db50.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND category = 'POLITIK' AND title LIKE 'Pemilu parlemen dibuka%'").get(PA.id).n;
   check('Notifikasi pemilu parlemen dibuka terkirim', notifOpen >= 1, `notif=${notifOpen}`);
 
@@ -5548,7 +5548,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.37', r.version === '6.0.37', `version=${r.version}`);
+  check('Versi dunia 6.0.37', r.version === '6.0.38', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6782,7 +6782,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.37', w64.version === '6.0.37', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 6.0.37', w64.version === '6.0.38', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);

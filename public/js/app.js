@@ -6604,7 +6604,7 @@ ROUTES.elections = async () => {
           : '<p class="muted">Belum ada kandidat.</p>')}
       ${e.type === 'parliament' && e.status === 'scheduled' && petitions[e.id] ? `
       <div class="card" style="margin-top:10px"><h4>📝 PETISI PEMBUKA PEMILU</h4>
-        <p class="muted small">Pemilu parlemen hanya dibuka bila MASING-MASING wilayah negaramu punya minimal ${petitions[e.id].regions[0]?.needed || 5} warga pendukung${petitions[e.id].regions[0]?.needed === 3 ? ' (pemilu parlemen pertama: cukup 3 — siklus berikutnya 5)' : ''}. Petisi baru tiap siklus pemilu.</p>
+        <p class="muted small">Pemilu parlemen hanya dibuka bila MASING-MASING wilayah negaramu punya minimal ${petitions[e.id].regions[0]?.needed || 5} warga pendukung${petitions[e.id].regions[0]?.needed === 1 ? ' (pemilu parlemen pertama: cukup 1 — siklus berikutnya 5)' : ''}. Petisi baru tiap siklus pemilu.</p>
         ${petitions[e.id].allMet ? '<p class="teal-text small">✓ Petisi terpenuhi di semua wilayah — pemilu akan dibuka otomatis saat waktunya tiba.</p>' : ''}
         ${petitions[e.id].regions.map((r) => `<div class="kv"><span class="k">${esc(r.name)}</span><span class="v">${r.count}/${r.needed} ${r.met ? '✓' : ''}</span></div>`).join('')}
         ${petitions[e.id].myRegionId ? '<p class="teal-text small">✓ Kamu sudah mendukung petisi ini.</p>'

@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.37';
+export const VERSION = '6.0.38';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -1223,11 +1223,12 @@ export const NAME_MOTION_VOTE_DAYS = 7;
 // hari — syarat yang sama dengan hak pilih) sebelum pemilu parlemen
 // negara itu dibuka tick. Pemilu presiden TIDAK kena gate ini.
 // (v6.0.0, "Buka Politik"): pemilu parlemen PERTAMA sebuah negara hanya
-// butuh 3 pendukung per wilayah (PARLIAMENT_PETITION_FIRST) — ambang 5
+// butuh 1 pendukung per wilayah (PARLIAMENT_PETITION_FIRST) — perintah
+// pemilik 29 Nov 2026 17:52 WIB ("setiap kepulauan butuh 1 aja"); ambang 5
 // tetap berlaku untuk siklus berikutnya (lihat parliamentPetitionNeeded
 // di api-civic.js — pembeda: ada/tidaknya pemilu parlemen 'closed').
 export const PARLIAMENT_PETITION_PER_REGION = 5;
-export const PARLIAMENT_PETITION_FIRST = 3;
+export const PARLIAMENT_PETITION_FIRST = 1;
 // Pemberitahuan deklarasi perang langsung presiden (v6.0.0): perang yang
 // dideklarasikan presiden selagi 0 kursi parlemen terisi baru AKTIF 24
 // jam setelah deklarasi (status 'declared' sampai tick mengaktifkannya).

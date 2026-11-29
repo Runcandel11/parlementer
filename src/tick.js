@@ -55,7 +55,7 @@ export async function ensureElections() {
       // v5.7.5: pemilu parlemen PERTAMA (belum pernah ada yang closed)
       // dibuka langsung saat parlemen buka; siklus 30 hari hanya untuk
       // pemilu BERIKUTNYA (setelah satu pemilu parlemen selesai/closed).
-      // Petisi ≥5/wilayah TETAP menjadi gate pembukaan (tick §3) — jadwal
+      // Petisi TETAP menjadi gate pembukaan (tick §3) — jadwal
       // yang dimajukan tidak melonggarkan petisi.
       const hadClosed = await one("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'closed' LIMIT 1", [country.id]);
       const opens = hadClosed ? now + PARLIAMENT_ELECTION_CYCLE_DAYS * DAY_MS : Math.max(parOpensAt, now);
@@ -65,8 +65,9 @@ export async function ensureElections() {
 }
 
 // Petisi pembuka pemilu parlemen (v5.7.0, Tugas 6): terpenuhi bila
-// MASING-MASING wilayah negara itu punya >= ambang pendukung — 3 untuk
-// pemilu parlemen PERTAMA, 5 untuk siklus berikutnya (v6.0.0, lihat
+// MASING-MASING wilayah negara itu punya >= ambang pendukung — 1 untuk
+// pemilu parlemen PERTAMA, 5 untuk siklus berikutnya (v6.0.0, ambang
+// pertama 3→1 per perintah pemilik 29 Nov 2026 17:52 WIB; lihat
 // parliamentPetitionNeeded di api-civic.js). Dukungan dihitung dari
 // election_petitions; pendukung yang sudah pindah kewarganegaraan tidak
 // lagi dihitung (JOIN home_region_id).
