@@ -5049,7 +5049,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.30', r.data.version === '6.0.30', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.31', r.data.version === '6.0.31', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5529,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.30', r.version === '6.0.30', `version=${r.version}`);
+  check('Versi dunia 6.0.31', r.version === '6.0.31', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6180,8 +6180,8 @@ async function main() {
   check('Tick: Dapur T2 → 6× Makanan T2 dari stok sisa (12÷2)', inv59(com59('Makanan').id, 2) === 6, `Makanan T2=${inv59(com59('Makanan').id, 2)}`);
   check('Tick: stok Gandum T2 Dapur habis', stock59(dapur59Id, gandum59.id, 2) === 0, `stok=${stock59(dapur59Id, gandum59.id, 2)} (sebelum tick ${dapurStockBefore59})`);
   db59.close();
-  // [60] v6.0.25 — Buku Panduan masif: database 217 panduan terverifikasi dari kode.
-  console.log('\n[60] v6.0.25 — Buku Panduan masif (217 entri, 16 kategori, pencarian + chip)');
+  // [60] v6.0.25 — Buku Panduan masif: database 219 panduan terverifikasi dari kode.
+  console.log('\n[60] v6.0.25 — Buku Panduan masif (219 entri, 16 kategori, pencarian + chip)');
   {
     const gRes = await fetch(BASE + '/js/guide-data.js');
     const gText = await gRes.text();
@@ -6408,6 +6408,83 @@ async function main() {
   check('Admin cabut peran moderator', r.status === 200 && r.data.granted === false, `status=${r.status} granted=${r.data.granted}`);
   r = await M63.get('/api/me');
   check('/api/me: is_moderator false setelah dicabut', r.data.user.is_moderator === false, `is_moderator=${r.data.user.is_moderator}`);
+
+  // [64] Transparansi donasi (v6.0.31): pop-up 3 jam (aturan klien — dicek
+  // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
+  // didonasikan), leaderboard donasi + top up (CRUD admin, publik baca).
+  // (Parent menomori ulang saat merge.)
+  console.log('\n[64] Transparansi Donasi');
+  const P64 = new Client(); P64.extraHeaders = { 'X-Forwarded-For': '127.0.0.25' };
+  r = await P64.post('/api/auth/register', { email: 'donasi64@test.local', password: 'rahasia123', username: 'warga_donasi64' });
+  check('Daftar pemain transparansi berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  // --- Pendapatan iklan: publik tanpa login ---
+  const pub64 = await fetch(BASE + '/api/ad-revenue');
+  check('GET /api/ad-revenue publik (tanpa login): 200', pub64.status === 200, `status=${pub64.status}`);
+  const rev0 = await pub64.json();
+  check('Pendapatan iklan awal jujur Rp0 (donated 0)', rev0.total_rp === 0 && rev0.donated_rp === 0, `total=${rev0.total_rp} donated=${rev0.donated_rp}`);
+  check('GET /api/ad-revenue: tidak bocorkan data lain', Object.keys(rev0).sort().join(',') === 'donated_rp,total_rp,updated_at', Object.keys(rev0).join(','));
+  r = await P64.get('/api/admin/ad-revenue');
+  check('Pemain biasa baca panel ad-revenue → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.get('/api/admin/ad-revenue');
+  check('Admin baca panel ad-revenue (total + donated + updated_at)', r.status === 200 && r.data.total_rp === 0 && r.data.donated_rp === 0, `status=${r.status}`);
+  // --- Pendapatan iklan: hanya admin ---
+  r = await P64.post('/api/admin/ad-revenue', { amount_rp: 1000000 });
+  check('Pemain biasa set pendapatan iklan → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.post('/api/admin/ad-revenue', { amount_rp: -5 });
+  check('Admin set angka negatif → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/ad-revenue', { amount_rp: 1000001 });
+  check('Admin set pendapatan Rp1.000.001', r.status === 200 && r.data.total_rp === 1000001 && r.data.donated_rp === 300000, `status=${r.status} total=${r.data.total_rp} donated=${r.data.donated_rp}`);
+  const rev1 = await (await fetch(BASE + '/api/ad-revenue')).json();
+  check('Publik baca angka baru + donated = floor(30%) = Rp300.000', rev1.total_rp === 1000001 && rev1.donated_rp === 300000 && !!rev1.updated_at, `total=${rev1.total_rp} donated=${rev1.donated_rp}`);
+  r = await ADM.post('/api/admin/ad-revenue', { amount_rp: 0 });
+  check('Admin bisa reset ke Rp0', r.status === 200 && r.data.total_rp === 0 && r.data.donated_rp === 0, `status=${r.status}`);
+  // --- Leaderboard: publik tanpa login, mulai kosong ---
+  const lb0 = await (await fetch(BASE + '/api/leaderboards')).json();
+  check('GET /api/leaderboards publik (tanpa login): 200 + kosong', Array.isArray(lb0.donasi) && Array.isArray(lb0.topup) && lb0.donasi.length === 0 && lb0.topup.length === 0, `donasi=${lb0.donasi?.length} topup=${lb0.topup?.length}`);
+  r = await P64.get('/api/admin/leaderboards');
+  check('Pemain biasa baca panel leaderboard → 403', r.status === 403, `status=${r.status}`);
+  // --- Leaderboard: validasi ---
+  r = await P64.post('/api/admin/leaderboard', { kind: 'donasi', name: 'X', amount_rp: 1000 });
+  check('Pemain biasa tambah entri leaderboard → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.post('/api/admin/leaderboard', { kind: 'lain', name: 'X', amount_rp: 1000 });
+  check('kind tidak dikenal → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/leaderboard', { kind: 'donasi', name: '', amount_rp: 1000 });
+  check('nama kosong → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/leaderboard', { kind: 'donasi', name: 'A'.repeat(51), amount_rp: 1000 });
+  check('nama 51 karakter → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/leaderboard', { kind: 'donasi', name: 'Donatur A', amount_rp: -1 });
+  check('amount negatif → 400', r.status === 400, `status=${r.status}`);
+  // --- Leaderboard: CRUD admin ---
+  r = await ADM.post('/api/admin/leaderboard', { kind: 'donasi', name: 'Donatur A', amount_rp: 500000, note: 'via QRIS' });
+  check('Admin tambah entri donasi Rp500.000', r.status === 200 && Number.isInteger(r.data.id), `status=${r.status} id=${r.data.id}`);
+  const lbIdA = r.data.id;
+  r = await ADM.post('/api/admin/leaderboard', { kind: 'donasi', name: 'Donatur B', amount_rp: 750000 });
+  check('Admin tambah entri donasi Rp750.000', r.status === 200 && Number.isInteger(r.data.id), `status=${r.status} id=${r.data.id}`);
+  const lbIdB = r.data.id;
+  r = await ADM.post('/api/admin/leaderboard', { kind: 'topup', name: 'TopUp C', amount_rp: 100000 });
+  check('Admin tambah entri top up Rp100.000', r.status === 200 && Number.isInteger(r.data.id), `status=${r.status} id=${r.data.id}`);
+  r = await ADM.get('/api/admin/leaderboards');
+  check('Admin baca semua entri leaderboard (3)', r.status === 200 && r.data.entries?.length === 3, `status=${r.status} n=${r.data.entries?.length}`);
+  const lb1 = await (await fetch(BASE + '/api/leaderboards')).json();
+  check('Publik: urutan donasi DESC (B 750rb dulu, lalu A 500rb)', lb1.donasi.length === 2 && lb1.donasi[0].name === 'Donatur B' && lb1.donasi[1].name === 'Donatur A', lb1.donasi.map((e) => e.name).join(','));
+  check('Publik: top up terpisah (1 entri)', lb1.topup.length === 1 && lb1.topup[0].name === 'TopUp C', lb1.topup.map((e) => e.name).join(','));
+  r = await ADM.post(`/api/admin/leaderboard/${lbIdA}`, { kind: 'donasi', name: 'Donatur A', amount_rp: 900000 });
+  check('Admin ubah entri A → Rp900.000', r.status === 200 && r.data.id === lbIdA, `status=${r.status} id=${r.data.id}`);
+  const lb2 = await (await fetch(BASE + '/api/leaderboards')).json();
+  check('Publik: urutan berubah setelah ubah (A 900rb dulu)', lb2.donasi[0].name === 'Donatur A' && lb2.donasi[1].name === 'Donatur B', lb2.donasi.map((e) => e.name).join(','));
+  r = await P64.post(`/api/admin/leaderboard/${lbIdB}/delete`);
+  check('Pemain biasa hapus entri → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.post(`/api/admin/leaderboard/${lbIdB}/delete`);
+  check('Admin hapus entri B', r.status === 200, `status=${r.status}`);
+  const lb3 = await (await fetch(BASE + '/api/leaderboards')).json();
+  check('Publik: B hilang, A tersisa', lb3.donasi.length === 1 && lb3.donasi[0].name === 'Donatur A', lb3.donasi.map((e) => e.name).join(','));
+  r = await ADM.post('/api/admin/leaderboard/999999/delete');
+  check('Hapus entri tak ada → 404', r.status === 404, `status=${r.status}`);
+  // --- Panduan: toko-15 + toko-16 ada ---
+  const g64 = await (await fetch(BASE + '/js/guide-data.js')).text();
+  check('guide-data.js: entri toko-15 (pendapatan iklan) ada', g64.includes("id: 'toko-15'") && g64.includes('30%'), 'toko-15');
+  check('guide-data.js: entri toko-16 (leaderboard) ada', g64.includes("id: 'toko-16'") && g64.includes('Leaderboard'), 'toko-16');
+  check('guide-data.js: toko-14 menyebut pop-up 3 jam', g64.includes("id: 'toko-14'") && g64.includes('3 jam'), 'toko-14 popup');
 
   dbS6.close();
 

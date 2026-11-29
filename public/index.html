@@ -444,6 +444,22 @@
   </div>
 </div>
 
+<!-- ============ MODAL DONASI TIAP 3 JAM (v6.0.31, transparansi donasi) ============ -->
+<!-- Muncul max 1x per 3 jam saat masuk game/reload (kecuali di #/donasi dan mode tes).
+     Selalu bisa ditutup; tidak pernah memblokir game. -->
+<div id="donasi-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="donasi-modal-title">
+  <div class="modal-card">
+    <h3 id="donasi-modal-title">💝 DUKUNG PARLEMENTER</h3>
+    <p class="modal-sub">Parlementer gratis dan tanpa bot — game ini jalan berkat dukungan pemainnya. Donasi berapapun via QRIS, tanpa batas minimum.</p>
+    <p class="muted small">30% pendapatan iklan website juga didonasikan. Donasi murni dukungan — tidak memberi emas, Premium, atau item.</p>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="donasi-modal-later" type="button">NANTI</button>
+      <button class="btn-gold" id="donasi-modal-go" type="button">💝 Donasi Sekarang</button>
+    </div>
+    <button class="btn-text" id="donasi-modal-close" type="button" style="width:100%;margin-top:6px">TUTUP ✕</button>
+  </div>
+</div>
+
 <!-- ============ MODAL TUTORIAL AWAL (v5.2.0) ============ -->
 <!-- Tur terpandu pemain baru: muncul otomatis saat login pertama setelah
      registrasi (hanya bila citizens.tutorial_done = 0). "Lewati" selalu
