@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-motion-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.28';
+const EXPECTED_VERSION = '6.0.29';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -52,7 +52,7 @@ async function main() {
     if (!up) { console.log('[motion-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.28', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.29', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);

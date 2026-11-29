@@ -1248,6 +1248,19 @@ body {
 /* --- World Dominion (referensi Khalid 28 Nov 18:15 WIB, screenshot peta
    full-bleed): kontrol overlay kanan atas, cari kiri atas, panel Lapisan
    Peta kiri bawah — semua di atas peta, bukan panel terpisah. --- */
+/* ---------- v6.0.29 — toolbar peta (laporan Vincent: peta ketutup
+   panel pengaturan di HP) ----------
+   Kontrol peta (cari / zoom / lapisan) tinggal di wadah `.map-toolbar`
+   yang jadi SAUDARA `#big-map-wrap`, bukan anaknya. Di desktop toolbar
+   menutupi peta persis seperti overlay lama (World Dominion, pilihan
+   Khalid 28 Nov 18:15 WIB — cari kiri atas, zoom kanan atas, Lapisan
+   Peta kiri bawah); di HP (≤560px) toolbar mengalir di BAWAH peta
+   (position: static) sehingga peta 100% terlihat dan bisa diklik.
+   Peta di HP hanya setinggi ~140px (rasio 1000:360 di lebar 390px),
+   sementara ketiga overlay lama menutupi hampir seluruh permukaannya. */
+.map-stage { position: relative; }
+.map-toolbar { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.map-toolbar .map-overlay { pointer-events: auto; }
 .map-overlay { position: absolute; z-index: 6; background: rgba(7,11,20,.85); border: 1px solid var(--glass-border); border-radius: 10px; padding: 8px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .map-overlay-tl { top: 10px; left: 10px; }
 .map-overlay-tl input { width: 200px; margin: 0; }
@@ -1271,9 +1284,12 @@ body {
 .big-map-wrap.map-layer-war .map-war .map-region { stroke: #ef4444; stroke-width: 2.5; animation: warPulse 1.4s ease-in-out infinite; }
 @keyframes warPulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .25; } }
 @media (max-width: 560px) {
-  .map-overlay-tl input { width: 150px; }
-  #map-zoom-slider { width: 90px; }
-  .map-overlay-bl { max-width: 46vw; }
+  /* Toolbar di bawah peta (v6.0.29): kontrol mengalir sebagai kolom,
+     tidak lagi menutupi peta. */
+  .map-toolbar { position: static; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 0; pointer-events: auto; }
+  .map-toolbar .map-overlay { position: static; max-width: none; }
+  .map-toolbar .map-overlay-tl input { width: 100%; }
+  .map-toolbar #map-zoom-slider { flex: 1; min-width: 120px; }
 }
 
 /* ---------- landing page (sebelum login) ---------- */

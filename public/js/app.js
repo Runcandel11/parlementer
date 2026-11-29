@@ -5057,6 +5057,7 @@ ROUTES.map = async () => {
     <p class="muted small">Klik wilayah di peta untuk detailnya. <b>Bepergian</b> = kunjungan saja (1 Tiket, perjalanan ~2–30 menit, kewarganegaraanmu tetap di wilayah asal). <b>Pindah kewarganegaraan</b> = negara, pajak, dan hak memilihmu ikut pindah ke wilayah itu — gratis, bisa pindah lagi setelah 7 hari. Gabung partai <b>tidak</b> memindahkan kewarganegaraanmu — itu dua hal berbeda.</p>
   </div>
   <div class="panel big-map-panel">
+  <div class="map-stage">
     <div class="big-map-wrap map-layer-politics map-layer-war" id="big-map-wrap">
       <svg id="big-map" viewBox="0 0 1000 360" role="img" aria-label="Peta dunia Parlementer — 17 wilayah Indonesia">
         <rect class="map-ocean" x="0" y="0" width="1000" height="360"></rect>
@@ -5089,6 +5090,8 @@ ROUTES.map = async () => {
         ${mineXY ? `<g class="map-you" data-region-id="${data.mine}"><circle class="map-you-pulse" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-ring" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-dot" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="7"></circle><text class="map-you-label" x="${mineXY[0].toFixed(1)}" y="${(mineXY[1] - 22).toFixed(1)}">📍 KAMU</text></g>` : ''}
       </svg>
       <div class="map-vignette" aria-hidden="true"></div>
+    </div>
+    <div class="map-toolbar">
       <div class="map-overlay map-overlay-tl">
         <input id="map-search" placeholder="🔍 Cari wilayah..." autocomplete="off">
         <p class="muted small" id="map-search-count"></p>
@@ -5113,6 +5116,7 @@ ROUTES.map = async () => {
         </div>
       </div>
     </div>
+  </div>
     <p class="muted small" style="margin:8px 14px 0">Wilayah abu-abu + "?" = belum bernegara. Warna = negara pemiliknya. Garis merah berdenyut = wilayah sedang berperang.</p>
     ${ME.travel ? `<p class="muted small" id="map-travel-line" style="margin:4px 0 0">✈️ Menuju <b>${esc(ME.travel.toRegionName)}</b> — tiba <span id="map-travel-countdown">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p>` : ''}
   </div>
