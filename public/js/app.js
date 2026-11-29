@@ -2060,6 +2060,7 @@ let appRouted = false;
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
   stopMonetagBannerWatch(); // v6.0.7: hentikan pengamat iklan banner #/ads
+  clearInterval(premiumClaimTimer); premiumClaimTimer = null; // v6.0.20: hentikan hitung mundur jeda klaim premium
   clearChatRetry(); chatNewCount = 0;
   const hash = location.hash.replace(/^#\/?/, '') || 'dashboard';
   let [slug, arg] = hash.split('/');
@@ -7234,16 +7235,86 @@ async function viewMonetagBannerAd(banner) {
   if (alreadyThere) { startCountdown(alreadyThere); return; }
 }
 
+// ---------- KLAIM HADIAH IKLAN PREMIUM TANPA MENONTON (v6.0.20) ----------
+// Pemain bebas iklan (Premium sisa > 7 hari) mengklaim hadiah iklan
+// TANPA menonton — video +30 emas DAN banner +15 emas, masing-masing
+// maks 5×/hari + jeda 1 jam (perintah pemilik 29 Nov 2026, "dua-duanya").
+// Server yang menegakkan batas (POST /api/ads/premium-claim): klien
+// hanya menampilkan status dari ME.premiumClaim + toast hasil klaim.
+// Setelah klaim berhasil: refreshMe() lalu route() supaya saldo HUD,
+// penghitung, dan tombol terbarui dari server (bukan ditebak klien).
+async function claimPremiumAd(kind) {
+  const btn = $('#btn-claim-premium-' + kind);
+  if (btn) btn.disabled = true;
+  try {
+    const r = await post('/api/ads/premium-claim', { kind });
+    toast(`Hadiah premium diterima: +${r.reward?.gold ?? 0} emas!`);
+    await refreshMe(); route();
+  } catch (e) { toast(e.message || 'Gagal klaim — coba lagi.'); if (btn) btn.disabled = false; }
+}
+
+// Hitung mundur jeda klaim premium: perbarui teks "bisa klaim lagi
+// dalam X mnt" tiap 30 detik selama di #/ads; begitu jeda berakhir,
+// muat ulang ME + render ulang halaman supaya tombol aktif lagi.
+// Timer dibersihkan route() saat pindah halaman (seperti pengamat
+// banner Monetag).
+let premiumClaimTimer = null;
+function startPremiumClaimTimer() {
+  try { clearInterval(premiumClaimTimer); } catch {}
+  premiumClaimTimer = null;
+  const pc = ME.premiumClaim;
+  if (!pc) return;
+  const deadlines = { video: pc.video?.nextAvailableAt || 0, banner: pc.banner?.nextAvailableAt || 0 };
+  if (!deadlines.video && !deadlines.banner) return;
+  premiumClaimTimer = setInterval(() => {
+    let expired = false;
+    for (const k of ['video', 'banner']) {
+      const dl = deadlines[k];
+      const el = $('#premium-claim-status-' + k);
+      if (!dl || !el) continue;
+      if (dl > Date.now()) el.textContent = `Bisa klaim lagi dalam ${fmtRemaining(dl - Date.now())}.`;
+      else expired = true;
+    }
+    if (expired) {
+      try { clearInterval(premiumClaimTimer); } catch {}
+      premiumClaimTimer = null;
+      refreshMe().then(() => { if ((location.hash || '').replace(/^#\/?/, '').split('/')[0] === 'ads') route(); });
+    }
+  }, 30000);
+}
+
 ROUTES.ads = async () => {
   // Bebas iklan (v6.0.10): Premium sisa > 7 hari — tampilkan state
-  // bebas-iklan, tanpa penawaran video/banner. Server juga menolak
-  // /api/ads/* untuk pemain ini, jadi ini hanya tampilan.
+  // bebas-iklan. Sejak v6.0.20 pemain bebas iklan bisa KLAIM hadiah
+  // iklan tanpa menonton (video +30 / banner +15, masing-masing maks
+  // 5×/hari + jeda 1 jam). Server juga menolak /api/ads/* yang lama
+  // untuk pemain ini, jadi ini hanya tampilan.
   if (ME.adsFree) {
     const days = ME.premiumDaysLeft ?? 0;
+    const pc = ME.premiumClaim || { video: { usedToday: 0, remaining: 5, nextAvailableAt: null }, banner: { usedToday: 0, remaining: 5, nextAvailableAt: null } };
+    const claimCard = (kind, icon, title, gold) => {
+      const st = pc[kind] || { usedToday: 0, remaining: 5, nextAvailableAt: null };
+      const cooling = st.nextAvailableAt && st.nextAvailableAt > Date.now();
+      const out = st.remaining <= 0;
+      const note = out
+        ? 'Batas harian tercapai (5×/hari) — kembali besok.'
+        : cooling
+          ? `Bisa klaim lagi dalam ${fmtRemaining(st.nextAvailableAt - Date.now())}.`
+          : `Klaim hari ini: ${st.usedToday}/5.`;
+      return `<div class="panel"><h3>${icon} ${title}</h3>
+      <p class="muted small">Hadiah Premium tanpa menonton iklan: +${gold} emas per klaim, maks 5×/hari, jeda 1 jam antar klaim.</p>
+      <div class="row"><button class="btn-gold" id="btn-claim-premium-${kind}" type="button" ${cooling || out ? 'disabled' : ''}>KLAIM +${gold} EMAS</button></div>
+      <p class="muted small" id="premium-claim-status-${kind}">${note}</p></div>`;
+    };
     $('#page').innerHTML = page('🎬 NONTON IKLAN', 'Kamu bebas iklan — nikmati game tanpa gangguan.', `
     <div class="panel"><h3>💎 KAMU BEBAS IKLAN</h3>
     <p>Premium-mu masih <b>${fmt(days)} hari</b> — tidak ada iklan video maupun banner untukmu.</p>
-    <p class="muted small">Iklan berhadiah kembali tersedia saat sisa Premiummu 7 hari atau kurang. Premium bisa diperpanjang kapan saja di <a href="#/shop">Toko</a>.</p></div>`);
+    <p class="muted small">Sebagai pemain Premium, kamu bisa klaim hadiah iklan TANPA menonton — langsung dari bawah ini. Iklan berhadiah kembali tersedia saat sisa Premiummu 7 hari atau kurang. Premium bisa diperpanjang kapan saja di <a href="#/shop">Toko</a>.</p></div>
+    ${claimCard('video', '🎬', 'HADIAH VIDEO PREMIUM', 30)}
+    ${claimCard('banner', '📺', 'HADIAH BANNER PREMIUM', 15)}`);
+    $('#btn-claim-premium-video').onclick = () => claimPremiumAd('video');
+    $('#btn-claim-premium-banner').onclick = () => claimPremiumAd('banner');
+    startPremiumClaimTimer();
     return;
   }
   const ads = ME.ads || { enabled: false, propertyId: '', rewardGold: 30 };

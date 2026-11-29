@@ -28,6 +28,7 @@ import {
   ADINPLAY_PROPERTY_ID, AD_REWARD_GOLD, AD_TOKEN_TTL_MS, AD_MIN_INTERVAL_MS,
   ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_VIEW_MS, MONETAG_BANNER_ZONE,
   PREMIUM_GOLD_PER_DAY, PREMIUM_MAX_TOTAL_DAYS, ADS_FREE_MIN_DAYS,
+  PREMIUM_CLAIM_DAILY_CAP, PREMIUM_CLAIM_COOLDOWN_MS,
   SHARE_GOLD_PER_CLICK, SHARE_MAX_GOLD_PER_DAY, SHARE_MAX_CLICKS_PER_DAY, SHARE_CODE_CHARS,
 } from './game.js';
 
@@ -505,6 +506,10 @@ export function registerCore(app) {
     // = sisa hari penuh (bulat ke bawah), 0 bila tidak premium.
     const premiumDaysLeft = isPremium ? Math.max(0, Math.floor((c.premium_until - Date.now()) / DAY_MS)) : 0;
     const adsFree = (c.premium_until - Date.now()) > ADS_FREE_MIN_DAYS * DAY_MS;
+    // Klaim hadiah iklan Premium tanpa menonton (v6.0.20): status per
+    // jenis (sisa hari ini + kapan bisa klaim lagi) — hanya dihitung
+    // untuk pemain bebas iklan, supaya klien tidak menebak.
+    const premiumClaim = adsFree ? await premiumClaimStatus(c.id, Date.now()) : null;
     // Batas energi & biaya latihan yang berlaku SAAT INI (Tahap 4):
     // 100 + 5×(level−1), +20 Premium, +10 Rumah Sakit Lapangan
     // (energyCapFor — satu rumus, dipakai juga eat + tick + regen).
@@ -600,6 +605,9 @@ export function registerCore(app) {
       // Monetag + menampilkan state bebas-iklan di #/ads.
       adsFree,
       premiumDaysLeft,
+      // Klaim hadiah iklan Premium tanpa menonton (v6.0.20): null bila
+      // bukan pemain bebas iklan.
+      premiumClaim,
       party, job,
       unread: Number(unread.n) + Number(unreadAnn.n), unreadDm: Number(unreadDm.n),
       world, population: Number(population.n), onlineCount: await countOnline(),
@@ -667,6 +675,32 @@ export function registerCore(app) {
   function adsFreeFor(c) { return (c?.premium_until || 0) - Date.now() > ADS_FREE_MIN_DAYS * DAY_MS; }
   function rejectAdsFree(res) {
     return res.status(403).json({ error: 'Kamu bebas iklan — Premiummu masih lebih dari 7 hari, jadi tidak ada hadiah iklan untukmu.' });
+  }
+
+  // ---------- KLAIM HADIAH IKLAN PREMIUM TANPA MENONTON (v6.0.20) ----------
+  // Pemain bebas iklan (Premium sisa > 7 hari) tidak bisa menonton iklan,
+  // tapi boleh mengklaim hadiah iklan TANPA menonton — video +30 emas DAN
+  // banner +15 emas (perintah pemilik 29 Nov 2026, "dua-duanya").
+  // Batas per jenis (independen): maks 5 klaim/hari kalender UTC + jeda
+  // minimum 1 jam sejak klaim sejenis terakhir. Jejak audit memakai tabel
+  // ad_rewards yang sama dengan kind 'premium-video' / 'premium-banner'
+  // (tanpa migrasi skema — kind TEXT tanpa CHECK). Status per jenis:
+  // { usedToday, remaining, nextAvailableAt } — nextAvailableAt = null
+  // bila bisa klaim sekarang.
+  const PREMIUM_CLAIM_KINDS = {
+    video: { rewardKind: 'premium-video', gold: AD_REWARD_GOLD },
+    banner: { rewardKind: 'premium-banner', gold: BANNER_REWARD_GOLD },
+  };
+  async function premiumClaimStatus(citizenId, now) {
+    const dayStart = Date.parse(todayStr(new Date(now)) + 'T00:00:00.000Z');
+    const out = {};
+    for (const [kind, def] of Object.entries(PREMIUM_CLAIM_KINDS)) {
+      const rows = await sql('SELECT granted_at FROM ad_rewards WHERE citizen_id = ? AND kind = ? AND granted_at >= ? ORDER BY granted_at DESC', [citizenId, def.rewardKind, dayStart]);
+      const last = rows.length ? Number(rows[0].granted_at) : 0;
+      const nextAvailableAt = last && now - last < PREMIUM_CLAIM_COOLDOWN_MS ? last + PREMIUM_CLAIM_COOLDOWN_MS : null;
+      out[kind] = { usedToday: rows.length, remaining: Math.max(0, PREMIUM_CLAIM_DAILY_CAP - rows.length), nextAvailableAt };
+    }
+    return out;
   }
   // Alur: klien minta token tontonan (POST /api/ads/start) → video AdinPlay
   // diputar → bila selesai (callback AIP_REWARDEDGRANTED), klien panggil
@@ -770,6 +804,38 @@ export function registerCore(app) {
       return { gold: BANNER_REWARD_GOLD };
     });
     res.json({ ok: true, reward: { gold: result.gold } });
+  }));
+
+  // Klaim hadiah iklan Premium TANPA menonton (v6.0.20) — HANYA untuk
+  // pemain bebas iklan (Premium sisa > 7 hari). Tanpa token tontonan:
+  // hadiah diberikan langsung, dibatasi 5×/hari + jeda 1 jam per jenis
+  // (video/banner independen). Grant atomik: kunci baris warga supaya
+  // dua klaim paralel dari pemain yang sama tidak sama-sama lolos batas
+  // (pola yang sama dengan klaim harian). Keempat endpoint /api/ads/*
+  // yang lama TETAP menolak pemain adsFree — klaim premium hanya lewat
+  // endpoint ini.
+  app.post('/api/ads/premium-claim', authRequired, citizenRequired, r(async (req, res) => {
+    if (!adsFreeFor(req.citizen)) return res.status(403).json({ error: 'Klaim tanpa menonton hanya untuk pemain Premium bebas iklan (sisa Premium lebih dari 7 hari).' });
+    const { kind } = req.body || {};
+    const def = PREMIUM_CLAIM_KINDS[kind];
+    if (!def) return res.status(400).json({ error: "Jenis klaim tidak valid (pilih 'video' atau 'banner')." });
+    const now = Date.now();
+    const result = await tx(async (t) => {
+      await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
+      const dayStart = Date.parse(todayStr(new Date(now)) + 'T00:00:00.000Z');
+      const rows = await t.sql('SELECT granted_at FROM ad_rewards WHERE citizen_id = ? AND kind = ? AND granted_at >= ? ORDER BY granted_at DESC', [req.citizen.id, def.rewardKind, dayStart]);
+      if (rows.length >= PREMIUM_CLAIM_DAILY_CAP) throw Object.assign(new Error('Batas klaim harian tercapai (5×/hari untuk hadiah ini). Kembali besok.'), { status: 429 });
+      const last = rows.length ? Number(rows[0].granted_at) : 0;
+      if (last && now - last < PREMIUM_CLAIM_COOLDOWN_MS) {
+        const waitMin = Math.ceil((last + PREMIUM_CLAIM_COOLDOWN_MS - now) / 60000);
+        throw Object.assign(new Error(`Masih jeda klaim — bisa klaim lagi dalam ${waitMin} menit.`), { status: 429 });
+      }
+      await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [def.gold, req.citizen.id]);
+      await t.run('INSERT INTO ad_rewards (citizen_id, gold, granted_at, kind) VALUES (?,?,?,?)', [req.citizen.id, def.gold, now, def.rewardKind]);
+      return { gold: def.gold };
+    });
+    const status = await premiumClaimStatus(req.citizen.id, Date.now());
+    res.json({ ok: true, reward: { gold: result.gold }, kind, premiumClaim: status });
   }));
 
   // ---------- LINK SHARE HARIAN (v4.6.0, perintah pemilik 28 Nov 2026) ----------

@@ -155,6 +155,17 @@ export const BANNER_VIEW_MS = 10 * 1000;
 export const PREMIUM_GOLD_PER_DAY = 100;
 export const PREMIUM_MAX_TOTAL_DAYS = 365;
 export const ADS_FREE_MIN_DAYS = 7;
+// --- Klaim hadiah iklan Premium tanpa menonton (v6.0.20) ---
+// Pemain bebas iklan (Premium sisa > 7 hari) TIDAK bisa menonton iklan,
+// tapi boleh mengklaim hadiah iklan TANPA menonton — DUA-DUANYA: video
+// +30 emas DAN banner +15 emas (perintah pemilik 29 Nov 2026).
+// Batas per jenis (independen): maks 5 klaim/hari kalender UTC +
+// jeda minimum 1 jam sejak klaim sejenis terakhir. Ditegakkan server
+// (POST /api/ads/premium-claim); /api/ads/* yang lama tetap 403 untuk
+// pemain bebas iklan. Jejak audit memakai tabel ad_rewards yang sama
+// dengan kind 'premium-video' / 'premium-banner' (tanpa migrasi skema).
+export const PREMIUM_CLAIM_DAILY_CAP = 5;
+export const PREMIUM_CLAIM_COOLDOWN_MS = 60 * 60 * 1000;
 
 // --- Satuan waktu dasar (Tahap 7) ---
 // Satu sumber kebenaran untuk "sehari" dalam milidetik — semua konstanta

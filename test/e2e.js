@@ -5841,6 +5841,107 @@ async function main() {
   r = await ADM.get('/api/admin/cs/999999');
   check('Thread tak dikenal 404', r.status === 404, `status=${r.status}`);
 
+  console.log('\n[56] v6.0.20 — Klaim Hadiah Iklan Premium tanpa menonton (video +30, banner +15, 5×/hari + jeda 1 jam per jenis)');
+  const PC1 = new Client(); const PC2 = new Client();
+  for (const c of [PC1, PC2]) c.extraHeaders = { 'X-Forwarded-For': '203.0.113.56' };
+  r = await PC1.post('/api/auth/register', { email: 'premiumclaim1@test.local', password: 'rahasia123', username: 'warga_pclaim1' });
+  check('Daftar warga_pclaim1 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await PC2.post('/api/auth/register', { email: 'premiumclaim2@test.local', password: 'rahasia123', username: 'warga_pclaim2' });
+  check('Daftar warga_pclaim2 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const pc1Id = (await PC1.get('/api/me')).data.citizen.id;
+  const pc1UserId = (await PC1.get('/api/me')).data.citizen.user_id;
+  let mePc2 = (await PC2.get('/api/me')).data;
+  check('/api/me PC2 (non-adsFree): premiumClaim null', mePc2.premiumClaim === null, `premiumClaim=${JSON.stringify(mePc2.premiumClaim)}`);
+  r = await PC2.post('/api/ads/premium-claim', { kind: 'video' });
+  check('PC2 (non-adsFree) klaim video ditolak 403', r.status === 403, `status=${r.status}`);
+  r = await PC1.post('/api/ads/premium-claim', { kind: 'banner' });
+  check('PC1 (belum adsFree) klaim banner ditolak 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.post('/api/admin/gold', { user_id: pc1UserId, amount: 5000 });
+  check('Admin: beri +5000 emas ke PC1', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await PC1.post('/api/shop/premium-gold', { days: 30 });
+  check('PC1: beli Premium 30 hari pakai emas', r.status === 200 && r.data.ok, `status=${r.status}`);
+  let mePc1 = (await PC1.get('/api/me')).data;
+  check('/api/me PC1: adsFree true', mePc1.adsFree === true && mePc1.premiumDaysLeft >= 29, `adsFree=${mePc1.adsFree} days=${mePc1.premiumDaysLeft}`);
+  check('/api/me PC1: premiumClaim.video 0/5 tanpa jeda',
+    mePc1.premiumClaim?.video.usedToday === 0 && mePc1.premiumClaim.video.remaining === 5 && mePc1.premiumClaim.video.nextAvailableAt === null,
+    JSON.stringify(mePc1.premiumClaim?.video));
+  check('/api/me PC1: premiumClaim.banner 0/5 tanpa jeda',
+    mePc1.premiumClaim?.banner.usedToday === 0 && mePc1.premiumClaim.banner.remaining === 5 && mePc1.premiumClaim.banner.nextAvailableAt === null,
+    JSON.stringify(mePc1.premiumClaim?.banner));
+  r = await PC1.post('/api/ads/premium-claim', { kind: 'x' });
+  check('PC1 klaim kind tidak valid ditolak 400', r.status === 400, `status=${r.status}`);
+  const goldPc1Before = (await PC1.get('/api/me')).data.citizen.gold;
+  r = await PC1.post('/api/ads/premium-claim', { kind: 'video' });
+  check('PC1 klaim video: 200, +30 emas', r.status === 200 && r.data.ok && r.data.reward?.gold === 30, `status=${r.status} gold=${r.data.reward?.gold}`);
+  mePc1 = (await PC1.get('/api/me')).data;
+  check('Saldo PC1 naik +30 emas', mePc1.citizen.gold === goldPc1Before + 30, `emas=${mePc1.citizen.gold} sebelum=${goldPc1Before}`);
+  check('premiumClaim.video: 1/5, jeda terisi',
+    mePc1.premiumClaim.video.usedToday === 1 && mePc1.premiumClaim.video.remaining === 4 && typeof mePc1.premiumClaim.video.nextAvailableAt === 'number',
+    JSON.stringify(mePc1.premiumClaim.video));
+  r = await PC1.post('/api/ads/premium-claim', { kind: 'video' });
+  check('PC1 klaim video kedua langsung: 429 (jeda 1 jam)', r.status === 429, `status=${r.status}`);
+  const goldPc1B = (await PC1.get('/api/me')).data.citizen.gold;
+  r = await PC1.post('/api/ads/premium-claim', { kind: 'banner' });
+  check('PC1 klaim banner: 200, +15 emas (independen dari jeda video)', r.status === 200 && r.data.ok && r.data.reward?.gold === 15, `status=${r.status} gold=${r.data.reward?.gold}`);
+  mePc1 = (await PC1.get('/api/me')).data;
+  check('Saldo PC1 naik +15 emas', mePc1.citizen.gold === goldPc1B + 15, `emas=${mePc1.citizen.gold} sebelum=${goldPc1B}`);
+  check('premiumClaim.banner: 1/5, jeda terisi',
+    mePc1.premiumClaim.banner.usedToday === 1 && mePc1.premiumClaim.banner.remaining === 4 && typeof mePc1.premiumClaim.banner.nextAvailableAt === 'number',
+    JSON.stringify(mePc1.premiumClaim.banner));
+  r = await PC1.post('/api/ads/premium-claim', { kind: 'banner' });
+  check('PC1 klaim banner kedua langsung: 429 (jeda 1 jam)', r.status === 429, `status=${r.status}`);
+  // Endpoint lama tetap 403 untuk adsFree.
+  r = await PC1.post('/api/ads/start', {});
+  check('PC1: /api/ads/start tetap 403', r.status === 403, `status=${r.status}`);
+  r = await PC1.post('/api/ads/banner/start', {});
+  check('PC1: /api/ads/banner/start tetap 403', r.status === 403, `status=${r.status}`);
+  // Geser waktu klaim -61 menit lewat DB: jeda habis, klaim lagi bisa.
+  // Catatan tengah malam UTC: bila tes jalan 00:00–01:00 UTC, baris yang
+  // digeser jatuh ke kemarin, jadi usedToday sesudah klaim ulang bisa 1
+  // (bukan 2) — asersi di sini toleran (1..2), angka pastinya dicek di
+  // premium-claim-dom.js yang tidak melewati tengah malam.
+  {
+    const dbP = new DatabaseSync(DB_PATH);
+    dbP.prepare("UPDATE ad_rewards SET granted_at = granted_at - 61*60*1000 WHERE citizen_id = ? AND kind IN ('premium-video','premium-banner')").run(pc1Id);
+    dbP.close();
+  }
+  r = await PC1.post('/api/ads/premium-claim', { kind: 'video' });
+  check('PC1 klaim video setelah jeda habis: 200', r.status === 200 && r.data.reward?.gold === 30, `status=${r.status}`);
+  r = await PC1.post('/api/ads/premium-claim', { kind: 'banner' });
+  check('PC1 klaim banner setelah jeda habis: 200', r.status === 200 && r.data.reward?.gold === 15, `status=${r.status}`);
+  mePc1 = (await PC1.get('/api/me')).data;
+  check('premiumClaim PC1 sesudah klaim ulang: video 1..2/5, banner 1..2/5',
+    mePc1.premiumClaim.video.usedToday >= 1 && mePc1.premiumClaim.video.usedToday <= 2 && mePc1.premiumClaim.banner.usedToday >= 1 && mePc1.premiumClaim.banner.usedToday <= 2,
+    JSON.stringify(mePc1.premiumClaim));
+  // Cap harian: tanam 5 baris premium-video hari ini (UTC) — dicek
+  // SEBELUM jeda supaya error yang keluar error cap, bukan error jeda.
+  {
+    const dbP = new DatabaseSync(DB_PATH);
+    dbP.prepare("DELETE FROM ad_rewards WHERE citizen_id = ? AND kind = 'premium-video'").run(pc1Id);
+    const nowMs = Date.now();
+    for (let i = 0; i < 5; i++) dbP.prepare('INSERT INTO ad_rewards (citizen_id, gold, granted_at, kind) VALUES (?,?,?,?)').run(pc1Id, 30, nowMs, 'premium-video');
+    dbP.close();
+  }
+  r = await PC1.post('/api/ads/premium-claim', { kind: 'video' });
+  check('PC1 klaim video ke-6 hari ini: 429 (cap harian)', r.status === 429 && /Batas klaim harian/.test(r.data.error || ''), `status=${r.status} err=${r.data.error || ''}`);
+  {
+    const dbP = new DatabaseSync(DB_PATH);
+    dbP.prepare("UPDATE ad_rewards SET granted_at = granted_at - 61*60*1000 WHERE citizen_id = ? AND kind = 'premium-banner'").run(pc1Id);
+    dbP.close();
+  }
+  r = await PC1.post('/api/ads/premium-claim', { kind: 'banner' });
+  check('PC1 klaim banner tetap berhasil walau video cap (batas independen)', r.status === 200 && r.data.reward?.gold === 15, `status=${r.status}`);
+  mePc1 = (await PC1.get('/api/me')).data;
+  check('premiumClaim PC1: video 5/5 (sisa 0)', mePc1.premiumClaim.video.usedToday === 5 && mePc1.premiumClaim.video.remaining === 0, JSON.stringify(mePc1.premiumClaim.video));
+  // Jejak audit: 5 baris premium-video + 3 baris premium-banner di ad_rewards.
+  {
+    const dbP = new DatabaseSync(DB_PATH);
+    const nV = dbP.prepare("SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = 'premium-video'").get(pc1Id).n;
+    const nB = dbP.prepare("SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = 'premium-banner'").get(pc1Id).n;
+    dbP.close();
+    check('Audit ad_rewards PC1: 5× premium-video + 3× premium-banner', nV === 5 && nB === 3, `video=${nV} banner=${nB}`);
+  }
+
   dbS6.close();
 
   dbN.close();

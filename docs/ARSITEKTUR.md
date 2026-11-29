@@ -1218,6 +1218,27 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dicatat. Dicek e2e [53] + `test/premium-gold-dom.js` (baru) +
   pg-verify [39] + pg-test. Catatan: `grantKind()` default server =
   `'hadiah'` — PEMBELIAN harus dikirim eksplisit dari panel admin.
+  **Klaim hadiah iklan Premium v6.0.20 (29 Nov 2026, perintah bos
+  08:17 + 08:20 WIB "dua-duanya"):** pemain bebas iklan (Premium sisa
+  > 7 hari) bisa KLAIM hadiah iklan TANPA menonton — video +30 emas
+  DAN banner +15 emas, masing-masing maks 5×/hari kalender UTC + jeda
+  1 jam antar klaim sejenis (`PREMIUM_CLAIM_DAILY_CAP` /
+  `PREMIUM_CLAIM_COOLDOWN_MS`, `src/game.js`). Server menegakkan
+  batas: `POST /api/ads/premium-claim { kind: 'video'|'banner' }`
+  (403 bila bukan adsFree, 400 bila kind tidak valid, 429 bila cap
+  harian tercapai / masih jeda) — grant atomik dalam transaksi dengan
+  kunci baris warga (`forUpdate`, pola klaim harian) supaya dua klaim
+  paralel tidak sama-sama lolos batas; jejak audit memakai tabel
+  `ad_rewards` yang sama dengan kind `'premium-video'` /
+  `'premium-banner'` (tanpa migrasi skema — kind TEXT tanpa CHECK,
+  skema tetap 41). `/api/me` mengirim `premiumClaim` (hanya bila
+  adsFree): per jenis `{ usedToday, remaining, nextAvailableAt }`.
+  Klien: dua tombol klaim di state "💎 KAMU BEBAS IKLAN" halaman
+  `#/ads` (`claimPremiumAd`, `#btn-claim-premium-video/banner`) +
+  penghitung `x/5` + hitung mundur jeda (interval 30 dtk,
+  dibersihkan `route()` saat pindah halaman); keempat endpoint
+  `/api/ads/*` lama TETAP menolak adsFree. Dicek e2e [56] +
+  `test/premium-claim-dom.js` (baru) + ads-dom + premium-gold-dom.
 - **Anti Macet + Error State v6.0.11 (29 Nov 2026, agen merge v5711 — branch
   lama sejak v5.7.5, merge tertunda 155 commit):** (1) `api()` di
   `public/js/app.js` — timeout 10 detik via AbortController + retry otomatis
