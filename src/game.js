@@ -504,6 +504,24 @@ export function dailyMissionsFor(worldDay) {
   return out;
 }
 
+// --- Misi harian WAJIB chat (v6.0.39) ---
+// Perintah pemilik 29 Nov 2026: kirim 5 pesan di Obrolan Global + 5 pesan
+// di Obrolan Indonesia per hari (reset 00:00 WIB). "Wajib" = tampil SETIAP
+// hari di luar rotasi 4-dari-9 di atas (bukan pemblokiran fitur); hadiah =
+// standar misi harian (+10 emas) — bukan angka baru. Progres dihitung
+// per room per hari WIB (tabel chat_room_counts, src/chat-missions.js),
+// BUKAN mission_progress — supaya resetnya 00:00 WIB, bukan 07:00 WIB
+// (tick harian memakai tanggal UTC). Klaim memakai kunci day-scoped
+// (`chat_global:YYYY-MM-DD`) supaya hapusan mission_claims oleh tick tidak
+// memungkinkan klaim ganda di hari yang sama.
+export const FIXED_DAILY_MISSIONS = [
+  { key: 'chat_global', label: 'Kirim 5 pesan di Obrolan Global', target: 5, reward: 10 },
+  { key: 'chat_indonesia', label: 'Kirim 5 pesan di Obrolan Indonesia', target: 5, reward: 10 },
+];
+// Duplikat persis: pesan yang sama dari pemain yang sama di room yang sama
+// dalam 1 jam tidak dihitung (pola leaderboard chat).
+export const CHAT_MISSION_DUP_MS = 3600000;
+
 // --- Streak klaim harian (v6.0.0, Squad D) ---
 // Hadiah emas klaim naik per hari beruntun (hari 1–7, lalu mentok di 11):
 // hari 1 = 5 emas (DAILY_CLAIM.gold) + bonus di bawah; bolong sehari =

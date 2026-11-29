@@ -2010,6 +2010,34 @@ async function main() {
   // Bersihkan seed.
   await pool.query('DELETE FROM citizens WHERE id = 999073');
   await pool.query('DELETE FROM users WHERE id = 999073');
+  console.log('\n[50] v6.0.39 — Misi harian wajib chat: tabel chat_room_counts (skema 50)');
+  // Simulasi DB versi lama: hapus tabel, turunkan versi ke 49.
+  await pool.query('DROP TABLE IF EXISTS chat_room_counts');
+  await pool.query("UPDATE db_meta SET value = '49' WHERE key = 'schema_version'");
+  await initDb();
+  const ver50 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Versi skema setelah migrasi = 50', ver50.rows[0]?.value === '50', `value=${ver50.rows[0]?.value}`);
+  const t50 = await pool.query("SELECT COUNT(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename = 'chat_room_counts'");
+  check('Tabel chat_room_counts ada', Number(t50.rows[0]?.n) === 1, `n=${t50.rows[0]?.n}`);
+  const col50 = await pool.query("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'chat_room_counts' ORDER BY ordinal_position");
+  check('Kolom chat_room_counts lengkap (user_id, room, day_start, count, first/last_counted_at)',
+    ['user_id', 'room', 'day_start', 'count', 'first_counted_at', 'last_counted_at'].every((c) => col50.rows.some((r) => r.column_name === c)),
+    JSON.stringify(col50.rows.map((r) => r.column_name)));
+  const uq50 = await pool.query("SELECT COUNT(*) AS n FROM pg_indexes WHERE tablename = 'chat_room_counts' AND indexdef LIKE '%UNIQUE%'");
+  check('UNIQUE (user_id, room, day_start) ada', Number(uq50.rows[0]?.n) >= 1, `n=${uq50.rows[0]?.n}`);
+  // Idempotent: migrasi ulang (turunkan versi lagi) tidak mendobel/gagal,
+  // dan baris yang sudah ada tidak hilang.
+  await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999074, 'w50@test.local', 'w50', 'x', 0)`);
+  await pool.query(`INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at) VALUES (999074, 'global', '2026-11-29', 3, 1000, 2000)`);
+  await pool.query("UPDATE db_meta SET value = '49' WHERE key = 'schema_version'");
+  await initDb();
+  const ver50b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Idempotent: versi tetap 50', ver50b.rows[0]?.value === '50', `value=${ver50b.rows[0]?.value}`);
+  const keep50 = await pool.query("SELECT count FROM chat_room_counts WHERE user_id = 999074 AND room = 'global' AND day_start = '2026-11-29'");
+  check('Idempotent: baris hitung tidak hilang setelah migrasi ulang', Number(keep50.rows[0]?.count) === 3, `count=${keep50.rows[0]?.count}`);
+  // Bersihkan seed.
+  await pool.query("DELETE FROM chat_room_counts WHERE user_id = 999074");
+  await pool.query('DELETE FROM users WHERE id = 999074');
   await pool.end();
   console.log(`\n[pg-verify] SELESAI: ${passed} lolos, ${failed} gagal`);
   process.exit(failed ? 1 : 0);

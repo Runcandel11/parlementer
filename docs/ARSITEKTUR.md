@@ -1991,6 +1991,19 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   — progresnya sudah hidup di kolom warga `energy_spent_today` /
   `bread_today`). Misi harian direset tiap hari di tick
   (`DELETE FROM mission_progress/claims`); Kronik permanen (tidak direset).
+- **Misi harian wajib chat (v6.0.39):** dua misi TETAP di luar rotasi
+  (`FIXED_DAILY_MISSIONS` di `game.js`: `chat_global` + `chat_indonesia`,
+  target 5, reward +10 emas = standar misi harian). Progres BUKAN di
+  `mission_progress` melainkan tabel `chat_room_counts`
+  (user_id, room, day_start WIB, count, first/last_counted_at; UNIQUE
+  user_id+room+day_start) — supaya resetnya 00:00 WIB, bukan 07:00 WIB
+  (tick harian memakai tanggal UTC). Hitung di dalam tx kirim pesan yang
+  sama (`countChatRoom`, `src/chat-missions.js`): ≥3 kata, jeda 30 dtk,
+  duplikat persis 1 jam tidak dihitung, cap 5. Klaim memakai kunci
+  day-scoped (`chat_global:YYYY-MM-DD` di `mission_claims`) supaya hapusan
+  tick tidak memungkinkan klaim ganda. "Wajib" = tampil setiap hari; tanpa
+  sanksi bila tidak selesai. Room `indonesia` sudah ada sejak lama
+  (bukan room baru).
 - **Helper relasional** di `src/db.js`: `missionValue`, `setMissionValue`,
   `missionClaimedKeys`, `insertMissionClaim`, `chronicleDoneKeys`,
   `chronicleClaimedChapters`, `insertChronicleClaim`, `markChronicleDone`

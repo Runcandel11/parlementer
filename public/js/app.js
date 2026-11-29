@@ -7319,6 +7319,7 @@ ROUTES.chat = async (sub) => {
     </div></details>` : ''}
   <h2 class="chat-title">${title}${room.startsWith('war_') ? '<span class="chat-live">● LANGSUNG</span>' : ''}</h2>
   <p class="page-sub">${esc(subLabel)}</p>
+  <div id="chat-missions" class="muted small" style="margin-top:6px">🎯 Misi harian: Global 0/5 · Indonesia 0/5</div>
   <div id="chat-status" class="chat-status" hidden></div>
   <div id="chat-list" class="chat-list"></div>
   <button id="chat-new-pill" class="chat-new-pill" type="button" hidden>↓ pesan baru</button>
@@ -7326,13 +7327,21 @@ ROUTES.chat = async (sub) => {
     <input id="chat-text" aria-label="Tulis pesan chat" placeholder="${esc(subLabel)}" maxlength="500" autocomplete="off">
     <button class="btn-gold" id="btn-send">KIRIM</button>
   </div>
-  <p class="muted small" style="margin-top:8px">Pesan minimal 3 kata dan jeda 30 detik dihitung untuk misi harian. Chat dimulai kosong — hanya pesan pemain asli.</p>
+  <p class="muted small" style="margin-top:8px">Misi harian: 5 pesan di Obrolan Global + 5 pesan di Obrolan Indonesia (minimal 3 kata, jeda 30 detik, reset 00:00 WIB). Chat dimulai kosong — hanya pesan pemain asli.</p>
   </div>`);
+  // Misi harian wajib chat (v6.0.39): progres Global/Indonesia hari ini.
+  const refreshChatMissions = () => api('/api/missions').then((m) => {
+    const el = $('#chat-missions');
+    if (!el) return;
+    const fmt = (k) => { const x = (m.missions || []).find((y) => y.key === k); return x ? `${x.progress}/${x.target}${x.claimed ? ' ✓' : ''}` : '0/5'; };
+    el.innerHTML = `🎯 Misi harian: Global ${fmt('chat_global')} · Indonesia ${fmt('chat_indonesia')} <span class="muted">— reset 00:00 WIB</span>`;
+  }).catch(() => {});
+  refreshChatMissions();
   const send = async () => {
     const input = $('#chat-text');
     const text = input.value.trim();
     if (!text) return;
-    try { await post('/api/chat/' + room, { content: text }); input.value = ''; await renderChatRoom(room); }
+    try { await post('/api/chat/' + room, { content: text }); input.value = ''; await renderChatRoom(room); refreshChatMissions(); }
     catch (e) { toast(e.message); }
   };
   $('#btn-send').onclick = send;

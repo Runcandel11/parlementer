@@ -5068,7 +5068,8 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
+  check('API /api/world: versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);
+  const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
   check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
@@ -5547,7 +5548,8 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.39', r.version === '6.0.39', `version=${r.version}`);  // Daftar awal kosong.
+  check('Versi dunia 6.0.39', r.version === '6.0.39', `version=${r.version}`);
+  // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
   // Validasi permintaan.
@@ -5634,9 +5636,9 @@ async function main() {
   const meV6 = (await V6.get('/api/me')).data;
   check('/api/me warga baru: claim_streak 0', meV6.citizen.claim_streak === 0, `streak=${meV6.citizen.claim_streak}`);
   r = await V6.get('/api/missions');
-  check('GET /api/missions hari 1: 4 misi (energy, bread, chat, shift)',
-    r.data.worldDay === 1 && (r.data.missions || []).length === 4 &&
-    (r.data.missions || []).map((m) => m.key).join(',') === 'energy,bread,chat,shift',
+  check('GET /api/missions hari 1: 6 misi (4 rotasi + 2 misi chat wajib)',
+    r.data.worldDay === 1 && (r.data.missions || []).length === 6 &&
+    (r.data.missions || []).map((m) => m.key).join(',') === 'energy,bread,chat,shift,chat_global,chat_indonesia',
     JSON.stringify((r.data.missions || []).map((m) => m.key)));
   r = await V6.post('/api/missions/claim', { key: 'trade' });
   check("klaim misi 'trade' di hari 1 ditolak 400 (bukan misi hari ini)", r.status === 400, `status=${r.status}`);
@@ -6780,7 +6782,8 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.39', w64.version === '6.0.39', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
+  check('[69] /api/world tanpa login: version 6.0.39', w64.version === '6.0.39', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
   check('[69] /api/world tanpa login: tanpa data pemain (tanpa users/me/leaderboard)', !('users' in w64) && !('me' in w64) && !('leaderboard' in w64) && !('citizens' in w64));
@@ -6806,13 +6809,98 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 222 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 222,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 223 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 223,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
   check('i18n: /api/world versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);
+
+  console.log('\n[70] v6.0.39 — Misi harian wajib chat: Global 5× + Indonesia 5× per hari WIB');
+  const MC = new Client();
+  // IP sendiri (pola seksi lain): daftar di akhir suite dari IP default
+  // bisa menabrak batas in-memory 30/menit/IP → 429.
+  MC.extraHeaders = { 'X-Forwarded-For': '127.0.0.98' };
+  // Penjaga: selisihkan users.id dari citizens.id (dummy tanpa warga)
+  // supaya seksi ini membuktikan progres dibaca lewat user_id, bukan id warga.
+  const db70g = new DatabaseSync(DB_PATH);
+  db70g.prepare(`INSERT INTO users (email, username, pass_hash, created_at) VALUES ('dummy-guard70@test.local', 'dummy_guard70', 'x', 0)`).run();
+  db70g.close();
+  r = await MC.post('/api/auth/register', { email: 'misichat@test.local', password: 'rahasia123', username: 'misi_chat' });
+  check('daftar warga misi-chat berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const mcMe = (await MC.get('/api/me')).data.citizen;
+  const mcUserId = new DatabaseSync(DB_PATH).prepare('SELECT user_id FROM citizens WHERE id = ?').get(mcMe.id).user_id;
+  const wibToday70 = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const wibYesterday70 = new Date(Date.now() - 86400000 + 7 * 3600_000).toISOString().slice(0, 10);
+  const mcMissions = async () => (await MC.get('/api/missions')).data.missions || [];
+  const mcProg = async (k) => (await mcMissions()).find((x) => x.key === k)?.progress;
+  r = await MC.get('/api/missions');
+  check('misi chat wajib tampil tiap hari (Global + Indonesia, 0/5, belum diklaim)',
+    (r.data.missions || []).some((x) => x.key === 'chat_global' && x.progress === 0 && x.claimed === false) &&
+    (r.data.missions || []).some((x) => x.key === 'chat_indonesia' && x.progress === 0 && x.claimed === false),
+    JSON.stringify((r.data.missions || []).filter((x) => x.key.startsWith('chat_'))));
+  r = await MC.post('/api/chat/global', { content: 'halo dunia parlementer' });
+  check('kirim 1 pesan Global (3 kata) berhasil', r.status === 200, `status=${r.status}`);
+  await sleep(6000); // jeda kirim 5 dtk
+  r = await MC.post('/api/chat/indonesia', { content: 'selamat pagi semua warga' });
+  check('kirim 1 pesan Indonesia (3 kata) berhasil', r.status === 200, `status=${r.status}`);
+  check('progres per room terpisah: Global 1/5, Indonesia 1/5',
+    (await mcProg('chat_global')) === 1 && (await mcProg('chat_indonesia')) === 1,
+    `global=${await mcProg('chat_global')} indonesia=${await mcProg('chat_indonesia')}`);
+  await sleep(6000);
+  r = await MC.post('/api/chat/global', { content: 'dua kata' });
+  check('pesan 2 kata terkirim tapi tidak dihitung (minimal 3 kata)',
+    r.status === 200 && (await mcProg('chat_global')) === 1, `status=${r.status}`);
+  await MC.post('/api/chat/global', { content: 'pesan cepat pertama sekali' });
+  await MC.post('/api/chat/global', { content: 'pesan cepat kedua sekali' });
+  check('pesan cepat beruntun tidak menambah progres (jeda 30 dtk)',
+    (await mcProg('chat_global')) === 1, `global=${await mcProg('chat_global')}`);
+  // Duplikat persis: tunggu jeda hitung 30 dtk lewat, kirim teks yang sama
+  // persis di room yang sama → tetap tidak dihitung.
+  await sleep(31000);
+  r = await MC.post('/api/chat/global', { content: 'halo dunia parlementer' });
+  check('duplikat persis dalam 1 jam tidak dihitung (walau jeda 30 dtk lewat)',
+    r.status === 200 && (await mcProg('chat_global')) === 1, `status=${r.status} global=${await mcProg('chat_global')}`);
+  // Seed 5/5 lewat DB, lalu klaim.
+  const db70 = new DatabaseSync(DB_PATH);
+  const now70 = Date.now();
+  for (const room of ['global', 'indonesia']) {
+    db70.prepare(`INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at)
+      VALUES (?,?,?,?,?,?) ON CONFLICT (user_id, room, day_start) DO UPDATE SET count = 5, last_counted_at = ?`)
+      .run(mcUserId, room, wibToday70, 5, now70, now70, now70);
+  }
+  db70.close();
+  check('progres 5/5 setelah seed (Global + Indonesia)',
+    (await mcProg('chat_global')) === 5 && (await mcProg('chat_indonesia')) === 5,
+    `global=${await mcProg('chat_global')} indonesia=${await mcProg('chat_indonesia')}`);
+  const gold70a = (await MC.get('/api/me')).data.citizen.gold;
+  r = await MC.post('/api/missions/claim', { key: 'chat_global' });
+  check("klaim misi 'chat_global' → +10 emas", r.status === 200 && r.data.reward === 10, `status=${r.status} reward=${r.data.reward}`);
+  r = await MC.post('/api/missions/claim', { key: 'chat_global' });
+  check("klaim misi 'chat_global' kedua ditolak 400", r.status === 400, `status=${r.status}`);
+  r = await MC.post('/api/missions/claim', { key: 'chat_indonesia' });
+  check("klaim misi 'chat_indonesia' → +10 emas", r.status === 200 && r.data.reward === 10, `status=${r.status} reward=${r.data.reward}`);
+  r = await MC.post('/api/missions/claim', { key: 'chat_indonesia' });
+  check("klaim misi 'chat_indonesia' kedua ditolak 400", r.status === 400, `status=${r.status}`);
+  const gold70b = (await MC.get('/api/me')).data.citizen.gold;
+  check('saldo emas naik 20 setelah 2 klaim misi chat', gold70b === gold70a + 20, `sebelum=${gold70a} sesudah=${gold70b}`);
+  // Batas hari WIB: warga baru dengan baris kemarin saja → progres 0.
+  const MC2 = new Client();
+  MC2.extraHeaders = { 'X-Forwarded-For': '127.0.0.97' };
+  r = await MC2.post('/api/auth/register', { email: 'misichat2@test.local', password: 'rahasia123', username: 'misi_chat2' });
+  check('daftar warga misi-chat kedua berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const mc2Me = (await MC2.get('/api/me')).data.citizen;
+  const mc2UserId = new DatabaseSync(DB_PATH).prepare('SELECT user_id FROM citizens WHERE id = ?').get(mc2Me.id).user_id;
+  const db70b = new DatabaseSync(DB_PATH);
+  db70b.prepare('INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?,?)')
+    .run(mc2UserId, 'global', wibYesterday70, 5, now70, now70);
+  db70b.close();
+  const mc2Prog = ((await MC2.get('/api/missions')).data.missions || []).find((x) => x.key === 'chat_global')?.progress;
+  check('baris kemarin tidak dihitung: progres Global warga baru hari ini 0', mc2Prog === 0, `progress=${mc2Prog}`);
+  // Klaim sebelum target tercapai ditolak.
+  r = await MC2.post('/api/missions/claim', { key: 'chat_global' });
+  check("klaim misi 'chat_global' sebelum 5/5 ditolak 400", r.status === 400, `status=${r.status}`);
 
   dbS6.close();
 
