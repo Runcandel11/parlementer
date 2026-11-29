@@ -6,7 +6,7 @@
 //   (3) Regen lewat API: 10 menit → +20 tanpa RS, +22 dengan RS; pecahan
 //       0,2/menit terakumulasi (baca 1 menit dua kali: 52 lalu 54).
 //   (4) Deskripsi RS di /api/convoy menyebut 2,2/mnt; panduan kerja-10/
-//       kerja-11/travel-10 sesuai mekanik baru; jumlah entri tetap 217.
+//       kerja-11/travel-10 sesuai mekanik baru; jumlah entri tetap 219.
 //   (5) RS kedaluwarsa / bangunan konvoi lain → kembali 2,0.
 // Jalankan: node test/rs-regen-dom.js
 import { spawn } from 'node:child_process';
@@ -20,7 +20,7 @@ const PORT = 3500;
 const DB_PATH = '/tmp/parlementer-rs-regen-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '6.0.34';
-const EXPECTED_ENTRIES = 217;
+const EXPECTED_ENTRIES = 219;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -194,9 +194,9 @@ async function main() {
     const tutEnergi = window.eval('TUTORIAL_STEPS.find((s) => s.title.includes("Energi"))?.text || ""');
     check('Tutorial energi menyebut RS 2,2', tutEnergi.includes('2,2') && tutEnergi.includes('Rumah Sakit Lapangan'), tutEnergi.slice(0, 80));
 
-    // Panduan: jumlah tetap 217 + isi kerja-10/kerja-11/travel-10 baru.
+    // Panduan: jumlah tetap 219 + isi kerja-10/kerja-11/travel-10 baru.
     await goto(dom, '#/book');
-    check('GUIDE_DATA termuat (217 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
+    check('GUIDE_DATA termuat (219 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
     const k10 = window.eval('GUIDE_DATA.find((e) => e.id === "kerja-10")?.body || ""');
     check('Panduan kerja-10: RS menaikkan jadi 2,2/menit', k10.includes('2,2/menit') && k10.includes('Rumah Sakit Lapangan'));
     const k11 = window.eval('GUIDE_DATA.find((e) => e.id === "kerja-11")?.body || ""');
