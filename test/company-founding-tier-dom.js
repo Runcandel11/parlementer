@@ -2,7 +2,7 @@
 // koreksi pemilik 29 Nov 2026 10:55 WIB — harga lama ×n(n+1)/2 DIBATALKAN:
 // +50 emas per tingkat + bahan konstruksi 10× per tingkat).
 // Membuktikan (jsdom + server sungguhan + SQLite):
-//   (1) /api/world melaporkan versi 6.0.37; GET /api/companies membawa
+//   (1) /api/world melaporkan versi 7.0.3; GET /api/companies membawa
 //       founding_costs per jenis (Tambang/Pabrik 100/150/200/250/300;
 //       Ringan 250/300/350/400/450; Berat 500/550/600/650/700) +
 //       build_materials (Besi Mentah, Kayu, Batu Bara) +
@@ -19,6 +19,12 @@
 //       (5 opsi + harga), harga + kebutuhan bahan berubah langsung saat
 //       pilihan diganti; submit via UI mendirikan perusahaan di tingkat
 //       yang dipilih; tombol NAIK TINGKAT menyebut 50 emas + 10× bahan.
+//   (6) Bug #37 (v6.0.43 — DAMIANEL): pemain ber-emas cukup tapi tanpa
+//       bahan konstruksi — klik DIRIKAN menggulung ke form (scrollIntoView),
+//       form menampilkan stok bahan pemain ("punya 0") + peringatan bahan
+//       belum cukup, submit gagal menampilkan pesan MENETAP di form
+//       (#f-error) selain toast; perusahaan TIDAK terbuat, emas utuh.
+//       Setelah bahan diisi, peringatan hilang dan submit berhasil.
 // Jalankan: node test/company-founding-tier-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3491;
 const DB_PATH = '/tmp/parlementer-company-founding-tier-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
+const EXPECTED_VERSION = '7.0.14';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -71,6 +77,9 @@ async function bootDom(url, jarFetchFn) {
       window.fetch = jarFetchFn;
       window.URL.createObjectURL = () => 'blob:stub';
       window.URL.revokeObjectURL = () => {};
+      // Bug #37: catat panggilan scrollIntoView supaya tes bisa memastikan
+      // klik DIRIKAN menggulung ke form (jsdom tidak menggulung sungguhan).
+      window.HTMLElement.prototype.scrollIntoView = function () { window.__scrolledTo = this; };
       window.Image = class {
         constructor() { this.width = 800; this.height = 600; this._src = ''; }
         set src(v) {
@@ -121,7 +130,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Klien memuat pemilih tingkat + bahan ---
     const appJs = await (await fetch(BASE + '/js/app.js')).text();
@@ -274,6 +283,64 @@ async function main() {
           list = (await api(jarA, '/api/companies', undefined, 'GET')).data;
           const domCo = list.mine.find((c) => c.name === 'Tambang DOM T5');
           check('Submit UI: Tambang DOM T5 terbuat di tingkat 5', !!domCo && domCo.level === 5, JSON.stringify({ level: domCo?.level }));
+        }
+      }
+    }
+
+    // --- (6) Bug #37 (v6.0.43): pemain ber-emas cukup TANPA bahan ---
+    // Tutup DOM pemain A, buka DOM pemain B (baru, emas 500, tanpa bahan).
+    if (dom) { try { dom.window.close(); } catch {} dom = null; }
+    const jarB = makeJar();
+    r = await api(jarB, '/api/auth/register', { email: 'foundB@test.local', password: 'rahasia123', username: 'found_b' });
+    check('Daftar pemain found_b (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
+    const meB = (await api(jarB, '/api/me', undefined, 'GET')).data;
+    const bId = meB.citizen.id;
+    const goldB = async () => (await api(jarB, '/api/me', undefined, 'GET')).data.citizen.gold;
+    dbRun((db) => db.prepare('UPDATE citizens SET gold = 500 WHERE id = ?').run(bId));
+    check('Setup: found_b emas 500, tanpa bahan konstruksi', (await goldB()) === 500);
+    dom = await bootDom(BASE + '/#/companies', jarB);
+    const winB = dom.window;
+    const docB = winB.document;
+    const btnB = [...docB.querySelectorAll('[data-found]')].find((x) => x.dataset.found === 'resource');
+    check('Bug #37: tombol DIRIKAN Tambang ada (pemain B)', !!btnB);
+    if (btnB) {
+      btnB.click();
+      await sleep(600);
+      check('Bug #37: form terbuka setelah klik DIRIKAN', !!docB.querySelector('#f-submit'));
+      check('Bug #37: klik DIRIKAN menggulung ke form (scrollIntoView)', winB.__scrolledTo?.id === 'found-form', `scrolledTo=${winB.__scrolledTo?.id || '(tidak ada)'}`);
+      await sleep(1200); // tunggu GET /api/inventory mengisi stok di form
+      const matsB = docB.querySelector('#f-mats')?.textContent || '';
+      check('Bug #37: form menampilkan stok bahan (punya 0)', /10× Besi Mentah \(punya 0\)/.test(matsB) && /10× Kayu \(punya 0\)/.test(matsB) && /10× Batu Bara \(punya 0\)/.test(matsB), matsB);
+      const warnB = docB.querySelector('#f-warn')?.textContent || '';
+      check('Bug #37: peringatan bahan belum cukup tampil', /Bahan belum cukup/.test(warnB) && /Besi Mentah kurang 10/.test(warnB), warnB);
+      const submitB = docB.querySelector('#f-submit');
+      if (submitB) {
+        submitB.click();
+        await sleep(1500);
+        const toastB = docB.querySelector('#toast');
+        check('Bug #37: toast menampilkan alasan penolakan (Bahan kurang)', !!toastB && !toastB.hidden && /Bahan kurang/.test(toastB.textContent || ''), toastB?.textContent);
+        const errB = docB.querySelector('#f-error');
+        check('Bug #37: pesan MENETAP di form (#f-error) setelah gagal', !!errB && !errB.hidden && /Bahan kurang/.test(errB.textContent || ''), errB?.textContent);
+        const listB = (await api(jarB, '/api/companies', undefined, 'GET')).data;
+        check('Bug #37: perusahaan TIDAK terbuat saat bahan kurang', (listB.mine || []).length === 0, `mine=${JSON.stringify((listB.mine || []).map((c) => c.name))}`);
+        check('Bug #37: emas tetap 500 setelah gagal', (await goldB()) === 500, `emas=${await goldB()}`);
+        // Isi bahan → buka form lagi → peringatan hilang → submit berhasil.
+        dbRun((db) => {
+          for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+            const cid = db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
+            if (cid) db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = 100').run(bId, cid);
+          }
+        });
+        btnB.click();
+        await sleep(1500);
+        const warnB2 = docB.querySelector('#f-warn')?.textContent || '';
+        check('Bug #37: setelah bahan diisi, peringatan jadi cukup', /Bahan konstruksi cukup/.test(warnB2), warnB2);
+        const submitB2 = docB.querySelector('#f-submit');
+        if (submitB2) {
+          submitB2.click();
+          await sleep(1500);
+          const listB2 = (await api(jarB, '/api/companies', undefined, 'GET')).data;
+          check('Bug #37: setelah bahan cukup, perusahaan terbuat', (listB2.mine || []).length === 1, `mine=${JSON.stringify((listB2.mine || []).map((c) => c.name))}`);
         }
       }
     }

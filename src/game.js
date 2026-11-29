@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.43';
+export const VERSION = '7.0.14';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -321,6 +321,18 @@ export function xpGainForShiftEnergy(usedEnergy, now = Date.now()) {
   return isDoubleXpHour(now) ? base * 2 : base;
 }
 
+// XP 2× untuk pemain level 1–9 (keputusan pemilik 29 Nov 2026, 22:25 WIB):
+// XP nambah lama itu by design dan dibiarkan untuk level 10+; pemain baru
+// (level 1–9) mendapat XP 2× dari SEMUA sumber (shift, latihan, pasokan
+// harian, dilema harian) supaya progres awal lebih cepat. Dievaluasi dari
+// level SAAT XP diberikan (bukan level setelah naik) — pemain yang naik
+// dari 9 ke 10 di tengah pemberian tetap dapat 2× untuk pemberian itu.
+// Menumpuk dengan jam ganda ×2 dan Festival ×1,5 (diterapkan sebelum
+// addXp dipanggil, jadi total bisa ×6 di jam ganda + festival).
+export const LOW_LEVEL_XP_MAX_LEVEL = 9;
+export const LOW_LEVEL_XP_MULT = 2;
+export function xpMultForLevel(level) { return level <= LOW_LEVEL_XP_MAX_LEVEL ? LOW_LEVEL_XP_MULT : 1; }
+
 // Kelelahan menurunkan hasil kerja: mulai 10.000 (×0,75), 15.000 (×0,5).
 // Berlaku untuk gaji USD maupun upah bahan mentah.
 export function fatigueMult(fatigue) {
@@ -416,6 +428,22 @@ export const REGION_COORDS = {
   'Nusa Tenggara Timur': [-10.18, 123.58],
   'Papua': [-2.53, 140.72],
 };
+
+// --- Pengelompokan pulau (v7.0.1, Penegakan Hukum + Transportasi) ---
+// Satu sumber kebenaran untuk "antar-pulau": mobil hanya boleh bepergian
+// di DALAM satu pulau yang sama; keluar pulau butuh pesawat (atau tiket
+// seperti biasa). Kepulauan Riau + Bali + Papua masing-masing pulau sendiri.
+export const REGION_ISLAND = {
+  'Kepulauan Riau': 'Kepulauan Riau',
+  'Jakarta': 'Jawa', 'Jawa Barat': 'Jawa', 'Jawa Tengah': 'Jawa', 'Jawa Timur': 'Jawa',
+  'Sumatera Utara': 'Sumatera', 'Sumatera Barat': 'Sumatera', 'Sumatera Selatan': 'Sumatera',
+  'Kalimantan Barat': 'Kalimantan', 'Kalimantan Timur': 'Kalimantan', 'Kalimantan Selatan': 'Kalimantan',
+  'Sulawesi Selatan': 'Sulawesi', 'Sulawesi Utara': 'Sulawesi',
+  'Bali': 'Bali',
+  'Nusa Tenggara Barat': 'Nusa Tenggara', 'Nusa Tenggara Timur': 'Nusa Tenggara',
+  'Papua': 'Papua',
+};
+export function regionIslandOf(regionName) { return REGION_ISLAND[regionName] || null; }
 function haversineKm(a, b) {
   const R = 6371;
   const dLat = (b[0] - a[0]) * Math.PI / 180;
@@ -460,6 +488,59 @@ export function warDamage(strength, ammo, tier = 1, energy = WAR_ATTACK_ENERGY_M
   return Math.round(d);
 }
 
+// --- PENEGAKAN HUKUM + TRANSPORTASI (v7.0.1, perintah pemilik 29 Nov 2026) ---
+// Angka-angka di bawah adalah SATU sumber kebenaran — UI, panduan, dan tes
+// WAJIB memakai konstanta ini, bukan literal. Alasan tiap angka ada di
+// docs/ARSITEKTUR.md (§ Penegakan Hukum + Transportasi).
+// Pekerjaan penegak hukum (lowongan negara, gaji dibayar negara/sistem —
+// seperti upah ADMIN yang dicetak sistem — pajaknya masuk kas negara):
+// Level minimal 5 supaya pemain baru tidak langsung memegang kekuasaan;
+// gaji per shift PENUH (dibayar negara, BUKAN pemilik perusahaan).
+export const LAW_JOB_MIN_LEVEL = 5;
+export const LAW_JOB_SEATS = 20; // kursi per lowongan (per wilayah × peran)
+export const LAW_JOBS = [
+  { kind: 'polisi', title: 'Polisi', salary: 55, desc: 'Jaga keamanan wilayah. Bisa mengajukan penangkapan (butuh persetujuan admin).' },
+  { kind: 'kpk', title: 'Agen KPK', salary: 70, desc: 'Berantas korupsi. Bisa menyelidiki jejak korupsi + mengajukan penangkapan.' },
+  { kind: 'pajak', title: 'Petugas Pajak', salary: 60, desc: 'Urus pajak negara. Bisa mengajukan penyitaan uang (butuh persetujuan admin).' },
+];
+// Korupsi (hanya pejabat negara: presiden, menteri, anggota parlemen):
+// per aksi maks 5% kas negara ATAU Rp50.000 (mana yang LEBIH KECIL) —
+// cukup terasa bagi pelaku, tidak bisa menguras kas dalam sekali jalan.
+// Jeda 24 jam antar aksi. Peluang ketahuan langsung 30%; bila lolos,
+// KPK bisa mengungkap lewat Audit Kas.
+export const CORRUPT_MAX_PCT = 0.05;
+export const CORRUPT_MAX_USD = 50000;
+export const CORRUPT_COOLDOWN_MS = DAY_MS;
+export const CORRUPT_DETECT_CHANCE = 0.30;
+// Audit Kas KPK: mengungkap SATU jejak korupsi tersembunyi. Biaya 20
+// energi + jeda 12 jam per agen — supaya KPK tidak membongkar semua
+// jejak sekaligus tanpa usaha.
+export const LAW_AUDIT_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+export const LAW_AUDIT_ENERGY_COST = 20;
+// Penjara: 24 jam. Selama itu pemain tidak bisa kerja, chat, pasar,
+// bepergian, atau melamar. Admin bisa membebaskan lebih awal.
+export const JAIL_DURATION_MS = DAY_MS;
+// Penyitaan: maks Rp100.000 per pengajuan; yang disita = min(jumlah yang
+// diminta, saldo target saat disetujui); masuk kas negara tempat KPK
+// (negara pemohon) berdiri.
+export const SEIZE_MAX_USD = 100000;
+// Kendaraan (dibeli sekali, selamanya, pakai emas):
+// Mobil 500 emas — setara ~5 hari Premium (100 emas/hari), barang mewah
+// yang masuk akal untuk pemain aktif. Pesawat 2000 emas (4× mobil) —
+// barang paling mahal di game, untuk pemain mapan.
+export const CAR_PRICE_GOLD = 500;
+export const PLANE_PRICE_GOLD = 2000;
+// Bahan bakar (dibeli pakai Rupiah di toko bahan bakar): Bensin Rp3/unit,
+// Avtur Rp8/unit. Konsumsi 1 unit per 5 menit perjalanan (dibulatkan ke
+// atas) — perjalanan 2–30 menit = 1–6 unit. Mobil (Rp3–18/trip) lebih
+// murah dari 1 Tiket (~Rp22+); pesawat (Rp8–48/trip) membayar kemudahan
+// antar-pulau tanpa tiket.
+export const FUEL_BENSIN_PRICE_USD = 3;
+export const FUEL_AVTUR_PRICE_USD = 8;
+export const FUEL_BENSIN_NAME = 'Bensin';
+export const FUEL_AVTUR_NAME = 'Avtur';
+export function fuelUnitsForMinutes(minutes) { return Math.max(1, Math.ceil(minutes / 5)); }
+
 // Pemberontakan (Tahap 7): biaya emas untuk memulai pemberontakan di satu
 // wilayah — 50 emas, 100 bila wilayahnya ibu kota (Jakarta). Dulu literal
 // inline di api-core.js; satu konstanta supaya biaya yang ditampilkan di UI
@@ -503,6 +584,36 @@ export function dailyMissionsFor(worldDay) {
   for (let i = 0; i < DAILY_MISSIONS_PER_DAY; i++) out.push(DAILY_MISSIONS[(start + i) % DAILY_MISSIONS.length]);
   return out;
 }
+
+// --- Misi harian WAJIB chat (v7.0.8) ---
+// Perintah pemilik 29 Nov 2026: kirim 5 pesan di Obrolan Global + 5 pesan
+// di Obrolan Indonesia per hari (reset 00:00 WIB). "Wajib" = tampil SETIAP
+// hari di luar rotasi 4-dari-9 di atas (bukan pemblokiran fitur); hadiah =
+// standar misi harian (+10 emas) — bukan angka baru. Progres dihitung
+// per room per hari WIB (tabel chat_room_counts, src/chat-missions.js),
+// BUKAN mission_progress — supaya resetnya 00:00 WIB, bukan 07:00 WIB
+// (tick harian memakai tanggal UTC). Klaim memakai kunci day-scoped
+// (`chat_global:YYYY-MM-DD`) supaya hapusan mission_claims oleh tick tidak
+// memungkinkan klaim ganda di hari yang sama.
+export const FIXED_DAILY_MISSIONS = [
+  { key: 'chat_global', label: 'Kirim 5 pesan di Obrolan Global', target: 5, reward: 10 },
+  { key: 'chat_indonesia', label: 'Kirim 5 pesan di Obrolan Indonesia', target: 5, reward: 10 },
+];
+// Duplikat persis: pesan yang sama dari pemain yang sama di room yang sama
+// dalam 1 jam tidak dihitung (pola leaderboard chat).
+export const CHAT_MISSION_DUP_MS = 3600000;
+
+// --- Denda misi harian wajib chat (v7.0.8, perintah pemilik 29 Nov 2026
+// 20:14 WIB) ---
+// "Wajib" = ada sanksi: pemain yang sampai reset 00:00 WIB belum
+// menyelesaikan KEDUA misi chat (Global 5× DAN Indonesia 5×) kena denda
+// 20 emas SEKALI per hari (dipotong dari saldo, floor 0 — bila saldo < 20,
+// potong sisanya saja). Denda dievaluasi per hari WIB yang berakhir dan
+// diterapkan di tick harian berikutnya (lihat settleChatMissionFines di
+// src/chat-missions.js). Dikecualikan: banned + skor kredit < 20 (mereka
+// memang tidak bisa chat — mendenda mereka = menghukum yang sudah dihukum).
+export const CHAT_MISSION_FINE_GOLD = 20;
+export const CHAT_MISSION_FINE_EXEMPT_CREDIT = 20;
 
 // --- Streak klaim harian (v6.0.0, Squad D) ---
 // Hadiah emas klaim naik per hari beruntun (hari 1–7, lalu mentok di 11):
@@ -675,7 +786,7 @@ export const CHAT_COOLDOWN_MS = 5000;
 export const CHAT_COUNT_WINDOW_MS = 30000;
 export const CHAT_COUNT_MIN_WORDS = 3;
 
-// --- Leaderboard Chat (v6.0.43, perintah pemilik 29 Nov 2026 14:36 WIB +
+// --- Leaderboard Chat (v7.0.14, perintah pemilik 29 Nov 2026 14:36 WIB +
 // koreksi 14:39 WIB "harian bro itu, gada batas pesan, asal pesan nya real") ---
 // Periode HARIAN (reset 00:00 WIB, bukan mingguan); TIDAK ADA batas jumlah
 // pesan yang dihitung. Yang membuat pesan "real" (dihitung): ≥5 karakter,
@@ -872,12 +983,17 @@ export function companyDailyOutput(type, level = 1) {
   if (type === 'resource') return Math.max(1, Math.round((DAILY_PRODUCTION.resource || 0) / lv));
   return DAILY_PRODUCTION[type] || 0;
 }
-// Bonus shift karyawan (v2.4.0): tiap shift penuh menambah ~1/10 produksi
-// harian ke inventaris pemilik — dihitung dalam persepuluh unit (kolom
-// companies.bonus_credit) supaya produk bernilai tinggi (Drone, 3/hari)
-// tetap adil: 1 Drone butuh ~4 shift penuh, bukan 0 atau 1 utuh.
-// Angka per shift penuh (unit): resource 2, factory 1, light 0,8, heavy 0,3.
-export const SHIFT_BONUS_DIVISOR = 10;
+// Bonus shift karyawan (v2.4.0; laju diubah v6.0.42, perintah pemilik
+// 29 Nov 2026 11:33 WIB — "1 energi itu 0,5 barang, jadi 100 energi
+// 50 barang", keluhan Vincent: 100 energi cuma dapat 2 Besi Mentah di
+// Tambang tingkat 1): tiap shift penuh memberi 2,5× produksi harian ke
+// inventaris pemilik — Tambang T1 50 bahan, T2 25, T3 17,5, T4 12,5,
+// T5 10; Pabrik 25, Ringan 20, Berat 7,5 per shift penuh. Skala relatif
+// antar tingkat dipertahankan (hasil mentah tetap turun ÷ tingkat —
+// tiap unit tingkat tinggi tetap lebih berharga). Dihitung dalam
+// persepuluh unit (kolom companies.bonus_credit) supaya produk bernilai
+// pecahan tetap adil: kredit pecahan terbawa ke shift berikut.
+export const SHIFT_BONUS_DAILY_MULT = 2.5;
 export function companyProduct(co) {
   if (co.type === 'factory') return co.resource || 'Bahan Bangunan';
   if (co.type === 'light') return 'Makanan';
@@ -885,7 +1001,7 @@ export function companyProduct(co) {
   return co.resource || '';
 }
 export function shiftBonusText(co) {
-  const per = companyDailyOutput(co.type, companyLevelOf(co)) / SHIFT_BONUS_DIVISOR;
+  const per = companyDailyOutput(co.type, companyLevelOf(co)) * SHIFT_BONUS_DAILY_MULT;
   const s = Number.isInteger(per) ? String(per) : per.toFixed(1).replace('.', ',');
   return `${s}× ${tieredName(companyProduct(co), companyLevelOf(co))} per shift penuh`;
 }
@@ -977,6 +1093,17 @@ export const SHARE_CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'; // tanpa 0/O/
 // dicatat di ambassador_clicks beserta alasannya; hanya klik valid yang
 // menambah saldo (BA_CLICK_RP per klik).
 export const BA_CLICK_RP = 10;
+export const BA_CLICK_RP_MAX = 10000;
+// Komisi per klik per-ambassador (v6.0.40): citizens.ambassador_click_rp
+// NULL = pakai tarif default global BA_CLICK_RP; 0 = ambassador itu tidak
+// mendapat komisi per klik. Batas admin: 0–BA_CLICK_RP_MAX (lihat
+// POST /api/admin/ambassadors/:citizenId/click-rp).
+export function ambassadorClickRp(citizen) {
+  const v = citizen?.ambassador_click_rp;
+  if (v === null || v === undefined) return BA_CLICK_RP;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : BA_CLICK_RP;
+}
 export const BA_MAX_CLICKS_PER_IP_HOUR = 10;
 export const BA_MIN_CLICK_GAP_MS = 5000;
 export const BA_BOT_UA_PATTERNS = ['bot', 'crawler', 'spider', 'headless', 'curl', 'wget', 'python-requests', 'python-urllib', 'go-http-client', 'axios', 'postman', 'phantomjs', 'selenium'];

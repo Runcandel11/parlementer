@@ -19,7 +19,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3505;
 const DB_PATH = '/tmp/parlementer-i18n-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
+const EXPECTED_VERSION = '7.0.14';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -109,11 +109,11 @@ async function main() {
     const usedHtml = [...new Set([...html.matchAll(/data-i18n(?:-html|-ph|-title|-aria)?="([a-z][a-z0-9]*(?:\.[a-z0-9_]+)+)"/g)].map((m) => m[1]))];
     const missingHtml = usedHtml.filter((k) => !idKeys.has(k) || !enKeys.has(k));
     check(`semua data-i18n* di index.html ada di kedua kamus (${usedHtml.length} kunci)`, missingHtml.length === 0, missingHtml.join(','));
-    // Panduan: entri bahasa baru ada, total 223.
+    // Panduan: entri bahasa baru ada, total 237.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check("panduan: entri mulai-11 'Ganti bahasa game' ada", guideText.includes("id: 'mulai-11'") && guideText.includes('Ganti bahasa game'));
-    check('panduan: total 223 entri', guideCount === 223, `count=${guideCount}`);
+    check('panduan: total 237 entri', guideCount === 237, `count=${guideCount}`);
 
     // --- (c) Default = ID ---
     dom = await bootDom(BASE + '/');
@@ -179,7 +179,15 @@ async function main() {
     form.querySelector('input[name="password"]').value = 'rahasia123';
     form.querySelector('input[name="username"]').value = 'i18n_tes';
     form.dispatchEvent(new domEn.window.Event('submit', { cancelable: true }));
-    await sleep(2500);
+    // Tunggu dashboard ter-render + misi terisi (BUKAN sleep tetap: rantai
+    // register → refreshMe → route kadang >2,5 dtk di VM berbagi CPU — flake
+    // ini juga terjadi di master bersih tanpa overlay; asersi di bawah tetap
+    // sama, hanya menunggu kondisi yang sama seperti yang dilihat pemain).
+    for (let i = 0; i < 50; i++) {
+      const t = docEn.querySelector('#page')?.textContent || '';
+      if (t.includes('START HERE') && t.includes('DAILY MISSIONS')) break;
+      await sleep(200);
+    }
     check('login EN: aplikasi tampil (#app), landing tidak menghadang',
       docEn.querySelector('#app').hidden === false && docEn.querySelector('#auth-view').hidden === true);
     const drawerText = docEn.querySelector('#drawer-nav')?.textContent || '';

@@ -21,8 +21,9 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3471;
 const DB_PATH = '/tmp/parlementer-party-dom.db';
-const EXPECTED_VERSION = '6.0.43';
+const EXPECTED_VERSION = '7.0.14';
 const BASE = `http://127.0.0.1:${PORT}`;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -99,7 +100,8 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
+
     const jarL = makeJar(); const jarM = makeJar(); const jarA = makeJar();
     let r = await api(jarL, '/api/auth/register', { email: 'ketua-dom@test.local', password: 'rahasia123', username: 'ketua_dom' });
     check('Daftar ketua_dom (API)', r.status === 200 && r.data.ok, `status=${r.status}`);

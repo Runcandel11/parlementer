@@ -65,6 +65,15 @@ let ME = null; // hasil /api/me
 let chatTimer = null;
 let chatRoom = null; // ruangan chat yang sedang dibuka (untuk refresh saat tab kembali aktif)
 let chatSince = 0;
+// Overlay pemilu di dashboard (v6.0.40): id pemilu yang sudah ditutup
+// pemain dicatat di memori sesi SAJA (bukan localStorage) — reload/login
+// berikutnya overlay muncul lagi selama pemilu masih aktif.
+const dismissedElectionOverlays = new Set();
+// Overlay Kronik di dashboard (v6.0.40): babak yang sudah ditutup pemain
+// dicatat di memori sesi SAJA (bukan localStorage) — reload/login
+// berikutnya overlay muncul lagi selama masih ada babak yang belum
+// selesai/diklaim. Pola yang sama dengan overlay pemilu (Set sesi).
+const dismissedChronicleOverlays = new Set();
 // Jendela pengelompokan pesan beruntun (v5.7.5, Lane 10): pesan dari
 // pengirim yang sama dalam 60 detik tampil sebagai satu giliran bicara
 // (pola WhatsApp/Discord/Telegram — rujukan: ethora.com/blog/chat-app-ui-ux-design
@@ -1644,42 +1653,107 @@ const DISCORD_URL = 'https://discord.gg/JX7DWX3pF';
 // i18n (v6.0.38 fase 1): label menu disimpan sebagai KUNCI kamus
 // (bukan teks) — buildNav() menerjemahkannya lewat t() tiap render,
 // jadi ganti bahasa langsung mengubah drawer + bottom nav.
+// ---------- IKON NAVIGASI (v7.0.1 re-design drawer) ----------
+// Satu set ikon SVG bergaya sama (stroke 1.8, ujung bulat, viewBox 24)
+// menggantikan emoji yang tampilannya beda-beda tiap HP dan campur-aduk
+// (bahkan ada yang duplikat: 📋, 🏆, 🛡️, 💬 dipakai dua tempat) —
+// referensi: Parlamentum Update 14 (book.parlamentum.org — "Medals and
+// badges use proper icons ... instead of emoji", tombol emas kilau +
+// satu bahasa desain) & Update 25 (satu palet + bingkai emas tenang),
+// tren glassmorphism game mobile 2026 (ArtStation: panel kaca alpha
+// 0.6–0.75, blur 12–20px, stroke 1px ~60% putih, gradasi amber hangat)
+// dan best practice drawer 2026 (copyprogramming.com: ikon + label
+// berpasangan, grup per prioritas, keadaan aktif yang jelas).
+// Kunci dipakai NAV/BOTTOM_NAV (kolom ke-3) — label & rute tidak berubah.
+const ICON_SVG_ATTRS = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+const ICONS = {
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.2-3.2 4-4.6 7.5-4.6s6.3 1.4 7.5 4.6"/>',
+  medal: '<circle cx="12" cy="14.5" r="4.6"/><path d="M8.9 10.2L7 4.5h4.2l.8 2 .8-2H17l-1.9 5.7"/><path d="M12 12.6l.55 1.15 1.25.15-.9.85.2 1.25-1.1-.6-1.1.6.2-1.25-.9-.85 1.25-.15z" fill="currentColor" stroke="none"/>',
+  box: '<path d="M3.5 8l8.5-4 8.5 4v8l-8.5 4-8.5-4z"/><path d="M3.5 8l8.5 4 8.5-4M12 12v8"/>',
+  truck: '<path d="M2.5 6.5h11V16h-11z"/><path d="M13.5 10h4l3 3.5V16h-7"/><circle cx="6.8" cy="17.8" r="1.8"/><circle cx="17" cy="17.8" r="1.8"/>',
+  clipboard: '<rect x="6" y="4.5" width="12" height="16.5" rx="2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="M9.5 13.5l2 2 3.5-4"/>',
+  map: '<path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/>',
+  pin: '<path d="M12 21s-6.5-5.4-6.5-10.5a6.5 6.5 0 1 1 13 0C18.5 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.3"/>',
+  country: '<path d="M12 3.5V7"/><path d="M12 4h4.5L14.8 5.5 16.5 7H12"/><path d="M5 21v-9l7-4.5L19 12v9"/><path d="M9.5 21v-5h5v5"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-4.8 5-4.8 12 0 17M12 3.5c4.8 5 4.8 12 0 17"/>',
+  chart: '<path d="M4 20h16"/><path d="M7 20v-6M12 20V9M17 20v-9"/>',
+  users: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19.5c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><circle cx="16.8" cy="9.5" r="2.5"/><path d="M15.6 15.3c2.5.2 4.2 1.6 4.9 4.2"/>',
+  group: '<circle cx="12" cy="8" r="2.8"/><circle cx="6.5" cy="9.5" r="2.4"/><circle cx="17.5" cy="9.5" r="2.4"/><path d="M7.5 19c.6-2.4 2.3-3.8 4.5-3.8s3.9 1.4 4.5 3.8"/><path d="M2.6 18.6c.6-2.3 1.9-3.6 3.6-3.8M17.8 14.8c1.7.2 3 1.5 3.6 3.8"/>',
+  store: '<path d="M4.5 9.5L5.5 4h13l1 5.5"/><path d="M4.5 9.5a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0"/><path d="M6 12v7.5h12V12"/><path d="M10 19.5v-5h4v5"/>',
+  swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+  briefcase: '<rect x="3.5" y="8" width="17" height="11.5" rx="2"/><path d="M9 8V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V8"/><path d="M3.5 13h17"/>',
+  factory: '<path d="M3.5 21V10l5.5 3.6V10l5.5 3.6V10l6 3.9V21H3.5z"/><path d="M6.5 17.5h2M11 17.5h2M15.5 17.5h2"/>',
+  receipt: '<path d="M6 3.5h12V21l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9.5 8h5M9.5 11.5h5M9.5 15h3"/>',
+  clapper: '<rect x="3.5" y="9" width="17" height="11.5" rx="2"/><path d="M3.5 9L5 4.5l15 2L18.5 9"/><path d="M8.5 5.2l2.5 3M13.5 5.8l2.5 3"/><path d="M10.5 13.2l4.5 2.6-4.5 2.6z" fill="currentColor" stroke="none"/>',
+  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4.4l2.4-2.4a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4-.4l-2.4 2.4a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
+  newspaper: '<rect x="3" y="5" width="15" height="15.5" rx="2"/><path d="M18 9.5h2.5v10a1.5 1.5 0 0 1-1.5 1.5H7"/><path d="M6.5 9h8M6.5 12.5h8M6.5 16h5"/>',
+  pencil: '<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M13.5 7.5l3 3"/>',
+  music: '<path d="M9.5 18.5V6l10-2v12.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="16.5" r="2.5"/>',
+  gamepad: '<path d="M7 8h10a5 5 0 0 1 4.9 6l-.7 3a2.6 2.6 0 0 1-4.4 1.4L15.5 17h-7l-1.3 1.4a2.6 2.6 0 0 1-4.4-1.4l-.7-3A5 5 0 0 1 7 8z"/><path d="M8 11.5v3M6.5 13h3"/><path d="M15.5 12h.01M17.5 14h.01"/>',
+  envelope: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',
+  chat: '<path d="M21 12a8.5 8.5 0 0 1-12.4 7.5L3 21l1.6-5.4A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
+  flag: '<path d="M5.5 21V4"/><path d="M5.5 5c4-2.5 7 2 12 0v8c-5 2-8-2.5-12 0"/>',
+  parliament: '<path d="M3.5 9.5L12 4l8.5 5.5"/><path d="M4.5 10.5h15"/><path d="M6.5 11v7M10 11v7M14 11v7M17.5 11v7"/><path d="M4 21h16M5 18.5h14"/>',
+  ballot: '<path d="M4 10h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9 10V4h6v6"/><path d="M9 15.5l2 2 3.5-4.5"/>',
+  swords: '<path d="M4.5 4.5l11 11M19.5 4.5l-11 11"/><path d="M4 20l2.5-2.5M20 20l-2.5-2.5"/>',
+  shield: '<path d="M12 3l7.5 3v6c0 4.5-3 7.5-7.5 9-4.5-1.5-7.5-4.5-7.5-9V6z"/>',
+  shieldStar: '<path d="M12 3l7.5 3v6c0 4.5-3 7.5-7.5 9-4.5-1.5-7.5-4.5-7.5-9V6z"/><path d="M12 8.2l.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.5 2.1-.3z" fill="currentColor" stroke="none"/>',
+  flame: '<path d="M12 3s5.5 4.5 5.5 10a5.5 5.5 0 0 1-11 0c0-2 1-3.5 1-3.5S8 11 9.5 11C9 8 10 5.5 12 3z"/>',
+  headphones: '<path d="M4.5 15a7.5 7.5 0 0 1 15 0"/><rect x="3.5" y="14" width="4" height="6.5" rx="1.8"/><rect x="16.5" y="14" width="4" height="6.5" rx="1.8"/>',
+  headset: '<path d="M4.5 14a7.5 7.5 0 0 1 15 0"/><rect x="3.5" y="13.5" width="4" height="6" rx="1.8"/><rect x="16.5" y="13.5" width="4" height="6" rx="1.8"/><path d="M18.5 19.5a4 4 0 0 1-4 1.5h-2"/>',
+  phone: '<path d="M6.5 3.5h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2 4.5 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>',
+  book: '<path d="M12 6.5C10.5 4.8 8 4 4.5 4.5v15c3.5-.5 6 .3 7.5 2 1.5-1.7 4-2.5 7.5-2v-15C16 4 13.5 4.8 12 6.5z"/><path d="M12 6.5v15"/>',
+  wrench: '<path d="M14.7 6.3a4.3 4.3 0 0 1 5.9-4.2l-2.6 2.6 1.6 1.6 2.6-2.6a4.3 4.3 0 0 1-5.6 5.4L7.2 18.5a2.05 2.05 0 0 1-2.9-2.9z"/>',
+  gem: '<path d="M7 4h10l3.5 5L12 20 3.5 9z"/><path d="M3.5 9h17M12 20L8.5 9 12 4l3.5 5z"/>',
+  heart: '<path d="M12 20.5S3.5 15.5 3.5 9.8A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.5 3.1c0 5.7-8.5 10.7-8.5 10.7z"/>',
+  coins: '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v6c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8V6"/><path d="M4.5 12v6c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-6"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5H4.5a3.5 3.5 0 0 0 3.6 3.5M16 5h3.5a3.5 3.5 0 0 1-3.6 3.5"/><path d="M12 13v3.5M8.5 20.5h7M10 16.5h4"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.7M12 18.5v2.7M2.8 12h2.7M18.5 12h2.7M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/>',
+  bell: '<path d="M18 9.5a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10 19.5a2.2 2.2 0 0 0 4 0"/>',
+  exit: '<path d="M13 4h6v16h-6"/><path d="M3 12h11M11 8l4 4-4 4"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+};
+function navIcon(name) { return `<svg ${ICON_SVG_ATTRS}>${ICONS[name] || ''}</svg>`; }
+
 const NAV = [
   { group: 'nav.group.home', items: [
-    ['dashboard', 'nav.dashboard', '▦'], ['profile', 'nav.profile', '👤'],
-    ['achievements', 'nav.achievements', '🏆'],
-    ['inventory', 'nav.inventory', '📦'], ['convoy', 'nav.convoy', '🚚'],
-    ['activity', 'nav.activity', '📋'],
+    ['dashboard', 'nav.dashboard', 'grid'], ['profile', 'nav.profile', 'user'],
+    ['achievements', 'nav.achievements', 'medal'],
+    ['inventory', 'nav.inventory', 'box'], ['convoy', 'nav.convoy', 'truck'],
+    ['activity', 'nav.activity', 'clipboard'],
   ]},
   { group: 'nav.group.world', items: [
-    ['map', 'nav.map', '🗺'], ['regions', 'nav.regions', '📍'],
-    ['country', 'nav.country', '🌍'], ['stats', 'nav.stats', '📊'],
-    ['census', 'nav.census', '📋'],
+    ['map', 'nav.map', 'map'], ['regions', 'nav.regions', 'pin'],
+    ['country', 'nav.country', 'country'], ['stats', 'nav.stats', 'chart'],
+    ['census', 'nav.census', 'users'],
   ]},
   { group: 'nav.group.economy', items: [
-    ['market', 'nav.market', '🏪'], ['global', 'nav.global', '🌐'], ['fx', 'nav.fx', '⇄'],
-    ['jobs', 'nav.jobs', '💼'], ['companies', 'nav.companies', '🏭'], ['contracts', 'nav.contracts', '🧾'],
-    ['ads', 'nav.ads', '🎬'], ['share', 'nav.share', '🔗'],
+    ['market', 'nav.market', 'store'], ['global', 'nav.global', 'globe'], ['fx', 'nav.fx', 'swap'],
+    ['jobs', 'nav.jobs', 'briefcase'], ['companies', 'nav.companies', 'factory'], ['contracts', 'nav.contracts', 'receipt'],
+    ['ads', 'nav.ads', 'clapper'], ['share', 'nav.share', 'link'],
+    ['freelance', 'nav.freelance', 'coins'],
   ]},
   { group: 'nav.group.community', items: [
-    ['press', 'nav.press', '📰'], ['newspaper', 'nav.newspaper', '✏️'],
-    ['music', 'nav.music', '🎵'], ['discord', 'nav.discord', '🎮', DISCORD_URL],
+    ['press', 'nav.press', 'newspaper'], ['newspaper', 'nav.newspaper', 'pencil'],
+    ['music', 'nav.music', 'music'], ['discord', 'nav.discord', 'gamepad', DISCORD_URL],
   ]},
   { group: 'nav.group.social', items: [
-    ['messages', 'nav.messages', '✉️'], ['chat', 'nav.chat', '💬'],
+    ['messages', 'nav.messages', 'envelope'], ['chat', 'nav.chat', 'chat'],
   ]},
   { group: 'nav.group.politics', items: [
-    ['parties', 'nav.parties', '🚩'], ['parliament', 'nav.parliament', '🏛'],
-    ['elections', 'nav.elections', '🗳'], ['orgs', 'nav.orgs', '🤝'],
+    ['parties', 'nav.parties', 'flag'], ['parliament', 'nav.parliament', 'parliament'],
+    ['elections', 'nav.elections', 'ballot'], ['orgs', 'nav.orgs', 'group'],
+    ['law', 'nav.law', 'clipboard'],
   ]},
   { group: 'nav.group.war', items: [
-    ['military', 'nav.military', '⚔️'], ['war', 'nav.war', '🛡️'], ['war-world', 'nav.warworld', '🔥'],
+    ['military', 'nav.military', 'swords'], ['war', 'nav.war', 'shield'], ['war-world', 'nav.warworld', 'flame'],
   ]},
   { group: 'nav.group.help', items: [
-    ['help', 'nav.help', '🎧'], ['contact', 'nav.contact', '📞'],
-    ['book', 'nav.book', '📖'], ['perbaikan', 'nav.perbaikan', '🔧'],
-    ['shop', 'nav.shop', '💎'], ['donasi', 'nav.donasi', '💝'],
-    ['pendapatan-iklan', 'nav.pendapatanIklan', '💰'], ['peringkat', 'nav.peringkat', '🏆'],
+    ['help', 'nav.help', 'headphones'], ['contact', 'nav.contact', 'phone'],
+    ['book', 'nav.book', 'book'], ['perbaikan', 'nav.perbaikan', 'wrench'],
+    ['shop', 'nav.shop', 'gem'], ['donasi', 'nav.donasi', 'heart'],
+    ['pendapatan-iklan', 'nav.pendapatanIklan', 'coins'], ['peringkat', 'nav.peringkat', 'trophy'],
   ]},
 ];
 
@@ -1688,35 +1762,35 @@ const NAV = [
 // membuka drawer geser kiri. 5 tab utama + tombol Menu yang membuka drawer
 // yang sudah ada untuk semua bagian lain. [slug, label, ikon]
 const BOTTOM_NAV = [
-  ['dashboard', 'nav.dashboard', '▦'],
-  ['jobs', 'nav.jobs', '💼'],
-  ['market', 'nav.market', '🏪'],
-  ['chat', 'nav.chat', '💬'],
-  ['profile', 'nav.profile', '👤'],
+  ['dashboard', 'nav.dashboard', 'grid'],
+  ['jobs', 'nav.jobs', 'briefcase'],
+  ['market', 'nav.market', 'store'],
+  ['chat', 'nav.chat', 'chat'],
+  ['profile', 'nav.profile', 'user'],
 ];
 
 function buildNav() {
   const adminGroup = ME?.citizen?.is_admin ? `
     <div class="nav-group">${t('nav.group.admin')}</div>
-    <div class="nav-grid"><button class="nav-item" data-route="admin" type="button"><span class="ico">🛡️</span>${t('nav.admin')}</button></div>` : '';
+    <div class="nav-grid"><button class="nav-item" data-route="admin" type="button"><span class="ico">${navIcon('shieldStar')}</span>${t('nav.admin')}</button></div>` : '';
   // Agen CS (bukan admin) hanya melihat menu Customer Service — panel
   // admin lainnya tetap tertutup untuknya (server: adminOnly).
   const csGroup = (!ME?.citizen?.is_admin && ME?.citizen?.is_cs_agent) ? `
     <div class="nav-group">${t('nav.group.cs')}</div>
-    <div class="nav-grid"><button class="nav-item" data-route="admin/cs" type="button"><span class="ico">💬</span>${t('nav.cs')}</button></div>` : '';
+    <div class="nav-grid"><button class="nav-item" data-route="admin/cs" type="button"><span class="ico">${navIcon('headset')}</span>${t('nav.cs')}</button></div>` : '';
   $('#drawer-nav').innerHTML = NAV.map((g) => `
     <div class="nav-group">${t(g.group)}</div>
     <div class="nav-grid">${g.items.map(([slug, label, ico, href]) => href ? `
       <a class="nav-item" href="${href}" target="_blank" rel="noopener noreferrer">
-        <span class="ico">${ico}</span>${t(label)}
+        <span class="ico">${navIcon(ico)}</span>${t(label)}
       </a>` : `
       <button class="nav-item" data-route="${slug}" type="button">
-        <span class="ico">${ico}</span>${t(label)}
+        <span class="ico">${navIcon(ico)}</span>${t(label)}
       </button>`).join('')}</div>`).join('') + adminGroup + csGroup + `
     <div class="nav-group">${t('nav.group.account')}</div>
     <div class="nav-grid">
-      <button class="nav-item" data-route="settings" type="button"><span class="ico">⚙️</span>${t('nav.settings')}</button>
-      <button class="nav-item" id="nav-logout" type="button"><span class="ico">🚪</span>${t('nav.logout')}</button>
+      <button class="nav-item" data-route="settings" type="button"><span class="ico">${navIcon('gear')}</span>${t('nav.settings')}</button>
+      <button class="nav-item" id="nav-logout" type="button"><span class="ico">${navIcon('exit')}</span>${t('nav.logout')}</button>
     </div>
     <div id="drawer-war"></div>`;
   $$('#drawer-nav .nav-item[data-route]').forEach((b) => {
@@ -1729,10 +1803,10 @@ function buildNav() {
   if (bn) {
     bn.innerHTML = BOTTOM_NAV.map(([slug, label, ico]) => `
       <button class="bottom-nav-item" data-route="${slug}" type="button" aria-label="${t(label)}">
-        <span class="bn-ico" aria-hidden="true">${ico}</span><span class="bn-label">${t(label)}</span>
+        <span class="bn-ico" aria-hidden="true">${navIcon(ico)}</span><span class="bn-label">${t(label)}</span>
       </button>`).join('') + `
       <button class="bottom-nav-item" id="bottom-nav-menu" type="button" aria-label="${t('nav.menu')}">
-        <span class="bn-ico" aria-hidden="true">☰</span><span class="bn-label">${t('nav.menu')}</span>
+        <span class="bn-ico" aria-hidden="true">${navIcon('menu')}</span><span class="bn-label">${t('nav.menu')}</span>
       </button>`;
     $$('#bottom-nav .bottom-nav-item[data-route]').forEach((b) => {
       b.onclick = () => { location.hash = '#/' + b.dataset.route; };
@@ -1826,6 +1900,13 @@ async function showApp() {
       const total = Number(el.dataset.totalMs) || 0;
       const left = Number(el.dataset.arrivesAt) - now;
       if (total > 0) el.style.width = Math.min(100, Math.max(0, (1 - left / total) * 100)) + '%';
+    });
+    // Hitung mundur pemilu (v6.0.40): perbarui [data-election-countdown]
+    // tiap detik; bila waktu habis, overlay dilepas (pemilu sudah tutup).
+    document.querySelectorAll('[data-election-countdown]').forEach((el) => {
+      const left = Number(el.dataset.closesAt) - now;
+      if (left <= 0) { el.closest('#election-overlay')?.remove(); }
+      else el.textContent = fmtCountdown(left);
     });
     if (arrived && !window.__travelArrived) { window.__travelArrived = true; refreshMe(); route(); }
     if (!arrived) window.__travelArrived = false;
@@ -2133,6 +2214,8 @@ const PAGE_BG = {
   jobs: 'factory', companies: 'factory', map: 'map', regions: 'map',
   country: 'city', stats: 'city', census: 'city', contracts: 'convoy',
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
+  law: 'parliament',
+  freelance: 'market',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
@@ -2180,14 +2263,18 @@ function applyPageBg(slug) {
 // 4g, bukan hemat-data) atau bila info koneksi tidak tersedia (desktop /
 // jsdom — perilaku lama, semua 12). Di koneksi lambat, latar lain tetap
 // dimuat saat dibutuhkan (crossfade applyPageBg sudah menanganinya).
-// TIDAK ada animasi yang diubah — hanya jumlah gambar yang diunduh di awal.
+// v7.0.1 (lag-kompresi): layar kecil (HP, innerWidth ≤ 560) juga hanya
+// memuat 3 inti — di HP 4g pun 12 latar sekaligus = ~1,77 MB unduh +
+// ~50 MB bitmap hasil decode yang menahan boot + scroll awal. Latar lain
+// tetap dimuat saat dibutuhkan.
 const PAGE_BG_CORE = ['city', 'night', 'market'];
 function preloadPageBgs() {
   try {
     const conn = (typeof navigator !== 'undefined' && navigator.connection) || null;
     const slow = !!conn && (conn.saveData === true || (conn.effectiveType && conn.effectiveType !== '4g'));
+    const smallScreen = (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 560);
     const names = [...new Set(Object.values(PAGE_BG))];
-    const wanted = slow ? names.filter((n) => PAGE_BG_CORE.includes(n)) : names;
+    const wanted = (slow || smallScreen) ? names.filter((n) => PAGE_BG_CORE.includes(n)) : names;
     window.__preloadedBgs = wanted.slice();
     wanted.forEach((n) => {
       const im = new Image();
@@ -2200,6 +2287,33 @@ const pubId = (id) => 'PL-' + String(id).padStart(6, '0');
 // v6.0.1 (kedip pindah tab): animasi masuk halaman hanya di render
 // pertama sesi ini — route berikutnya tampil langsung tanpa fade-in ulang.
 let appRouted = false;
+// Scroll halus yang menghormati prefers-reduced-motion (v7.0.1):
+// behavior 'smooth' eksplisit di scrollIntoView TIDAK tunduk pada
+// CSS scroll-behavior, jadi tanpa helper ini pengguna reduced-motion
+// tetap mendapat animasi scroll. Dipakai semua scrollIntoView yang
+// sebelumnya 'smooth' mentah atau tanpa behavior.
+function scrollIntoViewSmooth(el, opts) {
+  if (!el || typeof el.scrollIntoView !== 'function') return;
+  const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  try { el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', ...(opts || {}) }); }
+  catch { try { el.scrollIntoView(); } catch {} }
+}
+// Transisi masuk konten baru (v7.0.1): #page dipasang class
+// .page-enter (opacity 0 + naik 6px) lalu dilepas — transisi CSS
+// (opacity + transform saja) memudarkannya masuk. Reflow paksa
+// (offsetHeight) meng-commit keadaan 0 sebelum dilepas, supaya
+// transisi benar jalan; dilepas lewat requestAnimationFrame supaya
+// ada satu frame dengan class terpasang. Dipanggil SETELAH konten
+// render (bukan di awal route) supaya skeleton tetap terlihat saat
+// muat lama. Tanpa rAF (jsdom lama): lepas langsung.
+function pageEnter() {
+  const pg = document.querySelector('#page');
+  if (!pg) return;
+  pg.classList.add('page-enter');
+  void pg.offsetHeight;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => pg.classList.remove('page-enter'));
+  else pg.classList.remove('page-enter');
+}
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
   stopMonetagBannerWatch(); // v6.0.7: hentikan pengamat iklan banner #/ads
@@ -2236,6 +2350,9 @@ function route() {
   // v6.0.1: animasi masuk hanya di halaman pertama; pindah tab
   // berikutnya tanpa pageIn (yang bikin seluruh halaman berkedip tiap
   // ganti tab karena innerHTML dipasang ulang).
+  // v7.0.1: gantinya transisi halus #page (fade + naik tipis, lihat
+  // pageEnter()) — hanya bila ini BUKAN route pertama sesi.
+  const wasRouted = appRouted;
   if (appRouted) $('#app').classList.add('routed');
   appRouted = true;
   // Skeleton loading (Tahap 3, §7) — v6.0.1: skeleton HANYA bila halaman
@@ -2264,6 +2381,8 @@ function route() {
     // masuk lewat deep link (bukan dashboard) tetap melihat tutorial
     // begitu sampai di dashboard; di halaman lain tidak dibajak.
     maybeShowTutorial();
+    // v7.0.1: transisi halus antar tab/bagian (bukan route pertama).
+    if (wasRouted) pageEnter();
   }).catch((e) => {
     clearTimeout(skelTimer);
     // Halaman gagal dimuat (v5.7.17 — dulu skeleton tidak pernah hilang):
@@ -2275,6 +2394,8 @@ function route() {
       <p class="muted small">Periksa koneksimu, lalu coba lagi — tidak perlu memuat ulang seluruh game.</p>
       <div class="row"><button class="btn-gold" type="button" data-retry="1">🔄 COBA LAGI</button>
       <button class="btn-ghost" type="button" data-reload="1">Muat Ulang Halaman</button></div></div>`;
+    // v7.0.1: error state juga masuk dengan transisi yang sama.
+    if (wasRouted) pageEnter();
   });
 }
 // ---------- HALAMAN 404 ----------
@@ -2409,6 +2530,45 @@ const TASK_HINTS = {
 };
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 
+// ---------- OVERLAY KRONIK DI DASHBOARD (v6.0.40) ----------
+// Bila masih ada babak Kronik yang belum selesai (done < total) ATAU
+// sudah selesai tapi hadiahnya belum diklaim, tampilkan kartu menonjol di
+// atas dashboard: babak aktif pertama, progres tugas, hadiah emas, tombol
+// "Lanjutkan Kronik" ke #/chronicle. Sumber data: GET /api/chronicle —
+// diambil SENDIRI di sini (bukan memakai fetch kartu #kronik-card), supaya
+// overlay tetap muncul walau pemain pernah menekan "LEWATI PELATIHAN"
+// (tombol itu hanya menyembunyikan kartu lewat localStorage
+// parlementer_kronik_hide, dan saat kartu disembunyikan fetch kroniknya
+// dilewati). Keputusan bos 19:40 WIB: "kronikmu wajib diselesaikan, jadi
+// overlay nya muncul" — overlay adalah pengingat wajib, bukan kartu yang
+// bisa disembunyikan permanen. Tutup (X) hanya menyembunyikan untuk sesi
+// ini (Set di memori — reload/login berikutnya muncul lagi selama masih
+// ada babak yang belum selesai/diklaim). Gagal fetch = slot tetap kosong
+// (tanpa overlay palsu). Murni tampilan: aturan, tugas, hadiah, dan tombol
+// LEWATI di kartu tidak diubah.
+async function maybeShowChronicleOverlay() {
+  const slot = $('#kronik-overlay-slot');
+  if (!slot) return;
+  let d;
+  try { d = await api('/api/chronicle'); } catch { return; }
+  const pending = (d.chapters || []).find((cc) => cc.done < cc.total || !cc.claimed);
+  if (!pending || dismissedChronicleOverlays.has(pending.chapter)) { slot.innerHTML = ''; return; }
+  const roman = ROMAN[pending.chapter - 1] || pending.chapter;
+  const ready = pending.done === pending.total && !pending.claimed;
+  slot.innerHTML = `
+  <div class="panel kronik-overlay" id="kronik-overlay" role="alert">
+    <div class="panel-head"><h3>${t('dash.kronikOverlay.title')}</h3><button class="btn-text" type="button" data-kronik-dismiss="${pending.chapter}" aria-label="${esc(t('dash.kronikOverlay.close'))}">✕</button></div>
+    <p class="muted small" style="margin:6px 0">${t('dash.kronikOverlay.chapter', { n: roman, title: esc(pending.title) })}</p>
+    <p style="margin:6px 0">${t('dash.kronikOverlay.progress', { done: pending.done, total: pending.total })} · ${t('dash.kronikOverlay.reward', { n: pending.reward })}</p>
+    ${ready ? `<p class="teal-text small">${t('dash.kronikOverlay.claimReady')}</p>` : ''}
+    <button class="btn-gold btn-sm" type="button" data-goto="#/chronicle">${t('dash.kronikOverlay.cta')}</button>
+  </div>`;
+  slot.querySelector('[data-kronik-dismiss]')?.addEventListener('click', () => {
+    dismissedChronicleOverlays.add(pending.chapter);
+    slot.innerHTML = '';
+  });
+}
+
 // ---------- DASHBOARD ----------
 // Render progresif (perbaikan lag dashboard): kerangka dari data ME (hero,
 // level, energi, kelelahan, dompet, latihan) tampil LANGSUNG tanpa menunggu
@@ -2420,6 +2580,44 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 // endpoint ~2–4 ms hangat (dashboard Promise.all ~15 ms) — jadi lambatnya
 // di live bukan query-nya, melainkan stall server + render all-or-nothing;
 // perbaikan ini menghilangkan bagian render-nya.
+// ---------- OVERLAY PEMILU DI DASHBOARD (v6.0.40) ----------
+// Bila ada pemilu AKTIF (status 'open') di negara pemain, tampilkan kartu
+// menonjol di atas dashboard: jenis pemilu, negara, sisa waktu, tombol
+// "Lihat & Pilih" ke #/elections. Sumber data: GET /api/elections —
+// server HANYA mengembalikan pemilu negara pemain sendiri, jadi pemilu
+// negara lain tidak pernah tampil. Bila ada dua pemilu aktif (parlemen +
+// presiden), yang ditampilkan yang paling cepat ditutup. Tutup (X) hanya
+// menyembunyikan untuk sesi ini (Set di memori — reload/login berikutnya
+// muncul lagi selama pemilu masih aktif). Gagal fetch = slot tetap kosong
+// (tanpa overlay palsu). Murni tampilan: aturan, jadwal, hak pilih, dan
+// hasil pemilu tidak diubah.
+async function maybeShowElectionOverlay() {
+  const slot = $('#election-overlay-slot');
+  if (!slot) return;
+  let d;
+  try { d = await api('/api/elections'); } catch { return; }
+  const open = (d.elections || [])
+    .filter((e) => e.status === 'open')
+    .sort((a, b) => Number(a.closes_at) - Number(b.closes_at))[0];
+  if (!open || dismissedElectionOverlays.has(open.id)) { slot.innerHTML = ''; return; }
+  const typeLabel = open.type === 'parliament' ? t('dash.election.parliament') : t('dash.election.president');
+  const countryName = d.country ? d.country.name : '';
+  const closesMs = Number(open.closes_at) - Date.now();
+  const countdownHtml = `<span data-election-countdown data-closes-at="${Number(open.closes_at)}">${fmtCountdown(closesMs)}</span>`;
+  slot.innerHTML = `
+  <div class="panel election-overlay" id="election-overlay" role="alert">
+    <div class="panel-head"><h3>${t('dash.election.title', { type: typeLabel })}</h3><button class="btn-text" type="button" data-election-dismiss="${open.id}" aria-label="${esc(t('dash.election.close'))}">✕</button></div>
+    <p class="muted small" style="margin:6px 0">${t('dash.election.country', { country: esc(countryName) })}</p>
+    <p style="margin:6px 0">${t('dash.election.closes', { t: countdownHtml })} · <span class="muted small">${t('dash.election.closesDate', { date: fmtDate(open.closes_at) })}</span></p>
+    ${open.myVote ? `<p class="teal-text small">${t('dash.election.voted')}</p>` : ''}
+    <button class="btn-gold btn-sm" type="button" data-goto="#/elections">${t('dash.election.cta')}</button>
+  </div>`;
+  slot.querySelector('[data-election-dismiss]')?.addEventListener('click', () => {
+    dismissedElectionOverlays.add(open.id);
+    slot.innerHTML = '';
+  });
+}
+
 ROUTES.dashboard = async () => {
   const c = ME.citizen;
   const cap = c.energyCap || 100;
@@ -2462,6 +2660,8 @@ ROUTES.dashboard = async () => {
   const evDaysLeft = evEndsDay ? Math.max(0, evEndsDay - evDay) : 0;
   const evChangeLabel = !evEndsDay ? '' : evDaysLeft === 0 ? `hari terakhir — berganti besok (hari ${evEndsDay})` : evDaysLeft === 1 ? `berganti besok (hari ${evEndsDay})` : `berganti dalam ${evDaysLeft} hari (hari ${evEndsDay})`;
   $('#page').innerHTML = page('DASHBOARD', `${t('dash.sub.day')} ${ME.world.day} · ${t('dash.sub.pop')}: ${fmt(ME.population)} ${t('dash.sub.citizens')} · <span title="Pemain aktif dalam 5 menit terakhir">🟢 ${fmt(ME.onlineCount ?? 0)} online</span>`, `
+  <div id="kronik-overlay-slot"></div>
+  <div id="election-overlay-slot"></div>
   <div class="panel" id="dash-starter">
     <div class="panel-head"><h3>${t('dash.starter.title')}</h3><button class="btn-gold btn-sm" type="button" data-goto="#/book">${t('dash.starter.howto')}</button></div>
     ${starterAllDone
@@ -2671,10 +2871,18 @@ ROUTES.dashboard = async () => {
         (rows.length ? rows.join('') + `<p class="muted small"><button class="btn-text gold" type="button" data-goto="#/notifications" style="padding:0">Lihat semua notifikasi ›</button></p>` : '<p class="muted small">Tidak ada yang terlewat — tidak ada notifikasi, penjualan, perang, atau pemilu baru sejak kunjungan terakhirmu.</p>');
     }).catch(() => { const el = $('#dash-away'); if (el) el.innerHTML = `<div class="panel-head"><h3>${t('dash.away.title')}</h3></div><p class="muted">Gagal memuat ringkasan.</p>`; });
   })();
+  // Overlay pemilu (v6.0.40): isi slot di atas dashboard bila ada pemilu
+  // aktif di negara pemain — pola isi-asinkron yang sama dengan panel lain.
+  const fillElection = maybeShowElectionOverlay();
+  // Overlay Kronik (v6.0.40): isi slot di atas dashboard bila masih ada
+  // babak yang belum selesai/diklaim — pola isi-asinkron yang sama dengan
+  // panel lain. Fetch sendiri (tidak bergantung pada kartu #kronik-card)
+  // supaya tetap muncul walau kartu disembunyikan via LEWATI.
+  const fillKronikOverlay = maybeShowChronicleOverlay();
   const fillMissions = api('/api/missions').then((m) => {
     const el = $('#dash-missions');
     if (!el) return;
-    el.innerHTML = `<h3>${t('dash.missions.title')} <span class="muted small">${t('dash.missions.each')}</span></h3>` + m.missions.map((mi) => `
+    el.innerHTML = `<h3>${t('dash.missions.title')} <span class="muted small">${t('dash.missions.each')}</span></h3><p class="muted small">${t('dash.missions.fine')}</p>` + m.missions.map((mi) => `
       <div class="kv"><span class="k">${esc(mi.label)}</span>
       <span class="v">${mi.progress}/${mi.target} ${mi.claimed ? '✓ Diklaim' : mi.progress >= mi.target ? `<button class="btn-gold btn-sm" data-mission="${mi.key}">KLAIM +10 🪙</button>` : ''}</span></div>
       <div class="bar" style="margin:4px 0 10px"><i style="width:${Math.min(100, mi.progress / mi.target * 100)}%"></i></div>`).join('');
@@ -2870,7 +3078,7 @@ ROUTES.dashboard = async () => {
         return `<div class="kv"><span class="k">${esc(def?.name || x.building)}</span><span class="v small muted">Berakhir ${fmtDate(x.expires_at)}</span></div>`;
       }).join('') : '<p class="muted">Belum ada bangunan. Konvoi berjalan kosong.</p>');
   }).catch(() => { const el = $('#dash-convoy-body'); if (el) el.innerHTML = '<p class="muted">Gagal memuat konvoi.</p>'; });
-  await Promise.allSettled([fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy]);
+  await Promise.allSettled([fillElection, fillKronikOverlay, fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy]);
   // Kartu izin notifikasi push (v5.7.5): muncul otomatis bila pemain belum
   // memutuskan — lihat maybeShowPushCard(). Fire-and-forget.
   maybeShowPushCard().catch(() => {});
@@ -2917,7 +3125,7 @@ ROUTES.inventory = async () => {
     <div class="kv"><span class="k">Kaleng yang kamu punya</span><span class="v"><b>×${inv.items.filter((i) => i.name === 'Minuman Energi').reduce((s, i) => s + (i.qty || 0), 0)}</b></span></div>
     <div class="kv"><span class="k">Energi sekarang</span><span class="v">${ME.citizen.energy}/${ME.citizen.energyCap || 100} ⚡</span></div>
     <div class="row">
-      <label>JUMLAH BELI<input id="drink-buy-qty" type="number" value="10" min="1" max="100"></label>
+      <label>JUMLAH BELI<input id="drink-buy-qty" type="number" value="10" min="1"></label>
       <button class="btn-gold" id="btn-drink-buy" type="button">BELI DARI ADMIN · 0,10 emas/kaleng</button>
       <button class="btn-gold" id="btn-drink" type="button" ${inv.items.some((i) => i.name === 'Minuman Energi' && (i.qty || 0) > 0) ? '' : 'disabled'}>MINUM SAMPAI PENUH</button>
     </div>
@@ -3640,11 +3848,12 @@ async function renderAdminShare() {
 // melihat ringkasan per-ambassador + permintaan penarikan dana. Semua aksi
 // di sini adminOnly di server — moderator tidak pernah melihat halaman ini.
 async function renderAdminRoles() {
-  const [roles, requests, amb, wds] = await Promise.all([
+  const [roles, requests, amb, wds, flApps] = await Promise.all([
     api('/api/admin/roles'),
     api('/api/admin/mod-requests?status=pending'),
     api('/api/admin/ambassadors'),
     api('/api/admin/withdrawals?status=pending'),
+    api('/api/admin/freelance-applications?status=pending'),
   ]);
   const pendingCount = requests.requests.length;
   const reqLabel = (r) => r.type === 'ban' ? `🚫 Usulan Ban — ${esc(r.target_name || '?')}`
@@ -3689,15 +3898,35 @@ async function renderAdminRoles() {
         <button class="btn-danger btn-sm" data-mod-decide="reject" type="button">❌ Tolak</button></div>
       </div>`).join('') : '<p class="muted">Tidak ada usulan menunggu.</p>'}</div>
   </div>
+  <div class="panel"><h3>📣 PENGAJUAN FREELANCE (${flApps.applications.length})</h3>
+    <p class="muted small">Pemain yang mengajukan diri jadi Brand Ambassador lewat menu Freelance. Disetujui → langsung jadi ambassador (dapat link + komisi klik). Ditolak → pemain diberi tahu lewat Notifikasi dan boleh mengajukan lagi.</p>
+    <div id="fl-apps-list">${flApps.applications.length ? flApps.applications.map((a) => `
+      <div class="panel" data-fl-app="${a.id}" style="margin-bottom:10px">
+        <div class="panel-head"><h3>📣 ${esc(a.username)} <small class="muted">${esc(a.publicId)}</small></h3><span class="chip">Diajukan ${fmtDate(a.created_at)}</span></div>
+        <p class="small">“${esc(a.reason)}”</p>
+        ${a.social ? `<p class="muted small">Sosmed: ${esc(a.social)}</p>` : ''}
+        <div class="row"><input class="fl-note" placeholder="Catatan admin (opsional, terlihat pelamar bila ditolak)" style="flex:2">
+        <button class="btn-gold btn-sm" data-fl-decide="approve" data-fl-id="${a.id}" type="button">✅ Setujui Jadi Ambassador</button>
+        <button class="btn-danger btn-sm" data-fl-decide="reject" data-fl-id="${a.id}" type="button">❌ Tolak</button></div>
+      </div>`).join('') : '<p class="muted">Tidak ada pengajuan menunggu.</p>'}</div>
+  </div>
+  <div class="panel"><h3>🔗 BAGIKAN LINK FREELANCE</h3>
+    <p class="muted small">Sebarkan link ini supaya pemain bisa apply jadi Brand Ambassador — pakai template di bawah.</p>
+    <div class="row"><input id="fl-admin-link" value="${esc(location.origin + '/#/freelance')}" readonly style="flex:1"><button class="btn-ghost btn-sm" id="btn-fl-admin-copy-link" type="button">📋 Salin Link</button></div>
+    <textarea id="fl-admin-tpl" rows="3" readonly style="width:100%;margin-top:10px">${esc(FREELANCE_ADMIN_TEMPLATE.replaceAll('{link}', location.origin + '/#/freelance'))}</textarea>
+    <div class="row" style="margin-top:6px"><button class="btn-ghost btn-sm" id="btn-fl-admin-copy-tpl" type="button">📋 Salin Template</button></div>
+  </div>
   <div class="panel"><h3>📣 RINGKASAN PER AMBASSADOR (${amb.ambassadors.length})</h3>
-    <p class="muted small">Klik valid = klik manusia unik (1 IP = 1 klik valid/hari, lolos anti-bot). Klik tidak valid tetap tercatat beserta alasannya (bot-ua / rate-limit / terlalu-cepat / duplikat-hari-ini). Rupiah didapat = klik valid × Rp10.</p>
+    <p class="muted small">Klik valid = klik manusia unik (1 IP = 1 klik valid/hari, lolos anti-bot). Klik tidak valid tetap tercatat beserta alasannya (bot-ua / rate-limit / terlalu-cepat / duplikat-hari-ini). Rupiah didapat = klik valid × tarif per-ambassador (default Rp10/klik — admin bisa mengubah tarif tiap ambassador di bawah, 0–Rp10.000; 0 = tidak dapat komisi).</p>
     <div id="amb-table">${amb.ambassadors.length ? amb.ambassadors.map((a) => `
       <div class="panel" data-amb="${a.userId}" style="margin-bottom:10px">
         <div class="panel-head"><h3>📣 ${esc(a.username)} <small class="muted">${esc(a.publicId)}</small></h3><span class="chip">Saldo ${fmtIDR(a.balanceRp)}</span></div>
         <div class="row"><input value="${a.shareCode ? esc(location.origin + '/s/' + a.shareCode) : ''}" readonly style="flex:1"><button class="btn-ghost btn-sm" data-amb-copy="${a.shareCode || ''}" type="button">📋 Salin Link</button></div>
         <div class="kv"><span class="k">Klik valid</span><span class="v"><b>${fmt(a.clicksValid)}</b></span></div>
         <div class="kv"><span class="k">Klik tidak valid</span><span class="v"><b>${fmt(a.clicksInvalid)}</b></span></div>
-        <div class="kv"><span class="k">Rupiah didapat (valid × Rp10)</span><span class="v gold-text"><b>${fmtIDR(a.rpEarned)}</b></span></div>
+        <div class="kv"><span class="k">Rupiah didapat (valid × tarif saat ini)</span><span class="v gold-text"><b>${fmtIDR(a.rpEarned)}</b></span></div>
+        <div class="kv"><span class="k">Komisi per klik</span><span class="v"><b>${fmtIDR(a.clickRp)}</b>${a.clickRpCustom ? '' : ' <small class="muted">(default)</small>'}</span></div>
+        <div class="row"><input class="amb-click-rp" type="number" min="0" max="10000" step="1" value="${a.clickRp}" data-amb-citizen="${a.citizenId}" style="flex:2" placeholder="Rp/klik (0–10000)"><button class="btn-gold btn-sm" data-amb-save="${a.citizenId}" type="button">Simpan Tarif</button></div>
         <div class="kv"><span class="k">Penarikan terakhir</span><span class="v">${a.lastWithdrawalStatus ? `${wdChip(a.lastWithdrawalStatus)} · ${fmtIDR(a.lastWithdrawalAmount || 0)}` : '—'}</span></div>
         <div class="kv"><span class="k">Klik terakhir</span><span class="v">${a.lastClickAt ? `${fmtDateTime(a.lastClickAt)} · ${a.lastClickValid ? '✅ valid' : '❌ tidak valid' + (a.lastClickReason ? ` (${esc(a.lastClickReason)})` : '')}` : '—'}</span></div>
       </div>`).join('') : '<p class="muted">Belum ada ambassador.</p>'}</div>
@@ -3759,10 +3988,50 @@ async function renderAdminRoles() {
       } catch (e) { toast(e.message); }
     };
   });
+  $$('#page [data-fl-decide]').forEach((b) => {
+    b.onclick = async () => {
+      const panel = b.closest('[data-fl-app]');
+      const note = panel.querySelector('.fl-note').value.trim();
+      try {
+        await post('/api/admin/freelance-applications/' + b.dataset.flId + '/' + b.dataset.flDecide,
+          b.dataset.flDecide === 'reject' ? { note } : {});
+        toast(b.dataset.flDecide === 'approve' ? 'Disetujui — pemain kini Brand Ambassador.' : 'Pengajuan ditolak — pelamar diberi tahu.');
+        route();
+      } catch (e) { toast(e.message); }
+    };
+  });
+  const flLinkBtn = $('#btn-fl-admin-copy-link');
+  if (flLinkBtn) {
+    flLinkBtn.onclick = async () => {
+      try { await navigator.clipboard.writeText(location.origin + '/#/freelance'); toast('Link Freelance disalin.'); }
+      catch { toast('Salin manual dari kolom link.'); }
+    };
+  }
+  const flTplBtn = $('#btn-fl-admin-copy-tpl');
+  if (flTplBtn) {
+    flTplBtn.onclick = async () => {
+      try { await navigator.clipboard.writeText($('#fl-admin-tpl').value); toast('Template disalin.'); }
+      catch { toast('Salin manual dari kotaknya.'); }
+    };
+  }
   $$('#page [data-amb-copy]').forEach((b) => {
     b.onclick = async () => {
       try { await navigator.clipboard.writeText(location.origin + '/s/' + b.dataset.ambCopy); toast('Link disalin.'); }
       catch { toast('Salin manual dari kolom link.'); }
+    };
+  });
+  // Edit komisi per klik per-ambassador (v6.0.40): validasi klien 0–10000,
+  // server yang memutuskan (POST /api/admin/ambassadors/:id/click-rp).
+  $$('#page [data-amb-save]').forEach((b) => {
+    b.onclick = async () => {
+      const input = $('#page [data-amb-citizen="' + b.dataset.ambSave + '"]');
+      const v = Number(input?.value);
+      if (!Number.isInteger(v) || v < 0 || v > 10000) { toast('Komisi per klik harus bilangan bulat 0–10000.'); return; }
+      try {
+        await post('/api/admin/ambassadors/' + b.dataset.ambSave + '/click-rp', { clickRp: v });
+        toast('Komisi per klik disimpan: Rp' + v + '.');
+        route();
+      } catch (e) { toast(e.message); }
     };
   });
   $$('#page [data-wd-decide]').forEach((b) => {
@@ -3871,7 +4140,7 @@ async function renderAdminLeaderboards() {
     $('#lb-edit-note').value = e.note || '';
     $('#lb-edit-kind').value = e.kind;
     $('#lb-edit-panel').hidden = false;
-    $('#lb-edit-panel').scrollIntoView({ block: 'nearest' });
+    scrollIntoViewSmooth($('#lb-edit-panel'), { block: 'nearest' });
   });
   $('#btn-lb-edit-cancel').onclick = () => { editingId = null; $('#lb-edit-panel').hidden = true; };
   $('#btn-lb-edit-save').onclick = async () => {
@@ -4957,7 +5226,7 @@ async function doShift() {
     // Konversi Google Ads (v5.3.0): 'mulai_bermain' tepat sekali, saat
     // shift PERTAMA selesai (server menandai firstShift).
     if (r.firstShift) fireConversionEvent('mulai_bermain');
-    const xpNote = r.xpGained ? ` +${r.xpGained} XP${r.doubleXp ? ' (×2 jam ganda!)' : ''}` : '';
+    const xpNote = r.xpGained ? ` +${r.xpGained} XP${r.doubleXp ? ' (×2 jam ganda!)' : ''}${r.lowLevelXp ? ' (×2 level 1–9!)' : ''}` : '';
     const kronikNote = energyBefore < 100 ? ' Catatan: tugas Kronik "shift" butuh 100 energi penuh — makan roti dulu sebelum shift.' : '';
     toast((r.goods ? `Shift selesai! ${r.note}${xpNote}` : `Shift selesai!${r.note ? ' ' + r.note : ''} Gaji bersih ${fmtRp(r.net)} (pajak ${fmtRp(r.tax)}).${xpNote}`) + kronikNote);
     await refreshMe(); route();
@@ -5007,12 +5276,12 @@ ROUTES.jobs = async () => {
     const seatPct = j.is_admin || !g.seats ? 0 : Math.min(100, Math.round((g.workers / g.seats) * 100));
     return `
       <div class="card job-card" style="--i:${idx}" data-job-region="${j.region_id}" data-group-size="${g.rows.length}">
-        <h4>${esc(j.title)} ${j.is_admin ? '<span class="chip">ADMIN</span>' : ''}</h4>
+        <h4>${esc(j.title)} ${j.is_admin ? '<span class="chip">ADMIN</span>' : ''}${j.kind ? `<span class="chip">⚖️ ${j.kind === 'polisi' ? 'Polisi' : j.kind === 'kpk' ? 'KPK' : 'Petugas Pajak'}</span>` : ''}</h4>
         <p class="muted small">${esc(j.company_name || 'Pemerintah')} · ${esc(j.region_name)} · Level ${j.level_min}+ · ${j.is_admin ? 'Tanpa batas kursi' : `${g.workers}/${g.seats} kursi`}</p>
         ${j.is_admin ? '' : `<div class="seat-bar${seatPct >= 100 ? ' full' : ''}" role="img" aria-label="${g.workers} dari ${g.seats} kursi terisi"><div class="seat-fill" style="width:${seatPct}%"></div></div>`}
         ${g.rows.length > 1 ? `<p class="muted small">📋 ${g.rows.length} lowongan serupa digabung — kursi dijumlahkan.</p>` : ''}
         <p class="small">${esc(j.description || '')}</p>
-        <div class="kv"><span class="k">${j.salary_type === 'goods' ? 'Upah (bahan mentah)' : j.salary_type === 'share' ? 'Bagi hasil' : 'Gaji tetap'}</span><span class="v gold-text">${payLabel(j)}</span></div>
+        <div class="kv"><span class="k">${j.salary_type === 'goods' ? 'Upah (bahan mentah)' : j.salary_type === 'share' ? 'Bagi hasil' : j.salary_type === 'state' ? 'Gaji negara' : 'Gaji tetap'}</span><span class="v gold-text">${payLabel(j)}</span></div>
         ${j.salary_type === 'goods' ? `<p class="muted small">Setara ~${fmtRp(j.salary)} / shift · jual bahannya di pasar untuk uang.</p>` : ''}
         ${local
           ? inGroup
@@ -5033,7 +5302,7 @@ ROUTES.jobs = async () => {
   </div>
   ${myJob ? `<div class="panel"><h3>💼 PEKERJAANMU</h3>
     <div class="kv"><span class="k">${esc(myJob.title)} · ${esc(myJob.company_name || 'ADMIN')}</span><span class="v">${payLabel(myJob)}</span></div>
-    <p class="muted small">Satu tekan memakai SEMUA energimu sekaligus — shift demi shift sampai habis (140 energi → shift 100 + shift 40 dalam satu aksi). Hadiah DAN XP sebanding dengan energi yang dipakai (50 energi → ~50% hadiah + 10 XP; 1 energi pun tetap dapat 1 XP). ${myJob.salary_type === 'goods' ? 'Lowongan ADMIN dibayar bahan mentah, tanpa pajak.' : myJob.salary_type === 'share' ? 'Dibayar dalam bentuk barang (bagi hasil).' : 'Gaji dipotong pajak penghasilan (tarif sesuai UU yang berlaku).'}</p>
+    <p class="muted small">Satu tekan memakai SEMUA energimu sekaligus — shift demi shift sampai habis (140 energi → shift 100 + shift 40 dalam satu aksi). Hadiah DAN XP sebanding dengan energi yang dipakai (50 energi → ~50% hadiah + 10 XP, 20 XP bila level 1–9; 1 energi pun tetap dapat 1 XP). ${myJob.salary_type === 'goods' ? 'Lowongan ADMIN dibayar bahan mentah, tanpa pajak.' : myJob.salary_type === 'share' ? 'Dibayar dalam bentuk barang (bagi hasil).' : 'Gaji dipotong pajak penghasilan (tarif sesuai UU yang berlaku).'}</p>
     ${doubleXpChip()}
     <div class="row"><button class="btn-gold" id="btn-shift" ${ME.citizen.energy <= 0 ? 'disabled' : ''}>KERJAKAN SEMUA ENERGI (${ME.citizen.energy} ⚡)</button>
     <button class="btn-ghost" id="btn-quit">Berhenti Kerja</button></div>
@@ -5090,10 +5359,10 @@ ROUTES.companies = async () => {
   $('#page').innerHTML = page('INDUSTRI', 'Dirikan perusahaan, produksi setiap hari, buka lowongan untuk warga lain.', `
   <div class="panel"><h3>📖 CARA KERJA PERUSAHAAN</h3>
     <p class="small">• <b>Produksi harian:</b> setiap perusahaan menghasilkan produk setiap hari (otomatis saat pergantian hari) dan langsung masuk inventaris pemilik.</p>
-    <p class="small">• <b>Karyawan:</b> setiap shift karyawan menambah produk ke inventaris pemilik — sekitar 1/10 produksi harian per shift penuh. Produk kecil langsung masuk; produk besar seperti Drone terakumulasi beberapa shift.</p>
+    <p class="small">• <b>Karyawan:</b> setiap shift karyawan menambah produk ke inventaris pemilik — 2,5× produksi harian per shift penuh (1 energi = 0,5 barang: Tambang T1 +50 bahan, T2 25, T3 17,5, T4 12,5, T5 10; Pabrik +25, Industri Ringan +20, Industri Berat +7,5). Produk kecil langsung masuk; produk pecahan seperti Drone terakumulasi beberapa shift.</p>
     <p class="small">• <b>Gaji:</b> gaji karyawan <b>DIPOTONG dari uangmu</b> (Rupiah) tiap shift — bukan dicetak sistem. Gaji maksimal = uang yang sedang kamu pegang; bila uangmu tidak cukup, shift karyawan gagal dan mereka tidak digaji. Gantinya, tiap shift karyawan menambah produk ke inventarismu (bonus shift di atas). Pemilik yang bekerja di perusahaannya sendiri tidak digaji (net nol).</p>
     <p class="small">• <b>Bahan baku:</b> semua perusahaan (kecuali Pabrik Sumber Daya) butuh bahan baku dari <b>STOK perusahaan</b> — pemilik mengisi stok dulu lewat ISI BAHAN di kartu perusahaannya (bahan pindah dari inventaris ke stok). Tingkat 1: Pabrik 2× Besi Mentah per Bahan Bangunan; Industri Ringan 1× Gandum Mentah per Makanan; Industri Berat 1× Besi Mentah + 1× Minyak Mentah per Drone — resep naik × tingkat perusahaan (lihat bullet Tingkat perusahaan). Produksi maupun bonus shift berhenti bila stok habis (pemilik &amp; pekerja diberi tahu).</p>
-    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — 50 emas + 10× Besi Mentah + 10× Kayu + 10× Batu Bara (tingkat 1) per tingkat — atau langsung dirikan di tingkat 1–5 dari form di bawah (harga emas +50 per tingkat, bahan 10× per tingkat). Mendirikan perusahaan juga butuh bahan konstruksi dari inventarismu (tingkat 1). Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan, Senjata, atau Minuman Energi (dari Gandum Mentah).</p>    <p class="small">• <b>Milikmu:</b> pemilik bisa mengubah nama, tentang, dan bahan yang diproduksi, serta memasang foto perusahaan.</p>
+    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — 50 emas + 10× Besi Mentah + 10× Kayu + 10× Batu Bara (tingkat 1) per tingkat — atau langsung dirikan di tingkat 1–5 dari form di bawah (harga emas +50 per tingkat, bahan 10× per tingkat). Mendirikan perusahaan juga butuh bahan konstruksi dari inventarismu (tingkat 1). Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan, Senjata, atau Minuman Energi (dari Gandum Mentah).</p>    <p class="small">• <b>Milikmu:</b> pemilik bisa mengubah nama, tentang, dan bahan yang diproduksi, serta memasang foto perusahaan. Pemilik juga bisa <b>menghapus</b> perusahaannya (tombol HAPUS di kartu PERUSAHAANKU) — karyawan dilepas dan diberi tahu, stok bahan kembali ke inventarismu, biaya pendirian tidak kembali.</p>
   </div>
   <div class="panel"><h3>➕ DIRIKAN PERUSAHAAN</h3>
     <div class="grid2">
@@ -5131,6 +5400,7 @@ ROUTES.companies = async () => {
       <div class="row" style="margin-top:8px"><button class="btn-gold btn-sm" data-editco="${c.id}">✏️ EDIT</button>
       ${c.upgrade_cost != null ? `<button class="btn-gold btn-sm" data-upgradeco="${c.id}">⬆️ NAIK TINGKAT (${fmt(c.upgrade_cost)} emas + 10× bahan)</button>` : '<span class="muted small">★ TINGKAT MAKS (5)</span>'}
       <button class="btn-gold btn-sm" data-photoco="${c.id}">📷 PASANG FOTO</button>
+      <button class="btn-gold btn-sm" data-delco="${c.id}">🗑️ HAPUS</button>
       <input type="file" accept="image/*" id="co-photo-${c.id}" hidden></div>
       ${c.upgrade_cost != null ? `<p class="muted small">Naik tingkat butuh juga ${(c.upgrade_materials || [{ name: 'Besi Mentah', qty: 10 }, { name: 'Kayu', qty: 10 }, { name: 'Batu Bara', qty: 10 }]).map((m) => `${m.qty}× ${m.name}`).join(' + ')} (tingkat 1, dari inventaris).</p>` : ''}
       <div id="co-edit-${c.id}"></div></div>`).join('')
@@ -5151,25 +5421,69 @@ ROUTES.companies = async () => {
     const foundingCosts = (t.founding_costs && t.founding_costs.length === 5 ? t.founding_costs : [1, 2, 3, 4, 5].map((n) => t.cost + 50 * (n - 1)));
     const buildMats = (data.build_materials || ['Besi Mentah', 'Kayu', 'Batu Bara']);
     const buildPer = data.build_material_per_level || 10;
-    const matsText = (n) => `Butuh juga: ${buildMats.map((m) => `${buildPer * n}× ${m}`).join(' + ')} (tingkat 1, dari inventaris)`;
+    // v6.0.43 (bug #37 — DAMIANEL: tombol DIRIKAN "tidak merespons"
+    // padahal emas cukup): stok bahan pemain dibaca dari inventaris dan
+    // ditampilkan per bahan, supaya syarat bahan konstruksi konkret
+    // SEBELUM klik — bukan cuma angka kebutuhan. myStock null = gagal
+    // baca inventaris → tampilkan kebutuhan saja (tanpa stok).
+    let myStock = null;
+    const matsHtml = (n) => `Butuh juga: ${buildMats.map((m) => {
+      const need = buildPer * n;
+      const have = myStock ? (myStock[m] || 0) : null;
+      const ok = have === null || have >= need;
+      return `<span style="${ok ? '' : 'color:#ff7a7a;font-weight:700'}">${need}× ${m}${have === null ? '' : ` (punya ${have})`}</span>`;
+    }).join(' + ')} (tingkat 1, dari inventaris)`;
+    const warnHtml = (n) => {
+      if (!myStock) return '';
+      const missing = buildMats.filter((m) => (myStock[m] || 0) < buildPer * n);
+      return missing.length
+        ? `⚠️ Bahan belum cukup: ${missing.map((m) => `${m} kurang ${buildPer * n - (myStock[m] || 0)}`).join(', ')} — dapatkan dari kerja ADMIN atau beli di Pasar.`
+        : '✅ Bahan konstruksi cukup.';
+    };
+    const renderMats = (n) => {
+      const mEl = $('#f-mats'); if (mEl) mEl.innerHTML = matsHtml(n);
+      const wEl = $('#f-warn'); if (wEl) wEl.textContent = warnHtml(n);
+    };
     $('#found-form').innerHTML = `
       <div class="card selected" style="margin-top:12px"><h4>${esc(t.name)}</h4>
       <p class="price-big gold-text" id="f-price">${fmt(foundingCosts[0])} <small style="font-size:14px">emas</small></p>
-      <p class="muted small" id="f-mats">${matsText(1)}</p>
+      <p class="muted small" id="f-mats">${matsHtml(1)}</p>
+      <p class="small" id="f-warn"></p>
       <label>TINGKAT AWAL<select id="f-level">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}">Tingkat ${n} — ${fmt(foundingCosts[n - 1])} emas</option>`).join('')}</select></label>
       <p class="muted small">Tingkat tinggi langsung menghasilkan barang tingkat tinggi sejak hari pertama. Harga emas = biaya pendirian + 50 per tingkat — sama dengan dirikan T1 lalu naik tingkat bertahap (50 emas + bahan per tingkat).</p>
       <label>NAMA (OPSIONAL)<input id="f-name" placeholder="${esc(t.name)} ${esc(ME.citizen.username)}"></label>
       ${t.type === 'resource' ? `<label>APA YANG DIBUAT<select id="f-resource">${data.resources.map((r) => `<option>${r}</option>`).join('')}</select></label>` : ''}
       ${t.type === 'factory' && t.factory_products ? `<label>PRODUK<select id="f-resource">${t.factory_products.map((r) => `<option>${r}</option>`).join('')}</select></label>` : ''}
       <label>TENTANG (OPSIONAL)<input id="f-about" placeholder="Ceritakan perusahaanmu..."></label>
+      <p class="small" id="f-error" hidden style="color:#ff7a7a"></p>
       <button class="btn-gold" id="f-submit">DIRIKAN BARU</button></div>`;
-    $('#f-level').onchange = () => { const n = Number($('#f-level').value) || 1; $('#f-price').innerHTML = `${fmt(foundingCosts[n - 1])} <small style="font-size:14px">emas</small>`; $('#f-mats').textContent = matsText(n); };
+    // v6.0.43 (bug #37): form dirender di bawah 4 kartu — di HP (grid 1
+    // kolom) form jatuh jauh di bawah lipatan dan layar tampak tidak
+    // berubah sama sekali saat DIRIKAN diklik. Gulung ke form supaya
+    // pemain langsung melihatnya — lewat helper v7.0.1 supaya smooth
+    // hanya bila pengguna tidak minta reduced-motion (helper sudah
+    // menjaga elemen null + jsdom).
+    scrollIntoViewSmooth(document.querySelector('#found-form'), { block: 'start' });
+    // Stok bahan dimuat sesudah form tampil (form tetap langsung terbuka
+    // walau inventaris lambat/gagal dimuat).
+    api('/api/inventory').then((inv) => {
+      myStock = {};
+      for (const it of inv.items || []) if (Number(it.tier) === 1) myStock[it.name] = (myStock[it.name] || 0) + (it.qty || 0);
+      renderMats(Number($('#f-level')?.value) || 1);
+    }).catch(() => { /* tetap tampilkan kebutuhan tanpa stok */ });
+    $('#f-level').onchange = () => { const n = Number($('#f-level').value) || 1; $('#f-price').innerHTML = `${fmt(foundingCosts[n - 1])} <small style="font-size:14px">emas</small>`; renderMats(n); };
     $('#f-submit').onclick = async () => {
+      const errEl = $('#f-error'); if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
       try {
         await post('/api/companies', { type: t.type, name: $('#f-name').value.trim() || undefined, about: $('#f-about').value.trim(), resource: $('#f-resource')?.value, level: Number($('#f-level').value) || 1 });
         toast('Perusahaan didirikan! Produksi dimulai besok.');
         await refreshMe(); route();
-      } catch (e) { toast(e.message); }
+      } catch (e) {
+        // v6.0.43 (bug #37): alasan penolakan tidak boleh cuma toast 3,5
+        // detik — tampilkan juga MENETAP di dalam form.
+        toast(e.message);
+        if (errEl) { errEl.textContent = e.message || 'Terjadi kesalahan.'; errEl.hidden = false; }
+      }
     };
   });
   $$('[data-newjob]').forEach((b) => b.onclick = async () => {
@@ -5245,6 +5559,21 @@ ROUTES.companies = async () => {
       route();
     } catch (e) { toast(e.message); inp.value = ''; }
   }));
+  // Hapus perusahaan (v7.0.4): HANYA pemilik (tombol hanya ada di kartu
+  // PERUSAHAANKU). Konfirmasi eksplisit: nama + jumlah karyawan + stok
+  // yang kembali + biaya tidak kembali — tidak bisa dibatalkan.
+  $$('[data-delco]').forEach((b) => b.onclick = async () => {
+    const id = Number(b.dataset.delco);
+    const card = data.mine.find((x) => x.id === id);
+    if (!card) return;
+    const stockTxt = card.stock?.length ? card.stock.map((s) => `${fmt(s.qty)}× ${s.commodity}${s.tier > 1 ? ' T' + s.tier : ''}`).join(', ') : 'tidak ada';
+    if (!confirm(`HAPUS perusahaan "${card.name}"?\n\n• ${card.employees} karyawan akan kehilangan pekerjaan (mereka diberi tahu).\n• Stok bahan kembali ke inventarismu: ${stockTxt}.\n• Lowongan perusahaan ini ikut terhapus.\n• Biaya pendirian TIDAK dikembalikan.\n\nTindakan ini tidak bisa dibatalkan.`)) return;
+    try {
+      const r = await post(`/api/companies/${id}/delete`, {});
+      toast(`Perusahaan "${card.name}" dihapus.${r.employees ? ` ${r.employees} karyawan dilepas.` : ''} Stok bahan kembali ke inventaris.`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  });
 };
 
 // ---------- PETA & WILAYAH ----------
@@ -5292,6 +5621,115 @@ const MAP_LABEL_DY = { 'Jakarta': -16, 'Bali': 15, 'Kepulauan Riau': -15, 'Nusa 
 // Wilayah kecil (Jakarta, Bali, Kepri) dapat lingkaran klik tak terlihat
 // supaya tetap mudah diketuk di HP.
 const MAP_SMALL = new Set(['Jakarta', 'Bali', 'Kepulauan Riau']);
+
+// ---------- PENEGAKAN HUKUM (v7.0.1) ----------
+// Halaman pusat: kendaraan + bahan bakar, korupsi (pejabat), KPK/Polisi/
+// Petugas Pajak (pengajuan), antrean admin. TIDAK ADA penangkapan atau
+// penyitaan yang berlaku dari halaman ini — semua pengajuan menunggu
+// keputusan admin (satu-satunya jalan: POST /api/admin/law/requests/:id/
+// decision, lihat src/api-law.js).
+ROUTES.law = async () => {
+  const d = await api('/api/law/status');
+  const isAdmin = !!ME.user?.is_admin;
+  const jailed = d.jailedUntil && d.jailedUntil > Date.now();
+  const jobLabel = d.jobKind === 'polisi' ? 'Polisi' : d.jobKind === 'kpk' ? 'Agen KPK' : d.jobKind === 'pajak' ? 'Petugas Pajak' : null;
+  let acts = [];
+  try { acts = (await api('/api/law/corruption')).acts || []; } catch { /* bukan KPK/polisi/pejabat: daftar kosong */ }
+  let adminQueue = [];
+  if (isAdmin) { try { adminQueue = (await api('/api/admin/law/requests')).requests || []; } catch { /* abaikan */ } }
+  const reqChip = (s) => s === 'menunggu' ? '⏳ MENUNGGU ADMIN' : s === 'disetujui' ? '✅ DISETUJUI' : '❌ DITOLAK';
+  const resolveTarget = async (username) => {
+    const p = await api('/api/profile/' + encodeURIComponent(username.trim()));
+    return p.profile.citizen_id;
+  };
+  $('#page').innerHTML = page('PENEGAKAN HUKUM', 'Korupsi, KPK, polisi, pajak, penjara, mobil & pesawat. Penangkapan dan penyitaan HANYA berlaku setelah admin menyetujui.', `
+  ${jailed ? `<div class="panel"><h3>🚔 ${t('law.jailed')}</h3><p>Bebas <b>${fmtDateTime(d.jailedUntil)}</b> — selama itu kamu tidak bisa kerja, chat, pasar, atau bepergian. Admin bisa membebaskan lebih awal.</p></div>` : ''}
+  ${d.pendingAgainstMe?.length ? `<div class="panel"><h3>⚠️ PENGAJUAN TERHADAPMU</h3>${d.pendingAgainstMe.map((q) => `<div class="kv"><span class="k">${q.kind === 'tangkap' ? 'Penangkapan' : `Penyitaan ${fmtRp(q.amount_usd || 0)}`} — oleh ${esc(q.requester_name)}</span><span class="v">${reqChip(q.status)}</span></div><p class="muted small">${esc(q.reason || '')} — keputusan ada di tangan admin.</p>`).join('')}</div>` : ''}
+  <div class="panel"><h3>🚗 ${t('law.vehicles')}</h3>
+    <div class="kv"><span class="k">🚗 Mobil</span><span class="v">${d.hasCar ? '✓ Punya — bepergian satu pulau tanpa tiket, pakai Bensin' : 'Belum punya'}</span></div>
+    ${d.hasCar ? '' : `<button class="btn-gold btn-sm" id="btn-buy-car">${t('law.buyCar')}</button>`}
+    <div class="kv"><span class="k">✈️ Pesawat</span><span class="v">${d.hasPlane ? '✓ Punya — bepergian antar-pulau tanpa tiket, pakai Avtur' : 'Belum punya'}</span></div>
+    ${d.hasPlane ? '' : `<button class="btn-gold btn-sm" id="btn-buy-plane">${t('law.buyPlane')}</button>`}
+    <p class="muted small">Kendaraan dibeli sekali, selamanya. Perjalanan memakai 1 unit bahan bakar per 5 menit (dibulatkan ke atas).</p>
+  </div>
+  <div class="panel"><h3>⛽ ${t('law.fuel')}</h3>
+    <div class="kv"><span class="k">Bensin (mobil)</span><span class="v">${fmt(d.bensin || 0)} unit · Rp3/unit</span></div>
+    <div class="kv"><span class="k">Avtur (pesawat)</span><span class="v">${fmt(d.avtur || 0)} unit · Rp8/unit</span></div>
+    <div class="row"><input id="fuel-qty-bensin" type="number" min="1" max="1000" value="10" style="width:90px" aria-label="Jumlah Bensin"><button class="btn-gold btn-sm" id="btn-fuel-bensin">Beli Bensin</button></div>
+    <div class="row"><input id="fuel-qty-avtur" type="number" min="1" max="1000" value="10" style="width:90px" aria-label="Jumlah Avtur"><button class="btn-gold btn-sm" id="btn-fuel-avtur">Beli Avtur</button></div>
+  </div>
+  <div class="panel"><h3>⚖️ PEKERJAAN PENEGAK HUKUM</h3>
+    ${jobLabel ? `<p>Kamu: <b>${jobLabel}</b> — shift seperti biasa di #/jobs, plus kekuasaan khusus di bawah.</p>` : `<p class="muted">Kamu bukan penegak hukum. Lamar Polisi / Agen KPK / Petugas Pajak di #/jobs (Level 5+, 20 kursi per wilayah).</p><button class="btn-gold btn-sm" data-goto="#/jobs">LIHAT LOWONGAN</button>`}
+    ${d.officialRole ? `<p>👑 Kamu pejabat negara (<b>${esc(d.officialRole)}</b>) — bisa korupsi di bawah.</p>` : ''}
+  </div>
+  ${d.officialRole ? `<div class="panel"><h3>🕳️ ${t('law.corruption')}</h3>
+    <p class="muted small">Ambil sebagian kas negara (${esc(d.country?.name || 'negara')}) — maks 5% kas ATAU Rp50.000 (mana yang lebih kecil), sekali per 24 jam. Peluang ketahuan langsung 30%; bila lolos, KPK bisa mengungkap lewat Audit Kas. Setiap aksi tercatat.</p>
+    <div class="row"><input id="corrupt-amount" type="number" min="0" placeholder="Jumlah Rupiah (0 = maksimal)" style="width:220px" aria-label="Jumlah korupsi"><button class="btn-gold btn-sm" id="btn-corrupt">KORUPSI</button></div>
+    ${acts.length ? `<h4>Riwayat korupsimu</h4>${acts.map((a) => `<div class="kv"><span class="k">${fmtRp(a.amount_usd)} · ${fmtDate(a.created_at)}</span><span class="v">${a.detected ? '🔍 TERUNGKAP' : '🕶️ Tersembunyi'}</span></div>`).join('')}` : ''}
+  </div>` : ''}
+  ${(d.jobKind === 'kpk' || d.jobKind === 'polisi') ? `<div class="panel"><h3>🔍 JEJAK KORUPSI (${esc(d.country?.name || 'negara')})</h3>
+    ${d.jobKind === 'kpk' ? `<p class="muted small">Audit Kas: biaya 20 energi, jeda 12 jam — mengungkap SATU jejak korupsi tersembunyi bila ada.</p><button class="btn-gold btn-sm" id="btn-audit">AUDIT KAS</button>` : ''}
+    ${acts.length ? acts.map((a) => `<div class="kv"><span class="k">${esc(a.official_name)} · ${fmtRp(a.amount_usd)} · ${fmtDate(a.created_at)}</span><span class="v">🔍 TERUNGKAP · jejak #${a.id}</span></div>`).join('') : '<p class="muted">Belum ada jejak korupsi terungkap.</p>'}
+  </div>` : ''}
+  ${(d.jobKind === 'polisi' || d.jobKind === 'kpk') ? `<div class="panel"><h3>🚔 AJUKAN PENANGKAPAN</h3>
+    <p class="muted small">Target harus warga negaramu. Alasan minimal 10 karakter. Berlaku HANYA setelah admin menyetujui — target dipenjara 24 jam.</p>
+    <div class="row"><input id="arrest-user" placeholder="Nama pemain target" aria-label="Nama pemain target"><input id="arrest-act" placeholder="Jejak korupsi # (opsional)" style="width:170px" aria-label="Jejak korupsi"></div>
+    <div class="row"><input id="arrest-reason" placeholder="Alasan penangkapan (min. 10 karakter)" style="flex:1" aria-label="Alasan penangkapan"><button class="btn-gold btn-sm" id="btn-arrest">AJUKAN</button></div>
+  </div>` : ''}
+  ${d.jobKind === 'pajak' ? `<div class="panel"><h3>💰 AJUKAN PENYITAAN</h3>
+    <p class="muted small">Target harus warga negaramu. Jumlah 1–Rp100.000. Uang yang disita (bila disetujui admin) masuk kas negara. Alasan minimal 10 karakter.</p>
+    <div class="row"><input id="seize-user" placeholder="Nama pemain target" aria-label="Nama pemain target"><input id="seize-amount" type="number" min="1" max="100000" placeholder="Jumlah Rupiah" style="width:150px" aria-label="Jumlah sitaan"></div>
+    <div class="row"><input id="seize-reason" placeholder="Alasan penyitaan (min. 10 karakter)" style="flex:1" aria-label="Alasan penyitaan"><button class="btn-gold btn-sm" id="btn-seize">AJUKAN</button></div>
+  </div>` : ''}
+  ${d.myRequests?.length ? `<div class="panel"><h3>📋 ${t('law.requests')} — PENGAJUANMU</h3>${d.myRequests.map((q) => `<div class="kv"><span class="k">${q.kind === 'tangkap' ? 'Penangkapan' : `Penyitaan ${fmtRp(q.amount_usd || 0)}`} → ${esc(q.target_name)}</span><span class="v">${reqChip(q.status)}</span></div><p class="muted small">${esc(q.reason || '')} · ${fmtDate(q.created_at)}</p>`).join('')}</div>` : ''}
+  ${isAdmin ? `<div class="panel"><h3>👑 ANTREAN ADMIN — PENANGKAPAN & PENYITAAN</h3>
+    <p class="muted small">Hanya admin yang memberlakukan penangkapan/penyitaan. Setujui tangkap → target dipenjara 24 jam. Setujui sita → uang (maks saldo target) masuk kas negara pemohon.</p>
+    ${adminQueue.length ? adminQueue.map((q) => `<div class="kv"><span class="k">${q.kind === 'tangkap' ? '🚔 Penangkapan' : `💰 Penyitaan ${fmtRp(q.amount_usd || 0)}`} → <b>${esc(q.target_name)}</b> · oleh ${esc(q.requester_name)} · ${esc(q.country_name || '')}</span><span class="v">${reqChip(q.status)}</span></div><p class="muted small">${esc(q.reason || '')} · ${fmtDate(q.created_at)}</p>${q.status === 'menunggu' ? `<div class="row"><button class="btn-gold btn-sm" data-law-decide="${q.id}:true">SETUJUI</button><button class="btn-ghost btn-sm" data-law-decide="${q.id}:false">TOLAK</button></div>` : ''}`).join('') : '<p class="muted">Antrean kosong.</p>'}
+    <h4>Bebaskan tahanan lebih awal</h4>
+    <div class="row"><input id="release-user" placeholder="Nama pemain tahanan" aria-label="Nama pemain tahanan"><button class="btn-gold btn-sm" id="btn-release">BEBASKAN</button></div>
+  </div>` : ''}
+  <div class="panel"><h3>📖 PANDUAN</h3><p class="muted small">Aturan lengkap ada di Buku Panduan — kategori Penegakan Hukum.</p><button class="btn-ghost btn-sm" data-goto="#/book">BUKA BUKU PANDUAN</button></div>`);
+  const reload = async () => { await refreshMe(); route(); };
+  $('#btn-buy-car')?.addEventListener('click', async () => { try { await post('/api/shop/car', {}); toast('Mobil dibeli! Bepergian satu pulau kini tanpa tiket (pakai Bensin).'); await reload(); } catch (e) { toast(e.message); } });
+  $('#btn-buy-plane')?.addEventListener('click', async () => { try { await post('/api/shop/plane', {}); toast('Pesawat dibeli! Bepergian antar-pulau kini tanpa tiket (pakai Avtur).'); await reload(); } catch (e) { toast(e.message); } });
+  const buyFuel = (kind, inputId) => async () => {
+    try { const qty = Number($(inputId)?.value || 0); const r = await post('/api/shop/fuel', { kind, qty }); toast(`Beli ${r.qty} unit ${kind === 'bensin' ? 'Bensin' : 'Avtur'} — ${fmtRp(r.cost)}.`); await reload(); }
+    catch (e) { toast(e.message); }
+  };
+  $('#btn-fuel-bensin')?.addEventListener('click', buyFuel('bensin', '#fuel-qty-bensin'));
+  $('#btn-fuel-avtur')?.addEventListener('click', buyFuel('avtur', '#fuel-qty-avtur'));
+  $('#btn-corrupt')?.addEventListener('click', async () => {
+    try { const r = await post('/api/law/corrupt', { amount_usd: Number($('#corrupt-amount')?.value || 0) }); toast(r.detected ? `Korupsi ${fmtRp(r.amount)} — KETAHUAN! KPK negara diberitahu.` : `Korupsi ${fmtRp(r.amount)} berhasil — untuk sekarang tersembunyi.`); await reload(); }
+    catch (e) { toast(e.message); }
+  });
+  $('#btn-audit')?.addEventListener('click', async () => {
+    try { const r = await post('/api/law/audit', {}); toast(r.revealed ? `Audit mengungkap korupsi ${esc(r.revealed.official_name)} sebesar ${fmtRp(r.revealed.amount_usd)}!` : (r.message || 'Audit selesai.')); await reload(); }
+    catch (e) { toast(e.message); }
+  });
+  $('#btn-arrest')?.addEventListener('click', async () => {
+    try {
+      const targetId = await resolveTarget($('#arrest-user')?.value || '');
+      const actRaw = ($('#arrest-act')?.value || '').trim();
+      const r = await post('/api/law/arrest', { target_id: targetId, reason: $('#arrest-reason')?.value || '', corruption_act_id: actRaw ? Number(actRaw) : null });
+      toast(r.message || 'Pengajuan penangkapan dikirim.'); await reload();
+    } catch (e) { toast(e.message); }
+  });
+  $('#btn-seize')?.addEventListener('click', async () => {
+    try {
+      const targetId = await resolveTarget($('#seize-user')?.value || '');
+      const r = await post('/api/law/seize', { target_id: targetId, amount_usd: Number($('#seize-amount')?.value || 0), reason: $('#seize-reason')?.value || '' });
+      toast(r.message || 'Pengajuan penyitaan dikirim.'); await reload();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-law-decide]').forEach((b) => b.addEventListener('click', async () => {
+    try { const [id, ok] = b.dataset.lawDecide.split(':'); const r = await post(`/api/admin/law/requests/${id}/decision`, { approve: ok === 'true' }); toast(r.detail || 'Keputusan dicatat.'); await reload(); }
+    catch (e) { toast(e.message); }
+  }));
+  $('#btn-release')?.addEventListener('click', async () => {
+    try { const targetId = await resolveTarget($('#release-user')?.value || ''); await post('/api/admin/law/release', { citizen_id: targetId }); toast('Tahanan dibebaskan.'); await reload(); }
+    catch (e) { toast(e.message); }
+  });
+};
 
 ROUTES.map = async () => {
   const data = await api('/api/regions');
@@ -5425,7 +5863,9 @@ ROUTES.map = async () => {
         ${r.id === data.home ? '<span class="chip gold">🏠 KEWARGANEGARAAN</span>' : ''}
         ${r.id === data.mine ? '<span class="chip teal">📍 KAMU DI SINI</span>'
           : ME.travel ? '<span class="chip">✈️ Dalam perjalanan</span>'
-          : `<button class="btn-ghost btn-sm" data-travel="${r.id}">Bepergian (~${r.travelMinutes} mnt · ${data.travelTickets || 1} 🎫)</button>`}
+          : `<button class="btn-ghost btn-sm" data-travel="${r.id}">Bepergian (~${r.travelMinutes} mnt · ${data.travelTickets || 1} 🎫)</button>
+             ${ME.vehicles?.car && r.island && r.island === (data.regions.find((x) => x.id === data.mine) || {}).island ? `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="mobil">🚗 Mobil (~${r.travelMinutes} mnt · ${Math.max(1, Math.ceil(r.travelMinutes / 5))} Bensin)</button>` : ''}
+             ${ME.vehicles?.plane ? `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="pesawat">✈️ Pesawat (~${r.travelMinutes} mnt · ${Math.max(1, Math.ceil(r.travelMinutes / 5))} Avtur)</button>` : ''}`}
       </div>`;
   const selectRegion = async (id) => {
     selectedId = id;
@@ -5467,8 +5907,8 @@ ROUTES.map = async () => {
     const b = e.target.closest('[data-travel]');
     if (!b) return;
     try {
-      const res = await post('/api/regions/travel', { region_id: Number(b.dataset.travel) });
-      toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.`);
+      const res = await post('/api/regions/travel', { region_id: Number(b.dataset.travel), mode: b.dataset.travelMode || 'tiket' });
+      toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.${res.fuelUsed ? ` ${res.fuelUsed.qty} ${res.fuelUsed.name} terpakai.` : ''}`);
       await refreshMe(); route();
     } catch (err) { toast(err.message); }
   });
@@ -5716,7 +6156,10 @@ ROUTES.regions = async (id) => {
           ? `<p class="teal-text">✈️ Dalam perjalanan ke sini — tiba dalam <span data-travel-countdown data-arrives-at="${ME.travel.arrivesAt}">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p>`
           : ME.travel
             ? `<p class="muted">✈️ Kamu sedang dalam perjalanan ke ${esc(ME.travel.toRegionName)} — tiba dalam <span data-travel-countdown data-arrives-at="${ME.travel.arrivesAt}">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p>`
-            : `<button class="btn-gold" id="btn-travel">BEPERGIAN KE SINI (~${d.travelMinutes} mnt · ${d.travelTickets || 1} 🎫)</button><p class="muted small">Bepergian hanya kunjungan — kewarganegaraanmu tetap di wilayah asal.</p>`}
+            : `<button class="btn-gold" id="btn-travel">BEPERGIAN KE SINI (~${d.travelMinutes} mnt · ${d.travelTickets || 1} 🎫)</button>
+               ${ME.vehicles?.car ? `<button class="btn-gold" id="btn-travel-car">🚗 MOBIL (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Bensin)</button>` : ''}
+               ${ME.vehicles?.plane ? `<button class="btn-gold" id="btn-travel-plane">✈️ PESAWAT (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Avtur)</button>` : ''}
+               <p class="muted small">Bepergian hanya kunjungan — kewarganegaraanmu tetap di wilayah asal. Mobil hanya dalam satu pulau; pesawat bisa antar-pulau. Beli kendaraan di Penegakan Hukum.</p>`}
     </div>
     <div class="panel"><h3>🔥 PEMBERONTAKAN</h3>
       <p class="muted small">Pemberontakan hanya bisa di wilayah yang dijajah negara lain. 5 warga berbeda harus mendukung untuk menyulut perang pembebasan di wilayah ini. Dukunganmu hangus (tidak kembali).</p>
@@ -5731,6 +6174,12 @@ ROUTES.regions = async (id) => {
       try { const res = await post('/api/regions/travel', { region_id: r.id }); toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.`); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
     });
+    const travelVehicle = async (mode, fuelName) => {
+      try { const res = await post('/api/regions/travel', { region_id: r.id, mode }); toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.${res.fuelUsed ? ` ${res.fuelUsed.qty} ${res.fuelUsed.name} terpakai.` : ''}`); await refreshMe(); route(); }
+      catch (e) { toast(e.message); }
+    };
+    $('#btn-travel-car')?.addEventListener('click', () => travelVehicle('mobil'));
+    $('#btn-travel-plane')?.addEventListener('click', () => travelVehicle('pesawat'));
     $('#btn-move')?.addEventListener('click', async () => {
       if (!confirm(`Pindah kewarganegaraan ke ${r.name}? Negara, pajak, dan hak memilihmu akan mengikuti wilayah ini. Bisa pindah lagi setelah 7 hari.`)) return;
       try { const res = await post('/api/regions/move', { region_id: r.id }); toast(`Kewarganegaraanmu kini ${res.region}.`); await refreshMe(); route(); }
@@ -7132,7 +7581,7 @@ async function markChatRead(room, force) {
 // polling menambahkan yang baru — tanpa batas, DOM tumbuh tanpa henti
 // selama sesi.
 const CHAT_MAX_RENDERED = 200;
-// Leaderboard Chat harian (v6.0.43): seksi Top 10 hari berjalan + juara
+// Leaderboard Chat harian (v7.0.14): seksi Top 10 hari berjalan + juara
 // kemarin di ruangan global. lb = hasil GET /api/chat-leaderboard (atau
 // null bila fetch gagal — tampilkan pesan jujur, bukan data basi).
 function chatLeaderboardHtml(lb) {
@@ -7150,7 +7599,7 @@ function chatLeaderboardHtml(lb) {
   return `<section class="panel" id="chat-leaderboard" style="margin-top:10px">
     <b>🏆 LEADERBOARD CHAT — HARI INI</b>
     <div style="margin-top:6px">${topRows}</div>
-    <p class="muted small" style="margin:8px 0 0">Periode harian, reset tiap 00:00 WIB. Juara 1/2/3 kemarin dapat 300/200/100 emas otomatis. Yang dihitung: pesan ≥ 5 karakter, jeda 30 detik antar pesan terhitung, teks yang sama dalam 1 jam tidak dihitung lagi. Admin tidak masuk leaderboard.</p>
+    <p class="muted small" style="margin:8px 0 0">Periode harian, reset tiap 00:00 WIB. Juara 1/2/3 kemarin dapat 300/200/100 emas otomatis. Yang dihitung: pesan ≥ 5 karakter, jeda 30 detik antar pesan terhitung, teks yang sama dalam 1 jam tidak dihitung lagi. Admin & CS tidak masuk leaderboard.</p>
     <b style="display:block;margin-top:10px">👑 JUARA KEMARIN</b>
     <div style="margin-top:4px">${winRows}</div>
   </section>`;
@@ -7325,7 +7774,7 @@ ROUTES.chat = async (sub) => {
   // tampil dengan jumlahnya; gagal diam-diam (tab tetap tampil tanpa angka).
   let chatUnread = { global: 0, indonesia: 0, wilayah: 0, partai: 0 };
   try { const u = await api('/api/chat/unread'); if (u.unread) chatUnread = u.unread; } catch {}
-  // Leaderboard Chat harian (v6.0.43): hanya ruangan global — muat sekali
+  // Leaderboard Chat harian (v7.0.14): hanya ruangan global — muat sekali
   // saat halaman dibuka (bukan tiap polling 5 detik). Gagal diam-diam:
   // seksi tetap tampil dengan pesan jujur (chatLeaderboardHtml(null)).
   let chatLb = null;
@@ -7348,6 +7797,7 @@ ROUTES.chat = async (sub) => {
   ${room === 'global' ? chatLeaderboardHtml(chatLb) : ''}
   <h2 class="chat-title">${title}${room.startsWith('war_') ? '<span class="chat-live">● LANGSUNG</span>' : ''}</h2>
   <p class="page-sub">${esc(subLabel)}</p>
+  <div id="chat-missions" class="muted small" style="margin-top:6px">🎯 Misi harian: Global 0/5 · Indonesia 0/5 — denda 20 emas bila tidak selesai</div>
   <div id="chat-status" class="chat-status" hidden></div>
   <div id="chat-list" class="chat-list"></div>
   <button id="chat-new-pill" class="chat-new-pill" type="button" hidden>↓ pesan baru</button>
@@ -7355,13 +7805,21 @@ ROUTES.chat = async (sub) => {
     <input id="chat-text" aria-label="Tulis pesan chat" placeholder="${esc(subLabel)}" maxlength="500" autocomplete="off">
     <button class="btn-gold" id="btn-send">KIRIM</button>
   </div>
-  <p class="muted small" style="margin-top:8px">Pesan minimal 3 kata dan jeda 30 detik dihitung untuk misi harian. Chat dimulai kosong — hanya pesan pemain asli.</p>
+  <p class="muted small" style="margin-top:8px">Misi harian: 5 pesan di Obrolan Global + 5 pesan di Obrolan Indonesia (minimal 3 kata, jeda 30 detik, reset 00:00 WIB). Tidak selesai dua-duanya sampai 00:00 WIB → denda 20 emas. Chat dimulai kosong — hanya pesan pemain asli.</p>
   </div>`);
+  // Misi harian wajib chat (v7.0.8): progres Global/Indonesia hari ini.
+  const refreshChatMissions = () => api('/api/missions').then((m) => {
+    const el = $('#chat-missions');
+    if (!el) return;
+    const fmt = (k) => { const x = (m.missions || []).find((y) => y.key === k); return x ? `${x.progress}/${x.target}${x.claimed ? ' ✓' : ''}` : '0/5'; };
+    el.innerHTML = `🎯 Misi harian: Global ${fmt('chat_global')} · Indonesia ${fmt('chat_indonesia')} <span class="muted">— reset 00:00 WIB · ⚠️ denda 20 emas bila tidak selesai</span>`;
+  }).catch(() => {});
+  refreshChatMissions();
   const send = async () => {
     const input = $('#chat-text');
     const text = input.value.trim();
     if (!text) return;
-    try { await post('/api/chat/' + room, { content: text }); input.value = ''; await renderChatRoom(room); }
+    try { await post('/api/chat/' + room, { content: text }); input.value = ''; await renderChatRoom(room); refreshChatMissions(); }
     catch (e) { toast(e.message); }
   };
   $('#btn-send').onclick = send;
@@ -8289,6 +8747,122 @@ ROUTES.share = async () => {
   }
 };
 
+// ---------- FREELANCE — MENU BRAND AMBASSADOR (v7.0.3) ----------
+// Menu sendiri di luar panel Ambassador: ambassador melihat link +
+// statistik + template kata-kata; yang belum ambassador bisa apply;
+// admin memutuskan di Panel Admin → Moderator & Ambassador.
+// Template ditulis gaya gaul Indonesia, dari sudut "cari uang dengan jadi
+// brand ambassador" — {link} diganti link ambassador saat disalin.
+const FREELANCE_TEMPLATES = [
+  'Aku main game simulasi politik namanya Parlementer — mulai dari nol, bisa jadi presiden, punya perusahaan, ikut pemilu beneran lawan pemain asli. Gratis, coba deh: {link}',
+  'Lagi cari game yang beda? Di Parlementer aku udah punya perusahaan sendiri, dagang di pasar, terus ikut partai. Pemainnya asli semua, bukan bot. Main bareng yuk: {link}',
+  'Iseng daftar Parlementer, eh keterusan 😂 sekarang udah ngurus perusahaan, ikut pemilu, kadang perang juga. Seru banget — gabung lewat link aku ya: {link}',
+  'Game politik Indonesia yang pemainnya beneran: jadi presiden, bikin partai, perang antar negara. Semuanya gratis. Daftar di sini: {link}',
+];
+// Template admin untuk menyebarkan link freelance ({link} = halaman #/freelance).
+const FREELANCE_ADMIN_TEMPLATE = 'Mau cari uang jajan cuma dari HP? Jadi Brand Ambassador PARLEMENTER aja — bagikan link, tiap ada yang klik kamu dapat rupiah, bisa ditarik. Daftar gratis di sini: {link}';
+ROUTES.freelance = async () => {
+  const d = await api('/api/freelance');
+  const myApp = d.myApplication;
+  const amb = d.isAmbassador;
+  const shareUrl = amb && d.share ? location.origin + d.share.url : '';
+  const fillTpl = (tpl) => tpl.replaceAll('{link}', shareUrl);
+  let body = '';
+  if (amb) {
+    const s = d.stats || {};
+    body += `
+  <div class="panel"><h3>📣 LINK AMBASSADOR-MU</h3>
+    <p class="muted small">Link yang sama dengan link Bagikan — tiap klik valid (manusia unik, lolos anti-bot) memberimu <b>Rp${fmt(s.perClickRp || 10)}</b>.</p>
+    <div class="row"><input id="fl-share-url" value="${esc(shareUrl)}" readonly style="flex:1"><button class="btn-gold" id="btn-fl-copy" type="button">📋 SALIN LINK</button></div>
+    <p class="muted small" id="fl-copy-note"></p>
+  </div>
+  <div class="panel"><h3>📊 STATISTIK AMBASSADOR</h3>
+    <div class="kv"><span class="k">Saldo rupiah</span><span class="v gold-text"><b>${fmtIDR(s.rp || 0)}</b></span></div>
+    <div class="kv"><span class="k">Klik valid (total)</span><span class="v"><b>${fmt(s.clicksValid || 0)}</b></span></div>
+    <div class="kv"><span class="k">Klik tidak valid (total)</span><span class="v"><b>${fmt(s.clicksInvalid || 0)}</b></span></div>
+    <div class="kv"><span class="k">Rupiah didapat (valid × Rp${fmt(s.perClickRp || 10)})</span><span class="v gold-text"><b>${fmtIDR(s.rpEarned || 0)}</b></span></div>
+    <div class="row"><input id="fl-wd-amount" type="number" min="1" placeholder="Jumlah rupiah yang ditarik" style="flex:1">
+    <button class="btn-gold" id="btn-fl-withdraw" type="button">💸 TARIK DANA</button></div>
+    <p class="muted small">Setelah menekan TARIK DANA, WhatsApp admin terbuka dengan pesan terisi (nama + ID + jumlah) — kirim pesannya supaya admin membayar.</p>
+    ${(s.withdrawals || []).length ? `<h4 style="margin-top:10px">Riwayat penarikan</h4>` + s.withdrawals.map((w) => `
+      <div class="kv"><span class="k">${fmtIDR(w.amount_rp)} <small class="muted">· ${fmtDate(w.created_at)}</small></span>
+      <span class="v">${w.status === 'pending' ? '⏳ MENUNGGU' : w.status === 'paid' ? '✅ DIBAYAR' : '❌ DITOLAK'}</span></div>`).join('') : ''}
+  </div>
+  <div class="panel"><h3>💬 TEMPLATE KATA-KATA PROMO</h3>
+    <p class="muted small">Siap salin — tinggal tempel ke Threads / WhatsApp / status. Link di dalamnya otomatis link ambassador-mu.</p>
+    ${FREELANCE_TEMPLATES.map((tpl, i) => `
+    <div class="panel" style="margin-bottom:10px"><p class="small">${esc(fillTpl(tpl))}</p>
+    <button class="btn-ghost btn-sm" data-fl-tpl="${i}" type="button">📋 Salin Template ${i + 1}</button></div>`).join('')}
+  </div>`;
+  } else {
+    body += `
+  <div class="panel"><h3>📣 JADI BRAND AMBASSADOR — CARI UANG DARI HP</h3>
+    <p class="small">Bagikan link pribadimu — tiap ada yang klik (manusia unik, lolos anti-bot) kamu dapat <b>Rp10</b>. Saldo bisa ditarik kapan saja tanpa batas minimum, dibayar admin lewat WhatsApp.</p>
+    <p class="small">• Link yang dipakai SAMA dengan link Bagikan (<b>/s/&lt;kode&gt;</b>) — kliknya juga tetap memberi +10 emas seperti biasa.</p>
+    <p class="small">• Klik bot / terlalu cepat / duplikat di hari yang sama tidak dihitung.</p>
+    <p class="muted small">Pengajuanmu ditinjau admin — bila disetujui, kamu langsung jadi ambassador dan linkmu aktif.</p>
+  </div>`;
+    if (myApp && myApp.status === 'pending') {
+      body += `
+  <div class="panel"><h3>⏳ PENGAJUANMU SEDANG DITINJAU</h3>
+    <p class="small">Alasanmu: “${esc(myApp.reason)}”</p>
+    <p class="muted small">Diajukan ${fmtDate(myApp.created_at)} — admin akan memutuskan secepatnya. Kamu akan diberi tahu lewat Notifikasi.</p>
+  </div>`;
+    } else {
+      if (myApp && myApp.status === 'rejected') {
+        body += `
+  <div class="panel"><h3>❌ PENGAJUAN SEBELUMNYA BELUM DISETUJUI</h3>
+    <p class="small">Pengajuanmu sebelumnya belum disetujui admin${myApp.admin_note ? ` — catatan admin: “${esc(myApp.admin_note)}”` : ''}. Kamu boleh mengajukan lagi di bawah ini.</p>
+  </div>`;
+      }
+      body += `
+  <div class="panel"><h3>📝 AJUKAN DIRI JADI AMBASSADOR</h3>
+    <label>KENAPA KAMU MAU JADI AMBASSADOR?<textarea id="fl-reason" rows="4" maxlength="500" placeholder="Contoh: Aku aktif di Threads dan sering main Parlementer, mau bantu sebarkan gamenya ke teman-temanku... (10–500 karakter)"></textarea></label>
+    <label>AKUN SOSIAL MEDIA (OPSIONAL)<input id="fl-social" maxlength="120" placeholder="Contoh: Threads @namamu, TikTok @namamu"></label>
+    <button class="btn-gold" id="btn-fl-apply" type="button">KIRIM PENGAJUAN</button>
+  </div>`;
+    }
+  }
+  $('#page').innerHTML = page('📣 FREELANCE', 'Menu Brand Ambassador — link, statistik, template, dan pengajuan.', body);
+  const copyBtn = $('#btn-fl-copy');
+  if (copyBtn) {
+    copyBtn.onclick = async () => {
+      try { await navigator.clipboard.writeText(shareUrl); $('#fl-copy-note').textContent = 'Link disalin! Bagikan ke teman-temanmu.'; }
+      catch { const input = $('#fl-share-url'); input.select(); $('#fl-copy-note').textContent = 'Salin manual: link sudah dipilih, tekan Ctrl+C.'; }
+    };
+  }
+  $$('#page [data-fl-tpl]').forEach((b) => {
+    b.onclick = async () => {
+      const text = fillTpl(FREELANCE_TEMPLATES[Number(b.dataset.flTpl)]);
+      try { await navigator.clipboard.writeText(text); toast('Template disalin.'); }
+      catch { toast('Salin manual dari kotaknya.'); }
+    };
+  });
+  const wdBtn = $('#btn-fl-withdraw');
+  if (wdBtn) {
+    wdBtn.onclick = async () => {
+      const amount = Number($('#fl-wd-amount').value);
+      if (!amount || amount <= 0) { toast('Isi jumlah rupiah yang mau ditarik.'); return; }
+      try {
+        const r2 = await post('/api/ambassador/withdraw', { amount_rp: amount });
+        toast('Permintaan penarikan dibuat — WhatsApp admin dibuka, kirim pesannya.');
+        window.open(r2.waUrl, '_blank', 'noopener');
+        route();
+      } catch (e) { toast(e.message); }
+    };
+  }
+  const applyBtn = $('#btn-fl-apply');
+  if (applyBtn) {
+    applyBtn.onclick = async () => {
+      try {
+        await post('/api/freelance/apply', { reason: $('#fl-reason').value.trim(), social: $('#fl-social').value.trim() });
+        toast('Pengajuan terkirim — admin akan meninjaunya.');
+        route();
+      } catch (e) { toast(e.message); }
+    };
+  }
+};
+
 // ---------- MEJA BANTUAN / KONTAK / BUKU ----------
 ROUTES.help = async () => {
   $('#page').innerHTML = page('MEJA BANTUAN', 'Laporkan bug atau sampaikan ide langsung ke pengembang.', `
@@ -8529,7 +9103,7 @@ async function maybeShowAnnouncement() {
 const TUTORIAL_STEPS = [
   { title: 'Selamat datang di Parlementer!', text: 'Kamu warga baru di dunia yang dijalankan para pemain — bukan bot. Tur singkat ini mengenalkan alur inti game. Bisa dilewati kapan saja dengan tombol Lewati.', route: '#/dashboard' },
   { title: 'Energi adalah bahan bakarmu', text: 'Bar energi di bawah pulih +2 per menit (2,2 bila ada Rumah Sakit Lapangan aktif di konvoimu). Bekerja, berlatih, dan berperang memakai energi. Habis? Makan roti atau ambil pasokan harian.', route: '#/dashboard' },
-  { title: 'Ambil pasokan harianmu', text: 'Ketuk 📦 di atas setiap hari: +5 emas, +Rp915.000, +40 XP. Roti mengisi energi — jatah harianmu ada di dashboard.', route: '#/dashboard' },
+  { title: 'Ambil pasokan harianmu', text: 'Ketuk 📦 di atas setiap hari: +5 emas, +Rp915.000, +40 XP (80 XP selama level 1–9). Roti mengisi energi — jatah harianmu ada di dashboard.', route: '#/dashboard' },
   { title: 'Cari pekerjaan, kerjakan shift', text: 'Di halaman Pekerjaan ada lowongan ADMIN (dibayar bahan mentah) dan perusahaan pemain (dibayar Rupiah dari uang pemilik). Satu shift = gaji + XP.', route: '#/jobs' },
   { title: 'Jual beli di pasar', text: 'Pasar Lokal memakai Rupiah, Pasar Global memakai emas. Jual hasil kerjamu, beli bahan, pantau harga — semua harga ditentukan pemain.', route: '#/market' },
   { title: 'Kronikmu: misi berbabak', text: 'Ikuti 5 babak Kronik — selesaikan tugasnya, klaim hadiah emas. Kronik ada di dashboard dan halaman KRONIKMU. Tidak wajib diselesaikan sekarang.', route: '#/chronicle' },

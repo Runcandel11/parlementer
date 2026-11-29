@@ -28,9 +28,10 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3474;
 const DB_PATH = '/tmp/parlementer-share-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
+const EXPECTED_VERSION = '7.0.14';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let passed = 0;let failed = 0;
+let passed = 0;
+let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
@@ -103,7 +104,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- Warga baru, boot dashboard.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domShare@test.local', password: 'rahasia123', username: 'warga_share' });
@@ -121,8 +122,8 @@ async function main() {
     check('Top bar: #btn-share menuju #/share', btnShare?.dataset.goto === '#/share', `data-goto=${btnShare?.dataset.goto}`);
     check('Top bar: #btn-share punya aria-label "Bagikan Link"',
       btnShare?.getAttribute('aria-label') === 'Bagikan Link', btnShare?.getAttribute('aria-label') || '');
-    check('Top bar: #btn-share berisi glyph 🔗',
-      (btnShare?.textContent || '').includes('🔗'), btnShare?.textContent.trim());
+    check('Top bar: #btn-share berisi ikon SVG (bukan emoji)',
+      !!btnShare?.querySelector('svg'), btnShare?.textContent.trim());
     check('Top bar: #btn-share memakai gaya .hud-icon (sejajar tombol lain)',
       btnShare?.classList.contains('hud-icon') === true);
     const actionsOrder = [...(hud?.querySelectorAll('.hud-actions .hud-icon') || [])].map((el) => el.id);

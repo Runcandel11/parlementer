@@ -124,7 +124,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 | Cooldown chat | `CHAT_COOLDOWN_MS`, `CHAT_COUNT_WINDOW_MS`, `CHAT_COUNT_MIN_WORDS` (`game.js`) | chat, misi harian |
 | Slot konvoi | `convoySlotsFor(citizen)` (`game.js`) | GET + POST `/api/convoy` |
 | UU yang tersedia | `LAW_KINDS` (`game.js`) | usul UU, `lawEffectText`, tick |
-| Harga pasar acuan | `COMMODITIES` + `checkPriceBand` (`game.js`) | pasar lokal/global, chart |
+| Harga pasar acuan | `COMMODITIES` + `checkPriceBand` (`api-core.js`) — median 14 hari DIPISAH per scope (lokal USD vs global emas) sejak fix #55 | pasar lokal/global, chart |
 | Hadiah klik share link | `SHARE_GOLD_PER_CLICK` = 10, `SHARE_MAX_GOLD_PER_DAY` = 200, `SHARE_MAX_CLICKS_PER_DAY` = 20 (`game.js`) | klik `/s/:code`, GET `/api/share`, GET `/api/admin/share`, tes |
 | Hadiah banner | `BANNER_REWARD_GOLD` = 15, TANPA batas harian (cap 10/hari dihapus 29 Nov 2026), `BANNER_VIEW_MS` = 10 detik, `ADSENSE_BANNER_SLOT` (env) ATAU `MONETAG_BANNER_ZONE` = '12375708' (In-Page Push "Excited tag", `game.js`) | POST `/api/ads/banner/start` + `/reward`, halaman #/ads, tes e2e [37] + ads-dom |
 | Upah perusahaan maks | TIDAK ADA batas tetap (v5.0.0) — gaji maksimal = USD yang sedang dipegang pemilik perusahaan; gaji dipotong dari pemilik saat shift; bila pemilik tak mampu bayar, shift gagal (`performShift`, `api-core.js`) | POST `/api/companies/:id/job`, PATCH `/api/jobs/:id`, POST `/api/jobs/shift`, UI edit upah + panel CARA KERJA |
@@ -1314,7 +1314,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   di `ensureElections` (dulu `max(parOpensAt, now + 30 hari)`); siklus 30
   hari HANYA untuk pemilu berikutnya (ada pemilu parlemen tertutup
   sebelumnya). Petisi ≥5 pendukung/wilayah TETAP berlaku (gate pembukaan di
-  tick §3, bukan penjadwalan). Pemilu presiden tetap +7 hari (by design,
+  processDueElections, bukan penjadwalan). Pemilu presiden tetap +7 hari (by design,
   JANGAN diubah). **Migrasi skema 32→33**
   `migrateV5710ParliamentFirstElection` (penanda
   `parliament_first_election_now_2026_11_28`, idempotent): memajukan pemilu
@@ -1378,7 +1378,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   2026 17:52 WIB "setiap kepulauan butuh 1 aja"), siklus berikutnya tetap 5
   (`parliamentPetitionNeeded`: ada/tidaknya pemilu parlemen 'closed').
   (4) Notifikasi: petisi satu wilayah terpenuhi (`notifyCountry` saat
-  hitungan tepat mencapai ambang) + pemilu parlemen dibuka (tick §3).
+  hitungan tepat mencapai ambang) + pemilu parlemen dibuka (processDueElections).
   Dicek e2e [47] + parliament-bootstrap-dom.js (baru).
 - **Ingat Login v5.7.17 (28 Nov 2026, perintah pemilik 23:16 WIB "simpan
   cookies, biar kalau ke log out, mereka masih nyimpen password dan email
@@ -1592,7 +1592,35 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 
 - **Keadaan Dunia live di landing pre-login (v6.0.37, 29 Nov 2026, perintah pemilik 14:01 WIB "dashboard sebelum orang login update seperti keadaan dunia PARLEMENTER sekarang"):** seksi baru `🌍 KEADAAN DUNIA` di landing pre-login (`public/index.html`, setelah hero, sebelum `.landing-stats`): ubin Hari Dunia (`#lw-day`), Warga (`#lw-population`), Negara (`#lw-countries`), Wilayah (`#lw-regions`), Online Sekarang (`#lw-online`), dan Event Dunia lebar (`#lw-event` ikon + nama, `#lw-event-effect`) + baris status (`#lw-updated`, awal "Memuat data dunia…"), gaya kaca/emas `.landing-world` mengikuti `.landing-stats`. Data dari GET `/api/world` (publik, tanpa login — sudah mengembalikan day, population, countries, regions, onlineCount, event{name, icon, effect} sejak lama); `renderLandingWorld(w)` di `public/js/app.js` diperluas mengisi ubin `lw-*` (cap "Diperbarui" diatur `refreshLandingWorld`, bukan render, supaya gagal refresh tidak menimpa cap terakhir). Refresh otomatis: `startLandingWorldRefresh()` dipanggil di `showAuth()` — refresh langsung + `setInterval` 60 detik (`LANDING_WORLD_INTERVAL_MS`, timer diekspos `window.landingWorldTimer` untuk tes) + listener `visibilitychange` (refresh bila tab kembali terlihat dan auth-view tampil); `stopLandingWorldRefresh()` dipanggil di `showApp()`. Gagal fetch: `refreshLandingWorld` menangkap — data terakhir tetap tampil dengan cap "● Data terakhir HH:MM:SS WIB — gagal memperbarui, coba lagi otomatis", atau bila belum pernah berhasil: "Data dunia tidak bisa dimuat saat ini — akan dicoba lagi otomatis." — CTA login/daftar tidak pernah disentuh. Jam via helper `wibTime(ts)` (`Intl.DateTimeFormat.formatToParts` + `hourCycle: 'h23'`, zona `Asia/Jakarta` eksplisit — `toLocaleTimeString('id-ID')` memakai titik "14.08.08", bukan "14:08:08"). Hanya agregat dunia, tanpa data pemain; tanpa migrasi skema; tanpa endpoint/route/panduan baru. Dicek landing-glass-dom 98/98 (28 cek baru) + conversion-dom 20/20 + e2e 1883/1883 (seksi [69] baru, 7 cek).
 
-- **Petisi pemilu parlemen pertama: cukup 1 pendukung/wilayah (v6.0.39, 29 Nov 2026, perintah pemilik 17:52 WIB "setiap kepulauan butuh 1 aja, ubah sekarang"):** ambang pertama `PARLIAMENT_PETITION_FIRST` 3→1 (`src/game.js`); siklus berikutnya tetap 5 (`PARLIAMENT_PETITION_PER_REGION`, `parliamentPetitionNeeded` di `src/api-civic.js` — pembeda: ada/tidaknya pemilu parlemen 'closed'). Teks kartu petisi di `#/elections` (`public/js/app.js`) kini menyebut "cukup 1 — siklus berikutnya 5" saat ambang pertama berlaku; entri panduan `politik-11` diperbarui (jumlah panduan tetap 221). Tanpa migrasi skema (tetap 49), tanpa endpoint/route baru. Dicek e2e 1986/1986 (seksi [41] + [50] disesuaikan: gate 0/1 tetap tertutup, 1/1 terpenuhi, siklus ke-2 tetap needed=5) + parliament-bootstrap-dom 27/27 + mp-elections-dom 17/17 + vote-ip-dom 21/21 + guide-massive-dom 30/30.
+- **Overlay pemilu di dashboard (v6.0.40, 29 Nov 2026, perintah pemilik 18:42 WIB "oh iya,kalau lagi ada pemilu, overlay nya nampak ya di dashboard"):** kartu `🗳️ PEMILU ... SEDANG BERLANGSUNG` di slot `#election-overlay-slot` paling atas dashboard (`public/js/app.js`: `maybeShowElectionOverlay()`, dipanggil bersama fill dashboard lain + `Promise.allSettled`). Sumber data GET /api/elections yang sudah ada — server hanya mengembalikan pemilu negara pemain (`getMyCountry` dari home_region_id → regions.country_id; warga tanpa negara → `[]`), jadi pemilu negara lain tidak pernah tampil. Dipilih pemilu `status === 'open'` pertama urut closes_at naik (paling cepat ditutup; bila parlemen + presiden aktif bersamaan, presiden yang lebih dulu tutup akan tampil bila closes_at-nya lebih awal). Isi: jenis pemilu, nama negara (`country.name`), hitung mundur live tiap detik (`[data-election-countdown]` + `data-closes-at`, diperbarui interval 1 detik yang sudah ada — atribut terpisah, BUKAN `data-travel-countdown` yang memicu refreshMe+route saat tiba), tanggal tutup (`fmtDate`), CTA `data-goto="#/elections"` "Lihat & Pilih", tombol X (`data-election-dismiss`) yang hanya menambah id ke `dismissedElectionOverlays` (Set module-level, BUKAN localStorage) — reload/login memunculkan lagi selama pemilu masih open. Sudah memilih (`myVote`) → baris "✓ Kamu sudah memilih di pemilu ini." tetap tampil. Tanpa pemilu open / tanpa negara / fetch gagal → slot kosong, dashboard normal. Panel di alur halaman biasa (border emas `.election-overlay`, bukan modal fixed) — tidak memblokir login/dashboard. Aturan pemilu, jadwal, hak pilih, dan hasil TIDAK diubah. Tanpa migrasi skema (tetap 50), tanpa endpoint/route baru. Panduan +1 `politik-17` "Overlay pemilu di dashboard" (222 → 223); kunci i18n `dash.election.*` di kamus id + en. Dicek e2e [70] (12 cek: 2 pemilu open, paling cepat ditutup = presiden, warga tanpa negara → kosong, hook statis app.js, tutup per-sesi, kunci i18n, politik-17) + pemilu-overlay-dom 18/18 (baru, port 3512).
+
+- **Petisi pemilu parlemen pertama: cukup 1 pendukung/wilayah (v6.0.39, 29 Nov 2026, perintah pemilik 17:52 WIB "setiap kepulauan butuh 1 aja, ubah sekarang"):** ambang pertama `PARLIAMENT_PETITION_FIRST` 3→1 (`src/game.js`); siklus berikutnya tetap 5 (`PARLIAMENT_PETITION_PER_REGION`, `parliamentPetitionNeeded` di `src/api-civic.js` — pembeda: ada/tidaknya pemilu parlemen 'closed'). Teks kartu petisi di `#/elections` (`public/js/app.js`) kini menyebut "cukup 1 — siklus berikutnya 5" saat ambang pertama berlaku; entri panduan `politik-11` diperbarui (jumlah panduan tetap 221). Tanpa migrasi skema (tetap 50), tanpa endpoint/route baru. Dicek e2e 1986/1986 (seksi [41] + [50] disesuaikan: gate 0/1 tetap tertutup, 1/1 terpenuhi, siklus ke-2 tetap needed=5) + parliament-bootstrap-dom 27/27 + mp-elections-dom 17/17 + vote-ip-dom 21/21 + guide-massive-dom 30/30.
+
+- **Buka pemilu cepat (v6.0.41, 29 Nov 2026, perintah pemilik 19:00 WIB "Buatkan perbaikan, biar langsung buka"):** buka/tutup pemilu pindah dari `runDailyTick()` (tick harian 1×/hari UTC — pemilu yang petisinya baru terpenuhi bisa telat dibuka 24 jam; kasus nyata 29 Nov: petisi 2/1 terpenuhi 18:46 WIB tapi tick sudah jalan 07:00 WIB) ke fungsi baru `processDueElections()` di `src/tick.js`, dipanggil dari `maybeTick()` tiap request API (pola yang sama dengan `activateDeclaredWars`). Idempotent: pembukaan memakai UPDATE bersyarat `WHERE status='scheduled'` + notifikasi "Pemilu parlemen dibuka!" hanya bila `changes`; penutupan memakai klaim bersyarat `WHERE status='open'` sebelum efek samping (angkat presiden + notifikasi pemenang, tulis ulang `party_seats`). Aturan TIDAK berubah: gate petisi (`parliamentPetitionMet` — 1/wilayah pertama, 5/wilayah siklus berikut) + gate `parOpensAt` tetap; presiden tidak kena gate petisi; penentuan pemenang (suara terbanyak, seri → citizen_id terkecil) + alokasi kursi proporsional 60 kursi tetap sama. Entri panduan `politik-11` diperbarui di tempat (jumlah panduan tetap 223). Tanpa migrasi skema (tetap 50), tanpa endpoint/route baru. Dicek e2e seksi [71] baru (buka tanpa tick harian + gate petisi tetap + notifikasi tepat 1× + tutup presiden/pemenang) + mp-elections-dom + parliament-bootstrap-dom + vote-ip-dom + guide-massive-dom.
+- **Bonus shift 1 energi = 0,5 barang (v6.0.42, 29 Nov 2026, perintah
+  pemilik 11:33 WIB "benerin, 1 energi itu 0,5 barang, jadi 100 energi
+  50 barang" — keluhan Vincent di chat global: "masa 100 energi cuma
+  dapat 2 Besi mentah di perusahaan level 1"):** rumus lama bonus shift
+  pemilik = 1/10 hasil harian per shift penuh (Tambang T1: 20/10 = 2
+  Besi Mentah — angka keluhan itu persis). Rumus baru: bonus = 2,5×
+  hasil harian (`SHIFT_BONUS_DAILY_MULT = 2.5` di game.js, dipakai
+  `shiftBonusText` + `grantCompanyShiftBonus` di api-core.js) — Tambang
+  T1 50 bahan per shift penuh, T2 25, T3 17,5, T4 12,5, T5 10; Pabrik
+  25, Ringan 20, Berat 7,5. Skala relatif antar tingkat dipertahankan
+  (hasil mentah tetap turun ÷ tingkat). Kredit pecahan persepuluh unit
+  (`companies.bonus_credit`) tetap jalan — Drone 7,5/shift: shift 1
+  memberi 7, shift 2 memberi 8. Yang TIDAK berubah: produksi harian
+  (tick), resep input bertingkat, upah/gaji, bayaran ADMIN, biaya
+  dirikan/naik-tingkat. Tanpa migrasi skema (tetap 50). Dicek e2e
+  (seksi [22l] ditulis ulang: Tambang 50, Dapur 20, Pabrik 25, Berat
+  7+8 akumulasi; [34] bonus 50; [59] bonus T3 25 + tick 4) +
+  company-dom + guide-massive-dom.
+
+- **Transparansi donasi (v6.0.34, 29 Nov 2026, perintah pemilik 13:45–13:46 WIB: (1) pop-up donasi tiap 3 jam, (2) menu Pendapatan Website dari Iklan, (3) leaderboard donasi + top up):** (a) pop-up donasi — modal `#donasi-modal` di `public/index.html`, `maybeShowDonationPopup()` di `public/js/app.js` dipanggil sekali per boot lewat `maybeShowAnnouncement().then(...)` di `showApp()` (setelah pengumuman selesai, supaya tidak menumpuk); tampil bila ≥3 jam sejak terakhir tampil/ditutup (`localStorage` key `parlementer_donasi_popup_last`, timestamp ms, per perangkat), tidak tampil di `#/donasi`, tidak tampil bila tutorial/pengumuman sedang terbuka; tombol "Donasi Sekarang" (tutup → `#/donasi`) dan "Nanti"/✕/klik latar (tutup saja); nonaktif di mode tes (userAgent mengandung `jsdom`). (b) Pendapatan iklan — halaman publik `#/pendapatan-iklan` (tanpa login): total + keterangan "30% dari pendapatan ini didonasikan" + jumlah 30%-nya (donated = floor(total × 30 / 100)); angka diatur manual admin di panel `#/admin/ad-revenue` (input Rupiah + Simpan, nilai saat ini + tanggal terakhir diubah) → POST `/api/admin/ad-revenue` {amount_rp} (adminOnly, logAction, integer ≥ 0); penyimpanan `db_meta` key `ad_revenue_total_rp` + `ad_revenue_updated_at` (TANPA migrasi); publik GET `/api/ad-revenue` → {total_rp, donated_rp, updated_at}; 30% adalah kebijakan pemilik yang TETAP, bukan setelan admin. (c) Leaderboard — halaman publik `#/peringkat` (tanpa login): "🏆 Leaderboard Donasi" + "💎 Leaderboard Top Up", 20 teratas tiap papan (jumlah DESC, tanggal ASC); admin kelola di panel `#/admin/leaderboards`: POST `/api/admin/leaderboard` {kind: 'donasi'|'topup', name, amount_rp, note?} + POST `/api/admin/leaderboard/:id` (ubah) + POST `/api/admin/leaderboard/:id/delete` (semua adminOnly, logAction; nama 1–50 karakter teks bebas — donasi/top-up masuk manual via QRIS/WA, admin tidak selalu tahu PL-ID; amount integer ≥ 0); tabel baru `leaderboards` (id, kind, name, amount_rp, note, created_at, updated_at) — migrasi skema 47 → 48; publik GET `/api/leaderboards` → {donasi: [...], topup: [...]}; keadaan kosong jujur "Belum ada data — admin akan mengisinya." Menu drawer (grup BANTUAN, dekat Donasi) + tautan dari `#/donasi`; route baru punya entri PAGE_BG (`pendapatan-iklan`: 'shop', `peringkat`: 'city'). Panduan: toko-14 ditambah kalimat pop-up + toko-15 (pendapatan iklan) + toko-16 (leaderboard) — total panduan 217 → 219. Dicek lokal pasca-merge 2311 cek, 0 gagal: donasi-transparansi-dom 60/60 (baru, port 3501) + e2e 1937/1937 (seksi baru [67], 33 cek) + donasi-dom 27/27 + guide-massive-dom 30/30 + backgrounds-dom 53/53 + modal-dom 156/156 + pg-test 48/48 (pg-mem). pg-verify (seksi baru [48] + kaskade 56 asersi skema → 48) tidak jalan lokal (Postgres hilang dari VM) — dicover GitHub Actions.
+- **UI overhaul v7.0.0 (29 Nov 2026, perintah pemilik 16:05 WIB — Kuroi_Sitorus di #/chat: "UI kerasa game 2010an"):** rombak visual menyeluruh, big update (major bump 6.0.43 → 7.0.0), TANPA ubah aturan main/harga/data pemain dan TANPA animasi yang dihapus. (a) Glass di seluruh UI — seksi baru di akhir `public/css/style.css` (menimpa aturan dasar, spesifisitas sama): token `--glass-bg-strong`, `--glass-blur` (16px saturate 1.35), `--glass-shadow`; kartu/panel/modal bayangan kaca; HUD/nav bawah/drawer blur 18px; overlay modal blur 8px; kolom+gelembung+input chat, tab, chip, toast, panel CS, mini player, kartu statistik landing; `--radius` 12px → 16px. (b) Tombol emas glass-gold: gradasi 5 stop `#ffe9a8 → #c08a2e` + border emas + highlight dalam (inset) + kilau atas statis `::before` + sapuan `::after` .38 (goldShine 3,5 dtk + keyframes TIDAK diubah; warna teks #241a05, kontras ~8:1). (c) Ikon glass: `.hud-icon`/`.crate-btn` (blur 10px), `.nav-item .ico`, `.bn-ico` (bingkai emas saat aktif); ukuran ikon TIDAK diubah (ui-icons-dom mengunci 38/36/32px). (d) Logo P re-design: emblem serif emas-kaca di ubin navy — master `public/logo.svg` (gradasi tile/gold/gloss + halo + berlian kecil) + PNG 512/192/64 dari `render_logo.py` (PIL + DejaVuSerif-Bold, skrip disimpan di repo); favicon SVG (+ fallback PNG 64), semua `<img>` logo (landing/loading/auth/footer) pakai SVG, apple-touch-icon tetap PNG; gantikan P merah (pilihan pemilik 28 Nov). (e) Tanpa migrasi skema (tetap 50), tanpa seksi e2e baru. Tes: `test/ui-overhaul-dom.js` (baru, port 3508, 45 cek — nilai CSS efektif/aturan terakhir + logo disajikan + halaman kunci render + animasi lama utuh) + `test:ui-overhaul` di package.json; gold-shine-dom diperbarui ke nilai emas v7 (25 cek, menegaskan nilai EFEKTIF bukan aturan dasar yang sudah ditimpa); landing-glass-dom 3 asersi logo P MERAH diperbarui ke `/logo.svg` (perintah re-design eksplisit). Tes lokal 2557 cek, 0 gagal: ui-overhaul-dom 45/45 + gold-shine-dom 25/25 + landing-glass-dom 79/79 + e2e 1937/1937 + bottom-nav 30/30 + modal 156/156 + chat 100/100 + lag-fix 22/22 + backgrounds 53/53 + ui-icons 18/18 + topbar 31/31 + ambient-bg 11/11 + motion 26/26 + text-contrast 24/24. Full suite menyusul di GitHub Actions. Cek visual browser sungguhan (desktop + HP) masih owed.
+- **Re-design drawer + badge level (v7.0.5) (30 Nov 2026, perintah pemilik 00:09 + 00:14 WIB — dari screenshot HP live v7.0.0: "drawer samping icon nya masih jelek, re-design" + "badge nomor 4 juga masih belum mengkilap, jelek banget icon nya"):** visual saja, TANPA ubah fungsi/label/rute/angka level-XP/aturan main. (a) Referensi (bukan karangan): book.parlamentum.org — Parlamentum Update 14 + 25 (drawer gelap + panel kaca emas, nav bawah ikon SVG); ArtStation "Mobile Game UI" 2026 (set ikon stroke tipis konsisten, emas metalik + sheen sweep); artikel best-practice drawer (copyprogramming — ikon 18-20px, footer drawer menempel di bawah, area sentuh >=44px dipertahankan). (b) Ikon drawer + nav bawah + HUD jadi SATU set inline SVG stroke 1.8px viewBox 24 (37 ikon di peta `ICONS` + `navIcon()` di `public/js/app.js`, termasuk `bell` baru untuk lonceng; `buildNav()` render `navIcon(ico)`; 7 tombol HUD di `public/index.html` SVG inline statis — jalur sama dengan peta ICONS; emoji campur-aduk dihapus: 🎬💝💰🏆☰📦💬🔔🔗⚙️🚪🛡️; ukuran SVG = glyph lama — drawer 18px, nav bawah 20px, HUD 19px — tinggi baris tidak berubah; ubin kaca `.ico`/`.bn-ico`/`.hud-icon` v7 dipertahankan). (c) Footer drawer: `.drawer` jadi flex column + `.drawer-footer` sticky bottom + margin-top auto (selalu terlihat, isi pendek maupun panjang) + blok glass-gold (border emas, bayangan) + sapuan `drawerSheen` 5 dtk + `#drawer-version` teks gradasi emas; `#drawer-credits` tetap muted. (d) Nav bawah: garis kilau emas `::before` 2px + ubin aktif berbingkai emas; PERBAIKAN BUG KECIL: aturan v7 `.bottom-nav .bn-item.active .bn-ico` salah ketik (kelas `.bn-item` tidak ada — bingkai emas aktif tidak pernah tampil) DIHAPUS, diganti aturan benar `.bottom-nav-item.active .bn-ico` + glow `drop-shadow` pada SVG aktif (drawer + nav bawah). (e) Badge level header: hexagon `::before` gradasi emas 5 stop (bukan emas datar) + isi kaca + sorot diagonal `::after` + glow `drop-shadow` + angka ber-glow; pil XP gradasi emas + border terang + sapuan `goldShine` 3.5 dtk (keyframes sama dengan `.btn-gold`); angka level + "XP/total" tidak berubah. (f) Reduced-motion: sapuan baru dimatikan (`.drawer-footer::after, .hud-shield-badge::after { animation: none; }`); animasi lama utuh. (g) Versi 7.0.0 → 7.0.5 (dinomori ulang saat merge — hukum-7 7.0.1, lag-kompresi 7.0.2, smooth-ui 7.0.3, hapus-perusahaan 7.0.4); `EXPECTED_VERSION` disapu di 67 file test/; tanpa migrasi skema (tetap 50). Tes: `test/drawer-redesign-dom.js` (baru, port 3516, 47 cek — versi + skema + nilai CSS efektif + SVG di drawer/nav bawah/HUD + badge angka/XP + footer + route tetap jalan) + `test:drawer-redesign` di package.json; 8 asersi emoji diperbarui ke SVG (ads-dom, donasi-dom, donasi-transparansi-dom 2×, topbar-dom, ui-icons-dom, music-dom, share-dom — perubahan eksplisit perintah re-design; music-dom sempat membuat CI merah 1 cek, diperbaiki setelah audit emoji NAV). Tes lokal: drawer-redesign-dom 47/47 + ui-overhaul-dom 45/45 + gold-shine-dom 25/25 + landing-glass-dom 98/98 + e2e 2030/2030 + ui-icons-dom 18/18 + topbar-dom 31/31 + ads-dom 77/77 + donasi-dom 27/27 + donasi-transparansi-dom 60/60 + bottom-nav-dom 30/30 + motion-dom 26/26 + music-dom 54/54 + share-dom 28/28 — total 2596 cek, 0 gagal. Full suite menyusul di GitHub Actions. Cek visual browser sungguhan (desktop + HP) masih owed.
+- **Smooth transisi + smooth scroll (v7.0.3, 30 Nov 2026, perintah pemilik 00:13 WIB "tambahin update smooth transisi antar tab/bagian, dan scroll juga"):** VISUAL SAJA — tanpa ubah fungsi/label/rute/aturan main. (a) Transisi antar tab/bagian: `#page` memudar + naik tipis (opacity + transform saja, murah di GPU, tanpa reflow; durasi token `--motion-hover` 200ms + `--motion-ease-out`) lewat class `.page-enter` yang dipasang `route()` di `public/js/app.js` SETELAH konten render (bukan di awal — supaya skeleton tetap terlihat saat muat lama), dilepas lewat `requestAnimationFrame` (reflow paksa `offsetHeight` meng-commit keadaan 0 dulu); route pertama sesi TIDAK pakai ini (masih animasi `pageIn` anak-anaknya, guard `wasRouted` — pola v6.0.1 yang dulu mematikan pageIn tiap ganti tab karena berkedip); error state ikut transisi yang sama. (b) Smooth scrolling: `html { scroll-behavior: smooth; }` (scroll window) + `.drawer`, `.modal-card`, `.tabs`, `.chat-tabs`. `.chat-list` SENGAJA tidak smooth: auto-scroll pesan baru memakai `scrollTop` langsung dan harus tetap instan; `.cs-list` juga tidak. (c) `scrollIntoView` yang ada diseragamkan lewat helper `scrollIntoViewSmooth(el, opts)` (form dirikan perusahaan + panel edit leaderboard) — helper memeriksa `matchMedia('(prefers-reduced-motion: reduce)')` karena behavior 'smooth' eksplisit TIDAK tunduk pada CSS `scroll-behavior`. (d) `prefers-reduced-motion: reduce` mematikan semuanya: scroll-behavior jadi `auto`, transisi `#page` none, `.page-enter` netral. Tanpa migrasi skema (tetap 50), tanpa entri panduan/i18n baru. Dicek `test/smooth-ui-dom.js` (baru, port 3518, `test:smooth-ui` di package.json — CSS + hook JS + perilaku route di jsdom: class `.page-enter` muncul sesaat saat pindah tab ke-2 lalu hilang, route pertama tidak memakainya).
+- **XP 2× untuk level 1–9 (v7.0.13, 29 Nov 2026, keputusan pemilik 22:25 WIB — XP lambat itu by design dan dibiarkan untuk level 10+, tapi level 1–9 harus lebih cepat):** satu titik sentral `addXp(db, c, rawXp, { reason })` di `src/game.js` menggandakan XP bila `c.level < 10` (dievaluasi dari level SAAT pemberian — pemain yang naik 9 → 10 di tengah pemberian tetap dapat 2× untuk pemberian itu; level 10+ tidak berubah sama sekali). Konstanta `LOW_LEVEL_XP_MAX_LEVEL = 9`, `LOW_LEVEL_XP_MULT = 2`. Semua sumber XP mengalir lewat `addXp` (shift kerja, latihan, pasokan harian, dilema harian, serangan perang, misi harian, kronik, pencapaian, hadiah ulang tahun negara — verifikasi grep: `xp +=`, `xp =`, `addXp(` tidak ada pemberian di luar `addXp` kecuali `xpNext`-only `addXpNoLevelUp` yang tidak menambah XP dan `rewardDaily`/`grantReward` yang sudah memakai `addXp`). Respons shift (`POST /api/jobs/shift`) ikut menumpuk: jam ganda ×2 + Festival ×1,5 + level 1–9 ×2 (penuh: 20 → 40 → 60 → 120 XP) dan mengembalikan flag `lowLevelXp` + catatan `(×2 level 1–9!)` di toast; klaim/latih/dilema tidak mengubah responsnya (tidak ada flag — angka di respons SUDAH termasuk ×2). Entri panduan `mulai-05`, `mulai-07`, `kerja-03`, `pers-08`, `harian-01`, `dunia-05` diperbarui di tempat (jumlah panduan tetap 236); teks klien: toast shift, info kerja-semua-energi, langkah tutorial pasokan. Tanpa migrasi skema (tetap 53), tanpa endpoint/route baru. Dicek e2e seksi [78] baru (klaim 80 + latih 40 → naik level; shift penuh level 2 = 2× + flag; batas 9 → 10 tetap 2× untuk pemberian itu; level 10 shift 20 + latih 20 tanpa ×2) + penyesuaian asersi lama yang menegaskan angka XP (klaim/latih/shift/T3/Festival/LV/LV47/dilema — asersi diubah karena tugas ini mengubah angka itu secara eksplisit, bukan dilonggarkan).
 
 - **Donasi via QRIS (v6.0.30, 29 Nov 2026, perintah pemilik 11:28 WIB "buat bagian donasi, dan berikan qris ini untuk donasi (berapapun, tidak ada batas minimum)"):** halaman baru `#/donasi` (butuh login, `ROUTES.donasi` di `public/js/app.js`, statis — tanpa endpoint baru, tanpa perubahan data pemain): gambar QRIS GoPay Merchant pemilik (`public/qris-donasi.jpg`, JPEG 1200×1700, 217.781 byte — file sumber berekstensi .png tapi isinya JPEG, disalin apa adanya tanpa ubah isi QR) ditampilkan maks 360px; merchant GOLD PARLAMENTUM, NMID ID1026623127978, kode A01; donasi berapapun tanpa batas minimum; cara: scan dengan e-wallet/m-banking apa pun lalu kirim bukti via WhatsApp admin (https://wa.me/6285220743283, pesan terisi otomatis nama + ID pemain, pola yang sama dengan Toko); halaman menegaskan donasi TIDAK memberi emas/Premium/item. Menu Donasi di drawer (grup BANTUAN, dekat Toko) + kartu `#dash-donasi` di dashboard. Entri panduan `toko-14` (total panduan 216 → 217; penghitung #/book dinamis dari `GUIDE.length`). Tanpa migrasi skema. Dicek donasi-dom 27/27 (baru, port 3493) + guide-massive-dom 30/30 + e2e 1784/1784.
 
@@ -1870,7 +1898,9 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dikunjungi DAN pemilik kode adalah ambassador aktif, kunjungan
   dicatat ke `ambassador_clicks` di transaksi yang sama dengan
   hadiah emas share; klik VALID menambah `citizens.ambassador_rp`
-  sebesar `BA_CLICK_RP = 10` (src/game.js). Sistem referral emas
+  sebesar tarif per-ambassador (`ambassadorClickRp`, default
+  `BA_CLICK_RP = 10` — lihat "Komisi per klik per-ambassador" di
+  bawah). Sistem referral emas
   (referral_pending, bonus Level 3) TIDAK berubah — klik rupiah
   terpisah dan tidak menggandakan bonus. **Anti-bot (aturan parent,
   jangan ubah tanpa lapor):** klik TIDAK VALID bila (a) user-agent
@@ -1899,9 +1929,33 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   utuh; logAction + notifikasi ke ambassador. **Menu admin
   per-ambassador:** `GET /api/admin/ambassadors` (adminOnly) —
   satu baris per ambassador: nama + ID, link /s/<code>, klik valid,
-  klik tidak valid, total rupiah (valid × Rp10), saldo, status +
-  jumlah penarikan terakhir, klik terakhir (waktu, valid/tidak,
-  alasan) + 20 klik terakhir. **Format rupiah — JEBAKAN:** saldo
+  klik tidak valid, total rupiah (valid × tarif per-ambassador saat
+  ini), saldo, status + jumlah penarikan terakhir, klik terakhir
+  (waktu, valid/tidak, alasan) + 20 klik terakhir. **Komisi per klik
+  per-ambassador (v7.0.11, skema 52 → 53, perintah pemilik 29 Nov
+  2026 19:13 WIB):** kolom baru `citizens.ambassador_click_rp`
+  INTEGER NULL (migrasi `migrateAmbassadorClickRp`, idempotent,
+  tanpa backfill) — NULL = pakai tarif default global
+  `BA_CLICK_RP = 10`; 0 = ambassador itu tidak dapat komisi.
+  Helper `ambassadorClickRp(citizen)` (src/game.js) adalah
+  satu-satunya sumber tarif efektif — dipakai di (a) pencatatan klik
+  valid `/s/:code` (src/api-core.js), (b) `rpEarned` +
+  `clickRp`/`clickRpCustom` di GET /api/admin/ambassadors, (c)
+  `perClickRp` di GET /api/share (tampilan ambassador #/share).
+  Endpoint admin `POST /api/admin/ambassadors/:citizenId/click-rp`
+  {clickRp} (adminOnly): validasi harus bilangan bulat 0–
+  `BA_CLICK_RP_MAX = 10000` (bukan integer / negatif / > 10000 →
+  400); target harus warga berstatus Brand Ambassador aktif
+  (bukan ambassador → 400, tidak ditemukan → 404); dicatat via
+  logAction 'ambassador_click_rp'. Tarif baru berlaku untuk klik
+  BERIKUTNYA (klik lama tidak dihitung ulang — `rpEarned` dihitung
+  dari tarif saat ini × klik valid). UI: panel #/admin/roles,
+  kartu tiap ambassador — baris "Komisi per klik" + input angka +
+  tombol "Simpan Tarif" (validasi klien 0–10000, toast sukses/gagal,
+  refresh panel). **TABRAKAN SKEMA YANG DIKETAHUI:** skema 50 juga
+  diklaim branch chat-leaderboard + org-features — parent menomori
+  ulang saat merge. Panduan sosial-15 diperbarui di tempat (jumlah
+  panduan tetap 222). **Format rupiah — JEBAKAN:** saldo
   ambassador memang sudah Rupiah di database, JANGAN pakai `fmtRp`
   (itu mengalikan USD × 18.300 — Rp15 akan tampil Rp274.500);
   pakai `fmtIDR` (server, src/util.js — sudah ada) / `fmtIDR`
@@ -1911,7 +1965,9 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   draf + saran/kritik + 11-klik rate-limit + bot/UA kosong + gap 5
   detik + duplikat + penarikan + agregat + UI jsdom) + e2e [63]
   (API + anti-bot ringkas) + guide-massive-dom (216 entri).
-- **Admin tidak masuk peringkat v6.0.27 (29 Nov 2026, perintah pemilik 10:24 WIB — "akun admin tolong disable dari leaderboard dll"; pemicu: Vincent di chat global 10:21 WIB "Admin kok bisa masuk leaderboard", LIO: "harusnya di kecuali yah akun nya"):** akun ADMIN (`users.is_admin = 1`) DIKECUALIKAN dari semua daftar peringkat publik — filter WAJIB di sisi server (SQL: `u.is_admin = 0`), bukan disembunyikan di client, jadi memanggil API langsung pun tidak mengembalikan admin. Agen CS (`users.is_cs_agent = 1`) TIDAK dikecualikan — mereka pemain biasa, tetap tampil normal. Tanpa migrasi skema (tetap 45). **Difilter:** `GET /api/stats` (topLevel LV3, topOnline 10, inactive 10, `?full=level` 50), `GET /api/census` (terkaya, terkuat, pers, begadang, pekerja, pedagang), `GET /api/press/league` (jurnalis 10 + koran 10 — koran milik admin dikecualikan via owner), `GET /api/wars/:id` (pejuang 20 teratas per damage). **Sengaja TIDAK difilter:** panel admin internal (`/api/admin/*` — RINGKASAN, DAU/WAU, daftar pemain; analitik internal tetap menghitung admin), profil tunggal (`/api/profile/:username` — profil admin tetap bisa dibuka), daftar anggota (partai/negara/teman — bukan peringkat), agregat hitungan (`/api/stats` world/topRegions/topParties, `/api/press/stats`, demografi wilayah — admin terhitung sebagai warga biasa di angka total), dan log kronologis (feed perang `/api/wars/:id` + feed `/api/world` + daftar artikel — urutan waktu, bukan peringkat). Efek yang diinginkan: peringkat pemain lain naik satu tingkat mengisi posisi admin. Dicek admin-leaderboard-dom (baru, port 3489) + e2e [62].
+- **Admin tidak masuk peringkat v6.0.27 (29 Nov 2026, perintah pemilik 10:24 WIB — "akun admin tolong disable dari leaderboard dll"; pemicu: Vincent di chat global 10:21 WIB "Admin kok bisa masuk leaderboard", LIO: "harusnya di kecuali yah akun nya"):** akun ADMIN (`users.is_admin = 1`) DIKECUALIKAN dari semua daftar peringkat publik — filter WAJIB di sisi server (SQL: `u.is_admin = 0`), bukan disembunyikan di client, jadi memanggil API langsung pun tidak mengembalikan admin. Agen CS (`users.is_cs_agent = 1`) saat itu TIDAK dikecualikan — mereka pemain biasa, tetap tampil normal (diubah v7.0.7, lihat entri berikut). Tanpa migrasi skema (tetap 45). **Difilter:** `GET /api/stats` (topLevel LV3, topOnline 10, inactive 10, `?full=level` 50), `GET /api/census` (terkaya, terkuat, pers, begadang, pekerja, pedagang), `GET /api/press/league` (jurnalis 10 + koran 10 — koran milik admin dikecualikan via owner), `GET /api/wars/:id` (pejuang 20 teratas per damage). **Sengaja TIDAK difilter:** panel admin internal (`/api/admin/*` — RINGKASAN, DAU/WAU, daftar pemain; analitik internal tetap menghitung admin), profil tunggal (`/api/profile/:username` — profil admin tetap bisa dibuka), daftar anggota (partai/negara/teman — bukan peringkat), agregat hitungan (`/api/stats` world/topRegions/topParties, `/api/press/stats`, demografi wilayah — admin terhitung sebagai warga biasa di angka total), dan log kronologis (feed perang `/api/wars/:id` + feed `/api/world` + daftar artikel — urutan waktu, bukan peringkat). Efek yang diinginkan: peringkat pemain lain naik satu tingkat mengisi posisi admin. Dicek admin-leaderboard-dom (baru, port 3489) + e2e [62].
+- **Agen CS tidak masuk peringkat v7.0.7 (29 Nov 2026, perintah pemilik 23:41 WIB — "tolong akun customer service juga hide dari leaderboard"):** akun CUSTOMER SERVICE (`users.is_cs_agent = 1`, mis. Angelica PL-000571) DIKECUALIKAN dari semua daftar peringkat publik — filter yang sama persis seperti admin (SQL: `AND u.is_cs_agent = 0` di samping `u.is_admin = 0`), di sisi server, bukan disembunyikan di client. Tanpa migrasi skema (tetap 51 — kolom `is_cs_agent` sudah ada sejak v6.0.19). **Difilter (13 query, sama seperti v6.0.27):** `GET /api/stats` (topLevel, topOnline, inactive, `?full=level`), `GET /api/census` (terkaya, terkuat, pers, begadang, pekerja, pedagang), `GET /api/press/league` (jurnalis + koran milik CS dikecualikan via owner, pola `IS NULL OR` dipertahankan), `GET /api/wars/:id` (pejuang 20 teratas). **Sengaja TIDAK difilter (sama seperti v6.0.27):** panel admin internal, profil tunggal (`/api/profile/:username` — profil CS tetap bisa dibuka), daftar anggota, agregat hitungan, dan log kronologis. Akun CS tetap pemain normal untuk semua hal lain (main, chat, kerja, CS panel). **CATATAN untuk merge chat-leaderboard:** leaderboard chat harian (cabang `chat-leaderboard`, belum merge saat cabang ini dibuat) sudah mengecualikan admin — agen merge-nya wajib menambahkan pengecualian `is_cs_agent` yang sama di sana. Dicek admin-leaderboard-dom (diperbarui, port 3489) + e2e [62] (diperbarui).
+- **Validasi harga jual pasar dipisah per scope + pesan error bersatuan (fix-queue #55, 30 Nov 2026, laporan DAMIANEL PL-000610 via CS 02:47 WIB — "Mau jual Tembaga Mentah T1 tapi ketolak terus gara-gara notif batas 0.03–0.40 — diisi 36000 (sesuai nilai inventori ~Rp36.417) ketolak, diisi 0.24 juga tetep ketolak"):** (a) **Akar:** `checkPriceBand` (`api-core.js`) menghitung median 14 hari `market_tx.price_each` per komoditas+tier TANPA filter scope — mencampur harga lokal (USD: Tembaga T1 ref 1,99 = Rp36.417) dengan harga global (emas: ref 0,06). Komoditas yang ramai di global punya median skala emas (~0,10 → batas 0,03–0,40) sehingga SEMUA harga lokal yang wajar (Rp36.000 = 1,97 USD) ditolak. (b) **Akar kedua (pesan):** error menampilkan angka mentah tanpa satuan — pemain membaca "0.03–0.40" sebagai emas, mengisi 0.24 di form Rupiah (lokal) yang terkonversi jadi 0,0000131 USD dan ikut ditolak. (c) **Perbaikan:** `checkPriceBand`/`enforcePriceBand` kini menerima `scope` dan memfilter `WHERE scope = ?` (4 call site: jual, ubah penawaran, order beli, ubah order beli — memakai scope penawaran/order yang bersangkutan); pesan error via `priceBandText`/`priceBandError`: lokal diformat `fmtRp` (median + batas dalam Rupiah), global "X emas"; detail `market_flags` ikut menyebut scope + satuan. (d) **Batas 0,25×–4× median (`PRICE_BAND`, `game.js`) TIDAK diubah** — itu heuristik anti-manipulasi Tahap 4, bukan kontrol harga; aturan "harga pasar bebas" tetap (tidak ada min/max absolut). Kurs Rp18.300/USD dan kurs emas Rp183.000 TIDAK diubah. Tanpa migrasi skema (kolom `scope` di `market_tx` sudah ada). Dicek e2e [22b2] (baru — reproduksi kasus DAMIANEL: 5 tx global @0,06 + 3 tx lokal @1,99; jual lokal @1,97 USD lolos, @100 ditolak + pesan ber-Rp; jual global @0,06 lolos, @10 ditolak + pesan ber-emas; order beli lokal sama) + market-dom 2 cek label satuan form jual.
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   sebagai v5.7.11).
@@ -1991,6 +2047,34 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   — progresnya sudah hidup di kolom warga `energy_spent_today` /
   `bread_today`). Misi harian direset tiap hari di tick
   (`DELETE FROM mission_progress/claims`); Kronik permanen (tidak direset).
+- **Misi harian wajib chat (v6.0.40):** dua misi TETAP di luar rotasi
+  (`FIXED_DAILY_MISSIONS` di `game.js`: `chat_global` + `chat_indonesia`,
+  target 5, reward +10 emas = standar misi harian). Progres BUKAN di
+  `mission_progress` melainkan tabel `chat_room_counts`
+  (user_id, room, day_start WIB, count, first/last_counted_at; UNIQUE
+  user_id+room+day_start) — supaya resetnya 00:00 WIB, bukan 07:00 WIB
+  (tick harian memakai tanggal UTC). Hitung di dalam tx kirim pesan yang
+  sama (`countChatRoom`, `src/chat-missions.js`): ≥3 kata, jeda 30 dtk,
+  duplikat persis 1 jam tidak dihitung, cap 5. Klaim memakai kunci
+  day-scoped (`chat_global:YYYY-MM-DD` di `mission_claims`) supaya hapusan
+  tick tidak memungkinkan klaim ganda. "Wajib" = tampil setiap hari DAN ada
+  sanksi (perintah pemilik 20:14 WIB): pemain yang sampai reset 00:00 WIB
+  belum menyelesaikan KEDUA misi chat kena denda 20 emas SEKALI per hari
+  (`CHAT_MISSION_FINE_GOLD`, `settleChatMissionFines` di `src/chat-missions.js`,
+  dipanggil dari `runDailyTick` §1c). Denda dievaluasi per hari WIB yang
+  berakhir dan diterapkan di tick harian berikutnya (00:00 UTC = 07:00 WIB).
+  Idempotensi berlapis: (1) watermark `db_meta` `chat_fine_settled_through`
+  (diinisialisasi migrasi skema 52 = hari WIB saat migrasi jalan — hari
+  sebelum fitur live tidak pernah didenda; watermark maju per hari yang
+  diproses, maks 7 hari per tick); (2) tabel `chat_mission_fines`
+  (user_id, day_start, amount, fined_at; UNIQUE user+hari) — potongan emas
+  HANYA bila INSERT benar-benar masuk (bila crash di antara INSERT dan
+  potongan, pemain lolos — fail open). Emas floor 0 (potong min(saldo, 20);
+  saldo 0 → baris amount 0 tetap dicatat, notifikasi dilewati). Notifikasi
+  kategori EKONOMI saat denda dikenakan. Dikecualikan: banned, skor kredit
+  < 20 (tidak bisa chat), dan yang terdaftar SETELAH hari itu dimulai
+  (users.created_at >= 00:00 WIB hari itu). Room `indonesia` sudah ada
+  sejak lama (bukan room baru).
 - **Helper relasional** di `src/db.js`: `missionValue`, `setMissionValue`,
   `missionClaimedKeys`, `insertMissionClaim`, `chronicleDoneKeys`,
   `chronicleClaimedChapters`, `insertChronicleClaim`, `markChronicleDone`
@@ -2337,9 +2421,15 @@ tingkat L; perusahaan tingkat 1 = perilaku lama persis.
     (`DAILY_PRODUCTION`: 10/8/3) — yang naik hanya biaya bahannya;
     efeknya tetap lebih kuat di tingkat tinggi (Makanan T5 = 50
     energi, amunisi +60% damage).
-  - Bonus shift memakai hasil harian SETINGKAT yang sama
-    (`companyDailyOutput`): Tambang T5 memberi 0,4× bahan per shift
-    penuh (bukan 2×) — teks bonus dihitung dari angka itu.
+  - Bonus shift = 2,5× hasil harian SETINGKAT (`companyDailyOutput` ×
+    `SHIFT_BONUS_DAILY_MULT`, v6.0.30 — perintah pemilik 29 Nov 2026
+    11:33 WIB "1 energi itu 0,5 barang, jadi 100 energi 50 barang";
+    dulu 1/10 hasil harian, Tambang T1 cuma 2× per shift penuh —
+    keluhan Vincent). Tabel per shift penuh (100 energi): Tambang T1 50,
+    T2 25, T3 17,5, T4 12,5, T5 10 bahan; Pabrik 25; Ringan 20; Berat
+    7,5. Teks bonus (`shiftBonusText`) dihitung dari angka itu; kredit
+    pecahan (persepuluh unit, `companies.bonus_credit`) terbawa ke
+    shift berikut. Produksi harian (tick) TIDAK berubah.
 - Senjata: sebelumnya TIDAK ADA perusahaan yang memproduksinya
   (hanya paket awal + hadiah admin + pasar). Pabrik (factory) kini
   bisa memilih produk: 'Bahan Bangunan' (default, perilaku lama) atau
@@ -2473,6 +2563,58 @@ bertahap (50 emas/tingkat), jadi tidak ada exploit.
   e2e lain yang mendirikan perusahaan diberi bahan konstruksi via
   `seedBuildMaterials`.
 
+## Perbaikan Tombol DIRIKAN Perusahaan (v6.0.43 — bug #37)
+Laporan DAMIANEL (PL-000610, Daftar yang Akan Dibenarkan #37): tombol
+DIRIKAN Pabrik Sumber Daya "tidak merespons" padahal emas cukup.
+Reproduksi (jsdom + server sungguhan, pemain baru emas 500 tanpa bahan):
+penolakan server SEBENARNYA bekerja — 400 "Bahan kurang: butuh 10× Besi
+Mentah (tingkat 1)..." + toast tampil — tapi pemain tidak pernah sampai
+ke sana karena DUA akar masalah klien (tanpa perubahan server/aturan):
+
+1. **Form terbuka di bawah lipatan tanpa scroll.** `#found-form` dirender
+   di bawah 4 kartu jenis perusahaan; di HP (grid 1 kolom ≤560px) form
+   jatuh jauh di bawah lipatan — layar tampak tidak berubah sama sekali
+   saat DIRIKAN diklik. Perbaikan: `scrollIntoView({ behavior: 'smooth',
+   block: 'start' })` pada `#found-form` begitu form dibuka (dijaga
+   `?.()` + try/catch supaya aman di jsdom).
+2. **Alasan penolakan hanya toast 3,5 detik.** Mendirikan juga butuh
+   10× Besi Mentah + 10× Kayu + 10× Batu Bara (T1) dari inventaris —
+   pemain baru (paket awal cuma 3× Makanan/Senjata/Tiket) PASTI gagal
+   submit, dan syarat itu cuma tertulis kecil di form. Perbaikan:
+   form memuat GET /api/inventory saat dibuka dan menampilkan stok
+   pemain per bahan ("10× Besi Mentah (punya 0)") + baris peringatan
+   ("⚠️ Bahan belum cukup: ... — dapatkan dari kerja ADMIN atau beli
+   di Pasar." / "✅ Bahan konstruksi cukup."), diperbarui saat tingkat
+   diganti; bila submit tetap gagal, pesannya juga tampil MENETAP di
+   dalam form (`#f-error`) selain toast. Tombol tetap aktif — server
+   tetap otoritas akhir; gagal baca inventaris → tampil kebutuhan saja.
+- Tanpa migrasi skema (tetap 50). Tes: seksi (6) baru di
+  `test/company-founding-tier-dom.js` (scrollIntoView tercatat via stub
+  di harness; stok 0 + peringatan; pesan menetap; tidak terbuat + emas
+  utuh; setelah bahan diisi → terbuat).
+
+## Hapus Perusahaan (v7.0.4, saran LIO)
+Saran LIO (tiket SARAN 29 Nov, dibalas DIBACA, disetujui bos 30 Nov 2026
+00:26 WIB): "adain fitur hapus perusahaan". **Audit: sebelum ini TIDAK
+ADA cara menutup/menghapus perusahaan sama sekali** — jawaban CS lama
+"close + dirikan perusahaan baru" tidak bisa dilakukan (tidak ada tombol
+maupun endpoint tutup). Dibangun lengkap:
+`POST /api/companies/:id/delete` (HANYA pemilik; 404 bila tidak ada,
+403 bila bukan pemilik), atomik dalam satu tx: (1) stok bahan perusahaan
+(`company_stock`) DIKEMBALIKAN ke inventaris pemilik — bahan itu milik
+pemilik karena diisi dari inventarisnya lewat ISI BAHAN; (2) karyawan
+(`citizens.job_id` -> lowongan perusahaan ini) dilepas bersih
+(`job_id = NULL` + kerja otomatis dimatikan) dan diberi notifikasi
+SISTEM "Perusahaan tempatmu bekerja ditutup"; (3) lowongan + stok
+dihapus; (4) perusahaan dihapus — urutan penting: `job_id` dibersihkan
+dulu supaya tidak ada pekerjaan menggantung. Biaya pendirian TIDAK
+dikembalikan. Setelah dihapus pemilik bebas mendirikan perusahaan baru.
+Klien: tombol 🗑️ HAPUS di kartu PERUSAHAANKU (hanya pemilik yang
+melihatnya) + dialog `confirm()` eksplisit (nama, jumlah karyawan, stok
+yang kembali, biaya tidak kembali). Panduan: `perusahaan-15` (total 233).
+Tanpa migrasi skema (tetap 50). Tes: suite baru
+`test/company-delete-dom.js` (port 3517) + seksi e2e [73].
+
 ## Bahasa Inggris — i18n Fase 1 (v6.0.38)
 Perintah pemilik 29 Nov 2026 14:29 WIB: "Bahasa Inggris di game" (BIG
 UPDATE — dipilih via options: bahasa Inggris di game, bukan laporan
@@ -2592,7 +2734,247 @@ ada pilihan bahasa Inggris.
   kerja-13 menyebut beli dari ADMIN. Total panduan 219 → 221.
 - Tes: `test/mode-brutal-dom.js` (port 3502), e2e [68],
   pg-verify [49] (+ kaskade asersi skema 48 → 49).
-## Leaderboard Chat Harian (v6.0.43, skema 50)
+
+## Penegakan Hukum + Transportasi (v7.0.1, skema 50)
+- Perintah pemilik 29 Nov 2026 22:39 WIB: BIG UPDATE 7.0.0 — korupsi,
+  KPK, polisi, Dirjen Pajak, pajak atas SEMUA pendapatan, mobil,
+  pesawat. Branch ini berisi SISTEMNYA; UI overhaul visual ada di
+  branch `ui-overhaul-7` (parent yang menggabungkan + menomori akhir).
+- ATURAN MUTLAK: TIDAK ADA penangkapan atau penyitaan tanpa persetujuan
+  admin. Pengajuan (tangkap/sita) hanya masuk antrean `menunggu` di
+  `law_requests`; yang memberlakukan hanyalah
+  `POST /api/admin/law/requests/:id/decision` (`adminOnly` + `logAction`).
+  Pelanggaran aturan ini = gagal total. Semua aksi penegakan tercatat
+  (`corruption_acts`, `treasury_tx`, `admin_actions` via `logAction`).
+- Pekerjaan penegak hukum (`LAW_JOBS`, `src/game.js`): Polisi (gaji
+  Rp55/shift), Agen KPK (Rp70), Petugas Pajak (Rp60). Syarat Level ≥5
+  (`LAW_JOB_MIN_LEVEL`), 20 kursi per lowongan per wilayah
+  (`LAW_JOB_SEATS`), satu lowongan per wilayah × peran (51 lowongan,
+  `ensureLawJobs` di `src/db.js`, idempotent tiap boot). Gaji dibayar
+  NEGARA/sistem (`salary_type: 'state'`, `company_id` NULL — cabang
+  `'state'` di `performShift`, pola upah ADMIN; pajaknya masuk kas
+  negara). Peran dibaca dari `jobs.kind` (`lawJobKindOf`), bukan judul.
+- Korupsi (`POST /api/law/corrupt`, hanya pejabat negara — presiden,
+  menteri, anggota parlemen, `officialRole`): mengambil kas negara
+  (`treasury_usd`) ke Rupiah pribadi. Cap per aksi = min(5% kas negara,
+  Rp50.000) — `CORRUPT_MAX_PCT = 0.05`, `CORRUPT_MAX_USD = 50000`;
+  jeda 24 jam (`CORRUPT_COOLDOWN_MS`); peluang ketahuan langsung 30%
+  (`CORRUPT_DETECT_CHANCE`) — bila ketahuan, semua Agen KPK negara itu
+  diberi notifikasi. Setiap aksi tercatat di `corruption_acts` +
+  `treasury_tx` (kind `korupsi`); jejak tidak bisa dihapus pemain.
+  Alasan angka: 5%/Rp50.000 cukup terasa bagi pelaku tapi tidak bisa
+  menguras kas dalam sekali jalan; 30% membuat korupsi berisiko tanpa
+  membuatnya mustahil.
+- KPK (`GET /api/law/corruption`, `POST /api/law/audit`): KPK + Polisi
+  melihat jejak TERUNGKAP negaranya; pejabat melihat aksinya sendiri.
+  Audit Kas (hanya Agen KPK): biaya 20 energi + jeda 12 jam per agen
+  (`LAW_AUDIT_ENERGY_COST`, `LAW_AUDIT_COOLDOWN_MS`) — mengungkap SATU
+  jejak tersembunyi (acak) bila ada. Alasan: audit tidak gratis supaya
+  KPK tidak membongkar semua jejak sekaligus tanpa usaha.
+- Penangkapan (`POST /api/law/arrest`, Polisi/KPK; target HARUS satu
+  negara dengan pemohon; alasan min 10 karakter; `corruption_act_id`
+  opsional harus milik target + negara yang sama; satu pengajuan
+  'menunggu' per target per jenis): HANYA pengajuan. Admin menyetujui →
+  target dipenjara 24 jam (`JAIL_DURATION_MS`); menolak → tidak terjadi
+  apa-apa. Penjara (`citizens.jailed_until`): tidak bisa kerja/shift,
+  melamar, chat, pasar (beli/jual/order), atau bepergian — gate
+  `requireNotJailed` (diekspor `src/api-law.js`, satu sumber) di
+  shift/apply/market/travel (`api-core.js`) + chat (`api-civic.js`).
+  Admin membebaskan lebih awal via `POST /api/admin/law/release`.
+- Penyitaan (`POST /api/law/seize`, hanya Petugas Pajak; target satu
+  negara; jumlah 1–Rp100.000, `SEIZE_MAX_USD`; alasan min 10 karakter):
+  HANYA pengajuan. Admin menyetujui → yang disita = min(jumlah yang
+  diminta, saldo Rupiah target saat disetujui) → masuk KAS NEGARA tempat
+  pemohon berdiri (`country_id` pengajuan). KPK bersifat per-negara.
+- Dirjen Pajak — pajak atas SEMUA pemasukan (`applyIncomeTax` di
+  `src/api-civic.js`, dipakai DI DALAM tx yang sama dengan pemberian
+  pemasukan; tarif = tarif pajak penghasilan NEGARA penerima
+  `getIncomeTaxRate` — sama seperti gaji shift & penjualan pasar,
+  termasuk diskon ideologi + event Pasar Bergairah; tanpa negara = 0%):
+  gaji shift Rupiah (fixed/state — jalur lama `recordTreasury`), upah
+  natura ADMIN + bagi hasil (senilai Rupiah-nya), penjualan pasar
+  (sudah ada — `paySellerTax`), keuntungan perusahaan (terealisasi
+  sebagai barang → terjual di pasar → kena pajak di sana; TIDAK ada
+  penarikan profit tunai terpisah), hadiah misi harian, hadiah Kronik,
+  pasokan harian, komisi share, bonus referral. Pajak TIDAK PERNAH
+  membuat saldo negatif: potongan = min(pajak terutang, saldo yang ada).
+  TIDAK kena pajak (dengan alasan): penukaran valas FX (tukar aset,
+  bukan penghasilan), hadiah iklan/banner + emas harian Premium
+  (micro-reward promosi ≤ beberapa emas/hari). Tarif dasar 0–5% dan
+  ideologi TIDAK diubah.
+- Mobil (`POST /api/shop/car`, 500 emas — `CAR_PRICE_GOLD`): beli sekali,
+  selamanya. Bepergian antar wilayah DALAM SATU PULAU tanpa tiket, hanya
+  Bensin (Rp3/unit, `FUEL_BENSIN_PRICE_USD`). Pesawat
+  (`POST /api/shop/plane`, 2000 emas — `PLANE_PRICE_GOLD`, 4× mobil):
+  bepergian KELUAR PULAU tanpa tiket, hanya Avtur (Rp8/unit,
+  `FUEL_AVTUR_PRICE_USD`). Bahan bakar dibeli pakai Rupiah via
+  `POST /api/shop/fuel {kind, qty}` (1–1000 unit), masuk inventaris
+  tier 1. Konsumsi 1 unit per 5 menit perjalanan, dibulatkan ke atas
+  (`fuelUnitsForMinutes`) — perjalanan 2–30 menit = 1–6 unit.
+  Waktu tempuh mengikuti aturan travel yang sudah ada
+  (`travelMinutesFor` + 5 menit bila Badai Besar). Bensin habis = tidak
+  bisa jalan sampai isi lagi. Alasan harga: mobil ≈ 5 hari Premium
+  (barang mewah yang masuk akal untuk pemain aktif); pesawat barang
+  termahal di game; Bensin Rp3–18/trip lebih murah dari 1 Tiket,
+  Avtur Rp8–48/trip membayar kemudahan antar-pulau.
+- Pengelompokan pulau (`REGION_ISLAND`, `regionIslandOf` di `src/game.js`
+  — satu sumber kebenaran): Jawa (Jakarta, Jabar, Jateng, Jatim),
+  Sumatera (Sumut, Sumbar, Sumsel), Kalimantan (Kalbar, Kaltim, Kalsel),
+  Sulawesi (Sulsel, Sulut), Nusa Tenggara (NTB, NTT); Kepulauan Riau,
+  Bali, Papua masing-masing pulau sendiri. Dikirim ke klien di
+  `GET /api/regions` + `GET /api/regions/:id` (field `island`).
+- Skema 50 (`migrateLawEnforcement`, idempotent): tabel
+  `corruption_acts` (official_id, country_id, amount_usd > 0, detected,
+  created_at) + `law_requests` (kind tangkap/sita, target_id,
+  requester_id, country_id, corruption_act_id, amount_usd, reason,
+  status menunggu/disetujui/ditolak, decided_at/by); kolom citizens
+  `has_car`, `has_plane`, `jailed_until`; kolom jobs `kind`;
+  komoditas Bensin (Rp3) + Avtur (Rp8) kategori Perjalanan
+  (seed + `runDataFixups` tiap boot untuk DB lama). CHECK constraints
+  law_requests kind/status + corruption_acts amount di
+  `CHECK_CONSTRAINTS`.
+- API ringkas (`src/api-law.js`, didaftar di `src/app.js` via
+  `registerLaw`): `GET /api/law/status`, `POST /api/law/corrupt`,
+  `GET /api/law/corruption`, `POST /api/law/audit`,
+  `POST /api/law/arrest`, `POST /api/law/seize`,
+  `GET /api/law/requests`, `POST /api/shop/car|plane|fuel`,
+  `GET /api/admin/law/requests`,
+  `POST /api/admin/law/requests/:id/decision`,
+  `POST /api/admin/law/release`. `/api/me` + `vehicles`/`jailedUntil`;
+  travel `POST /api/regions/travel {mode: tiket|mobil|pesawat}`.
+- UI: halaman `#/law` (menu POLITIK → Penegakan Hukum) — kendaraan,
+  bahan bakar, korupsi (pejabat), jejak korupsi + audit (KPK),
+  pengajuan tangkap/sita, antrean admin + bebaskan tahanan; tombol
+  travel 🚗/✈️ di panel peta + detail wilayah (mode dikirim ke travel);
+  lowongan hukum di `#/jobs` (chip ⚖️ + label 'Gaji negara'). i18n:
+  `nav.law` + `law.*` (id + en). Panduan: kategori baru `hukum`
+  (hukum-01..09); ekonomi-02 (18 komoditas), ekonomi-09 (daftar
+  pemasukan kena pajak), ekonomi-19 (alternatif kendaraan).
+  Total panduan 223 → 232.
+- Tes: `test/law-dom.js` (port 3516), e2e [72]. Catatan penomoran:
+  seksi e2e [73] sudah dipakai branch xp-boost-1-9 — [72] di sini
+  bebas, tidak tabrakan.
+## Lag Scroll di HP — Kompresi Tanpa Mengurangi Kualitas (v7.0.2)
+- **Perintah pemilik 30 Nov 2026 00:10 WIB (screenshot #/chat): "benerin, web nya terlalu berat (lag saat digeser) benerin kompresi tanpa mengurangi kualitas". LIO di #/chat 00:09 WIB: "kaya serasa berat pas geser". Kelas bug performa — prioritas tinggi.**
+- **Diagnosa (diukur, bukan ditebak):**
+  - (a) `backdrop-filter` glass v7.0.0 adalah penyebab utama. Elemen di DALAM container yang di-scroll memaksa GPU me-blur ulang backdrop-nya tiap frame scroll: `.msg-bubble` blur(8px) × sampai 200 pesan di #/chat (CHAT_MAX_RENDERED = 200), `.chip`/`input`/`select`/`textarea` blur(8px), `.hud-icon`/`.crate-btn`/`.btn-ghost`/`.hud-pill` blur(10px). Chrome tetap (.hud/.bottom-nav/.drawer 18px) + permukaan besar tunggal (.chat-column/.cs-panel 16px, .chat-input/.toast/.music-mini 14px, .landing-stat 12px, .modal-overlay 8px) hanya beberapa permukaan — bukan penyebab utama.
+  - (b) Gambar latar 12 file = 1.774.754 byte (1000–1200 px, sudah optimal). Diukur: re-encode JPEG q75 progressive = +6,2% LEBIH BESAR; WebP q80 = +11,4% LEBIH BESAR (PSNR 34–47 dB). Artinya file asli sudah dikompresi optimal (kemungkinan mozjpeg) — recompress TIDAK dilakukan. `qris-donasi.jpg` (217.781 byte) TIDAK disentuh sama sekali: donasi-dom mengunci ukuran byte persis (integritas QR pembayaran pemilik) dan file itu hanya dimuat di #/donasi, bukan di scroll. `og-image.jpg` tidak dimuat di aplikasi (hanya scraper) — dibiarkan.
+  - (c) Preload: `preloadPageBgs()` memuat 12 latar (~1,77 MB unduh + ~50 MB bitmap hasil decode) 1.200 ms setelah boot — di HP 4g pun semua 12 dimuat; hanya koneksi lambat yang dibatasi 3 inti (v6.0.33).
+  - (d) Render chat sudah efisien: muat awal TIDAK dianimasikan, polling hanya mengikat tombol pesan baru (v6.0.33), cap DOM 200 pesan. Bukan penyebab.
+- **Perbaikan (tampilan akhir tetap glass 7.0.0):**
+  - `backdrop-filter` DICABUT dari `.msg-bubble`, `input/select/textarea`, `.chip`, `.btn-ghost`, `.hud-icon/.crate-btn`, `.hud-pill` — semuanya tetap tampak kaca lewat gradasi + border + shadow yang sudah ada. Chrome tetap, kolom chat/input/toast/panel CS/stat landing tetap blur.
+  - HP (≤560px): token `--glass-blur` ditimpa jadi `blur(10px) saturate(1.25)` lewat `@media` di akhir seksi v7 — `.chat-column`/`.cs-panel` turun 16px → 10px hanya di HP; desktop tidak berubah. Hanya token yang ditimpa supaya asersi desktop tetap berlaku.
+  - Preload: layar kecil (innerWidth ≤ 560) juga hanya memuat 3 latar inti (city/night/market ≈ 433 KB) — hemat ~1,34 MB unduh + ~37 MB decode di HP; latar lain tetap dimuat saat dibutuhkan via crossfade `applyPageBg`.
+- Tanpa migrasi skema (tetap 50). Tanpa ubah aturan main/harga/data pemain/label/rute. Tes: seksi (9) baru di `test/ui-overhaul-dom.js` (port 3508) — gelembung/ikon tanpa backdrop-filter, HP menurunkan token, preload dibatasi di layar kecil; asersi (5)/(6) diperbarui mengikuti desain baru.
+
+## Menu Freelance — Brand Ambassador (v7.0.6, skema 51)
+- Perintah pemilik 30 Nov 2026 00:27 WIB: brand ambassador punya menu
+  sendiri bernama "Freelance" di luar panel Ambassador — lengkap dengan
+  link mereka + kata-kata template, yang belum ambassador bisa apply,
+  admin bisa menyetujui/menolak, admin bisa membagikan link freelance
+  dengan template "cari uang dengan jadi brand ambassador PARLEMENTER".
+- AUDIT sistem lama (tidak ada yang diubah dari sistem klik/komisi):
+  peran `users.is_brand_ambassador` hanya diberikan admin lewat
+  `POST /api/admin/roles` (tidak ada cara apply); link = link share
+  `/s/<share_code>` (dibuat `ensureShareCode` saat buka #/share);
+  klik valid = +Rp10 ke `citizens.ambassador_rp` (BA_CLICK_RP) +
+  +10 emas share (maks 200 emas/hari); anti-bot: UA bot/crawler/
+  headless, ≥10 klik/IP/jam kalender, jeda <5 detik, 1 klik valid/
+  IP/hari (klik tidak valid TETAP dicatat di `ambassador_clicks`
+  + alasan); penarikan via `POST /api/ambassador/withdraw` (pending →
+  admin tandai dibayar, potong saldo atomik) + WhatsApp; statistik di
+  `GET /api/ambassador/me` + panel #/share; admin di #/admin/roles
+  (`GET /api/admin/ambassadors`, ringkasan + penarikan).
+- Data (skema 50→51, migrasi `migrateFreelanceApplications`):
+  tabel baru `ambassador_applications` (user_id, citizen_id, reason
+  NOT NULL, social NULL, status pending/approved/rejected,
+  created_at, decided_by, decided_at, admin_note) + indeks
+  (status, created_at). BUKAN `mod_requests`: antrean itu khusus
+  usulan moderator (ban/draf/balasan kritik) — pengajuan freelance
+  punya alur + efek sendiri (grant peran). CHECK status di
+  `CHECK_CONSTRAINTS` (ck_amb_apps_status).
+- API (`src/freelance.js`, `registerFreelance` di `src/app.js`):
+  `GET /api/freelance` (status ambassador + link/statistik bila
+  ambassador + pengajuan terakhir); `POST /api/freelance/apply`
+  {reason 10–500 karakter, social ≤120 opsional} — ditolak bila admin
+  / sudah ambassador / masih ada pengajuan pending; yang pernah
+  ditolak BOLEH apply lagi. `GET /api/admin/freelance-applications`
+  (?status=pending|approved|rejected|all, default pending);
+  `POST /api/admin/freelance-applications/:id/approve` — tx: harus
+  pending; pelamar bukan admin + bukan diri admin peninjau (400 bila
+  user_id pengajuan = admin — defense-in-depth) + belum ambassador;
+  pastikan share_code ada (salinan ensureShareCode di dalam tx);
+  `is_brand_ambassador = 1` + status approved + `logAction`
+  (freelance_approve) + notifikasi ADMIN ke pelamar;
+  `POST .../:id/reject` {note ≤300} — status rejected + `logAction`
+  (freelance_reject) + notifikasi sopan (boleh apply lagi).
+  TIDAK ADA pemberian emas/item otomatis dari fitur ini.
+- UI: rute `#/freelance` (menu EKONOMI → Freelance (ikon SVG 'coins'), setelah
+  Bagikan Link) — ambassador: link + salin, statistik (saldo Rp,
+  klik valid/tidak valid, rupiah didapat), tarik dana (jalur
+  `/api/ambassador/withdraw` yang sama), 4 template kata-kata promo
+  siap salin (konstanta `FREELANCE_TEMPLATES`, {link} diganti link
+  ambassador saat disalin); non-ambassador: pitch + form apply /
+  panel "sedang ditinjau" / panel ditolak + form apply lagi.
+  Panel admin #/admin/roles: seksi "📣 PENGAJUAN FREELANCE" (Setujui/
+  Tolak + catatan) + blok "🔗 BAGIKAN LINK FREELANCE" (link
+  `#/freelance` + template admin `FREELANCE_ADMIN_TEMPLATE` siap
+  salin: "Mau cari uang jajan cuma dari HP? Jadi Brand Ambassador
+  PARLEMENTER aja ..."). i18n: `nav.freelance` (id + en). Panduan:
+  sosial-16 (total 233 → 234).
+- Tes: `test/freelance-dom.js` (port 3519), e2e [74] (hapus-perusahaan
+  sudah memakai [73]; xp-boost-1-9 juga mengklaim [73] — ia renumber nanti),
+  pg-verify [51]. Catatan penomoran: klaim awal 7.0.2 BERTABRAKAN
+  dengan lag-kompresi (7.0.2, sudah LIVE saat rebase 00:55 WIB 30 Nov) —
+  renumber jadi 7.0.6 (merge setelah drawer-redesign 7.0.5). Seksi pg-verify skema 50 (hukum-7)
+  memang tidak ada di file itu (celah lama) — seksi baru memakai
+  nomor skema ([51]) supaya konsisten dengan [46]–[49].
+## Overlay Kronik di Dashboard (v6.0.40)
+- Perintah pemilik 29 Nov 2026 19:40 WIB: "kronikmu wajib diselesaikan,
+  jadi overlay nya muncul" — prioritas setelah prioritas lain (antre di
+  belakang overlay pemilu, buka-cepat pemilu, produksi-energi, dan misi
+  harian chat).
+- Masalah yang diselesaikan: kartu KRONIKMU di dashboard punya tombol
+  "LEWATI PELATIHAN (TANPA HADIAH)" yang menyembunyikan kartu SELAMANYA
+  (localStorage `parlementer_kronik_hide`) — pemain bisa menyembunyikan
+  Kronik lalu tidak pernah melihatnya lagi (pola "clueless" v5.7.1).
+- Keputusan desain ("wajib"): overlay adalah pengingat WAJIB, bukan kartu
+  yang bisa disembunyikan permanen. Overlay TIDAK membaca
+  `parlementer_kronik_hide` sama sekali — pemain yang pernah menekan
+  LEWATI tetap melihat overlay selama masih ada babak yang belum selesai
+  atau hadiahnya belum diklaim. Tombol LEWATI di kartu tidak diubah
+  (tetap hanya menyembunyikan kartu).
+- Tampil: kartu di atas dashboard (`#kronik-overlay-slot`, sebelum
+  `#dash-starter`) bila ada babak dengan `done < total` ATAU sudah selesai
+  tapi `claimed === false`. Isi: babak aktif pertama (judul + "Babak {ROMAN}"),
+  progres `{done}/{total} tugas`, hadiah `+{reward} emas` (plus baris
+  "Babak selesai — klaim hadiahmu!" bila done penuh tapi belum diklaim),
+  CTA "Lanjutkan Kronik" → `#/chronicle`.
+- Tutup (X): hanya sesi ini — `dismissedChronicleOverlays` adalah `Set`
+  di memori (bukan localStorage), pola yang sama dengan overlay pemilu.
+  Reload/login berikutnya overlay muncul lagi selama kondisinya masih aktif.
+- Data: `GET /api/chronicle` yang sudah ada, diambil SENDIRI oleh
+  `maybeShowChronicleOverlay()` — bukan memakai fetch kartu
+  `#kronik-card`, karena saat kartu disembunyikan fetch kroniknya dilewati
+  (`kronikHidden ? Promise.resolve() : api(...)`). Tidak ada endpoint baru.
+  Gagal fetch = slot tetap kosong (tanpa overlay palsu). Tidak pernah
+  memblokir login/dashboard. Murni tampilan + navigasi: aturan, tugas,
+  hadiah, dan tombol LEWATI tidak diubah.
+- i18n: kunci `dash.kronikOverlay.*` (id + en, 7 kunci) — judul, babak,
+  progres, hadiah, klaim-siap, CTA, tutup.
+- Panduan: harian-14 (Overlay Kronik: wajib diselesaikan). Total 235 → 236.
+- Tes: `test/kronik-overlay-dom.js` (port 3513), e2e [76].
+
+## Minuman Energi Tanpa Batas Maksimal Pembelian (v7.0.12, perintah pemilik 22:14 WIB 29 Nov)
+
+- Vincent minta maks beli naik 100 → 1000; bos putuskan TIDAK ADA MAKSIMALNYA sama sekali.
+- `POST /api/shop/energy-drink` (`src/api-core.js`): validasi lama `qty < 1 || qty > 100` → hanya `qty < 1` (bilangan bulat, minimal 1). Pesan error jadi 'Jumlah minimal 1 kaleng.' Harga tetap `ENERGY_DRINK_PRICE_GOLD` = 0,10 emas/kaleng; emas dipotong atomik bersyarat (`UPDATE ... WHERE gold >= cost`, gagal → 400) — saldo tetap membatasi pembelian. Tanpa migrasi skema.
+- UI Inventaris (`public/js/app.js`): input `#drink-buy-qty` kehilangan atribut `max="100"` (tetap `min="1"`).
+- Panduan `kerja-13` diperbarui di tempat: "tanpa batas maksimal pembelian" (jumlah panduan tetap 223).
+- TIDAK diubah (sengaja, di luar lingkup): `POST /api/inventory/drink` tetap membatasi qty eksplisit 1–100 per panggilan minum (minum tanpa qty = sampai penuh, tanpa batas); `addItem` + skema inventaris tidak punya cap jumlah per item (hanya `CHECK qty >= 0`) — inventaris bisa menampung ribuan kaleng.
+- Tes: e2e seksi (d) [20] + (e) [68] — beli 101 kaleng kini SUKSES (10,1 emas), beli 1000 kaleng sekaligus SUKSES (100 emas), beli 10000 kaleng dengan emas 900 tetap 400 (saldo tidak cukup), qty 0/-5 tetap 400; stok inventaris + sisa minum disesuaikan (111 kaleng, sisa 110).
+
+## Leaderboard Chat Harian (v7.0.14, skema 54)
 
 Perintah pemilik 29 Nov 2026 14:36 WIB: "tambahkan leaderboard chat,
 yang chat paling banyak (bukan spam) dapet 300 gold, 200 gold dan 100

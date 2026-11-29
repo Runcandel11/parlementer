@@ -3,6 +3,8 @@ import { sql, one, run, tx, forUpdate, convoyBuildings, getParliamentOpensAt, ge
 import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp } from './util.js';
 import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, PARLIAMENT_MAJORITY, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_PETITION_FIRST, WAR_DECLARE_NOTICE_MS, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD } from './game.js';
 import { countChatForLeaderboard, getChatLeaderboard } from './chat-leaderboard.js';
+import { requireNotJailed } from './api-law.js';
+import { countChatRoom } from './chat-missions.js';
 
 // Ruang chat publik yang selalu ada. Ruang wilayah (region_<id>) bersifat
 // dinamis — divalidasi terpisah di validateRoom (hanya wilayah sendiri).
@@ -231,6 +233,71 @@ export async function isMpCitizen(citizen) {
      WHERE ps.party_id = ? AND r.id = ? AND ps.seats > 0`,
     [citizen.party_id, citizen.home_region_id]);
   return !!row;
+}
+// --- PENEGAKAN HUKUM (v7.0.1) ---
+// Pejabat negara = presiden, menteri, atau anggota parlemen — hanya mereka
+// yang bisa korupsi. Mengembalikan peran ('presiden' | 'menteri:<bidang>' |
+// 'parlemen') atau null. Dipakai gate POST /api/law/corrupt.
+export async function officialRole(citizen) {
+  if (!citizen) return null;
+  const country = await getMyCountry({ one }, citizen);
+  if (!country) return null;
+  if (country.president_id === citizen.id) return 'presiden';
+  const m = ministerRole(country, citizen.id);
+  if (m) return `menteri:${m}`;
+  if (await isMpCitizen(citizen)) return 'parlemen';
+  return null;
+}
+// Peran penegak hukum dari pekerjaan SAAT INI ('polisi' | 'kpk' | 'pajak')
+// atau null. Dibaca dari jobs.kind (bukan judul — judul bisa diubah
+// admin perusahaan; kind hanya diisi lowongan negara v7.0.1).
+export async function lawJobKindOf(citizen, t = null) {
+  if (!citizen?.job_id) return null;
+  const q = t?.one || one;
+  const row = await q('SELECT kind FROM jobs WHERE id = ?', [citizen.job_id]);
+  const k = row?.kind || '';
+  return (k === 'polisi' || k === 'kpk' || k === 'pajak') ? k : null;
+}
+// Pajak penghasilan atas PEMASUKAN APA PUN (v7.0.1, Dirjen Pajak):
+// potong tarif negara pemain (getIncomeTaxRate — sama seperti gaji shift,
+// sudah termasuk diskon ideologi + event Pasar Bergairah) dari nilai
+// pemasukan, masukkan ke kas negara pemain. Dipanggil DI DALAM tx yang
+// sama dengan pemberian pemasukannya. Saldo pemain TIDAK PERNAH negatif:
+// pajak yang dipotong = min(pajak terutang, saldo yang ada); sisanya
+// hangus (bukan utang). Tanpa negara = tarif 0% = tidak ada pajak.
+// Mengembalikan { usdTax, goldTax } (angka bulat 2 desimal).
+export async function applyIncomeTax(t, citizen, { usd = 0, gold = 0 } = {}, note = 'Pajak penghasilan') {
+  const out = { usdTax: 0, goldTax: 0 };
+  const country = await getMyCountry(t, citizen);
+  if (!country) return out;
+  const rate = getIncomeTaxRate(t, country, await getWorldDay(t));
+  if (rate <= 0) return out;
+  const round2 = (n) => Math.round(n * 100) / 100;
+  if (usd > 0) {
+    const owed = round2(usd * rate);
+    const have = Number((await t.one('SELECT usd FROM citizens WHERE id = ?', [citizen.id]))?.usd || 0);
+    const take = Math.min(owed, have);
+    if (take > 0) {
+      await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ?', [take, citizen.id]);
+      await t.run('UPDATE country SET treasury_usd = treasury_usd + ? WHERE id = ?', [take, country.id]);
+      await t.run('INSERT INTO treasury_tx (kind, currency, amount, note, country_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id',
+        ['pajak_pendapatan', 'usd', take, note, country.id, Date.now()]);
+      out.usdTax = take;
+    }
+  }
+  if (gold > 0) {
+    const owed = round2(gold * rate);
+    const have = Number((await t.one('SELECT gold FROM citizens WHERE id = ?', [citizen.id]))?.gold || 0);
+    const take = Math.min(owed, have);
+    if (take > 0) {
+      await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ?', [take, citizen.id]);
+      await t.run('UPDATE country SET treasury = treasury + ? WHERE id = ?', [take, country.id]);
+      await t.run('INSERT INTO treasury_tx (kind, currency, amount, note, country_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id',
+        ['pajak_pendapatan', 'gold', take, note, country.id, Date.now()]);
+      out.goldTax = take;
+    }
+  }
+  return out;
 }
 // Jumlah kursi parlemen yang sedang terisi di sebuah negara (0 = belum
 // ada MP yang duduk — keadaan bootstrap v6.0.0 "Buka Politik").
@@ -1830,7 +1897,7 @@ export function registerCivic(app) {
     const fighters = await sql(
       `SELECT wa.citizen_id, u.username, wa.side, SUM(wa.damage) AS damage, COUNT(*) AS attacks
        FROM war_attacks wa JOIN citizens c ON c.id = wa.citizen_id JOIN users u ON u.id = c.user_id
-       WHERE wa.war_id = ? AND u.is_admin = 0 GROUP BY wa.citizen_id, u.username, wa.side ORDER BY damage DESC LIMIT 20`,
+       WHERE wa.war_id = ? AND u.is_admin = 0 AND u.is_cs_agent = 0 GROUP BY wa.citizen_id, u.username, wa.side ORDER BY damage DESC LIMIT 20`,
       [war.id]);
     const feed = await sql(
       `SELECT wa.*, u.username FROM war_attacks wa JOIN citizens c ON c.id = wa.citizen_id JOIN users u ON u.id = c.user_id
@@ -2209,12 +2276,12 @@ export function registerCivic(app) {
         COALESCE(SUM(a.likes),0) AS likes, COALESCE(SUM(a.views),0) AS views
        FROM newspapers n LEFT JOIN articles a ON a.newspaper_id = n.id AND a.created_at > ?
        LEFT JOIN citizens oc ON oc.id = n.owner_id LEFT JOIN users ou ON ou.id = oc.user_id
-       WHERE ou.is_admin IS NULL OR ou.is_admin = 0
+       WHERE (ou.is_admin IS NULL OR ou.is_admin = 0) AND (ou.is_cs_agent IS NULL OR ou.is_cs_agent = 0)
        GROUP BY n.id, n.name ORDER BY score DESC LIMIT 10`, [since]);
     const journalists = await sql(
       `SELECT u.username, COALESCE(SUM(a.likes - a.dislikes),0) * 3 + COALESCE(SUM(a.views),0) AS score
        FROM articles a JOIN citizens c ON c.id = a.author_id JOIN users u ON u.id = c.user_id
-       WHERE a.created_at > ? AND u.is_admin = 0 GROUP BY u.username ORDER BY score DESC LIMIT 10`, [since]);
+       WHERE a.created_at > ? AND u.is_admin = 0 AND u.is_cs_agent = 0 GROUP BY u.username ORDER BY score DESC LIMIT 10`, [since]);
     res.json({ papers, journalists });
   }));
 
@@ -2425,7 +2492,7 @@ export function registerCivic(app) {
     res.json({ ok: true });
   }));
 
-  app.post('/api/chat/:room', authRequired, citizenRequired, requireCredit(CREDIT_MIN_FOR.chat, 'mengirim pesan chat'),  r(async (req, res) => {
+  app.post('/api/chat/:room', authRequired, citizenRequired, requireNotJailed, requireCredit(CREDIT_MIN_FOR.chat, 'mengirim pesan chat'),  r(async (req, res) => {
     const room = req.params.room;
     const roomErr = await validateRoom(room, req.citizen);
     if (roomErr) return res.status(404).json({ error: roomErr });
@@ -2483,10 +2550,14 @@ export function registerCivic(app) {
         await setMissionValue(t, c.id, 'last_chat_counted', Date.now());
         counted = true;
       }
-      // Leaderboard Chat harian (v6.0.43): hanya chat global (room
+      // Misi harian wajib chat (v7.0.8): hitung per room (global/indonesia)
+      // di tx yang sama — aturan anti-spam sama (≥3 kata, jeda 30 dtk,
+      // duplikat 1 jam, cap 5). Room lain tidak dihitung.
+      await countChatRoom(t, { citizen: c, room, text, excludeId: msg.id });
+      // Leaderboard Chat harian (v7.0.14): hanya chat global (room
       // 'global'); pesan tetap terkirim normal — hanya penghitungannya yang
       // disaring anti-spam (≥5 karakter, jeda 30 detik, duplikat 1 jam,
-      // admin/banned tidak dihitung). Di dalam tx yang sama (atomik).
+      // admin/CS/banned tidak dihitung). Di dalam tx yang sama (atomik).
       // excludeId = pesan yang baru dimasukkan (cek duplikat harus
       // mengecualikannya).
       if (room === 'global') await countChatForLeaderboard(t, { citizen: locked, text, excludeId: msg.id });

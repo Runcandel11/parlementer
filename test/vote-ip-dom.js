@@ -18,8 +18,9 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-vote-ip-dom.db';
-const EXPECTED_VERSION = '6.0.43';
+const EXPECTED_VERSION = '7.0.14';
 const BASE = `http://127.0.0.1:${PORT}`;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -96,7 +97,8 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
+
     // Pendiri negara (Level 10 + emas via DB — syarat mendirikan negara).
     const jarF = makeJar();
     let r = await api(jarF, '/api/auth/register', { email: 'pendiri-vip@test.local', password: 'rahasia123', username: 'pendiri_vip' });
@@ -145,12 +147,12 @@ async function main() {
     let elParlId;
     {
       const db = new DatabaseSync(DB_PATH);
-      elParlId = db.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(countryId)?.id;
+      elParlId = db.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status IN ('scheduled','open')").get(countryId)?.id;
       db.prepare('INSERT INTO vote_ip_warnings (citizen_id, ip, kind, election_id, choice, status, created_at) VALUES (?,?,?,?,?,?,?)')
         .run(l1Id, '203.0.113.21', 'petition', elParlId || 0, `petition:region_id:${founderHome}`, 'warned', Date.now());
       db.close();
     }
-    check('Seed: pemilu parlemen terjadwal ada untuk negara baru', !!elParlId, `elParlId=${elParlId}`);
+    check('Seed: pemilu parlemen ada untuk negara baru (scheduled/open — v6.0.41: petisi terpenuhi langsung OPEN)', !!elParlId, `elParlId=${elParlId}`);
     r = await api(jarL1, '/api/admin/vote-warnings', undefined, 'GET');
     check('Non-admin ditolak dari /api/admin/vote-warnings (403)', r.status === 403, `status=${r.status}`);
     const jarA = makeJar();

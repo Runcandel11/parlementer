@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Buku Panduan masif v6.0.25 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma data):
-//   (1) #/book memuat database 223 panduan + 16 kategori + penghitung.
+//   (1) #/book memuat database 237 panduan + 17 kategori + penghitung.
 //   (2) Kotak pencarian memfilter live (judul + isi); chip kategori memfilter.
 //   (3) Entri bisa dibuka/tutup (details/summary); tautan halaman terkait ada.
 //   (4) Panel Tutorial + Riwayat Update tetap ada dan berfungsi.
@@ -16,8 +16,9 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3490;
 const DB_PATH = '/tmp/parlementer-guide-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
-const EXPECTED_ENTRIES = 223;
+const EXPECTED_VERSION = '7.0.14';
+const EXPECTED_ENTRIES = 237;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -111,7 +112,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'guidedom@test.local', password: 'rahasia123', username: 'guide_dom' });
     check('Daftar pemain guide_dom (API)', r.status === 200 && r.data.ok);
@@ -124,7 +125,7 @@ async function main() {
     // (1) Struktur dasar halaman panduan.
     check('Kotak pencarian #guide-search ada', !!doc.querySelector('#guide-search'));
     const chips = [...doc.querySelectorAll('#guide-chips .guide-chip')];
-    check('Chip kategori: 17 tombol (Semua + 16 kategori)', chips.length === 17, `chips=${chips.length}`);
+    check('Chip kategori: 18 tombol (Semua + 17 kategori)', chips.length === 18, `chips=${chips.length}`);
     const entries = [...doc.querySelectorAll('#guide-list .guide-entry')];
     check(`Entri panduan: ${EXPECTED_ENTRIES}`, entries.length === EXPECTED_ENTRIES, `entries=${entries.length}`);
     const count = doc.querySelector('#guide-count')?.textContent || '';
@@ -155,7 +156,7 @@ async function main() {
     await sleep(100);
     check('Bersihkan pencarian: semua entri kembali', visibleEntries(doc).length === EXPECTED_ENTRIES, `visible=${visibleEntries(doc).length}`);
 
-    // (5) Chip kategori: perang = 20 entri; Semua = 223 lagi.
+    // (5) Chip kategori: perang = 20 entri; Semua = 237 lagi.
     const chipWar = chips.find((b) => b.dataset.cat === 'perang');
     check('Chip "perang" ada', !!chipWar);
     chipWar.click();
@@ -209,8 +210,8 @@ async function main() {
 
     // (9) Data mentah: file guide-data.js termuat (const top-level = binding
     // global leksikal, BUKAN properti window — cek lewat eval di konteks window).
-    check('GUIDE_DATA termuat (223 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
-    check('GUIDE_CATEGORIES termuat (16 kategori)', window.eval('typeof GUIDE_CATEGORIES') === 'object' && window.eval('GUIDE_CATEGORIES.length') === 16, `len=${window.eval('GUIDE_CATEGORIES.length')}`);
+    check('GUIDE_DATA termuat (237 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
+    check('GUIDE_CATEGORIES termuat (17 kategori)', window.eval('typeof GUIDE_CATEGORIES') === 'object' && window.eval('GUIDE_CATEGORIES.length') === 17, `len=${window.eval('GUIDE_CATEGORIES.length')}`);
   } catch (e) {
     console.error('[guide-massive-dom] ERROR:', e);
     failed++;

@@ -29,6 +29,7 @@
     "test:chat-dom": "node test/chat-dom.js",
     "test:market-dom": "node test/market-dom.js",
     "test:missions-dom": "node test/missions-dom.js",
+    "test:pemilu-overlay": "node test/pemilu-overlay-dom.js",
     "test:ui-batch2": "node test/ui-batch2-dom.js",
     "test:landing-glass": "node test/landing-glass-dom.js",
     "test:photo-upload": "node test/photo-upload-dom.js",
@@ -48,6 +49,7 @@
     "test:ads": "node test/ads-dom.js",
     "test:donasi": "node test/donasi-dom.js",
     "test:ambclick-time": "node test/ambclick-time-dom.js",
+    "test:ambassador-click-rp": "node test/ambassador-click-rp-dom.js",
     "test:donasi-transparansi": "node test/donasi-transparansi-dom.js",
     "test:mode-brutal": "node test/mode-brutal-dom.js",
     "test:offside": "node test/offside-dom.js",
@@ -81,7 +83,13 @@
     "test:issues": "node test/issues-dom.js",
     "test:premium-gold": "node test/premium-gold-dom.js",
     "test:no-ads": "node test/no-ads-in-test-mode.js",
-    "test:lag-fix": "node test/lag-fix-dom.js"
+    "test:lag-fix": "node test/lag-fix-dom.js",
+    "test:ui-overhaul": "node test/ui-overhaul-dom.js",
+    "test:smooth-ui": "node test/smooth-ui-dom.js",
+    "test:law-dom": "node test/law-dom.js",
+    "test:company-delete-dom": "node test/company-delete-dom.js",
+    "test:drawer-redesign": "node test/drawer-redesign-dom.js",
+    "test:freelance-dom": "node test/freelance-dom.js"
   },
   "type": "module",
   "version": "1.0.0"

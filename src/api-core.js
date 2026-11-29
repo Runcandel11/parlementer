@@ -11,15 +11,18 @@ import {
   requireCredit, creditScoreSettled,
 } from './util.js';
 import { dbRateLimit } from './rate-limit.js';
-import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf } from './api-civic.js';
+import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax } from './api-civic.js';
+import { requireNotJailed } from './api-law.js';
+import { roomCountFor, wibDateStr, fixedMissionClaimKey } from './chat-missions.js';
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
-  xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
-  energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
+  xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, xpMultForLevel, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
+  energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, FIXED_DAILY_MISSIONS, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
-  PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
+  PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
   FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
+  FUEL_BENSIN_NAME, FUEL_AVTUR_NAME, fuelUnitsForMinutes, regionIslandOf,
   breadLimitFor, AUTO_WORK_DURATION_MS, AUTO_WORK_MIN_ENERGY,
   SHIFT_MAX_PER_CALL,
   PRICE_BAND, WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
@@ -31,7 +34,7 @@ import {
   PREMIUM_GOLD_PER_DAY, PREMIUM_MAX_TOTAL_DAYS, ADS_FREE_MIN_DAYS,
   PREMIUM_CLAIM_DAILY_CAP, PREMIUM_CLAIM_COOLDOWN_MS,
   SHARE_GOLD_PER_CLICK, SHARE_MAX_GOLD_PER_DAY, SHARE_MAX_CLICKS_PER_DAY, SHARE_CODE_CHARS,
-  BA_CLICK_RP, BA_MAX_CLICKS_PER_IP_HOUR, BA_MIN_CLICK_GAP_MS, BA_BOT_UA_PATTERNS,
+  BA_MAX_CLICKS_PER_IP_HOUR, BA_MIN_CLICK_GAP_MS, BA_BOT_UA_PATTERNS, ambassadorClickRp,
 } from './game.js';
 
 // Diekspos untuk modul kerja otomatis (src/auto-work.js): performShift
@@ -45,8 +48,15 @@ export function registerCore(app) {
 
   // ---------- helpers ----------
   async function addXp(citizen, amount) {
+    // Boost XP level 1–9 (v7.0.13): semua XP digandakan selama level SAAT
+    // pemberian < 10; level 10+ tidak berubah. Dievaluasi dari level
+    // sebelum pemberian ini (citizen.level), bukan setelah naik — pemain
+    // yang naik 9 -> 10 di tengah pemberian tetap dapat 2× untuk
+    // pemberian itu. Menumpuk dengan jam ganda ×2 / Festival ×1,5 yang
+    // sudah diterapkan pemanggil sebelum addXp dipanggil.
+    const granted = amount * xpMultForLevel(citizen.level);
     let { level, xp } = citizen;
-    xp += amount;
+    xp += granted;
     const leveled = [];
     while (xp >= xpForLevel(level)) { xp -= xpForLevel(level); level += 1; leveled.push(level); }
     // Emas naik level (v5.7.3): 5 × level BARU per level yang dilewati
@@ -79,7 +89,7 @@ export function registerCore(app) {
     }
     // Bonus referral cair saat pendaftar mencapai Level 3 (Tahap 2).
     if (level >= 3 && citizen.user_id) await processReferralPayout(citizen.user_id);
-    return { level, xp };
+    return { level, xp, granted };
   }
 
   // Bonus referral (pemilik kode +200 emas + 2 hari premium; pendaftar
@@ -102,8 +112,8 @@ export function registerCore(app) {
         const paid = await t.one(
           'SELECT COUNT(*) AS n FROM referral_pending WHERE referrer_id = ? AND status = ? AND paid_day = ?',
           [pending.referrer_id, 'paid', today]);
-        const refCitizen = await t.one('SELECT id FROM citizens WHERE user_id = ?', [pending.referrer_id]);
-        const newCitizen = await t.one('SELECT id FROM citizens WHERE user_id = ?', [newcomerUserId]);
+        const refCitizen = await t.one('SELECT * FROM citizens WHERE user_id = ?', [pending.referrer_id]);
+        const newCitizen = await t.one('SELECT * FROM citizens WHERE user_id = ?', [newcomerUserId]);
         const newUserRow = await t.one('SELECT username FROM users WHERE id = ?', [newcomerUserId]);
         const newName = newUserRow?.username || 'pendaftar baru';
         if (Number(paid.n) >= REFERRAL_DAILY_CAP) {
@@ -122,6 +132,8 @@ export function registerCore(app) {
         await t.run('UPDATE users SET premium_until = ? WHERE id = ?', [refUntil, pending.referrer_id]);
         if (refCitizen) {
           await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [REFERRER_GOLD, refCitizen.id]);
+          // v7.0.1 (Dirjen Pajak): bonus referral kena pajak penghasilan (emas).
+          await applyIncomeTax(t, refCitizen, { gold: REFERRER_GOLD }, 'Pajak bonus referral');
           await t.run('INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id',
             [refCitizen.id, 'SOSIAL', 'Bonus referral!',
               `${newName} mencapai Level 3 memakai kode referralmu. Kamu mendapat +${REFERRER_GOLD} emas + 2 hari Premium.`,
@@ -133,6 +145,8 @@ export function registerCore(app) {
         await t.run('UPDATE users SET premium_until = ? WHERE id = ?', [newUntil, newcomerUserId]);
         if (newCitizen) {
           await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [NEWCOMER_GOLD, newCitizen.id]);
+          // v7.0.1 (Dirjen Pajak): bonus referral kena pajak penghasilan (emas).
+          await applyIncomeTax(t, newCitizen, { gold: NEWCOMER_GOLD }, 'Pajak bonus referral');
           await t.run('INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id',
             [newCitizen.id, 'SOSIAL', 'Bonus referral!',
               `Kamu mencapai Level 3! Bonus referral cair: +${NEWCOMER_GOLD} emas + 1 hari Premium.`,
@@ -222,10 +236,17 @@ export function registerCore(app) {
     }
     await recordTreasury(t, currency, amount, note, sellerCountry?.id || null);
   }
-  async function checkPriceBand(db, commodityId, tier, price) {
+  // BUG #55 (DAMIANEL, 30 Nov 2026): median HARUS dipisah per scope —
+  // market_tx mencampur harga lokal (USD, mis. Tembaga Mentah T1 1,99 =
+  // Rp36.417) dengan harga global (emas, mis. 0,06). Tanpa filter scope,
+  // median komoditas yang ramai di global jatuh ke skala emas (~0,10)
+  // sehingga SEMUA harga lokal yang wajar (Rp36.000) ditolak sebagai
+  // "di atas batas". Grafik harga (/api/market/prices) sudah memfilter
+  // scope sejak awal — hanya checkPriceBand yang ketinggalan.
+  async function checkPriceBand(db, commodityId, tier, price, scope) {
     const since = Date.now() - PRICE_BAND.days * 86400000;
-    const rows = await db.sql('SELECT price_each FROM market_tx WHERE commodity_id = ? AND tier = ? AND created_at > ? ORDER BY price_each',
-      [commodityId, tier, since]);
+    const rows = await db.sql('SELECT price_each FROM market_tx WHERE scope = ? AND commodity_id = ? AND tier = ? AND created_at > ? ORDER BY price_each',
+      [scope === 'global' ? 'global' : 'local', commodityId, tier, since]);
     if (rows.length < PRICE_BAND.minTx) return { ok: true, median: null, n: rows.length };
     const mid = Math.floor(rows.length / 2);
     const median = rows.length % 2 ? rows[mid].price_each : (rows[mid - 1].price_each + rows[mid].price_each) / 2;
@@ -241,12 +262,25 @@ export function registerCore(app) {
   // Tolak harga di luar batas wajar SEBELUM transaksi (cek di luar tx agar
   // catatan market_flags tidak ikut ter-rollback saat penolakan).
   // Mengembalikan objek band bila ditolak, null bila lolos.
-  async function enforcePriceBand(commodityId, tier, price, actorId) {
-    const band = await checkPriceBand({ sql }, commodityId, tier, price);
+  // Format batas dengan SATUAN yang benar per scope (bug #55): pasar lokal
+  // = Rupiah (nilai API USD), pasar global = emas. Sebelumnya pesan error
+  // menampilkan angka mentah tanpa satuan — pemain membaca "0.03–0.40"
+  // sebagai emas lalu mengisi 0.24 di form Rupiah (lokal), yang terkonversi
+  // jadi 0.0000131 USD dan ikut ditolak.
+  function priceBandText(band, scope) {
+    if (scope === 'global') return `median 14 hari ${band.median.toFixed(2)} emas — batas ${band.lo.toFixed(2)}–${band.hi.toFixed(2)} emas`;
+    return `median 14 hari ${fmtRp(band.median)} — batas ${fmtRp(band.lo)}–${fmtRp(band.hi)}`;
+  }
+  function priceBandError(band, scope) {
+    return `Harga di luar batas wajar (${priceBandText(band, scope)}).`;
+  }
+  async function enforcePriceBand(commodityId, tier, price, actorId, scope) {
+    const sc = scope === 'global' ? 'global' : 'local';
+    const band = await checkPriceBand({ sql }, commodityId, tier, price, sc);
     if (band.ok) return null;
     await flagMarket({ run }, 'price_band', null, actorId, commodityId,
-      `Harga ${price} di luar batas wajar ${band.lo.toFixed(2)}–${band.hi.toFixed(2)} (median 14 hari ${band.median.toFixed(2)}, ${band.n} transaksi).`);
-    return band;
+      `Harga ${price} (${sc === 'global' ? 'emas' : 'Rupiah'}) di luar batas wajar ${priceBandText(band, sc)} (${band.n} transaksi).`);
+    return { ...band, scope: sc };
   }
   // Wash trading: ≥3 transaksi antara pasangan pembeli↔penjual yang sama
   // dalam 24 jam (dua arah) → catat saja untuk ditinjau admin (bukan ban).
@@ -586,6 +620,12 @@ export function registerCore(app) {
     // (semua tier) — dipakai panel kerja otomatis untuk stok Brutal.
     const drinkQtyRow = await one('SELECT COALESCE(SUM(qty), 0) AS n FROM inventory WHERE citizen_id = ? AND commodity_id = (SELECT id FROM commodities WHERE name = ?)', [c.id, ENERGY_DRINK_NAME]);
     const energyDrinkQty = Number(drinkQtyRow?.n || 0);
+    // Penegakan Hukum (v7.0.1): kendaraan + stok bahan bakar + status
+    // penjara — dipakai halaman Penegakan Hukum + tombol travel.
+    const fuelRows = await sql(`SELECT co.name AS name, COALESCE(SUM(i.qty), 0) AS n FROM inventory i JOIN commodities co ON co.id = i.commodity_id WHERE i.citizen_id = ? AND co.name IN (?, ?) GROUP BY co.name`, [c.id, FUEL_BENSIN_NAME, FUEL_AVTUR_NAME]);
+    const fuelMap = Object.fromEntries(fuelRows.map((r) => [r.name, Number(r.n || 0)]));
+    const vehicles = { car: !!c.has_car, plane: !!c.has_plane, bensin: fuelMap[FUEL_BENSIN_NAME] || 0, avtur: fuelMap[FUEL_AVTUR_NAME] || 0 };
+    const jailedUntil = Number(c.jailed_until || 0) > Date.now() ? Number(c.jailed_until) : null;
     res.json({
       version: VERSION,
       user: {
@@ -598,7 +638,9 @@ export function registerCore(app) {
         // #/reset-password sampai password baru diatur.
         pw_reset_required: !!c.pw_reset_required,
       },
-      citizen: { ...c, isPremium, energyCap, regenPerMin, trainCosts, trainCooldowns, breadLimit: breadLimitFor(isPremium), energyDrinkQty },      // Kredit skor (v3.0.0): skor + tier + batasan yang berlaku — dipakai
+      citizen: { ...c, isPremium, energyCap, regenPerMin, trainCosts, trainCooldowns, breadLimit: breadLimitFor(isPremium), energyDrinkQty },
+      // Penegakan Hukum (v7.0.1): kendaraan + bahan bakar + status penjara.
+      vehicles, jailedUntil,      // Kredit skor (v3.0.0): skor + tier + batasan yang berlaku — dipakai
       // dashboard untuk panel skor (satu sumber angka dari game.js).
       credit: creditInfo(c.credit_score),
       military,
@@ -672,11 +714,14 @@ export function registerCore(app) {
       const streakGold = claimStreakGold(streak);
       const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ?, claim_streak = ? WHERE id = ? AND last_claim_date <> ?', [streakGold + bonus, DAILY_CLAIM.usd, today, streak, req.citizen.id, today]);
       if (!upd.changes) throw Object.assign(new Error('Pasokan hari ini sudah diambil. Kembali besok.'), { status: 400 });
-      return { row, bonus, streak, streakGold };
+      // v7.0.1 (Dirjen Pajak): hadiah pasokan kena pajak penghasilan
+      // (emas + Rupiah) — dipotong dari hadiahnya sendiri, masuk kas negara.
+      const tax = await applyIncomeTax(t, row, { usd: DAILY_CLAIM.usd, gold: streakGold + bonus }, 'Pajak pasokan harian');
+      return { row, bonus, streak, streakGold, tax };
     });
-    await addXp(locked.row, DAILY_CLAIM.xp);
+    const xpRes = await addXp(locked.row, DAILY_CLAIM.xp);
     await chronicleDone(locked.row, 'claim');
-    res.json({ ok: true, reward: { gold: locked.streakGold + locked.bonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0, claimStreak: locked.streak, streakDay: Math.min(7, locked.streak) });
+    res.json({ ok: true, reward: { gold: locked.streakGold + locked.bonus - locked.tax.goldTax, usd: DAILY_CLAIM.usd - locked.tax.usdTax, xp: xpRes.granted }, tax: locked.tax, budgetBonus: locked.bonus > 0, claimStreak: locked.streak, streakDay: Math.min(7, locked.streak) });
   }));
 
   // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
@@ -927,7 +972,7 @@ export function registerCore(app) {
         rp: Number(req.citizen.ambassador_rp || 0),
         clicksValid: Number(clicks?.v || 0),
         clicksInvalid: Number(clicks?.n || 0) - Number(clicks?.v || 0),
-        perClickRp: BA_CLICK_RP,
+        perClickRp: ambassadorClickRp(req.citizen),
         withdrawals: wds,
       };
     }
@@ -957,7 +1002,7 @@ export function registerCore(app) {
     const ip = (req.ip || 'unknown').slice(0, 45);
     const day = todayStr();
     await tx(async (t) => {
-      await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [owner.id]);
+      const ownerRow = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [owner.id]);
       const counted = await t.one(
         'SELECT COUNT(*) AS n FROM share_clicks WHERE owner_id = ? AND day = ? AND gold_given > 0',
         [owner.id, day]);
@@ -968,6 +1013,8 @@ export function registerCore(app) {
       const ins = await t.run(insertSql, [owner.id, ip, day, gold, Date.now()]);
       if (ins.changes && gold > 0) {
         await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [gold, owner.id]);
+        // v7.0.1 (Dirjen Pajak): komisi share kena pajak penghasilan (emas).
+        await applyIncomeTax(t, ownerRow, { gold }, 'Pajak komisi share');
       }
       // Brand Ambassador (v6.0.28): bila pemilik link adalah ambassador
       // aktif, catat kunjungan ini ke ambassador_clicks (valid ATAU tidak —
@@ -977,7 +1024,7 @@ export function registerCore(app) {
       // rate-limit (≥10 klik/IP/jam kalender) → terlalu-cepat (< 5 detik
       // sejak klik sebelumnya dari IP yang sama) → duplikat-hari-ini
       // (sudah ada 1 klik VALID dari IP ini hari ini).
-      const amb = await t.one('SELECT u.is_brand_ambassador FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [owner.id]);
+      const amb = await t.one('SELECT c.ambassador_click_rp, u.is_brand_ambassador FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [owner.id]);
       if (amb?.is_brand_ambassador) {
         const ua = String(req.headers['user-agent'] || '');
         const ipHash = crypto.createHash('sha256').update(ip).digest('hex');
@@ -999,7 +1046,7 @@ export function registerCore(app) {
         }
         const valid = invalidReason ? 0 : 1;
         await t.run('INSERT INTO ambassador_clicks (citizen_id, ip_hash, day, valid, reason, created_at) VALUES (?,?,?,?,?,?)', [owner.id, ipHash, day, valid, invalidReason, now]);
-        if (valid) await t.run('UPDATE citizens SET ambassador_rp = ambassador_rp + ? WHERE id = ?', [BA_CLICK_RP, owner.id]);
+        if (valid) await t.run('UPDATE citizens SET ambassador_rp = ambassador_rp + ? WHERE id = ?', [ambassadorClickRp(amb), owner.id]);
       }
     });
     return res.redirect('/');
@@ -1108,7 +1155,7 @@ export function registerCore(app) {
   // inventaris + energi naik, tidak melebihi cap.
   app.post('/api/shop/energy-drink', authRequired, citizenRequired, r(async (req, res) => {
     const rawQty = Number((req.body || {}).qty);
-    if (!Number.isInteger(rawQty) || rawQty < 1 || rawQty > 100) return res.status(400).json({ error: 'Jumlah 1–100 kaleng.' });
+    if (!Number.isInteger(rawQty) || rawQty < 1) return res.status(400).json({ error: 'Jumlah minimal 1 kaleng.' });
     const qty = rawQty;
     const cost = Math.round(ENERGY_DRINK_PRICE_GOLD * qty * 100) / 100;
     const drink = await one('SELECT id FROM commodities WHERE name = ?', [ENERGY_DRINK_NAME]);
@@ -1182,33 +1229,52 @@ export function registerCore(app) {
     const worldDay = await getWorldDay();
     const todays = dailyMissionsFor(worldDay);
     const claimed = await missionClaimedKeys(null, c.id);
-    res.json({
-      worldDay,
-      missions: await Promise.all(todays.map(async (d) => ({
+    const rotating = await Promise.all(todays.map(async (d) => ({
+      ...d,
+      progress: await missionProgressFor(null, c, d.key),
+      claimed: claimed.includes(d.key),
+    })));
+    // Misi harian wajib chat (v7.0.8): tampil SETIAP hari di luar rotasi.
+    // Progres dari chat_room_counts hari WIB ini; klaim day-scoped.
+    const day = wibDateStr();
+    const fixed = await Promise.all(FIXED_DAILY_MISSIONS.map(async (d) => {
+      const room = d.key === 'chat_global' ? 'global' : 'indonesia';
+      return {
         ...d,
-        progress: await missionProgressFor(null, c, d.key),
-        claimed: claimed.includes(d.key),
-      }))),
-    });
+        progress: await roomCountFor(null, c.user_id, room, day),
+        claimed: claimed.includes(fixedMissionClaimKey(d.key, day)),
+      };
+    }));
+    res.json({ worldDay, missions: [...rotating, ...fixed] });
   }));
 
   app.post('/api/missions/claim', authRequired, citizenRequired, r(async (req, res) => {
     const { key } = req.body || {};
-    const d = DAILY_MISSIONS.find((x) => x.key === key);
+    const fixed = FIXED_DAILY_MISSIONS.find((x) => x.key === key);
+    const d = fixed || DAILY_MISSIONS.find((x) => x.key === key);
     if (!d) return res.status(400).json({ error: 'Misi tidak dikenal.' });
-    const todays = dailyMissionsFor(await getWorldDay());
-    if (!todays.some((x) => x.key === key)) return res.status(400).json({ error: 'Misi ini bukan misi hari ini.' });
+    if (!fixed) {
+      const todays = dailyMissionsFor(await getWorldDay());
+      if (!todays.some((x) => x.key === key)) return res.status(400).json({ error: 'Misi ini bukan misi hari ini.' });
+    }
     // Atomik: kunci baris warga, baca progres segar, klaim sekali saja.
-    await tx(async (t) => {
+    const claimTax = await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
-      const progress = await missionProgressFor(t, c, key);
+      const progress = fixed
+        ? await roomCountFor(t, c.user_id, fixed.key === 'chat_global' ? 'global' : 'indonesia')
+        : await missionProgressFor(t, c, key);
       if (progress < d.target) throw Object.assign(new Error('Misi belum selesai.'), { status: 400 });
+      // Kunci klaim misi tetap day-scoped (hari WIB) supaya hapusan
+      // mission_claims oleh tick tidak memungkinkan klaim ganda.
+      const claimKey = fixed ? fixedMissionClaimKey(key) : key;
       const claimed = await missionClaimedKeys(t, c.id);
-      if (claimed.includes(key)) throw Object.assign(new Error('Hadiah misi ini sudah diklaim.'), { status: 400 });
-      await insertMissionClaim(t, c.id, key);
+      if (claimed.includes(claimKey)) throw Object.assign(new Error('Hadiah misi ini sudah diklaim.'), { status: 400 });
+      await insertMissionClaim(t, c.id, claimKey);
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [d.reward, c.id]);
+      // v7.0.1 (Dirjen Pajak): hadiah misi kena pajak penghasilan (emas).
+      return applyIncomeTax(t, c, { gold: d.reward }, 'Pajak hadiah misi harian');
     });
-    res.json({ ok: true, reward: d.reward });
+    res.json({ ok: true, reward: d.reward - claimTax.goldTax, tax: claimTax.goldTax });
   }));
 
   // ---------- KRONIK ----------
@@ -1232,7 +1298,7 @@ export function registerCore(app) {
     const ch = CHRONICLE.find((x) => x.chapter === Number(chapter));
     if (!ch) return res.status(400).json({ error: 'Babak tidak dikenal.' });
     // Atomik: kunci baris warga, baca done/claimed segar, klaim sekali saja.
-    await tx(async (t) => {
+    const chronicleTax = await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
       const done = await chronicleDoneKeys(t, c.id);
       const claimed = await chronicleClaimedChapters(t, c.id);
@@ -1240,8 +1306,10 @@ export function registerCore(app) {
       if (claimed.includes(ch.chapter)) throw Object.assign(new Error('Hadiah babak ini sudah diklaim.'), { status: 400 });
       await insertChronicleClaim(t, c.id, ch.chapter);
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [ch.reward, c.id]);
+      // v7.0.1 (Dirjen Pajak): hadiah Kronik kena pajak penghasilan (emas).
+      return applyIncomeTax(t, c, { gold: ch.reward }, 'Pajak hadiah Kronik');
     });
-    res.json({ ok: true, reward: ch.reward });
+    res.json({ ok: true, reward: ch.reward - chronicleTax.goldTax, tax: chronicleTax.goldTax });
   }));
 
   // Kunjungan halaman (v2.5.0 'map', v5.7.3 'market'): menandai tugas
@@ -1373,20 +1441,21 @@ export function registerCore(app) {
   // ---------- SENSUS DUNIA (peringkat publik) ----------
   // v6.0.27: akun ADMIN (users.is_admin = 1) DIKECUALIKAN dari semua daftar
   // peringkat — filter di server (SQL), bukan disembunyikan di client.
-  // Agen CS (is_cs_agent) tetap tampil normal seperti pemain biasa.
+  // v7.0.7: akun CUSTOMER SERVICE (users.is_cs_agent = 1) juga
+  // dikecualikan — pola filter yang sama persis seperti admin.
   app.get('/api/census', authRequired, citizenRequired, r(async (req, res) => {
     const top = async (q, limit = 5) => sql(q, [limit]);
-    const richest = await top(`SELECT u.username, c.title, c.gold, c.usd, c.level FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 ORDER BY c.gold + c.usd / 18300 DESC LIMIT ?`);
-    const strongest = await top(`SELECT u.username, c.title, c.attr_str, c.level, c.total_damage FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 ORDER BY c.attr_str DESC, c.total_damage DESC LIMIT ?`);
-    const press = await top(`SELECT u.username, c.title, COALESCE(SUM(a.views),0) AS views, COUNT(a.id) AS articles FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN articles a ON a.author_id = c.id WHERE u.is_banned = 0 AND u.is_admin = 0 GROUP BY c.id, u.username, c.title HAVING COUNT(a.id) > 0 ORDER BY views DESC LIMIT ?`);
+    const richest = await top(`SELECT u.username, c.title, c.gold, c.usd, c.level FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.gold + c.usd / 18300 DESC LIMIT ?`);
+    const strongest = await top(`SELECT u.username, c.title, c.attr_str, c.level, c.total_damage FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.attr_str DESC, c.total_damage DESC LIMIT ?`);
+    const press = await top(`SELECT u.username, c.title, COALESCE(SUM(a.views),0) AS views, COUNT(a.id) AS articles FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN articles a ON a.author_id = c.id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 GROUP BY c.id, u.username, c.title HAVING COUNT(a.id) > 0 ORDER BY views DESC LIMIT ?`);
     // "Paling banyak begadang": pesan chat jam 00:00–04:59 (waktu server).
     // Jam dihitung per dialek: SQLite strftime vs Postgres EXTRACT.
     const nightHour = isPg
       ? `EXTRACT(HOUR FROM to_timestamp(cm.created_at / 1000)) < 5`
       : `CAST(strftime('%H', datetime(cm.created_at / 1000, 'unixepoch')) AS INTEGER) < 5`;
-    const nightOwls = await top(`SELECT u.username, c.title, COUNT(*) AS n FROM chat_messages cm JOIN citizens c ON c.id = cm.citizen_id JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND ${nightHour} GROUP BY u.username, c.title ORDER BY n DESC LIMIT ?`);
-    const workers = await top(`SELECT u.username, c.title, c.shifts FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 ORDER BY c.shifts DESC LIMIT ?`);
-    const traders = await top(`SELECT u.username, c.title, c.trades_completed FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 ORDER BY c.trades_completed DESC LIMIT ?`);
+    const nightOwls = await top(`SELECT u.username, c.title, COUNT(*) AS n FROM chat_messages cm JOIN citizens c ON c.id = cm.citizen_id JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 AND ${nightHour} GROUP BY u.username, c.title ORDER BY n DESC LIMIT ?`);
+    const workers = await top(`SELECT u.username, c.title, c.shifts FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.shifts DESC LIMIT ?`);
+    const traders = await top(`SELECT u.username, c.title, c.trades_completed FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.trades_completed DESC LIMIT ?`);
     res.json({ richest, strongest, press, nightOwls, workers, traders });
   }));
 
@@ -1652,7 +1721,7 @@ export function registerCore(app) {
     res.json({ jobs, stats, adminPayMult, worldEvent });
   }));
 
-  app.post('/api/jobs/apply', authRequired, citizenRequired, r(async (req, res) => {
+  app.post('/api/jobs/apply', authRequired, citizenRequired, requireNotJailed, r(async (req, res) => {
     const { job_id } = req.body || {};
     const wasAutoWork = (req.citizen.auto_work_until || 0) > Date.now();
     const oldJobId = req.citizen.job_id;
@@ -1770,16 +1839,20 @@ export function registerCore(app) {
       // dengan jam ganda ×2 bila bersamaan).
       const festivalXp = worldEvent.key === 'festival';
       if (festivalXp) xpGained = Math.round(xpGained * 1.5);
-      await addXp(c, xpGained);
+      // Boost level 1–9 (v7.0.13): addXp menggandakan bila level saat ini
+      // < 10; pakai jumlah yang BENAR-BENAR diberikan untuk respons.
+      const lowLevelXp = c.level < 10;
+      const xpRes = await addXp(c, xpGained);
+      xpGained = xpRes.granted;
       if (spent.full) await chronicleDone(c, 'shift');
       // Misi harian v6.0.0 (Squad D): tiap giliran kerja yang berhasil
       // (penuh atau sebagian) +1 progres misi 'shift'.
       await bumpMissionValue(null, c.id, 'shift');
-      return { xpGained, doubleXp: isDoubleXpHour(), festivalXp };
+      return { xpGained, doubleXp: isDoubleXpHour(), festivalXp, lowLevelXp };
     }
     // Akhiran catatan XP: jam ganda dan/atau festival (keduanya bisa aktif
     // bersamaan — jam ganda 00:00–01:00 WIB di minggu festival).
-    const xpNoteSuffix = (xp) => `${xp.doubleXp ? ' 🌙 Jam ganda: XP ×2!' : ''}${xp.festivalXp ? ' 🎉 Festival Rakyat: XP ×1,5!' : ''}`;
+    const xpNoteSuffix = (xp) => `${xp.doubleXp ? ' 🌙 Jam ganda: XP ×2!' : ''}${xp.festivalXp ? ' 🎉 Festival Rakyat: XP ×1,5!' : ''}${xp.lowLevelXp ? ' ⚡ Level 1–9: XP ×2!' : ''}`;
     const shiftPrefix = (spent) => spent.full ? '' : `Shift ${spent.used} energi (${Math.round(spent.fraction * 100)}%): `;
     const bonusNote = (bonus) => {
       if (!bonus) return '';
@@ -1788,10 +1861,11 @@ export function registerCore(app) {
       return '';
     };
     // Bonus shift karyawan (v2.4.0): tiap shift di perusahaan milik warga
-    // menambah produk perusahaan ke inventaris PEMILIK — ~1/10 produksi
-    // harian per shift penuh, terakumulasi dalam persepuluh unit (kolom
-    // companies.bonus_credit) supaya produk bernilai tinggi (Drone, 3/hari)
-    // tetap adil. Atomik dengan shift: dipanggil di dalam tx yang sama.
+    // menambah produk perusahaan ke inventaris PEMILIK — 2,5× produksi
+    // harian per shift penuh (v6.0.42: 1 energi = 0,5 barang), terakumulasi
+    // dalam persepuluh unit (kolom companies.bonus_credit) supaya produk
+    // bernilai pecahan (Drone 7,5/shift, Tambang T3 17,5/shift) tetap adil.
+    // Atomik dengan shift: dipanggil di dalam tx yang sama.
     // Factory tingkat 1 butuh 2× Besi Mentah per unit (seperti produksi
     // harian); resep naik × tingkat perusahaan (v6.0.24). Bila
     // bahan kurang, bonus tertahan sebagai kredit + pemilik diberi tahu
@@ -1845,7 +1919,11 @@ export function registerCore(app) {
       // 20÷tingkat; barang jadi tetap).
       const daily = companyDailyOutput(co.type, level);
       if (daily <= 0) return null;
-      const added = Math.round(daily * spent.fraction);
+      // v6.0.42 (perintah pemilik 29 Nov 2026): 1 energi = 0,5 barang —
+      // shift penuh = 2,5× hasil harian. `added` dihitung dalam PERSEPULUH
+      // unit (×10): Tambang T1 = 20 × 2,5 × 10 = 500 persepuluh = 50 unit
+      // per shift penuh (dulu 20 persepuluh = 2 unit — keluhan Vincent).
+      const added = Math.round(daily * SHIFT_BONUS_DAILY_MULT * 10 * spent.fraction);
       const total = (co.bonus_credit || 0) + added;
       let units = Math.floor(total / 10);
       let credit = total - units * 10;
@@ -1922,12 +2000,36 @@ export function registerCore(app) {
         // Rp0" padahal ia sudah bekerja berkali-kali (kasus RudraSyailendra).
         const usdValue = Math.round(qty * com.ref_usd * 100) / 100;
         if (usdValue > 0) await t.run('UPDATE citizens SET total_goods_usd = total_goods_usd + ? WHERE id = ?', [usdValue, c.id]);
-        return { ...s, qty, usdValue };
+        // v7.0.1 (Dirjen Pajak): upah natura KENA pajak penghasilan senilai
+        // Rupiah-nya — dipotong dari saldo Rupiah pekerja (tidak pernah
+        // negatif, lihat applyIncomeTax), masuk kas negara.
+        const tax = await applyIncomeTax(t, c, { usd: usdValue }, `Pajak penghasilan upah ${job.resource}`);
+        return { ...s, qty, usdValue, taxUsd: tax.usdTax };
       });
       const usdValue = spent.usdValue;
-      const note = `${shiftPrefix(spent)}Dibayar ${spent.qty}× ${job.resource} (setara ~${fmtRp(usdValue)}).`;
+      const note = `${shiftPrefix(spent)}Dibayar ${spent.qty}× ${job.resource} (setara ~${fmtRp(usdValue)}).${spent.taxUsd ? ` Pajak ${fmtRp(spent.taxUsd)} masuk kas negara.` : ''}`;
       const xp = await rewardShift(spent);
-      return { ok: true, gross: usdValue, net: 0, tax: 0, goods: `${spent.qty}× ${job.resource}`, goodsQty: spent.qty, goodsName: job.resource, note: note + xpNoteSuffix(xp), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100), companyShortage: false };
+      return { ok: true, gross: usdValue, net: 0, tax: spent.taxUsd || 0, goods: `${spent.qty}× ${job.resource}`, goodsQty: spent.qty, goodsName: job.resource, note: note + xpNoteSuffix(xp), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, lowLevelXp: xp.lowLevelXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100), companyShortage: false };
+    }
+    if (job.salary_type === 'state') {
+      // Lowongan NEGARA (v7.0.1): Polisi / Agen KPK / Petugas Pajak.
+      // Gaji dibayar NEGARA (sistem) — seperti upah ADMIN yang dicetak
+      // sistem — bukan pemilik perusahaan (company_id NULL, jadi cabang
+      // 'fixed' yang menuntut perusahaan tidak berlaku). Pajak penghasilan
+      // dipotong dari gaji kotor dan masuk kas negara pekerja (bila
+      // bernegara — tanpa negara pajaknya 0% seperti semula).
+      const spent = await tx(async (t) => {
+        const s = await spendEnergy(t);
+        const { gross, net } = shiftSalary(job.salary, s.eco, s.fatigue, taxRate);
+        const scaledGross = Math.round(gross * s.fraction * 100) / 100;
+        const scaledNet = Math.round(net * s.fraction * 100) / 100;
+        const scaledTax = Math.round(scaledGross * taxRate * 100) / 100;
+        if (scaledTax > 0) await recordTreasury(t, 'usd', scaledTax, `Pajak penghasilan shift ${c.username} (penegak hukum)`, myCountry?.id, 'pajak_gaji');
+        await t.run('UPDATE citizens SET usd = usd + ?, total_salary = total_salary + ? WHERE id = ?', [scaledNet, scaledNet, c.id]);
+        return { ...s, gross: scaledGross, net: scaledNet, tax: scaledTax };
+      });
+      const xp = await rewardShift(spent);
+      return { ok: true, gross: spent.gross, net: spent.net, tax: spent.tax, goods: '', goodsQty: 0, goodsName: '', note: `${shiftPrefix(spent)}Gaji negara ${fmtRp(spent.net)} (pajak ${fmtRp(spent.tax)} masuk kas negara).` + xpNoteSuffix(xp), companyBonus: null, companyShortage: false, xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, lowLevelXp: xp.lowLevelXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
     }
     if (job.salary_type === 'share') {
       // Bagi hasil (v5.0.0): 80–98% nilai gaji dibayar dalam bentuk barang
@@ -1976,12 +2078,16 @@ export function registerCore(app) {
         // — nilainya dicatat ke total_goods_usd, bukan total_salary.
         const goodsUsd = Math.round(units * refUsd * 100) / 100;
         if (goodsUsd > 0) await t.run('UPDATE citizens SET total_goods_usd = total_goods_usd + ? WHERE id = ?', [goodsUsd, c.id]);
+        // v7.0.1 (Dirjen Pajak): bagi hasil dibayar BARANG — pajaknya
+        // senilai Rupiah barang itu, dipotong dari saldo Rupiah pekerja
+        // (tidak pernah negatif), masuk kas negara.
+        const tax = await applyIncomeTax(t, c, { usd: goodsUsd }, `Pajak penghasilan bagi hasil (${co.name})`);
         const bonus = await grantCompanyShiftBonus(t, job, s, c);
-        return { ...s, gross, units, cost, bonus, ownJob: co.owner_id === c.id };
+        return { ...s, gross, units, cost, bonus, ownJob: co.owner_id === c.id, taxUsd: tax.usdTax };
       });
-      goodsNote = `${shiftPrefix(spent)}Dibayar ${spent.units}× ${resourceLabel} (bagi hasil ${pct}%).${spent.ownJob ? ' Kerja di perusahaan sendiri — nilai barang tidak dipotong.' : ' Nilai barang dibayar dari uang pemilik perusahaan.'}${bonusNote(spent.bonus)}`;
+      goodsNote = `${shiftPrefix(spent)}Dibayar ${spent.units}× ${resourceLabel} (bagi hasil ${pct}%).${spent.ownJob ? ' Kerja di perusahaan sendiri — nilai barang tidak dipotong.' : ' Nilai barang dibayar dari uang pemilik perusahaan.'}${spent.taxUsd ? ` Pajak ${fmtRp(spent.taxUsd)} masuk kas negara.` : ''}${bonusNote(spent.bonus)}`;
       const xp = await rewardShift(spent);
-      return { ok: true, gross: spent.gross, net: 0, tax: 0, goods: `${spent.units}× ${resourceLabel}`, goodsQty: spent.units, goodsName: resourceLabel, note: goodsNote + xpNoteSuffix(xp), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
+      return { ok: true, gross: spent.gross, net: 0, tax: spent.taxUsd || 0, goods: `${spent.units}× ${resourceLabel}`, goodsQty: spent.units, goodsName: resourceLabel, note: goodsNote + xpNoteSuffix(xp), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, lowLevelXp: xp.lowLevelXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
     }
     const spent = await tx(async (t) => {
       const s = await spendEnergy(t);
@@ -2020,7 +2126,7 @@ export function registerCore(app) {
     });
     const xp = await rewardShift(spent);
     const baseNote = `${spent.full ? '' : `Shift ${spent.used} energi (${Math.round(spent.fraction * 100)}%).`}${spent.ownJob ? ' Kerja di perusahaan sendiri — gaji tidak ditransfer.' : ` Gaji dibayar dari uang pemilik perusahaan (${fmtRp(spent.net)}).`}${bonusNote(spent.bonus)}`.trim();
-    return { ok: true, gross: spent.gross, net: spent.net, tax: spent.tax, goods: '', goodsQty: 0, goodsName: '', note: (baseNote + xpNoteSuffix(xp)).trim(), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
+    return { ok: true, gross: spent.gross, net: spent.net, tax: spent.tax, goods: '', goodsQty: 0, goodsName: '', note: (baseNote + xpNoteSuffix(xp)).trim(), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, lowLevelXp: xp.lowLevelXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
   }
 
   // Kerja otomatis memakai performShift yang sama — daftarkan di sini
@@ -2075,7 +2181,7 @@ export function registerCore(app) {
   // energyPct mengikuti arti LAMA (fraksi satu shift penuh 100 energi,
   // dirata-rata per shift) supaya klien/tes lama tidak berubah arti:
   // 50 energi 1 shift → 50; 140 energi 2 shift → 70.
-  app.post('/api/jobs/shift', authRequired, citizenRequired, r(async (req, res) => {
+  app.post('/api/jobs/shift', authRequired, citizenRequired, requireNotJailed, r(async (req, res) => {
     const results = [];
     let stoppedBy = '';
     for (let i = 0; i < SHIFT_MAX_PER_CALL; i++) {
@@ -2121,6 +2227,7 @@ export function registerCore(app) {
       xpGained: total('xpGained'),
       doubleXp: results.some((r) => r.doubleXp),
       festivalXp: results.some((r) => r.festivalXp),
+      lowLevelXp: results.some((r) => r.lowLevelXp),
     });
   }));
 
@@ -2474,6 +2581,49 @@ export function registerCore(app) {
     res.json({ ok: true });
   }));
 
+  // Hapus perusahaan (v7.0.4, saran LIO — "hapus perusahaan", dibalas
+  // DIBACA 29 Nov, disetujui bos 30 Nov): HANYA pemilik. Sebelum ini TIDAK
+  // ADA cara menutup perusahaan sama sekali (jawaban CS "close + dirikan
+  // baru" tidak bisa dilakukan — tidak ada tombol/endpoin tutup).
+  // Atomik dalam satu tx: (1) stok bahan perusahaan DIKEMBALIKAN ke
+  // inventaris pemilik (bahan itu milik pemilik — diisi dari inventarisnya
+  // lewat ISI BAHAN); (2) karyawan (citizens.job_id -> lowongan perusahaan
+  // ini) dilepas bersih — job_id = NULL + kerja otomatis dimatikan — dan
+  // diberi notifikasi SISTEM; (3) lowongan + stok dihapus; (4) perusahaan
+  // dihapus. Biaya pendirian TIDAK dikembalikan. Setelah dihapus, pemilik
+  // bebas mendirikan perusahaan baru seperti biasa.
+  app.post('/api/companies/:id/delete', authRequired, citizenRequired, r(async (req, res) => {
+    const co = await one('SELECT * FROM companies WHERE id = ?', [req.params.id]);
+    if (!co) return res.status(404).json({ error: 'Perusahaan tidak ditemukan.' });
+    if (co.owner_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya pemilik yang bisa menghapus perusahaan ini.' });
+    const result = await tx(async (t) => {
+      const locked = await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [co.id]);
+      if (!locked) throw Object.assign(new Error('Perusahaan tidak ditemukan.'), { status: 404 });
+      // (1) Kembalikan stok bahan ke inventaris pemilik.
+      const stock = await t.sql('SELECT * FROM company_stock WHERE company_id = ? AND qty > 0', [co.id]);
+      const returned = [];
+      for (const s of stock) {
+        await addItem(co.owner_id, s.commodity_id, Number(s.tier) || 1, Number(s.qty), t);
+        const com = await t.one('SELECT name FROM commodities WHERE id = ?', [s.commodity_id]);
+        returned.push({ commodity: com?.name || '?', tier: Number(s.tier) || 1, qty: Number(s.qty) });
+      }
+      // (2) Lepas karyawan bersih-bersih + beri tahu mereka (kecuali pemilik
+      // sendiri — dia yang menghapus, dia dapat respons sukses).
+      const employees = await t.sql('SELECT DISTINCT c.id FROM citizens c JOIN jobs j ON j.id = c.job_id WHERE j.company_id = ?', [co.id]);
+      for (const e of employees) {
+        await t.run('UPDATE citizens SET job_id = NULL, auto_work_until = 0, auto_work_started_at = 0, auto_work_paused = 0 WHERE id = ?', [e.id]);
+        if (e.id !== co.owner_id) await notify(e.id, 'SISTEM', 'Perusahaan tempatmu bekerja ditutup', `Pemilik menutup perusahaan "${co.name}". Kamu tidak lagi bekerja di sana — lamar pekerjaan lain di Kantor Ketenagakerjaan.`, t);
+      }
+      // (3) Hapus lowongan + stok, (4) hapus perusahaan. Urutan penting:
+      // job_id karyawan sudah NULL dulu, jadi tidak ada yang menggantung.
+      await t.run('DELETE FROM jobs WHERE company_id = ?', [co.id]);
+      await t.run('DELETE FROM company_stock WHERE company_id = ?', [co.id]);
+      await t.run('DELETE FROM companies WHERE id = ?', [co.id]);
+      return { employees: employees.length, returned };
+    });
+    res.json({ ok: true, deleted: co.name, employees: result.employees, returnedStock: result.returned });
+  }));
+
   // ---------- PASAR ----------
   app.get('/api/market', authRequired, citizenRequired, r(async (req, res) => {
     const scope = req.query.scope === 'global' ? 'global' : 'local';
@@ -2562,7 +2712,7 @@ export function registerCore(app) {
     });
   }));
 
-  app.post('/api/market/buy', authRequired, citizenRequired, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
+  app.post('/api/market/buy', authRequired, citizenRequired, requireNotJailed, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
     const { offer_id, qty } = req.body || {};
     const q = Math.max(1, Math.floor(Number(qty) || 1));
     // Atomik: kunci baris penawaran + kedua warga (urut id menaik agar tidak
@@ -2644,7 +2794,7 @@ export function registerCore(app) {
     res.json({ ok: true, ...result });
   }));
 
-  app.post('/api/market/sell', authRequired, citizenRequired, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
+  app.post('/api/market/sell', authRequired, citizenRequired, requireNotJailed, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
     const { scope, commodity_id, tier, qty, price } = req.body || {};
     const q = Math.floor(Number(qty) || 0);
     const p = Number(price);
@@ -2652,8 +2802,8 @@ export function registerCore(app) {
     if (!p || p <= 0) return res.status(400).json({ error: 'Harga harus lebih dari 0.' });
     const t = Math.max(1, Math.min(5, Number(tier) || 1));
     // Tahap 4: harga di luar batas wajar ditolak + dicatat di market_flags.
-    const bad = await enforcePriceBand(commodity_id, t, p, req.citizen.id);
-    if (bad) return res.status(400).json({ error: `Harga di luar batas wajar (median 14 hari ${bad.median.toFixed(2)} — batas ${bad.lo.toFixed(2)}–${bad.hi.toFixed(2)}).` });
+    const bad = await enforcePriceBand(commodity_id, t, p, req.citizen.id, scope);
+    if (bad) return res.status(400).json({ error: priceBandError(bad, scope) });
     // Atomik: kunci baris warga, ambil barang di dalam tx, lalu pasang
     // penawaran — dua jual paralel tidak bisa mengambil stok yang sama.
     const offerId = await tx(async (tx) => {
@@ -2700,8 +2850,8 @@ export function registerCore(app) {
     if (newPrice !== null) {
       const offer0 = await one('SELECT * FROM market_offers WHERE id = ? AND seller_id = ?', [offerId, req.citizen.id]);
       if (!offer0) return res.status(404).json({ error: 'Penawaran tidak ditemukan.' });
-      const bad = await enforcePriceBand(offer0.commodity_id, offer0.tier, newPrice, req.citizen.id);
-      if (bad) return res.status(400).json({ error: `Harga di luar batas wajar (median 14 hari ${bad.median.toFixed(2)} — batas ${bad.lo.toFixed(2)}–${bad.hi.toFixed(2)}).` });
+      const bad = await enforcePriceBand(offer0.commodity_id, offer0.tier, newPrice, req.citizen.id, offer0.scope);
+      if (bad) return res.status(400).json({ error: priceBandError(bad, offer0.scope) });
     }
     const updated = await tx(async (t) => {
       const offer = await t.one(forUpdate('SELECT * FROM market_offers WHERE id = ? AND seller_id = ?'), [offerId, req.citizen.id]);
@@ -2728,7 +2878,7 @@ export function registerCore(app) {
   // transaksi atomik. Tanpa mesin pencocokan otomatis — penjual memilih
   // order yang mau dipenuhi. Semua langkah atomik (pola Tahap 2:
   // FOR UPDATE + UPDATE bersyarat + cek changes).
-  app.post('/api/market/buy-order', authRequired, citizenRequired, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
+  app.post('/api/market/buy-order', authRequired, citizenRequired, requireNotJailed, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
     const { scope, commodity_id, tier, qty, price } = req.body || {};
     const q = Math.floor(Number(qty) || 0);
     const p = Number(price);
@@ -2736,8 +2886,8 @@ export function registerCore(app) {
     if (!p || p <= 0) return res.status(400).json({ error: 'Harga harus lebih dari 0.' });
     const t = Math.max(1, Math.min(5, Number(tier) || 1));
     const sc = scope === 'global' ? 'global' : 'local';
-    const bad = await enforcePriceBand(commodity_id, t, p, req.citizen.id);
-    if (bad) return res.status(400).json({ error: `Harga di luar batas wajar (median 14 hari ${bad.median.toFixed(2)} — batas ${bad.lo.toFixed(2)}–${bad.hi.toFixed(2)}).` });
+    const bad = await enforcePriceBand(commodity_id, t, p, req.citizen.id, sc);
+    if (bad) return res.status(400).json({ error: priceBandError(bad, sc) });
     // Order hanya mencatat — saldo pembeli TIDAK dipotong di sini.
     const o = await tx(async (tx) => tx.run(
       'INSERT INTO market_buy_orders (buyer_id, scope, commodity_id, tier, qty, qty_filled, price, created_at) VALUES (?,?,?,?,?,0,?,?) RETURNING id',
@@ -2745,7 +2895,7 @@ export function registerCore(app) {
     res.json({ ok: true, orderId: o.id });
   }));
 
-  app.post('/api/market/sell-to-order', authRequired, citizenRequired, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
+  app.post('/api/market/sell-to-order', authRequired, citizenRequired, requireNotJailed, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
     const { order_id, qty } = req.body || {};
     const q = Math.max(1, Math.floor(Number(qty) || 1));
     const result = await tx(async (t) => {
@@ -2840,8 +2990,8 @@ export function registerCore(app) {
     if (newPrice !== null) {
       const order0 = await one('SELECT * FROM market_buy_orders WHERE id = ? AND buyer_id = ?', [orderId, req.citizen.id]);
       if (!order0) return res.status(404).json({ error: 'Order beli tidak ditemukan.' });
-      const bad = await enforcePriceBand(order0.commodity_id, order0.tier, newPrice, req.citizen.id);
-      if (bad) return res.status(400).json({ error: `Harga di luar batas wajar (median 14 hari ${bad.median.toFixed(2)} — batas ${bad.lo.toFixed(2)}–${bad.hi.toFixed(2)}).` });
+      const bad = await enforcePriceBand(order0.commodity_id, order0.tier, newPrice, req.citizen.id, order0.scope);
+      if (bad) return res.status(400).json({ error: priceBandError(bad, order0.scope) });
     }
     const updated = await tx(async (t) => {
       const order = await t.one(forUpdate('SELECT * FROM market_buy_orders WHERE id = ? AND buyer_id = ?'), [orderId, req.citizen.id]);
@@ -2994,7 +3144,7 @@ export function registerCore(app) {
     const wday = await getWorldDay();
     const worldEvent = worldEventFor(wday);
     const extra = worldEvent.key === 'badai' ? 5 : 0;
-    const regions = rows.map((r) => ({ ...r, coords: REGION_COORDS[r.name] || null, travelMinutes: r.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, r.name) + extra }));
+    const regions = rows.map((r) => ({ ...r, coords: REGION_COORDS[r.name] || null, island: regionIslandOf(r.name), travelMinutes: r.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, r.name) + extra }));
     res.json({ regions, mine: req.citizen.region_id, home: req.citizen.home_region_id, travelTickets: getTravelTickets({ one }, myCountry), worldEvent });
   }));
 
@@ -3033,11 +3183,12 @@ export function registerCore(app) {
     const wday = await getWorldDay();
     const worldEvent = worldEventFor(wday);
     const travelExtra = worldEvent.key === 'badai' ? 5 : 0;
-    res.json({ region: reg, war, mySupport: !!mySupport, mine: req.citizen.region_id === reg.id, home: req.citizen.home_region_id === reg.id, travelTickets: getTravelTickets({ one }, myCountry), travelMinutes: reg.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, reg.name) + travelExtra, taxIncome: Math.round(getIncomeTaxRate({ one }, regionCountry, wday) * 100 * 100) / 100, country: countrySummary(regionCountry), demographics: { total: Number(demo.total), pemula: Number(demo.pemula), aktif: Number(demo.aktif), veteran: Number(demo.veteran), avgLevel: Number(demo.avgLevel) }, regionPower, worldEvent });
+    res.json({ region: { ...reg, island: regionIslandOf(reg.name) }, war, mySupport: !!mySupport, mine: req.citizen.region_id === reg.id, home: req.citizen.home_region_id === reg.id, travelTickets: getTravelTickets({ one }, myCountry), travelMinutes: reg.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, reg.name) + travelExtra, taxIncome: Math.round(getIncomeTaxRate({ one }, regionCountry, wday) * 100 * 100) / 100, country: countrySummary(regionCountry), demographics: { total: Number(demo.total), pemula: Number(demo.pemula), aktif: Number(demo.aktif), veteran: Number(demo.veteran), avgLevel: Number(demo.avgLevel) }, regionPower, worldEvent });
   }));
 
-  app.post('/api/regions/travel', authRequired, citizenRequired, r(async (req, res) => {
-    const { region_id } = req.body || {};
+  app.post('/api/regions/travel', authRequired, citizenRequired, requireNotJailed, r(async (req, res) => {
+    const { region_id, mode } = req.body || {};
+    const travelMode = (mode === 'mobil' || mode === 'pesawat') ? mode : 'tiket';
     const c = req.citizen;
     const target = await one('SELECT * FROM regions WHERE id = ?', [region_id]);
     if (!target) return res.status(404).json({ error: 'Wilayah tidak ditemukan.' });
@@ -3048,35 +3199,59 @@ export function registerCore(app) {
     // malas oleh loadCitizen (settleTravel) saat data warga dibaca.
     // Biaya perjalanan dari UU negara PEMANGGIL yang berlaku (Tahap 5):
     // 1 atau 2 Tiket — TIDAK BERUBAH. Tanpa negara = 1 Tiket.
+    // v7.0.1 (Transportasi): mode 'mobil' = tanpa tiket, hanya Bensin
+    // (1 unit/5 menit, wajib punya mobil + SATU PULAU dengan tujuan);
+    // mode 'pesawat' = tanpa tiket, hanya Avtur (1 unit/5 menit, wajib
+    // punya pesawat — satu-satunya cara kendaraan keluar pulau).
     const ticketsNeeded = getTravelTickets({ one }, await getMyCountry({ one }, c));
     const from = await one('SELECT name FROM regions WHERE id = ?', [c.region_id]);
     // Event dunia (Tahap 6): Badai Besar -> perjalanan +5 menit.
     const wday = await getWorldDay();
     const minutes = travelMinutesFor(from?.name, target.name) + (worldEventFor(wday).key === 'badai' ? 5 : 0);
     const arrivesAt = Date.now() + minutes * 60 * 1000;
-    // Atomik: kunci baris warga, pakai tiket + catat perjalanan di dalam tx.
+    let fuelUsed = null;
+    if (travelMode === 'mobil') {
+      if (!Number(c.has_car || 0)) return res.status(400).json({ error: 'Kamu belum punya mobil. Beli dulu di Penegakan Hukum (500 emas).' });
+      if (regionIslandOf(from?.name) !== regionIslandOf(target.name)) {
+        return res.status(400).json({ error: `Mobil tidak bisa keluar pulau (${regionIslandOf(from?.name) || '?'} → ${regionIslandOf(target.name) || '?'}). Pakai pesawat atau tiket.` });
+      }
+      fuelUsed = { name: FUEL_BENSIN_NAME, qty: fuelUnitsForMinutes(minutes) };
+    }
+    if (travelMode === 'pesawat') {
+      if (!Number(c.has_plane || 0)) return res.status(400).json({ error: 'Kamu belum punya pesawat. Beli dulu di Penegakan Hukum (2000 emas).' });
+      fuelUsed = { name: FUEL_AVTUR_NAME, qty: fuelUnitsForMinutes(minutes) };
+    }
+    // Atomik: kunci baris warga, pakai tiket/bahan bakar + catat perjalanan di dalam tx.
     await tx(async (t) => {
       const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);
       if (locked.travel_to_region_id) throw Object.assign(new Error('Kamu sedang dalam perjalanan. Tunggu sampai tiba dulu.'), { status: 400 });
       if (locked.region_id === target.id) throw Object.assign(new Error('Kamu sudah berada di wilayah ini.'), { status: 400 });
-      // Tiket: pakai T1 dulu, lalu tingkat lebih tinggi — sebanyak yang
-      // dibutuhkan UU saat ini (1 atau 2).
-      const ticket = await t.one('SELECT id FROM commodities WHERE name = ?', ['Tiket']);
-      let used = 0;
-      for (let tier = 1; tier <= 5 && used < ticketsNeeded; tier++) {
-        let remaining = ticketsNeeded - used;
-        while (remaining > 0) {
-          if (await takeItem(locked.id, ticket.id, tier, 1, t)) { used++; remaining--; }
-          else break;
+      if (fuelUsed) {
+        // Kendaraan: bahan bakar diambil dari inventaris (tier 1).
+        const fuel = await t.one('SELECT id FROM commodities WHERE name = ?', [fuelUsed.name]);
+        if (!fuel || !await takeItem(locked.id, fuel.id, 1, fuelUsed.qty, t)) {
+          throw Object.assign(new Error(`Butuh ${fuelUsed.qty} unit ${fuelUsed.name} untuk perjalanan ini. Beli bahan bakar dulu.`), { status: 400 });
         }
+      } else {
+        // Tiket: pakai T1 dulu, lalu tingkat lebih tinggi — sebanyak yang
+        // dibutuhkan UU saat ini (1 atau 2).
+        const ticket = await t.one('SELECT id FROM commodities WHERE name = ?', ['Tiket']);
+        let used = 0;
+        for (let tier = 1; tier <= 5 && used < ticketsNeeded; tier++) {
+          let remaining = ticketsNeeded - used;
+          while (remaining > 0) {
+            if (await takeItem(locked.id, ticket.id, tier, 1, t)) { used++; remaining--; }
+            else break;
+          }
+        }
+        if (used < ticketsNeeded) throw Object.assign(new Error(`Butuh ${ticketsNeeded} Tiket untuk bepergian. Beli di pasar.`), { status: 400 });
       }
-      if (used < ticketsNeeded) throw Object.assign(new Error(`Butuh ${ticketsNeeded} Tiket untuk bepergian. Beli di pasar.`), { status: 400 });
       await t.run('UPDATE citizens SET travel_to_region_id = ?, travel_arrives_at = ? WHERE id = ?', [target.id, arrivesAt, locked.id]);
     });
     await chronicleDone(c, 'travel');
     // Misi harian v6.0.0 (Squad D): perjalanan dimulai +1 progres 'travel'.
     await bumpMissionValue(null, c.id, 'travel');
-    res.json({ ok: true, region: target.name, travelMinutes: minutes, arrivesAt, inTransit: true });
+    res.json({ ok: true, region: target.name, travelMinutes: minutes, arrivesAt, inTransit: true, mode: travelMode, fuelUsed });
   }));
 
   // ---------- PINDAH KEWARGANEGARAAN (27 Nov 2026) ----------
@@ -3376,11 +3551,12 @@ export function registerCore(app) {
     // "PEMIMPIN TIAP DAFTAR" mengikuti KEWARGANEGARAAN (home_region_id):
     // Level Tertinggi menampilkan wilayah asal + negara asal pemain.
     // v6.0.27: akun ADMIN dikecualikan dari semua daftar warga (topLevel,
-    // topOnline, inactive, full=level) — filter di SQL. Daftar wilayah /
-    // partai + angka dunia adalah agregat, bukan peringkat warga.
+    // topOnline, inactive, full=level) — filter di SQL. v7.0.7: akun
+    // CUSTOMER SERVICE (is_cs_agent) juga dikecualikan, pola yang sama.
+    // Daftar wilayah / partai + angka dunia adalah agregat, bukan peringkat warga.
     const topLevel = (await sql(`SELECT u.username, c.title, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
       FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 3`))
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 3`))
       // Status online per warga (v4.3.0, saran LIO): tiap baris membawa
       // flag online + label siap tampil, seperti /api/profile.
       .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
@@ -3400,12 +3576,12 @@ export function registerCore(app) {
     // Definisi ini dicatat di docs/ARSITEKTUR.md.
     const topOnline = (await sql(`SELECT u.username, c.title, c.level, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
       FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND c.last_seen_at > 0
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 AND c.last_seen_at > 0
       ORDER BY c.last_seen_at DESC LIMIT 10`))
       .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     const inactive = (await sql(`SELECT u.username, c.title, c.level, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
       FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND (c.last_seen_at = 0 OR c.last_seen_at <= ?)
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 AND (c.last_seen_at = 0 OR c.last_seen_at <= ?)
       ORDER BY c.last_seen_at ASC LIMIT 10`, [Date.now() - INACTIVE_AFTER_MS]))
       .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     // Kartu wilayahku (dashboard): skor kota, peringkat, infrastruktur,
@@ -3427,7 +3603,7 @@ export function registerCore(app) {
     if (full === 'level') {
       fullList = (await sql(`SELECT u.username, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
         FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-        LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 50`))
+        LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 50`))
         .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     } else if (full === 'regions') {
       fullList = await sql(`SELECT r.id, r.name, r.type, COUNT(c.id) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name

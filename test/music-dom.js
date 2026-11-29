@@ -40,9 +40,9 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-music-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
+const EXPECTED_VERSION = '7.0.14';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
@@ -144,7 +144,9 @@ async function main() {
   const i18nSrc = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check('Statis: ROUTES.music ada', /ROUTES\.music\s*=/.test(appSrc));
   // v6.0.38 (i18n): label NAV kini kunci kamus ('nav.music'), diterjemahkan t() → 'Musik' (id) / 'Music' (en).
-  check('Statis: NAV memuat Musik', appSrc.includes("['music', 'nav.music', '🎵']") && i18nSrc.includes("'nav.music': 'Musik'"));
+  // v7.0.1: ikon NAV kini kunci peta ICONS ('music'), bukan emoji 🎵 —
+  // drawer me-render navIcon('music') sebagai SVG inline.
+  check('Statis: NAV memuat Musik', appSrc.includes("['music', 'nav.music', 'music']") && i18nSrc.includes("'nav.music': 'Musik'"));
   check('Statis: PAGE_BG memuat music: night', /music:\s*'night'/.test(appSrc));
   check("Statis: batas lagu 15 MB (MUSIC_MAX_BYTES = 15 * 1024 * 1024)", appSrc.includes('const MUSIC_MAX_BYTES = 15 * 1024 * 1024'));
   check('Statis: TIDAK ADA endpoint /api/music (tanpa upload server)', !appSrc.includes('/api/music'));
@@ -176,7 +178,8 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domMusic@test.local', password: 'rahasia123', username: 'warga_music' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 6.0.37', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 7.0.3', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;
     const { document } = window;

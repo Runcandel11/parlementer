@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { ACHIEVEMENTS, ADMIN_JOB_SEATS, PARLIAMENT_OPENS_AT_DEFAULT, ELECTION_VOTE_MS } from './game.js';
+import { ACHIEVEMENTS, ADMIN_JOB_SEATS, PARLIAMENT_OPENS_AT_DEFAULT, ELECTION_VOTE_MS, LAW_JOBS, LAW_JOB_MIN_LEVEL, LAW_JOB_SEATS } from './game.js';
 
 // Email yang menjadi admin otomatis (satu-satunya admin; tidak ada endpoint
 // promosi admin). Dibandingkan case-insensitive (email selalu disimpan lowercase).
@@ -1062,7 +1062,7 @@ CREATE TABLE IF NOT EXISTS chat_read (
   last_read_at BIGINT NOT NULL DEFAULT 0,
   PRIMARY KEY (citizen_id, room)
 );
--- Leaderboard Chat harian (v6.0.43): hitungan pesan terhitung per pemain
+-- Leaderboard Chat harian (v7.0.14): hitungan pesan terhitung per pemain
 -- per hari (WIB). day_start = tanggal WIB (YYYY-MM-DD) hari itu.
 -- first_counted_at = waktu pesan terhitung PERTAMA hari itu (tie-break:
 -- jumlah sama → yang lebih dulu mencapai jumlah itu menang).
@@ -1077,7 +1077,7 @@ CREATE TABLE IF NOT EXISTS chat_day_counts (
   UNIQUE(user_id, day_start)
 );
 CREATE INDEX IF NOT EXISTS idx_chat_day_counts_day ON chat_day_counts(day_start, count DESC, first_counted_at ASC);
--- Hadiah leaderboard chat harian (v6.0.43): satu baris per peringkat yang
+-- Hadiah leaderboard chat harian (v7.0.14): satu baris per peringkat yang
 -- diberikan — penanda idempotensi pemberian hadiah (tick boleh jalan dua
 -- kali, grant tidak boleh dobel). UNIQUE ganda: satu peringkat hanya untuk
 -- satu pemain per hari, satu pemain hanya satu peringkat per hari.
@@ -1285,6 +1285,35 @@ CREATE TABLE IF NOT EXISTS password_resets (
   decided_by INTEGER NOT NULL DEFAULT 0,
   used_at BIGINT NOT NULL DEFAULT 0
 );
+-- Penegakan Hukum (v7.0.1): jejak korupsi + pengajuan penangkapan/penyitaan.
+-- corruption_acts: satu baris per aksi korupsi pejabat. detected = 1 bila
+-- ketahuan langsung (30%) atau terungkap lewat Audit Kas KPK; 0 = masih
+-- tersembunyi (hanya pelaku + KPK setelah audit yang melihatnya).
+-- law_requests: pengajuan penegakan (tangkap/sita) oleh Polisi/KPK/Petugas
+-- Pajak. status 'menunggu' sampai ADMIN memutuskan — TIDAK ADA penangkapan
+-- atau penyitaan otomatis. amount_usd hanya untuk sita (tangkap = NULL).
+CREATE TABLE IF NOT EXISTS corruption_acts (
+  id ${id},
+  official_id INTEGER NOT NULL REFERENCES citizens(id),
+  country_id INTEGER NOT NULL REFERENCES country(id),
+  amount_usd REAL NOT NULL CHECK (amount_usd > 0),
+  detected INTEGER NOT NULL DEFAULT 0 CHECK (detected IN (0, 1)),
+  created_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS law_requests (
+  id ${id},
+  kind TEXT NOT NULL CHECK (kind IN ('tangkap', 'sita')),
+  target_id INTEGER NOT NULL REFERENCES citizens(id),
+  requester_id INTEGER NOT NULL REFERENCES citizens(id),
+  country_id INTEGER NOT NULL REFERENCES country(id),
+  corruption_act_id INTEGER REFERENCES corruption_acts(id),
+  amount_usd REAL,
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'menunggu' CHECK (status IN ('menunggu', 'disetujui', 'ditolak')),
+  created_at BIGINT NOT NULL,
+  decided_at BIGINT NOT NULL DEFAULT 0,
+  decided_by INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS world (
   id INTEGER PRIMARY KEY,
   day INTEGER NOT NULL DEFAULT 1,
@@ -1371,6 +1400,10 @@ export const COMMODITIES = [
   { name: 'Elektronik', category: 'Komponen', usd: 18.00, gold: 0.63 },
   // Minuman Energi (v3.1.0, tiket #17 LIO): 0,10 emas/kaleng, +1 energi.
   { name: 'Minuman Energi', category: 'Perbekalan', usd: 1.83, gold: 0.10 },
+  // Bahan bakar kendaraan (v7.0.1): Bensin untuk mobil, Avtur untuk pesawat.
+  // Dibeli pakai Rupiah di toko bahan bakar (Rp3 / Rp8 per unit).
+  { name: 'Bensin', category: 'Perjalanan', usd: 3.00, gold: 0.02 },
+  { name: 'Avtur', category: 'Perjalanan', usd: 8.00, gold: 0.05 },
 ];
 
 // Lowongan resmi ADMIN — satu-satunya pekerjaan di awal permainan (modal awal).
@@ -1552,6 +1585,10 @@ export async function initDb() {
     await migrateRsRegenFrac(t);
     await migrateLeaderboards(t);
     await migrateModeBrutal(t);
+    await migrateLawEnforcement(t);
+    await migrateFreelanceApplications(t);
+    await migrateChatRoomCounts(t);
+    await migrateAmbassadorClickRp(t);
     await migrateChatLeaderboard(t);
 
     await seed(t);
@@ -1600,6 +1637,13 @@ async function runDataFixups() {
   // Lowongan ADMIN baru (perluasan 12 wilayah) juga masuk ke DB lama —
   // runDataFixups jalan tiap boot (jalur cepat), jadi tidak butuh migrasi.
   await ensureAdminJobs({ one, run });
+  // Lowongan penegak hukum (v7.0.1) + bahan bakar (DB lama dilengkapi di
+  // sini tiap boot — pola Minuman Energi di atas).
+  await ensureLawJobs({ one, run, sql });
+  for (const [name, cat, usd, gold] of [['Bensin', 'Perjalanan', 3.00, 0.02], ['Avtur', 'Perjalanan', 8.00, 0.05]]) {
+    const fuel = await one('SELECT id FROM commodities WHERE name = ?', [name]);
+    if (!fuel) await run('INSERT INTO commodities (name, category, ref_usd, ref_gold) VALUES (?,?,?,?)', [name, cat, usd, gold]);
+  }
   for (const j of ADMIN_JOBS) {
     await run(
       "UPDATE jobs SET salary_type = 'goods', resource = ?, pay_qty = ?, salary = ? WHERE is_admin = 1 AND title = ?",
@@ -1632,7 +1676,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'leaderboards'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -1649,7 +1693,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 50;
+const SCHEMA_VERSION = 54;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2796,6 +2840,24 @@ export async function migrateModeratorAmbassador(t) {
   return { ok: true };
 }
 
+// Komisi per klik per-ambassador (v7.0.11, skema 52 → 53): kolom
+// citizens.ambassador_click_rp — NULL = pakai tarif default global
+// (BA_CLICK_RP = Rp10); 0 = ambassador itu tidak dapat komisi.
+// Idempotent (pola addCol migrateModeratorAmbassador); tanpa backfill:
+// NULL sudah benar untuk semua ambassador lama.
+export async function migrateAmbassadorClickRp(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('citizens', 'ambassador_click_rp', 'INTEGER');
+  return { ok: true };
+}
+
 // RS Lapangan menaikkan regen +10% (v6.0.32, skema 46 → 47): pecahan
 // 0,2/menit disimpan sebagai bilangan bulat mili-energi di
 // citizens.energy_frac_milli (0–999) supaya terakumulasi sampai genap 1
@@ -2830,6 +2892,60 @@ export async function migrateLeaderboards(t) {
   return { ok: true };
 }
 
+// v7.0.8 — Misi harian wajib chat (skema 51 -> 52): hitung pesan per room
+// per hari WIB. Pola migrateChatLeaderboard: periksa dulu keberadaan tabel
+// (pg-mem MELEMPAR NotSupported bila CREATE TABLE IF NOT EXISTS dijalankan
+// saat tabel SUDAH ada — schema() tidak membuat tabel ini, tapi guard ini
+// menjaga idempotensi di ketiga mesin bila migrasi jalan dua kali).
+// Tanpa CHECK room di DDL — validasi room ('global'/'indonesia' saja) ada di
+// countChatRoom (src/chat-missions.js), satu-satunya penulis tabel ini.
+export async function migrateChatRoomCounts(t) {
+  const hasTable = async (name) => {
+    if (isPg) {
+      const r = await t.one('SELECT 1 AS x FROM information_schema.tables WHERE table_schema = ? AND table_name = ?', ['public', name]);
+      return !!r;
+    }
+    const r = await t.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", [name]);
+    return !!r;
+  };
+  if (!(await hasTable('chat_room_counts'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS chat_room_counts (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  room TEXT NOT NULL,
+  day_start TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  first_counted_at BIGINT NOT NULL DEFAULT 0,
+  last_counted_at BIGINT NOT NULL DEFAULT 0,
+  UNIQUE(user_id, room, day_start)
+)`);
+  }
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_chat_room_counts_day ON chat_room_counts(day_start, room, count DESC)');
+  // Denda misi chat wajib (v7.0.8, perintah pemilik 20:14 WIB): satu baris
+  // per (user, hari WIB) yang didenda — barisnya SENDIRI penanda idempotensi
+  // (UNIQUE + INSERT ... ON CONFLICT DO NOTHING di settleChatMissionFines).
+  // amount = emas yang benar-benar dipotong (0 bila saldo sudah 0 — floor).
+  if (!(await hasTable('chat_mission_fines'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS chat_mission_fines (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  day_start TEXT NOT NULL,
+  amount INTEGER NOT NULL DEFAULT 0 CONSTRAINT ck_chat_mission_fines_amount_nonneg CHECK (amount >= 0),
+  fined_at BIGINT NOT NULL DEFAULT 0,
+  UNIQUE(user_id, day_start)
+)`);
+  }
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_chat_mission_fines_day ON chat_mission_fines(day_start)');
+  // Watermark denda (db_meta 'chat_fine_settled_through', tanggal WIB):
+  // hari-hari SEBELUM fitur ini live tidak pernah didenda. Hanya diisi
+  // bila belum ada (migrasi yang diulang tidak boleh memundurkan/mengulang
+  // watermark — hari yang sudah selesai tetap selesai).
+  const mark = await t.one('SELECT value FROM db_meta WHERE key = ?', ['chat_fine_settled_through']);
+  if (!mark) {
+    const wibToday = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', ['chat_fine_settled_through', wibToday]);
+  }
+  return { ok: true };
+}
+
 // v6.0.36 — Mode Brutal (skema 48 -> 49): kolom mode kerja otomatis +
 // penghitung kaleng yang diminum runner + flag notifikasi kaleng habis
 // (sekali per aktivasi). Default 'normal' — perilaku lama persis.
@@ -2846,9 +2962,87 @@ export async function migrateModeBrutal(t) {
   await addCol('citizens', 'auto_work_drinks', 'INTEGER NOT NULL DEFAULT 0');
   await addCol('citizens', 'auto_work_brutal_empty', 'INTEGER NOT NULL DEFAULT 0');
   return { ok: true };
+}// v7.0.1 — Penegakan Hukum + Transportasi (skema 49 -> 50): kolom kendaraan
+// + penjara di citizens, kolom kind di jobs (peran penegak hukum).
+// Bahan bakar TIDAK disisipkan di migrasi ini (lihat komentar di dalam:
+// seed melewatkan semua komoditas bila tabel tidak kosong).
+// Idempotent (pola addCol migrateModeBrutal).
+export async function migrateLawEnforcement(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('citizens', 'has_car', 'INTEGER NOT NULL DEFAULT 0');
+  await addCol('citizens', 'has_plane', 'INTEGER NOT NULL DEFAULT 0');
+  await addCol('citizens', 'jailed_until', 'BIGINT NOT NULL DEFAULT 0');
+  await addCol('jobs', 'kind', "TEXT NOT NULL DEFAULT ''");
+  // JANGAN sisipkan komoditas Bensin/Avtur di sini: migrasi jalan SEBELUM
+  // seed, dan seed hanya mengisi COMMODITIES bila tabel commodities MASIH
+  // KOSONG (comCount === 0) — dua baris bahan bakar di sini membuat seed
+  // melewatkan 16 komoditas lain (Makanan/Senjata/Tiket hilang → register
+  // crash di addItem). Bahan bakar masuk lewat COMMODITIES di seed (DB
+  // baru) + loop runDataFixups tiap boot (DB lama).
+  return { ok: true };
 }
 
-// Leaderboard Chat harian (v6.0.43, skema 49 → 50): hitungan pesan
+// ---------- PENGAJUAN FREELANCE (v7.0.3, skema 50 → 51) ----------
+// Menu #/freelance: pemain yang belum ambassador bisa apply; admin
+// menyetujui (jadi ambassador) atau menolak. Satu tabel, satu status:
+//   ambassador_applications — satu baris per pengajuan; status
+//   pending/approved/rejected; decided_by/decided_at/admin_note diisi
+//   admin saat memutuskan; reason + social (opsional) dari pelamar.
+// Idempotent (CREATE TABLE IF NOT EXISTS + CHECK inline, pola
+// mod_requests); tanpa backfill: tidak ada pengajuan lama.
+// BUKAN mod_requests: antrean itu khusus usulan moderator (ban/draf/
+// balasan kritik) — pengajuan freelance punya alur + efek sendiri
+// (grant is_brand_ambassador) dan dibaca panel admin yang berbeda.
+export async function migrateFreelanceApplications(t) {
+  const id = isPg ? 'INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+  await t.exec(`CREATE TABLE IF NOT EXISTS ambassador_applications (
+  id ${id},
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  reason TEXT NOT NULL,
+  social TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at BIGINT NOT NULL,
+  decided_by INTEGER REFERENCES users(id),
+  decided_at BIGINT,
+  admin_note TEXT
+)`);
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_amb_apps_status ON ambassador_applications(status, created_at)');
+  return { ok: true };
+}
+
+// Pastikan SEMUA lowongan penegak hukum ada (satu per wilayah × peran) —
+// idempotent, pola ensureAdminJobs. Lowongan negara (company_id NULL,
+// salary_type 'state' = gaji dibayar negara/sistem, BUKAN perusahaan —
+// lihat cabang 'state' di performShift). Kursi LAW_JOB_SEATS per lowongan;
+// level minimal LAW_JOB_MIN_LEVEL (game.js).
+async function ensureLawJobs(db) {
+  const now = Date.now();
+  const regions = await db.sql('SELECT id, name FROM regions');
+  for (const reg of regions) {
+    for (const j of LAW_JOBS) {
+      const existing = await db.one('SELECT id, seats, level_min FROM jobs WHERE kind = ? AND region_id = ?', [j.kind, reg.id]);
+      if (!existing) {
+        await db.run(`INSERT INTO jobs (company_id, is_admin, title, salary, salary_type, resource, pay_qty, level_min, tier, seats, seats_taken, region_id, description, kind, created_at)
+          VALUES (NULL,0,?,?, 'state', '', 0, ?,1,?,0,?,?,?,?) RETURNING id`,
+          [j.title, j.salary, LAW_JOB_MIN_LEVEL, LAW_JOB_SEATS, reg.id, j.desc, j.kind, now]);
+      } else {
+        if (Number(existing.seats) !== LAW_JOB_SEATS || Number(existing.level_min) !== LAW_JOB_MIN_LEVEL) {
+          await db.run('UPDATE jobs SET seats = ?, level_min = ? WHERE id = ?', [LAW_JOB_SEATS, LAW_JOB_MIN_LEVEL, existing.id]);
+        }
+      }
+    }
+  }
+}
+
+// Leaderboard Chat harian (v7.0.14, skema 53 → 54): hitungan pesan
 // terhitung per pemain per hari (WIB) + jejak hadiah harian (idempotensi).
 // Tabel juga dibuat di schema() — fungsi ini memastikan DB lama yang naik
 // versi mendapatkannya (idempotent, CREATE TABLE IF NOT EXISTS).
@@ -3391,6 +3585,17 @@ const CHECK_CONSTRAINTS = [
   // inline CHECK di migrateLeaderboards — migrateChecks melewatinya bila
   // sudah ada + tervalidasi, jadi tidak ada duplikasi).
   ['leaderboards', 'ck_leaderboards_amount_nonneg', 'amount_rp >= 0'],
+  // v7.0.1 penegakan hukum: jenis + status pengajuan harus dalam daftar.
+  ['law_requests', 'ck_law_requests_kind', "kind IN ('tangkap', 'sita')"],
+  ['law_requests', 'ck_law_requests_status', "status IN ('menunggu', 'disetujui', 'ditolak')"],
+  ['corruption_acts', 'ck_corruption_acts_amount_pos', 'amount_usd > 0'],
+  // v7.0.3 menu Freelance: status pengajuan ambassador harus dalam daftar.
+  ['ambassador_applications', 'ck_amb_apps_status', "status IN ('pending', 'approved', 'rejected')"],
+  // v7.0.8 denda misi chat: backfill untuk tabel chat_mission_fines yang
+  // dibuat migrasi lama tanpa CHECK amount (nama constraint SAMA dengan
+  // inline CHECK di migrateChatRoomCounts — migrateChecks melewatinya bila
+  // sudah ada + tervalidasi, jadi tidak ada duplikasi).
+  ['chat_mission_fines', 'ck_chat_mission_fines_amount_nonneg', 'amount >= 0'],
 ];
 // Tambahkan CHECK saldo/qty ke database Postgres yang sudah ada (Neon live).
 // Hanya jalan di Postgres sungguhan (bukan pg-mem/SQLite — skema baru sudah
@@ -3461,6 +3666,8 @@ async function seed(t = { one, run }) {
   // Lowongan ADMIN: pastikan semuanya ada (idempotent — DB lama yang
   // hanya punya 6 lowongan lama ikut dilengkapi 12 lowongan baru di sini).
   await ensureAdminJobs(t);
+  // Lowongan penegak hukum (v7.0.1): satu per wilayah × peran.
+  await ensureLawJobs(t); // t = transaksi migrasi (punya one/run/sql)
   const world = await t.one('SELECT * FROM world WHERE id = 1');
   if (!world) {
     await t.run('INSERT INTO world (id, day, last_tick_date) VALUES (1,1,?) RETURNING id',

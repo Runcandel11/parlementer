@@ -1,7 +1,8 @@
 // Parlementer — tes DOM halaman Donasi (v6.0.30).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 6.0.37;
-//   (2) GET /qris-donasi.jpg: 200 + image/jpeg (gambar QRIS asli pemilik,//       merchant GOLD PARLAMENTUM — file JPEG, jangan diubah isinya);
+//   (1) /api/world melaporkan versi 7.0.3;
+//   (2) GET /qris-donasi.jpg: 200 + image/jpeg (gambar QRIS asli pemilik,
+//       merchant GOLD PARLAMENTUM — file JPEG, jangan diubah isinya);
 //   (3) menu "💝 Donasi" ada di drawer (grup BANTUAN, dekat Toko) +
 //       mengarah ke route #/donasi;
 //   (4) kartu #dash-donasi ada di dashboard + mengarah ke #/donasi;
@@ -21,7 +22,8 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3493;
 const DB_PATH = '/tmp/parlementer-donasi-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
+const EXPECTED_VERSION = '7.0.14';
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -87,7 +89,8 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
+
     // (2) Gambar QRIS disajikan server.
     const qris = await fetch(BASE + '/qris-donasi.jpg');
     check('GET /qris-donasi.jpg: 200', qris.status === 200, `status=${qris.status}`);
@@ -107,7 +110,7 @@ async function main() {
     // (3) Menu drawer.
     const navItem = document.querySelector('#drawer-nav .nav-item[data-route="donasi"]');
     check('Drawer berisi menu "Donasi" (data-route=donasi)', !!navItem, navItem?.textContent.trim());
-    check('Menu drawer memakai ikon 💝', (navItem?.textContent || '').includes('💝'));
+    check('Menu drawer memakai ikon SVG (bukan emoji)', !!navItem?.querySelector('.ico svg'));
 
     // (4) Kartu dashboard.
     const card = document.querySelector('#dash-donasi');

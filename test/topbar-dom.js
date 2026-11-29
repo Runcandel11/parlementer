@@ -29,9 +29,10 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3473;
 const DB_PATH = '/tmp/parlementer-topbar-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
+const EXPECTED_VERSION = '7.0.14';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let passed = 0;let failed = 0;
+let passed = 0;
+let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
@@ -92,7 +93,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- CSS disajikan + aturan top bar v4.6.1 ada di dalamnya.
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
@@ -129,8 +130,8 @@ async function main() {
     check('Top bar: #btn-ads menuju #/ads', btnAds?.dataset.goto === '#/ads', `data-goto=${btnAds?.dataset.goto}`);
     check('Top bar: #btn-ads punya aria-label "Nonton Iklan"',
       btnAds?.getAttribute('aria-label') === 'Nonton Iklan', btnAds?.getAttribute('aria-label') || '');
-    check('Top bar: #btn-ads berisi glyph 🎬',
-      (btnAds?.textContent || '').includes('🎬'), btnAds?.textContent.trim());
+    check('Top bar: #btn-ads berisi ikon SVG (bukan emoji)',
+      !!btnAds?.querySelector('svg'));
     check('Top bar: #btn-ads memakai gaya .hud-icon (sejajar tombol lain)',
       btnAds?.classList.contains('hud-icon') === true);
     const actionsOrder = [...(hud?.querySelectorAll('.hud-actions .hud-icon') || [])].map((el) => el.id);

@@ -2,10 +2,10 @@
 //   (1) /api/world melaporkan versi 6.0.36;
 //   (2) Penghitungan: pesan ≥5 karakter dihitung; <5 tidak; pesan <30 detik
 //       dari yang terhitung sebelumnya tidak dihitung; duplikat teks sama
-//       dalam 1 jam tidak dihitung; admin tidak masuk leaderboard;
+//       dalam 1 jam tidak dihitung; admin & CS tidak masuk leaderboard;
 //   (3) Hadiah harian via tick: juara 1/2/3 kemarin (≥10 pesan) dapat
 //       300/200/100 emas tepat sekali (idempotent), tie-break waktu pertama,
-//       <10 pesan dan admin tidak dapat hadiah;
+//       <10 pesan dan admin/CS tidak dapat hadiah;
 //   (4) Tampilan #/chat (ruangan global): seksi 🏆 LEADERBOARD CHAT dengan
 //       Top 10 hari berjalan + juara kemarin + aturan; state kosong jujur.
 // Jalankan: node test/chat-leaderboard-dom.js
@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3506);
 const DB_PATH = testDbPath('/tmp/parlementer-chat-leaderboard-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
+const EXPECTED_VERSION = '7.0.14';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -70,7 +70,7 @@ async function main() {
     if (!up) { console.log('[chat-leaderboard-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.43', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.14', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     const jarB = makeJar();
@@ -162,6 +162,17 @@ async function main() {
     check('Endpoint tidak menampilkan admin', !data.top.some((e) => e.name === 'chatlb_b') || data.top.find((e) => e.name === 'chatlb_b')?.count === 1, `top=${JSON.stringify(data.top)}`);
     db.prepare('UPDATE users SET is_admin = 0 WHERE id = ?').run(bUid);
 
+    // [H3] CS tidak masuk leaderboard (pesan terkirim, tidak dihitung).
+    clearSendCooldown(bCid);
+    db.prepare('UPDATE chat_day_counts SET last_counted_at = ? WHERE user_id = ? AND day_start = ?').run(Date.now() - 31000, bUid, today);
+    db.prepare('UPDATE users SET is_cs_agent = 1 WHERE id = ?').run(bUid);
+    r = await send(jarB, 'pesan CS tidak dihitung');
+    check('CS kirim tetap lolos (200)', r.status === 200, `status=${r.status}`);
+    check('Pesan CS tidak dihitung (B tetap 1)', countOf(bUid, today) === 1, `count=${countOf(bUid, today)}`);
+    data = await lb(jarA);
+    check('Endpoint tidak menampilkan CS', !data.top.some((e) => e.name === 'chatlb_b') || data.top.find((e) => e.name === 'chatlb_b')?.count === 1, `top=${JSON.stringify(data.top)}`);
+    db.prepare('UPDATE users SET is_cs_agent = 0 WHERE id = ?').run(bUid);
+
     // [H2] Pemain ter-ban: gerbang kirim (citizenRequired, perilaku lama)
     // sudah menolak 403 — pengecualian banned di penghitungan/grant adalah
     // pengaman lapis kedua (diuji di grant [J] lewat seed).
@@ -205,11 +216,12 @@ async function main() {
     // [J] Hadiah harian via tick: seed hitungan KEMARIN (WIB) lalu picu tick.
     // A=30 (08:00), B=20 (09:00), C=20 (10:00, tie-break kalah dari B),
     // D=5 (<10, tidak dapat), E=50 tapi admin (tidak dapat),
-    // F=40 tapi ter-ban (tidak dapat).
+    // F=40 tapi ter-ban (tidak dapat), G=60 tapi CS (tidak dapat).
     const jarC = makeJar();
     const jarD = makeJar();
     const jarE = makeJar();
     const jarF = makeJar();
+    const jarG = makeJar();
     r = await reg(jarC, 'chatlb_c@test.local', 'chatlb_c');
     check('Daftar warga C berhasil', r.status === 200, `status=${r.status}`);
     r = await reg(jarD, 'chatlb_d@test.local', 'chatlb_d');
@@ -218,20 +230,26 @@ async function main() {
     check('Daftar warga E berhasil', r.status === 200, `status=${r.status}`);
     r = await reg(jarF, 'chatlb_f@test.local', 'chatlb_f');
     check('Daftar warga F berhasil', r.status === 200, `status=${r.status}`);
+    r = await reg(jarG, 'chatlb_g@test.local', 'chatlb_g');
+    check('Daftar warga G berhasil', r.status === 200, `status=${r.status}`);
     const meC = await (await jarC(BASE + '/api/me')).json();
     const meD = await (await jarD(BASE + '/api/me')).json();
     const meE = await (await jarE(BASE + '/api/me')).json();
     const meF = await (await jarF(BASE + '/api/me')).json();
+    const meG = await (await jarG(BASE + '/api/me')).json();
     const cUid = meC.user.id;
     const dUid = meD.user.id;
     const eUid = meE.user.id;
     const fUid = meF.user.id;
+    const gUid = meG.user.id;
     const cCid = meC.citizen.id;
     const dCid = meD.citizen.id;
     const eCid = meE.citizen.id;
     const fCid = meF.citizen.id;
+    const gCid = meG.citizen.id;
     db.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(eUid);
     db.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').run(fUid);
+    db.prepare('UPDATE users SET is_cs_agent = 1 WHERE id = ?').run(gUid);
     const yesterday = wibDateStr(Date.now() - 86400000);
     const atHour = (h) => Date.parse(yesterday + `T${String(h).padStart(2, '0')}:00:00+07:00`);
     const seedDay = db.prepare('INSERT INTO chat_day_counts (user_id, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?)');
@@ -241,8 +259,9 @@ async function main() {
     seedDay.run(dUid, yesterday, 5, atHour(11), atHour(11));
     seedDay.run(eUid, yesterday, 50, atHour(7), atHour(7));
     seedDay.run(fUid, yesterday, 40, atHour(6), atHour(6));
+    seedDay.run(gUid, yesterday, 60, atHour(5), atHour(5));
     const goldOf = (cid) => db.prepare('SELECT gold FROM citizens WHERE id = ?').get(cid)?.gold;
-    const goldBefore = { a: goldOf(aCid), b: goldOf(bCid), c: goldOf(cCid), d: goldOf(dCid), e: goldOf(eCid), f: goldOf(fCid) };
+    const goldBefore = { a: goldOf(aCid), b: goldOf(bCid), c: goldOf(cCid), d: goldOf(dCid), e: goldOf(eCid), f: goldOf(fCid), g: goldOf(gCid) };
     // Picu tick: mundurkan last_tick_date (UTC) lalu request apa pun.
     const yesterdayUtc = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
     db.prepare('UPDATE world SET last_tick_date = ? WHERE id = 1').run(yesterdayUtc);
@@ -256,6 +275,7 @@ async function main() {
     check('D (<10 pesan) tidak dapat hadiah', goldOf(dCid) === goldBefore.d, `gold D=${goldOf(dCid)}`);
     check('E (admin, 50 pesan) tidak dapat hadiah', goldOf(eCid) === goldBefore.e, `gold E=${goldOf(eCid)}`);
     check('F (ter-ban, 40 pesan) tidak dapat hadiah', goldOf(fCid) === goldBefore.f, `gold F=${goldOf(fCid)}`);
+    check('G (CS, 60 pesan) tidak dapat hadiah', goldOf(gCid) === goldBefore.g, `gold G=${goldOf(gCid)}`);
     const notifs = db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE category = 'HADIAH' AND title LIKE '%Juara%Chat Kemarin%'").get()?.n;
     check('Notifikasi HADIAH terkirim ke 3 juara', Number(notifs) === 3, `n=${notifs}`);
 

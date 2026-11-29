@@ -1,6 +1,6 @@
 // Parlementer — tes DOM penanda tab aktif di bar bawah HP (v6.0.18, Lane 13).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 6.0.36;
+//   (1) /api/world melaporkan versi 7.0.3;
 //   (2) Tab aktif punya pil emas di atasnya: .bottom-nav-item::before
 //       (pil 26×3px, gradasi emas, scaleX 0 + opacity 0 saat tidak aktif)
 //       dan .bottom-nav-item.active::before mengembang ke scaleX(1) +
@@ -31,9 +31,10 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3483);
 const DB_PATH = testDbPath('/tmp/parlementer-bottom-nav-indicator-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
+const EXPECTED_VERSION = '7.0.14';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let passed = 0;let failed = 0;
+let passed = 0;
+let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
@@ -93,7 +94,8 @@ async function main() {
     if (!up) { console.log('[bottom-nav-indicator-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
+
     // --- (2)+(3)+(4)+(5) CSS yang disajikan server ---
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();

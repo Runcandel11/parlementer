@@ -692,6 +692,8 @@ a.btn-gold { display: inline-block; text-decoration: none; }
   .page > *, .modal-card, .toast, .auth-view::before { animation: none; }
   .msg.msg-new { animation: none; }
   .btn-gold::after { animation: none; }
+  /* v7.0.1: kilau footer drawer + pil XP juga mati. */
+  .drawer-footer::after, .hud-shield-badge::after { animation: none; }
   .btn-gold, .btn-ghost, .btn-danger, .hud-icon, .nav-item, .tab, .card, .offer-card, .bar > i, .energy-segs i { transition: none; }
   /* v6.0.18: transisi pil + ikon tab bawah juga dimatikan (aturan terpisah
      supaya baris di atas tetap persis seperti yang dicek motion-dom). */
@@ -789,6 +791,19 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .war-banner .war-title { font-family: 'Oswald', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #ffd9d9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .war-banner .war-sub { color: #d8a8a8; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .war-banner .bar.red { height: 6px; margin-top: 6px; }
+/* Overlay pemilu di dashboard (v6.0.40): kartu menonjol di atas dashboard
+   saat ada pemilu aktif — border emas + latar gelap keemasan. Panel biasa
+   di alur halaman (bukan modal fixed): tidak menutupi konten lain dan
+   bisa ditutup lewat tombol ✕ di panel-head. */
+.election-overlay { border: 1px solid var(--gold); background: linear-gradient(90deg, #2a1e05, #191307); }
+.election-overlay h3 { color: var(--gold-bright); }
+/* Overlay Kronik di dashboard (v6.0.40): kartu menonjol di atas dashboard
+   saat masih ada babak yang belum selesai/diklaim — border emas + latar
+   gelap keemasan, pola yang sama dengan overlay pemilu. Panel biasa di
+   alur halaman (bukan modal fixed): tidak menutupi konten lain dan bisa
+   ditutup lewat tombol ✕ di panel-head (tutup hanya sesi ini). */
+.kronik-overlay { border: 1px solid var(--gold); background: linear-gradient(90deg, #2a1e05, #191307); }
+.kronik-overlay h3 { color: var(--gold-bright); }
 @media (max-width: 560px) {
   .board-price { font-size: 21px; }
   .board-name { font-size: 16px; }
@@ -1528,3 +1543,301 @@ body {
 @media (max-width: 560px) {
   .lang-switch-label { display: none; }
 }
+/* ============================================================
+   v7.0.0 — UI OVERHAUL (big update, perintah pemilik 29 Nov 2026)
+   Glassmorphism menyeluruh + tombol emas glass mengkilap +
+   ikon glass + logo P baru + modernisasi radius/spasi/tipografi.
+   VISUAL SAJA — tanpa ubah aturan main, harga, atau data pemain.
+   Animasi lama TIDAK diubah/dihapus; kilau emas tetap 3,5 dtk
+   (goldShine) dan hanya diperkuat. Aturan di sini menimpa aturan
+   dasar di atas (spesifisitas sama, urutan lebih akhir).
+   ============================================================ */
+:root {
+  --radius: 16px;
+  --radius-sm: 12px;
+  --radius-lg: 20px;
+  /* Kaca lebih terasa dari v6 (dulu .08/.12): */
+  --glass-bg: linear-gradient(160deg, rgba(255,255,255,.11), rgba(255,255,255,.04) 55%, rgba(255,255,255,.02));
+  --glass-bg-strong: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.06) 55%, rgba(255,255,255,.03));
+  --glass-border: 1px solid rgba(255,255,255,.16);
+  --glass-shadow: 0 10px 28px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.14);
+  --glass-blur: blur(16px) saturate(1.35);
+}
+
+/* --- Kartu / panel / modal: bayangan kaca (blur 12px dasar dipertahankan) --- */
+.panel, .card, .modal-card, .auth-card, .offer-card, .popover-card { box-shadow: var(--glass-shadow); }
+.stat { box-shadow: var(--glass-shadow); }
+
+/* --- Tombol emas: glass-gold MENGKILAP (gradasi 5 stop + highlight dalam) --- */
+.btn-gold {
+  background: linear-gradient(180deg, #ffe9a8 0%, #f7cd62 26%, #f2c14e 52%, #d9a441 78%, #c08a2e 100%);
+  border: 1px solid rgba(255,233,168,.65);
+  box-shadow: 0 6px 22px rgba(217,164,65,.42), inset 0 1px 0 rgba(255,255,255,.65), inset 0 -2px 0 rgba(120,80,10,.35);
+  color: #241a05;
+}
+/* Kilau atas statis (cahaya kaca di tepi atas tombol) — ::after tetap sapuan 3,5 dtk. */
+.btn-gold::before {
+  content: ""; position: absolute; left: 6%; right: 6%; top: 0; height: 46%;
+  border-radius: 999px 999px 40% 40% / 100% 100% 40% 40%;
+  background: linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,0));
+  pointer-events: none;
+}
+.btn-gold::after {
+  background: linear-gradient(105deg, transparent, rgba(255,255,255,.38) 50%, transparent);
+}
+.btn-gold:hover {
+  box-shadow: 0 10px 28px rgba(217,164,65,.55), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -2px 0 rgba(120,80,10,.35);
+}
+.landing-cta .btn-gold.big {
+  box-shadow: 0 10px 30px rgba(217,164,65,.5), inset 0 1px 0 rgba(255,255,255,.65), inset 0 -2px 0 rgba(120,80,10,.35);
+}
+/* Tombol hantu ikut berkaca (lebih redup dari emas).
+   v7.0.1 (lag-kompresi): backdrop-filter DICABUT di sini — tombol hantu
+   muncul berulang di form/modal; tampilannya tetap kaca lewat gradasi +
+   border + shadow, tanpa biaya blur per tombol saat scroll. */
+.btn-ghost {
+  background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
+  border: 1px solid rgba(255,255,255,.18);
+}
+
+/* --- Logo baru v7: emblem P emas-kaca, glow lembut --- */
+.landing-logo { width: 104px; filter: drop-shadow(0 8px 24px rgba(0,0,0,.5)) drop-shadow(0 0 18px rgba(242,193,78,.25)); }
+.auth-logo, .loading-logo, .landing-footer-logo { filter: drop-shadow(0 6px 18px rgba(0,0,0,.5)) drop-shadow(0 0 14px rgba(242,193,78,.22)); }
+
+/* --- Chrome: HUD / nav bawah / drawer / overlay modal --- */
+.hud {
+  background: linear-gradient(180deg, rgba(20,26,44,.78), rgba(13,17,28,.62));
+  backdrop-filter: blur(18px) saturate(1.4);
+  border-bottom: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 8px 24px rgba(0,0,0,.35);
+}
+.bottom-nav {
+  background: linear-gradient(180deg, rgba(20,26,44,.72), rgba(13,17,28,.8));
+  backdrop-filter: blur(18px) saturate(1.4);
+  border-top: 1px solid rgba(255,255,255,.16);
+  box-shadow: 0 -8px 24px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.1);
+}
+.drawer {
+  background: linear-gradient(180deg, rgba(20,26,44,.85), rgba(13,17,28,.78));
+  backdrop-filter: blur(18px) saturate(1.4);
+  border-right: 1px solid rgba(255,255,255,.16);
+  box-shadow: 12px 0 32px rgba(0,0,0,.4);
+}
+.modal-overlay { background: rgba(3,6,12,.66); backdrop-filter: blur(8px) saturate(1.2); }
+
+/* --- Ikon glass: HUD, nav bawah, drawer, aksi perusahaan, crate ---
+   v7.0.1 (lag-kompresi): backdrop-filter DICABUT dari .hud-icon/.crate-btn
+   — ikon kecil berulang (HUD + daftar) tidak butuh blur sendiri; tampilan
+   kaca tetap lewat gradasi + border + shadow. */
+.hud-icon, .crate-btn {
+  background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.04));
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.2);
+}
+.hud-icon:hover, .crate-btn:hover {
+  background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.07));
+  border-color: rgba(255,255,255,.3);
+}
+.nav-item .ico {
+  background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,.03));
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 10px; padding: 5px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16);
+}
+.bottom-nav .bn-ico {
+  background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,.03));
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 10px; padding: 3px 7px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16);
+}
+/* v7.0.1: aturan mati v7 ".bottom-nav .bn-item.active .bn-ico" DIHAPUS —
+   kelas .bn-item tidak ada (yang benar .bottom-nav-item), jadi aturan itu
+   tidak pernah cocok; bingkai emas aktif pindah ke aturan benar di seksi
+   v7.0.1 di akhir file. */
+.com-icon {
+  background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,.04));
+  border: 1px solid rgba(255,255,255,.16);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
+}
+
+/* --- Chat: kolom, gelembung, input, tombol aksi pesan ---
+   v7.0.1 (lag-kompresi): backdrop-filter DICABUT dari .msg-bubble —
+   INI penyebab utama lag scroll di #/chat: tiap gelembung (sampai 200
+   pesan) adalah permukaan blur sendiri di dalam container yang di-scroll,
+   sehingga tiap frame scroll memaksa GPU me-blur ulang semuanya.
+   Gelembung tetap tampak kaca lewat gradasi + border + shadow. Kolom chat
+   (.chat-column) dan input tetap pakai blur — itu permukaan besar tunggal. */
+.chat-column {
+  background: var(--glass-bg-strong);
+  border: var(--glass-border);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+}
+.msg-bubble {
+  background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
+  border: 1px solid rgba(255,255,255,.1);
+  box-shadow: 0 2px 10px rgba(0,0,0,.25);
+}
+.chat-input {
+  background: var(--glass-bg-strong);
+  border: 1px solid rgba(255,255,255,.16);
+  backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: var(--glass-shadow);
+}
+.msg-actions button {
+  background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.03));
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 8px; padding: 4px 6px;
+}
+
+/* --- Input / tab / chip ---
+   v7.0.1 (lag-kompresi): backdrop-filter DICABUT dari input/select/textarea
+   dan .chip — elemen kecil berulang; tampilan kaca tetap lewat gradasi +
+   border (+ shadow di chip). */
+input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="search"], input[type="tel"], input[type="url"], select, textarea {
+  background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
+  border: 1px solid rgba(255,255,255,.16);
+}
+input:focus, select:focus, textarea:focus {
+  border-color: rgba(242,193,78,.6);
+  box-shadow: 0 0 0 3px rgba(242,193,78,.18);
+}
+.tab {
+  background: linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+  border: 1px solid rgba(255,255,255,.1);
+}
+.chip {
+  background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.03));
+  border: 1px solid rgba(255,255,255,.14);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14);
+}
+
+/* --- Bilah energi, pill HUD, toast, panel CS, mini player --- */
+.energy-bar { border: 1px solid rgba(255,255,255,.16); box-shadow: var(--glass-shadow); }
+.hud-pill {
+  background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,.04));
+  border: 1px solid rgba(255,255,255,.16);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14);
+}
+.toast {
+  background: linear-gradient(160deg, rgba(20,26,44,.88), rgba(13,17,28,.82));
+  border: 1px solid rgba(255,255,255,.18);
+  backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: 0 10px 28px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14);
+}
+.cs-panel {
+  background: var(--glass-bg-strong);
+  border: var(--glass-border);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+}
+.music-mini {
+  background: linear-gradient(160deg, rgba(20,26,44,.85), rgba(13,17,28,.78));
+  border: 1px solid rgba(255,255,255,.16);
+  backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: var(--glass-shadow);
+}
+
+/* --- Landing: kartu statistik dunia --- */
+.landing-stat {
+  background: var(--glass-bg);
+  border: var(--glass-border);
+  backdrop-filter: blur(12px) saturate(1.3);
+  border-radius: var(--radius);
+  box-shadow: var(--glass-shadow);
+  padding: 14px 10px;
+}
+
+/* --- Modernisasi tipografi & spasi (label/teks/fungsi tetap sama) --- */
+h1 { letter-spacing: .01em; }
+h2 { letter-spacing: .02em; }
+.section-title { letter-spacing: .04em; }
+
+/* ============================================================
+   v7.0.1 — SMOOTH TRANSISI + SMOOTH SCROLL (perintah pemilik
+   30 Nov 2026: "tambahin update smooth transisi antar tab/bagian,
+   dan scroll juga"). VISUAL SAJA — tanpa ubah fungsi/label/rute/
+   aturan main. HANYA transform + opacity (murah di GPU, tanpa
+   reflow); tanpa blur/filter baru (lag scroll sedang ditangani
+   cabang lag-kompresi secara paralel).
+   ============================================================ */
+/* Scroll halus: window (html) + drawer + modal + strip tab.
+   .chat-list SENGAJA tidak smooth: auto-scroll pesan baru memakai
+   scrollTop langsung dan harus tetap instan; .cs-list juga tidak. */
+html { scroll-behavior: smooth; }
+.drawer, .modal-card, .tabs, .chat-tabs { scroll-behavior: smooth; }
+/* Transisi antar tab/bagian: #page memudar + naik tipis saat konten
+   baru masuk. Class .page-enter dipasang route() di app.js SETELAH
+   konten render (bukan sebelum — supaya skeleton tetap terlihat
+   saat muat lama), lalu dilepas lewat requestAnimationFrame.
+   Route pertama sesi TIDAK pakai ini (masih animasi pageIn
+   anak-anaknya, guard wasRouted di route() — pola v6.0.1). */
+#page { transition: opacity var(--motion-hover) ease, transform var(--motion-hover) var(--motion-ease-out); }
+#page.page-enter { opacity: 0; transform: translateY(6px); }
+@media (prefers-reduced-motion: reduce) {
+  html, .drawer, .modal-card, .tabs, .chat-tabs { scroll-behavior: auto; }
+  #page { transition: none; }
+  #page.page-enter { opacity: 1; transform: none; }
+}
+/* --- Lag-kompresi (v7.0.1): blur lebih murah di HP ---
+   Permukaan kaca besar (.chat-column, .cs-panel) memakai token
+   --glass-blur: di layar kecil radiusnya turun 16px -> 10px (tetap
+   saturate, tetap tampak glass, biaya blur per frame jauh lebih kecil).
+   Hanya token yang ditimpa — aturan tiap elemen tidak disentuh supaya
+   asersi desktop tetap berlaku. */
+@media (max-width: 560px) {
+  :root { --glass-blur: blur(10px) saturate(1.25); }
+}
+/* ---------- re-design drawer + badge level (v7.0.1) ----------
+   Perintah bos 30 Nov 00:09 + 00:14 WIB (screenshot HP, live v7.0.0):
+   ikon drawer masih jelek, bagian bawah drawer kurang mengkilap, dan
+   badge level di header (hexagon angka + bar XP) juga belum mengkilap.
+   Referensi (bukan karangan): (1) book.parlamentum.org — Parlamentum
+   Update 14 + 25: drawer gelap + panel kaca emas, nav bawah ikon SVG
+   garis tipis; (2) ArtStation "Mobile Game UI" 2026: set ikon stroke
+   1.8px konsisten + emas metalik + sheen sweep sesekali; (3) artikel
+   best-practice drawer (copyprogramming): ikon 18-20px, footer drawer
+   menempel di bawah, area sentuh >=44px dipertahankan. Murni visual:
+   label, rute, angka level/XP, dan perilaku tidak berubah. Skema DB
+   tetap 49 (tanpa migrasi). */
+
+/* Ukuran SVG: samakan dengan glyph emoji yang diganti (drawer 18px,
+   nav bawah 20px, HUD 19px) supaya tinggi baris tidak berubah. */
+.nav-item .ico svg { width: 18px; height: 18px; display: block; }
+.bottom-nav .bn-ico svg { width: 20px; height: 20px; display: block; }
+.hud-icon svg, .crate-btn svg { width: 19px; height: 19px; display: block; }
+
+/* Ikon aktif berkilau emas — selektor v7 ".bottom-nav .bn-item.active
+   .bn-ico" salah ketik (kelasnya .bottom-nav-item, bukan .bn-item) jadi
+   bingkai emas aktif tidak pernah tampil; yang benar
+   ".bottom-nav-item.active .bn-ico" (dipakai juga di bawah). */
+.nav-item.active .ico svg, .bottom-nav-item.active .bn-ico svg { filter: drop-shadow(0 0 6px rgba(242,193,78,.55)); }
+.bottom-nav-item.active .bn-ico { border-color: rgba(242,193,78,.55); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 0 10px rgba(242,193,78,.25); }
+
+/* Garis kilau emas di atas nav bawah (di atas border putih v7). */
+.bottom-nav::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, rgba(255,233,168,.85) 20%, rgba(242,193,78,.95) 50%, rgba(255,233,168,.85) 80%, transparent); }
+
+/* Footer drawer: kolom flex supaya footer terdorong ke bawah saat isi
+   pendek, dan sticky supaya tetap terlihat saat isi panjang di-scroll.
+   Anak-anak flex:none supaya tinggi isi tidak berubah (seperti block).
+   backdrop-filter diulang di sini supaya aturan TERAKHIR .drawer tetap
+   membawa blur 18px v7 (ui-overhaul-dom mengecek via lastRule). */
+.drawer { display: flex; flex-direction: column; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
+#drawer-nav { flex: none; }
+.drawer-footer { position: sticky; bottom: 0; margin-top: auto; flex: none; padding: 12px 10px 14px; background: linear-gradient(180deg, rgba(20,26,44,.88), rgba(26,18,6,.92)); border: 1px solid rgba(242,193,78,.35); border-radius: 12px; box-shadow: 0 -6px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.14); overflow: hidden; }
+.drawer-footer::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.12) 50%, transparent 60%); transform: translateX(-130%) skewX(-20deg); animation: drawerSheen 5s ease-in-out infinite; pointer-events: none; }
+@keyframes drawerSheen { 0% { transform: translateX(-130%) skewX(-20deg); } 30% { transform: translateX(130%) skewX(-20deg); } 100% { transform: translateX(130%) skewX(-20deg); } }
+.drawer-footer .drawer-version { padding: 0; }
+.drawer-footer #drawer-version { padding-bottom: 2px; background: linear-gradient(180deg, #ffe9a8, #f2c14e 45%, #d9a441); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 600; }
+.drawer-footer #drawer-credits { padding-top: 2px; }
+
+/* Badge level header: hexagon emas metalik (bukan lagi emas datar),
+   isi kaca gelap + sorot diagonal, angka ber-glow; pil XP gradasi emas
+   + kilau sapu (pakai keyframes goldShine yang sama dengan .btn-gold). */
+.hud-shield { filter: drop-shadow(0 4px 10px rgba(0,0,0,.5)) drop-shadow(0 0 14px rgba(242,193,78,.28)); }
+.hud-shield::before { background: linear-gradient(160deg, #ffe9a8, #f2c14e 30%, #d9a441 55%, #a97a24 78%, #c08a2e); }
+.hud-shield::after { background: linear-gradient(115deg, transparent 32%, rgba(255,255,255,.22) 46%, transparent 60%), linear-gradient(180deg, rgba(26,44,77,.9), rgba(13,21,38,.95)); }
+.hud-shield-big { text-shadow: 0 1px 0 rgba(0,0,0,.65), 0 0 12px rgba(242,193,78,.4); }
+.hud-shield-badge { background: linear-gradient(180deg, #ffe9a8, #f2c14e 55%, #d9a441); border: 1px solid rgba(255,255,255,.45); box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 2px 6px rgba(0,0,0,.45), 0 0 10px rgba(242,193,78,.35); overflow: hidden; }
+.hud-shield-badge::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; background: linear-gradient(105deg, transparent, rgba(255,255,255,.5), transparent); transform: translateX(-220%) skewX(-20deg); animation: goldShine 3.5s ease-in-out infinite; pointer-events: none; }

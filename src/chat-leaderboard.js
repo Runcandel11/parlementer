@@ -1,4 +1,4 @@
-// Leaderboard Chat harian (v6.0.43, perintah pemilik 29 Nov 2026 14:36 WIB +
+// Leaderboard Chat harian (v7.0.14, perintah pemilik 29 Nov 2026 14:36 WIB +
 // koreksi 14:39 WIB "harian bro itu, gada batas pesan, asal pesan nya real").
 //
 // Aturan (keputusan pemilik):
@@ -6,8 +6,9 @@
 // - TIDAK ADA batas jumlah pesan yang dihitung.
 // - Pesan "real" (dihitung) bila: ≥5 karakter (setelah trim), jeda ≥30 detik
 //   dari pesan terhitung sebelumnya pemain itu, dan teks yang sama persis
-//   dari pemain yang sama dalam 1 jam tidak dihitung lagi. Admin tidak masuk
-//   leaderboard; pemain ter-ban tidak dihitung. Pesan tetap terkirim normal
+//   dari pemain yang sama dalam 1 jam tidak dihitung lagi. Admin & CS
+//   tidak masuk leaderboard; pemain ter-ban tidak dihitung. Pesan tetap
+//   terkirim normal
 //   — hanya penghitungannya yang disaring.
 // - Hadiah OTOMATIS untuk juara hari KEMARIN: 1 = 300 emas, 2 = 200 emas,
 //   3 = 100 emas, via tick harian + notifikasi HADIAH. Syarat juara: ≥10
@@ -33,9 +34,10 @@ export function wibDateStr(ts = Date.now()) {
 // text sudah di-trim oleh pemanggil. Mengembalikan true bila dihitung.
 export async function countChatForLeaderboard(t, { citizen, text, excludeId = -1, now = Date.now() }) {
   if (!text || text.length < CHAT_LB_MIN_CHARS) return false;
-  const user = await t.one('SELECT is_admin, is_banned FROM users WHERE id = ?', [citizen.user_id]);
+  const user = await t.one('SELECT is_admin, is_banned, is_cs_agent FROM users WHERE id = ?', [citizen.user_id]);
   if (user?.is_admin) return false;
   if (user?.is_banned) return false;
+  if (user?.is_cs_agent) return false;
   const day = wibDateStr(now);
   const row = await t.one('SELECT * FROM chat_day_counts WHERE user_id = ? AND day_start = ?', [citizen.user_id, day]);
   // Cooldown penghitungan: < 30 detik dari pesan terhitung sebelumnya.
@@ -68,14 +70,14 @@ export async function getChatLeaderboard() {
   const topRows = await sql(
     `SELECT cdc.user_id, cdc.count, u.username, c.title
      FROM chat_day_counts cdc JOIN users u ON u.id = cdc.user_id JOIN citizens c ON c.user_id = cdc.user_id
-     WHERE cdc.day_start = ? AND u.is_admin = 0 AND u.is_banned = 0
+     WHERE cdc.day_start = ? AND u.is_admin = 0 AND u.is_banned = 0 AND u.is_cs_agent = 0
      ORDER BY cdc.count DESC, cdc.first_counted_at ASC LIMIT 10`,
     [today]);
   const winnerRows = await sql(
     `SELECT cdr.rank, cdr.gold, u.username, cdc.count
      FROM chat_day_rewards cdr JOIN users u ON u.id = cdr.user_id
      LEFT JOIN chat_day_counts cdc ON cdc.user_id = cdr.user_id AND cdc.day_start = cdr.day_start
-     WHERE cdr.day_start = ? ORDER BY cdr.rank ASC`,
+     WHERE cdr.day_start = ? AND u.is_cs_agent = 0 ORDER BY cdr.rank ASC`,
     [yesterday]);
   return {
     day: today,
@@ -105,7 +107,7 @@ export async function grantChatDayRewards() {
       const top = await sql(
         `SELECT cdc.user_id, cdc.count, cdc.first_counted_at, c.id AS citizen_id
          FROM chat_day_counts cdc JOIN users u ON u.id = cdc.user_id JOIN citizens c ON c.user_id = cdc.user_id
-         WHERE cdc.day_start = ? AND cdc.count >= ? AND u.is_admin = 0 AND u.is_banned = 0
+         WHERE cdc.day_start = ? AND cdc.count >= ? AND u.is_admin = 0 AND u.is_banned = 0 AND u.is_cs_agent = 0
          ORDER BY cdc.count DESC, cdc.first_counted_at ASC LIMIT 3`,
         [day_start, CHAT_LB_MIN_DAILY]);
       if (!top.length) continue;
