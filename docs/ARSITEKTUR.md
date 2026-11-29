@@ -2533,6 +2533,28 @@ ke sana karena DUA akar masalah klien (tanpa perubahan server/aturan):
   di harness; stok 0 + peringatan; pesan menetap; tidak terbuat + emas
   utuh; setelah bahan diisi → terbuat).
 
+## Hapus Perusahaan (v7.0.2, saran LIO)
+Saran LIO (tiket SARAN 29 Nov, dibalas DIBACA, disetujui bos 30 Nov 2026
+00:26 WIB): "adain fitur hapus perusahaan". **Audit: sebelum ini TIDAK
+ADA cara menutup/menghapus perusahaan sama sekali** — jawaban CS lama
+"close + dirikan perusahaan baru" tidak bisa dilakukan (tidak ada tombol
+maupun endpoint tutup). Dibangun lengkap:
+`POST /api/companies/:id/delete` (HANYA pemilik; 404 bila tidak ada,
+403 bila bukan pemilik), atomik dalam satu tx: (1) stok bahan perusahaan
+(`company_stock`) DIKEMBALIKAN ke inventaris pemilik — bahan itu milik
+pemilik karena diisi dari inventarisnya lewat ISI BAHAN; (2) karyawan
+(`citizens.job_id` -> lowongan perusahaan ini) dilepas bersih
+(`job_id = NULL` + kerja otomatis dimatikan) dan diberi notifikasi
+SISTEM "Perusahaan tempatmu bekerja ditutup"; (3) lowongan + stok
+dihapus; (4) perusahaan dihapus — urutan penting: `job_id` dibersihkan
+dulu supaya tidak ada pekerjaan menggantung. Biaya pendirian TIDAK
+dikembalikan. Setelah dihapus pemilik bebas mendirikan perusahaan baru.
+Klien: tombol 🗑️ HAPUS di kartu PERUSAHAANKU (hanya pemilik yang
+melihatnya) + dialog `confirm()` eksplisit (nama, jumlah karyawan, stok
+yang kembali, biaya tidak kembali). Panduan: `perusahaan-15` (total 233).
+Tanpa migrasi skema (tetap 50). Tes: suite baru
+`test/company-delete-dom.js` (port 3517) + seksi e2e [73].
+
 ## Bahasa Inggris — i18n Fase 1 (v6.0.38)
 Perintah pemilik 29 Nov 2026 14:29 WIB: "Bahasa Inggris di game" (BIG
 UPDATE — dipilih via options: bahasa Inggris di game, bukan laporan

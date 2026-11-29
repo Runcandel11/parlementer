@@ -5118,7 +5118,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.1', r.data.version === '7.0.1', `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.2', r.data.version === '7.0.2', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5599,7 +5599,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.1', r.version === '7.0.1', `version=${r.version}`);
+  check('Versi dunia 7.0.2', r.version === '7.0.2', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6262,7 +6262,7 @@ async function main() {
   check('Tick: stok Gandum T2 Dapur habis', stock59(dapur59Id, gandum59.id, 2) === 0, `stok=${stock59(dapur59Id, gandum59.id, 2)} (sebelum tick ${dapurStockBefore59})`);
   db59.close();
   // [60] v6.0.25 — Buku Panduan masif: database 222 panduan terverifikasi dari kode.
-  console.log('\n[60] v6.0.25 — Buku Panduan masif (232 entri, 17 kategori, pencarian + chip)');
+  console.log('\n[60] v6.0.25 — Buku Panduan masif (233 entri, 17 kategori, pencarian + chip)');
   {
     const gRes = await fetch(BASE + '/js/guide-data.js');
     const gText = await gRes.text();
@@ -6839,7 +6839,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.1', w64.version === '7.0.1', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.2', w64.version === '7.0.2', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6866,13 +6866,13 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 232 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 232,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 233 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 233,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.1', r.data.version === '7.0.1', `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.2', r.data.version === '7.0.2', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -6935,7 +6935,7 @@ async function main() {
   check('[70] i18n: kunci overlay ada di id + en',
     i18n70.includes("'dash.election.title'") && i18n70.includes("'dash.election.cta'") && i18n70.includes("'dash.election.closes'"),
     'kunci dash.election.*');
-  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 232 entri)",
+  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 233 entri)",
     guideJsText.includes("id: 'politik-17'") && guideJsText.includes('Overlay pemilu di dashboard'),
     'politik-17');
   db70.close();
@@ -7199,13 +7199,67 @@ async function main() {
   // (h) Statis: panduan + i18n + route.
   const guide72 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds72 = guide72.match(/id: '[a-z]+-\d+'/g) || [];
-  check('[72] Panduan: 9 entri hukum-* (total 232)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 232, `total=${guideIds72.length}`);
+  check('[72] Panduan: 9 entri hukum-* (total 233)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 233, `total=${guideIds72.length}`);
   const i18n72 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[72] i18n: 'nav.law' + 'law.title' ada di id + en",
     (i18n72.match(/'nav\.law'/g) || []).length >= 2 && (i18n72.match(/'law\.title'/g) || []).length >= 2);
   const app72 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
   check('[72] app.js: ROUTES.law + tombol travel kendaraan ada', app72.includes('ROUTES.law = async') && app72.includes('data-travel-mode'));
   db72.close();
+
+  console.log('\n[73] v7.0.2 — Hapus perusahaan (saran LIO): pemilik hapus, karyawan dilepas, stok kembali');
+  const db73 = new DatabaseSync(DB_PATH);
+  const mk73 = async (suffix, ip) => {
+    const C = new Client(); C.extraHeaders = { 'X-Forwarded-For': ip };
+    const rr = await C.post('/api/auth/register', { email: `w73_${suffix}@test.local`, password: 'rahasia123', username: `w73_${suffix}` });
+    check(`[73] Daftar w73_${suffix}`, rr.status === 200 && rr.data.ok, `status=${rr.status}`);
+    const id = (await C.get('/api/me')).data.citizen.id;
+    db73.prepare('UPDATE citizens SET gold = 500 WHERE id = ?').run(id);
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+      const cid = db73.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
+      if (cid) db73.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(id, cid);
+    }
+    return { C, id };
+  };
+  const O73 = await mk73('pemilik', '127.0.0.80');
+  const W73 = await mk73('kerja', '127.0.0.81');
+  // Samakan wilayah supaya karyawan bisa melamar.
+  const oRegion73 = db73.prepare('SELECT region_id FROM citizens WHERE id = ?').get(O73.id).region_id;
+  db73.prepare('UPDATE citizens SET region_id = ? WHERE id = ?').run(oRegion73, W73.id);
+  const besi73 = db73.prepare("SELECT id FROM commodities WHERE name = 'Besi Mentah'").get().id;
+  r = await O73.C.post('/api/companies', { type: 'factory', name: 'Pabrik 73', resource: 'Bahan Bangunan' });
+  check('[73] Pemilik mendirikan Pabrik 73', r.status === 200 && !!r.data.companyId, `status=${r.status}`);
+  const co73 = r.data.companyId;
+  r = await O73.C.post(`/api/companies/${co73}/stock`, { commodity: 'Besi Mentah', tier: 1, qty: 10 });
+  check('[73] Isi stok 10× Besi Mentah T1', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await O73.C.post(`/api/companies/${co73}/job`, { title: 'Operator', salary: 10 });
+  check('[73] Buka lowongan Operator', r.status === 200 && !!r.data.jobId, `status=${r.status}`);
+  const job73 = r.data.jobId;
+  r = await W73.C.post('/api/jobs/apply', { job_id: job73 });
+  check('[73] Karyawan melamar DITERIMA', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  // Guard: bukan pemilik + tidak ada.
+  r = await W73.C.post(`/api/companies/${co73}/delete`, {});
+  check('[73] Bukan pemilik hapus -> 403', r.status === 403, `status=${r.status}`);
+  r = await O73.C.post('/api/companies/999999/delete', {});
+  check('[73] Perusahaan tidak ada -> 404', r.status === 404, `status=${r.status}`);
+  check('[73] Perusahaan tetap ada setelah 403/404', !!db73.prepare('SELECT id FROM companies WHERE id = ?').get(co73));
+  // Hapus oleh pemilik.
+  r = await O73.C.post(`/api/companies/${co73}/delete`, {});
+  check('[73] Pemilik hapus -> 200 + 1 karyawan dilepas', r.status === 200 && r.data.ok && r.data.employees === 1, `status=${r.status} employees=${r.data.employees}`);
+  check('[73] Respons: stok kembali 10× Besi Mentah T1', Array.isArray(r.data.returnedStock) && r.data.returnedStock.some((s) => s.commodity === 'Besi Mentah' && s.qty === 10 && s.tier === 1));
+  check('[73] DB: perusahaan + lowongan + stok hilang', !db73.prepare('SELECT id FROM companies WHERE id = ?').get(co73) && !db73.prepare('SELECT id FROM jobs WHERE company_id = ?').get(co73) && !db73.prepare('SELECT id FROM company_stock WHERE company_id = ?').get(co73));
+  check('[73] DB: job_id karyawan NULL', db73.prepare('SELECT job_id FROM citizens WHERE id = ?').get(W73.id).job_id === null);
+  check('[73] DB: karyawan dapat notifikasi SISTEM penutupan', !!db73.prepare("SELECT id FROM notifications WHERE citizen_id = ? AND title LIKE '%ditutup%'").get(W73.id));
+  check('[73] DB: stok kembali ke inventaris pemilik (80 -> 90)', db73.prepare('SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = 1').get(O73.id, besi73)?.qty === 90);
+  r = await O73.C.get('/api/companies');
+  check('[73] GET /api/companies: Pabrik 73 hilang', !(r.data.companies || []).some((c) => c.id === co73));
+  // Statis: panduan + klien.
+  const guide73 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
+  const guideIds73 = guide73.match(/id: '[a-z]+-\d+'/g) || [];
+  check("[73] Panduan: entri perusahaan-15 ada (total 233)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 233, `total=${guideIds73.length}`);
+  const app73 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
+  check('[73] app.js: data-delco + endpoint delete ada', app73.includes('data-delco') && app73.includes('/api/companies/${id}/delete'));
+  db73.close();
 
   dbS6.close();
 

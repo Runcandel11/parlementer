@@ -5148,7 +5148,7 @@ ROUTES.companies = async () => {
     <p class="small">• <b>Karyawan:</b> setiap shift karyawan menambah produk ke inventaris pemilik — 2,5× produksi harian per shift penuh (1 energi = 0,5 barang: Tambang T1 +50 bahan, T2 25, T3 17,5, T4 12,5, T5 10; Pabrik +25, Industri Ringan +20, Industri Berat +7,5). Produk kecil langsung masuk; produk pecahan seperti Drone terakumulasi beberapa shift.</p>
     <p class="small">• <b>Gaji:</b> gaji karyawan <b>DIPOTONG dari uangmu</b> (Rupiah) tiap shift — bukan dicetak sistem. Gaji maksimal = uang yang sedang kamu pegang; bila uangmu tidak cukup, shift karyawan gagal dan mereka tidak digaji. Gantinya, tiap shift karyawan menambah produk ke inventarismu (bonus shift di atas). Pemilik yang bekerja di perusahaannya sendiri tidak digaji (net nol).</p>
     <p class="small">• <b>Bahan baku:</b> semua perusahaan (kecuali Pabrik Sumber Daya) butuh bahan baku dari <b>STOK perusahaan</b> — pemilik mengisi stok dulu lewat ISI BAHAN di kartu perusahaannya (bahan pindah dari inventaris ke stok). Tingkat 1: Pabrik 2× Besi Mentah per Bahan Bangunan; Industri Ringan 1× Gandum Mentah per Makanan; Industri Berat 1× Besi Mentah + 1× Minyak Mentah per Drone — resep naik × tingkat perusahaan (lihat bullet Tingkat perusahaan). Produksi maupun bonus shift berhenti bila stok habis (pemilik &amp; pekerja diberi tahu).</p>
-    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — 50 emas + 10× Besi Mentah + 10× Kayu + 10× Batu Bara (tingkat 1) per tingkat — atau langsung dirikan di tingkat 1–5 dari form di bawah (harga emas +50 per tingkat, bahan 10× per tingkat). Mendirikan perusahaan juga butuh bahan konstruksi dari inventarismu (tingkat 1). Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan, Senjata, atau Minuman Energi (dari Gandum Mentah).</p>    <p class="small">• <b>Milikmu:</b> pemilik bisa mengubah nama, tentang, dan bahan yang diproduksi, serta memasang foto perusahaan.</p>
+    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — 50 emas + 10× Besi Mentah + 10× Kayu + 10× Batu Bara (tingkat 1) per tingkat — atau langsung dirikan di tingkat 1–5 dari form di bawah (harga emas +50 per tingkat, bahan 10× per tingkat). Mendirikan perusahaan juga butuh bahan konstruksi dari inventarismu (tingkat 1). Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan, Senjata, atau Minuman Energi (dari Gandum Mentah).</p>    <p class="small">• <b>Milikmu:</b> pemilik bisa mengubah nama, tentang, dan bahan yang diproduksi, serta memasang foto perusahaan. Pemilik juga bisa <b>menghapus</b> perusahaannya (tombol HAPUS di kartu PERUSAHAANKU) — karyawan dilepas dan diberi tahu, stok bahan kembali ke inventarismu, biaya pendirian tidak kembali.</p>
   </div>
   <div class="panel"><h3>➕ DIRIKAN PERUSAHAAN</h3>
     <div class="grid2">
@@ -5186,6 +5186,7 @@ ROUTES.companies = async () => {
       <div class="row" style="margin-top:8px"><button class="btn-gold btn-sm" data-editco="${c.id}">✏️ EDIT</button>
       ${c.upgrade_cost != null ? `<button class="btn-gold btn-sm" data-upgradeco="${c.id}">⬆️ NAIK TINGKAT (${fmt(c.upgrade_cost)} emas + 10× bahan)</button>` : '<span class="muted small">★ TINGKAT MAKS (5)</span>'}
       <button class="btn-gold btn-sm" data-photoco="${c.id}">📷 PASANG FOTO</button>
+      <button class="btn-gold btn-sm" data-delco="${c.id}">🗑️ HAPUS</button>
       <input type="file" accept="image/*" id="co-photo-${c.id}" hidden></div>
       ${c.upgrade_cost != null ? `<p class="muted small">Naik tingkat butuh juga ${(c.upgrade_materials || [{ name: 'Besi Mentah', qty: 10 }, { name: 'Kayu', qty: 10 }, { name: 'Batu Bara', qty: 10 }]).map((m) => `${m.qty}× ${m.name}`).join(' + ')} (tingkat 1, dari inventaris).</p>` : ''}
       <div id="co-edit-${c.id}"></div></div>`).join('')
@@ -5343,6 +5344,21 @@ ROUTES.companies = async () => {
       route();
     } catch (e) { toast(e.message); inp.value = ''; }
   }));
+  // Hapus perusahaan (v7.0.2): HANYA pemilik (tombol hanya ada di kartu
+  // PERUSAHAANKU). Konfirmasi eksplisit: nama + jumlah karyawan + stok
+  // yang kembali + biaya tidak kembali — tidak bisa dibatalkan.
+  $$('[data-delco]').forEach((b) => b.onclick = async () => {
+    const id = Number(b.dataset.delco);
+    const card = data.mine.find((x) => x.id === id);
+    if (!card) return;
+    const stockTxt = card.stock?.length ? card.stock.map((s) => `${fmt(s.qty)}× ${s.commodity}${s.tier > 1 ? ' T' + s.tier : ''}`).join(', ') : 'tidak ada';
+    if (!confirm(`HAPUS perusahaan "${card.name}"?\n\n• ${card.employees} karyawan akan kehilangan pekerjaan (mereka diberi tahu).\n• Stok bahan kembali ke inventarismu: ${stockTxt}.\n• Lowongan perusahaan ini ikut terhapus.\n• Biaya pendirian TIDAK dikembalikan.\n\nTindakan ini tidak bisa dibatalkan.`)) return;
+    try {
+      const r = await post(`/api/companies/${id}/delete`, {});
+      toast(`Perusahaan "${card.name}" dihapus.${r.employees ? ` ${r.employees} karyawan dilepas.` : ''} Stok bahan kembali ke inventaris.`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  });
 };
 
 // ---------- PETA & WILAYAH ----------
