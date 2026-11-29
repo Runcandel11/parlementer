@@ -31,6 +31,7 @@
     "test:missions-dom": "node test/missions-dom.js",
     "test:ui-batch2": "node test/ui-batch2-dom.js",
     "test:landing-glass": "node test/landing-glass-dom.js",
+    "test:seo": "node test/seo-dom.js",
     "test:photo-upload": "node test/photo-upload-dom.js",
     "test:profile-admin": "node test/profile-admin-dom.js",
     "test:xp-rollback": "node test/xp-rollback.js",

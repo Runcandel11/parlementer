@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Parlementer — peta situs. Game ini SPA hash-route: URL dengan hash
+     tidak bisa di-crawl sebagai halaman terpisah, jadi hanya beranda
+     yang didaftarkan di sini. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://parlementer.my.id/</loc>
+    <lastmod>2026-11-29</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>

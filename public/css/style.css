@@ -1390,6 +1390,13 @@ body {
 .landing-closing-quote { color: var(--muted); font-family: 'Oswald', sans-serif; letter-spacing: .1em; font-size: 16px; line-height: 1.6; margin: 22px auto 30px; max-width: 480px; }
 .landing-closing .landing-cta { margin: 0 auto; }
 .landing-closing .landing-perks { justify-content: center; }
+/* FAQ landing (SEO, 29 Nov 2026): gaya mengikuti seksi landing yang ada. */
+.landing-faq { padding: 48px 20px; max-width: 640px; margin: 0 auto; }
+.landing-faq .landing-section-title.center { text-align: center; }
+.landing-faq-list { margin-top: 28px; display: grid; gap: 14px; }
+.landing-faq-item { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.landing-faq-q { font-family: 'Oswald', sans-serif; font-size: 19px; letter-spacing: .04em; color: #fff; text-transform: uppercase; }
+.landing-faq-a { color: #c6cfdd; font-size: 15px; line-height: 1.65; margin-top: 8px; }
 .landing-footer { padding: 48px 20px 40px; text-align: center; border-top: 1px solid var(--line); max-width: 640px; margin: 0 auto; }
 .landing-footer-logo { width: 56px; height: 56px; border-radius: 12px; }
 .landing-footer-name { font-family: 'Oswald', sans-serif; font-size: 28px; letter-spacing: .18em; color: #fff; margin-top: 12px; }

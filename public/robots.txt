@@ -1,0 +1,5 @@
+# Parlementer — https://parlementer.my.id
+# Semua crawler diizinkan; peta situs di bawah.
+User-agent: *
+Allow: /
+Sitemap: https://parlementer.my.id/sitemap.xml
