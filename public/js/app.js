@@ -3768,15 +3768,22 @@ window.addEventListener('scroll', () => {
 let csTimer = null;
 let csOpen = false;
 
+// Auto-scroll daftar CS: hanya bila ada pesan baru DAN pengguna sudah
+// di dekat bawah — bila sedang membaca pesan lama, posisi dipertahankan
+// (pola yang sama dengan chat utama, CHAT_NEAR_BOTTOM_PX = 80).
+const CS_NEAR_BOTTOM_PX = 80;
 async function renderCsThread() {
   const list = $('#cs-list');
   const status = $('#cs-status');
   if (!list) return;
+  const wasNearBottom = list.scrollHeight - list.scrollTop - list.clientHeight <= CS_NEAR_BOTTOM_PX;
+  const prevCount = list.querySelectorAll('.cs-msg').length;
   let d;
   try { d = await api('/api/cs/thread'); }
   catch (e) { if (status) status.textContent = 'Gagal memuat percakapan: ' + e.message; return; }
   const msgs = d.messages || [];
   const thread = d.thread;
+  const hasNew = msgs.length > prevCount;
   if (!msgs.length) {
     list.innerHTML = '<p class="muted small">Belum ada percakapan. Tulis pertanyaan atau laporanmu di bawah — Customer Service akan membalas secepatnya.</p>';
   } else {
@@ -3784,7 +3791,9 @@ async function renderCsThread() {
       const label = m.sender === 'player' ? 'Kamu' : m.sender === 'agent' ? '🎧 Customer Service' : '🛡️ Admin';
       return `<div class="cs-msg cs-msg-${m.sender}"><b>${label}</b><br>${esc(m.body)}<small>${fmtDate(m.created_at)}</small></div>`;
     }).join('');
-    list.scrollTop = list.scrollHeight;
+    // Buka pertama / sudah di bawah → ikut ke pesan terbaru; sedang
+    // membaca ke atas → JANGAN tarik paksa (polling 5 detik sekalipun).
+    if (hasNew && wasNearBottom) list.scrollTop = list.scrollHeight;
   }
   if (status) {
     if (!thread) status.textContent = 'Menunggu balasan customer service…';

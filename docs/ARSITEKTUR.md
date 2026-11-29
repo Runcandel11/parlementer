@@ -1567,6 +1567,25 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (tombol mengambang + CSS fixed kanan-tengah, panel buka/tutup, kirim +
   status menunggu, dot belum-dibaca muncul/hilang, panel admin daftar +
   detail + balas, agen CS tidak bisa daftar pemain).
+- **Panel CS bisa di-scroll + lebih tinggi (v6.0.22, 29 Nov 2026,
+  perintah pemilik PRIORITAS + koreksi: BUKAN drag):** panel
+  `#cs-panel` kini `top: 12px; bottom: 12px` (tinggi pasti hampir
+  penuh layar, desktop + HP) menggantikan `top: 50% +
+  translateY(-50%) + max-height: min(480px, 80vh)`; `.cs-list`
+  `min-height: 0` + `overscroll-behavior: contain` +
+  `-webkit-overflow-scrolling: touch`. Penyebab scroll macet yang
+  ditemukan (2 cacat): (1) panel tanpa tinggi pasti — daftar flex
+  tidak menyusut di bawah kontennya sehingga kelebihan terpotong
+  oleh `overflow: hidden` panel (bukan di-scroll di dalam daftar);
+  (2) `renderCsThread()` selalu `scrollTop = scrollHeight` tiap
+  render termasuk polling 5 detik — pengguna yang scroll ke atas
+  ditarik paksa ke bawah (chat utama sudah memperbaiki ini dengan
+  pola near-bottom; CS masih memakai pola lama). Perbaikan:
+  auto-scroll hanya bila ada pesan baru DAN pengguna sudah di dekat
+  bawah (`CS_NEAR_BOTTOM_PX = 80`, cermin `CHAT_NEAR_BOTTOM_PX`).
+  Perintah "panel bisa di-drag" sebelumnya DIBATALKAN pemilik —
+  tidak ada kode drag di branch ini. Tanpa migrasi skema (tetap 42).
+  Dicek cs-panel-scroll-dom 30/30 (baru) + cs-dom 38/38.
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   sebagai v5.7.11).
