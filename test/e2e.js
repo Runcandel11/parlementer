@@ -4383,6 +4383,11 @@ async function main() {
   db41.prepare('UPDATE citizens SET level = 10, gold = 500, created_at = ? WHERE id = ?').run(Date.now() - 4 * 86400000, w41Id);
   r = await W41.post(`/api/elections/${elParlT.id}/petition`, {});
   check('Dukung petisi kedua ditolak (400, satu warga satu dukungan)', r.status === 400, `status=${r.status}`);
+  // Jeda: POST di atas memicu maybeTick -> processDueElections membuka
+  // pemilu (v6.0.40, tiap request) + notifyCountry menulis notifikasi
+  // secara async — beri server selesai menulis sebelum tulis DB langsung,
+  // kalau tidak tabrakan "database is locked" (CI #46265825957).
+  await sleep(1500);
   // 4 pendukung lagi via DB (warga yang dipindah ke wilayah target).
   const four41 = db41.prepare('SELECT id FROM citizens WHERE id NOT IN (?,?,?) LIMIT 4').all(w41Id, m6Id, cId).map((x) => x.id);
   for (const vid of four41) {
