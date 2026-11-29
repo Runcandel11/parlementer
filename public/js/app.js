@@ -22,6 +22,22 @@ const fmtRp = (usd) => fmtIDR(Math.round(Number(usd || 0) * RP_PER_USD));
 const rpToUsd = (rp) => Number(rp || 0) / RP_PER_USD;
 const fmtTime = (ts) => { const d = toDate(ts); return d ? d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '—'; };
 const fmtDate = (ts) => { const d = toDate(ts); return d ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; };
+// Tanggal + jam lengkap WIB (daftar klik ambassador, v6.0.35):
+// "29 Nov 2026 · 13:42:07". Tanggal dan jam diformat dengan zona
+// Asia/Jakarta yang sama supaya konsisten — fmtDate/fmtTime memakai zona
+// lokal browser dan tidak punya detik. hourCycle h23: jam 00–23
+// (hour12:false bisa menghasilkan 24:xx tengah malam di sebagian runtime).
+const fmtDateTime = (ts) => {
+  const d = toDate(ts);
+  if (!d) return '—';
+  const date = d.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric' });
+  // Jam via formatToParts (bukan toLocaleTimeString): locale id-ID memakai
+  // titik sebagai pemisah jam ("13.42.07"), sedangkan format yang diminta
+  // memakai titik dua ("13:42:07").
+  const parts = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+  const get = (t) => parts.find((p) => p.type === t)?.value || '00';
+  return `${date} · ${get('hour')}:${get('minute')}:${get('second')}`;
+};
 // Normalisasi timestamp ke Date — menerima number MAUPUN string angka
 // (driver Postgres mengembalikan BIGINT sebagai string; tanpa Number() di
 // sini, new Date("1793...") = Invalid Date — bug 27 Nov 2026). null/kosong/
@@ -3582,12 +3598,12 @@ async function renderAdminRoles() {
         <div class="kv"><span class="k">Klik tidak valid</span><span class="v"><b>${fmt(a.clicksInvalid)}</b></span></div>
         <div class="kv"><span class="k">Rupiah didapat (valid × Rp10)</span><span class="v gold-text"><b>${fmtIDR(a.rpEarned)}</b></span></div>
         <div class="kv"><span class="k">Penarikan terakhir</span><span class="v">${a.lastWithdrawalStatus ? `${wdChip(a.lastWithdrawalStatus)} · ${fmtIDR(a.lastWithdrawalAmount || 0)}` : '—'}</span></div>
-        <div class="kv"><span class="k">Klik terakhir</span><span class="v">${a.lastClickAt ? `${fmtDate(a.lastClickAt)} · ${a.lastClickValid ? '✅ valid' : '❌ tidak valid' + (a.lastClickReason ? ` (${esc(a.lastClickReason)})` : '')}` : '—'}</span></div>
+        <div class="kv"><span class="k">Klik terakhir</span><span class="v">${a.lastClickAt ? `${fmtDateTime(a.lastClickAt)} · ${a.lastClickValid ? '✅ valid' : '❌ tidak valid' + (a.lastClickReason ? ` (${esc(a.lastClickReason)})` : '')}` : '—'}</span></div>
       </div>`).join('') : '<p class="muted">Belum ada ambassador.</p>'}</div>
   </div>
   <div class="panel"><h3>🕒 KLIK TERAKHIR (20 TERBARU)</h3>
     ${amb.recentClicks.length ? amb.recentClicks.map((k) => `
-      <div class="kv"><span class="k"><b>${esc(k.ambassadorName)}</b> <small class="muted">${fmtDate(k.createdAt)}</small></span>
+      <div class="kv"><span class="k"><b>${esc(k.ambassadorName)}</b> <small class="muted">${fmtDateTime(k.createdAt)}</small></span>
       <span class="v">${k.valid ? '✅ valid' : `❌ tidak valid${k.reason ? ` (${esc(k.reason)})` : ''}`}</span></div>`).join('')
       : '<p class="muted">Belum ada klik ambassador.</p>'}
   </div>
