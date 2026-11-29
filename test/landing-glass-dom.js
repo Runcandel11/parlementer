@@ -117,7 +117,9 @@ async function main() {
     }
 
     // --- v5.2.0: verifikasi Google AdSense (akun bos sudah ada, pub-2013457230013617) ---
-    check('AdSense: script verifikasi ada di <head> HTML (client ca-pub-2013457230013617)', html.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2013457230013617') && html.includes('crossorigin="anonymous"'));
+    // DIHAPUS 29 Nov 2026: script AdSense dicabut dari <head> saat semua iklan
+    // dihapus; /ads.txt tetap tersaji (deklarasi publisher, bukan iklan).
+    check('Iklan dihapus: script AdSense TIDAK ada di <head> HTML', !html.includes('pagead2.googlesyndication.com'));
     const adsTxtRes = await fetch(BASE + '/ads.txt');
     const adsTxt = await adsTxtRes.text();
     check('AdSense: /ads.txt tersaji 200', adsTxtRes.status === 200, `status=${adsTxtRes.status}`);
@@ -128,9 +130,8 @@ async function main() {
     check("gtag: gtag('config', 'AW-18546219743') ada", html.includes("gtag('config', 'AW-18546219743')"));
     check("gtag: dataLayer + gtag('js', new Date()) diinisialisasi", html.includes('window.dataLayer = window.dataLayer || []') && html.includes("gtag('js', new Date())"));
     check("gtag: event conversion 'Tayangan halaman' dengan send_to yang benar", html.includes("gtag('event', 'conversion', {'send_to': 'AW-18546219743/_HfVCK6Mg8EdEN-1w4tF'})"));
-    check('gtag: tag Google terletak SETELAH script AdSense (AdSense tidak rusak/tergeser)',
-      html.indexOf('pagead2.googlesyndication.com') !== -1 && html.indexOf('googletagmanager.com/gtag/js') > html.indexOf('pagead2.googlesyndication.com'),
-      `adsense@${html.indexOf('pagead2.googlesyndication.com')} gtag@${html.indexOf('googletagmanager.com/gtag/js')}`);
+    check('Iklan dihapus: script AdSense TIDAK ada di <head> (gtag tetap jalan sendiri)',
+      !html.includes('pagead2.googlesyndication.com') && html.includes('googletagmanager.com/gtag/js'));
     check('gtag: semua tag tracking ada di dalam <head> (sebelum </head>)',
       html.indexOf('googletagmanager.com/gtag/js') < html.indexOf('</head>') && html.indexOf("_HfVCK6Mg8EdEN-1w4tF") < html.indexOf('</head>'));
 
