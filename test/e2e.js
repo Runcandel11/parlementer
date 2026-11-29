@@ -4384,7 +4384,7 @@ async function main() {
   r = await W41.post(`/api/elections/${elParlT.id}/petition`, {});
   check('Dukung petisi kedua ditolak (400, satu warga satu dukungan)', r.status === 400, `status=${r.status}`);
   // Jeda: POST di atas memicu maybeTick -> processDueElections membuka
-  // pemilu (v6.0.40, tiap request) + notifyCountry menulis notifikasi
+  // pemilu (v6.0.41, tiap request) + notifyCountry menulis notifikasi
   // secara async — beri server selesai menulis sebelum tulis DB langsung,
   // kalau tidak tabrakan "database is locked" (CI #46265825957).
   await sleep(1500);
@@ -5073,7 +5073,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.40', r.data.version === '6.0.40', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.41', r.data.version === '6.0.41', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5280,7 +5280,7 @@ async function main() {
   r = await PA.cl.post(`/api/elections/${parElA.id}/petition`, {});
   check('PA dukung petisi: 1/1 terpenuhi', r.status === 200 && r.data.count === 1 && r.data.needed === 1 && r.data.met === true, JSON.stringify(r.data));
   r = await MA.cl.post(`/api/elections/${parElA.id}/petition`, {});
-  check('MA dukung petisi: DITOLAK 400 — pemilu sudah DIBUKA oleh request sesudah 1/1 (v6.0.40: buka tiap request, bukan tick harian)', r.status === 400 && (r.data.error || '').includes('sudah dibuka'), JSON.stringify(r.data));
+  check('MA dukung petisi: DITOLAK 400 — pemilu sudah DIBUKA oleh request sesudah 1/1 (v6.0.41: buka tiap request, bukan tick harian)', r.status === 400 && (r.data.error || '').includes('sudah dibuka'), JSON.stringify(r.data));
   check('Pemilu parlemen langsung OPEN setelah petisi 1/1 (tanpa forceTick)', db50.prepare('SELECT status FROM elections WHERE id = ?').get(parElA.id).status === 'open');
   r = await SUP.cl.post(`/api/elections/${parElA.id}/petition`, {});
   check('SUP dukung petisi: DITOLAK 400 — petisi tidak lagi diperlukan (pemilu sudah dibuka)', r.status === 400 && (r.data.error || '').includes('sudah dibuka'), JSON.stringify(r.data));
@@ -5554,7 +5554,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.40', r.version === '6.0.40', `version=${r.version}`);
+  check('Versi dunia 6.0.41', r.version === '6.0.41', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6788,7 +6788,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.40', w64.version === '6.0.40', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 6.0.41', w64.version === '6.0.41', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6821,7 +6821,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 6.0.40', r.data.version === '6.0.40', `version=${r.data.version}`);
+  check('i18n: /api/world versi 6.0.41', r.data.version === '6.0.41', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -6889,7 +6889,7 @@ async function main() {
     'politik-17');
   db70.close();
 
-  console.log('\n[71] v6.0.40 — Buka pemilu cepat: buka/tutup tiap request (maybeTick), bukan tick harian');
+  console.log('\n[71] v6.0.41 — Buka pemilu cepat: buka/tutup tiap request (maybeTick), bukan tick harian');
   const db71 = new DatabaseSync(DB_PATH);
   // Pemilu parlemen negara target (siklus ke-2; [41] sudah menutup yang
   // pertama): pastikan ada yang 'scheduled' — bila belum ada, satu

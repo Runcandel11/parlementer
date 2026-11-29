@@ -228,7 +228,7 @@ export async function runDailyTick() {
         : `${co.name} memproduksi ${produce}× ${tieredName(commodity, level)} hari ini.`);
   }
 
-  // 3) Pemilu — PINDAH ke processDueElections() (v6.0.40, lihat di
+  // 3) Pemilu — PINDAH ke processDueElections() (v6.0.41, lihat di
   // bawah, sebelum activateDeclaredWars): buka/tutup pemilu kini
   // dicek tiap request lewat maybeTick, bukan lagi di tick harian
   // (tick harian hanya 1×/hari — pemilu bisa telat dibuka 24 jam).
@@ -514,7 +514,7 @@ export async function runDailyTick() {
 }
 
 // Pemilu: buka yang sudah waktunya, tutup & selesaikan yang berakhir
-// (v6.0.40 "Buka Pemilu Cepat", perintah pemilik 29 Nov 2026 19:00 WIB).
+// (v6.0.41 "Buka Pemilu Cepat", perintah pemilik 29 Nov 2026 19:00 WIB).
 // Sengaja DI LUAR runDailyTick — sama seperti activateDeclaredWars di
 // bawah: tick harian hanya jalan 1×/hari (guard last_tick_date), jadi
 // pemilu yang petisinya baru terpenuhi bisa telat dibuka sampai 24 jam
