@@ -837,7 +837,7 @@ async function main() {
   console.log('\n[20] v4.5.0 — kerja otomatis Premium 24 jam: kolom auto_work_*');
   const awCols = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'citizens' AND column_name LIKE 'auto_work_%'");
   const awNames = awCols.rows.map((r) => r.column_name).sort();
-  check('Kolom auto_work_* ada di citizens (5 kolom)', JSON.stringify(awNames) === JSON.stringify(['auto_work_last_at', 'auto_work_paused', 'auto_work_shifts', 'auto_work_started_at', 'auto_work_until']), awNames.join(','));
+  check('Kolom auto_work_* ada di citizens (8 kolom)', JSON.stringify(awNames) === JSON.stringify(['auto_work_brutal_empty', 'auto_work_drinks', 'auto_work_last_at', 'auto_work_mode', 'auto_work_paused', 'auto_work_shifts', 'auto_work_started_at', 'auto_work_until']), awNames.join(','));
   const ver20 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
   check('Versi skema setelah migrasi = 47', ver20.rows[0]?.value === '47', `value=${ver20.rows[0].value}`);
 
