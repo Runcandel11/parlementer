@@ -5274,9 +5274,10 @@ async function main() {
   r = await PA.cl.post(`/api/elections/${parElA.id}/petition`, {});
   check('PA dukung petisi: 1/1 terpenuhi', r.status === 200 && r.data.count === 1 && r.data.needed === 1 && r.data.met === true, JSON.stringify(r.data));
   r = await MA.cl.post(`/api/elections/${parElA.id}/petition`, {});
-  check('MA dukung petisi: 2/1', r.status === 200 && r.data.count === 2 && r.data.met === true, JSON.stringify(r.data));
+  check('MA dukung petisi: DITOLAK 400 — pemilu sudah DIBUKA oleh request sesudah 1/1 (v6.0.40: buka tiap request, bukan tick harian)', r.status === 400 && (r.data.error || '').includes('sudah dibuka'), JSON.stringify(r.data));
+  check('Pemilu parlemen langsung OPEN setelah petisi 1/1 (tanpa forceTick)', db50.prepare('SELECT status FROM elections WHERE id = ?').get(parElA.id).status === 'open');
   r = await SUP.cl.post(`/api/elections/${parElA.id}/petition`, {});
-  check('SUP dukung petisi: 3/1 terpenuhi', r.status === 200 && r.data.count === 3 && r.data.met === true, JSON.stringify(r.data));
+  check('SUP dukung petisi: DITOLAK 400 — petisi tidak lagi diperlukan (pemilu sudah dibuka)', r.status === 400 && (r.data.error || '').includes('sudah dibuka'), JSON.stringify(r.data));
   const notifPet = db50.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND category = 'POLITIK' AND title LIKE 'Petisi%'").get(PA.id).n;
   check('Notifikasi petisi wilayah terpenuhi terkirim', notifPet >= 1, `notif=${notifPet}`);
   db50.prepare('UPDATE elections SET opens_at = ? WHERE id = ?').run(Date.now() - 1000, parElA.id);
