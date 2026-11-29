@@ -229,10 +229,17 @@ export function registerCore(app) {
     }
     await recordTreasury(t, currency, amount, note, sellerCountry?.id || null);
   }
-  async function checkPriceBand(db, commodityId, tier, price) {
+  // BUG #55 (DAMIANEL, 30 Nov 2026): median HARUS dipisah per scope —
+  // market_tx mencampur harga lokal (USD, mis. Tembaga Mentah T1 1,99 =
+  // Rp36.417) dengan harga global (emas, mis. 0,06). Tanpa filter scope,
+  // median komoditas yang ramai di global jatuh ke skala emas (~0,10)
+  // sehingga SEMUA harga lokal yang wajar (Rp36.000) ditolak sebagai
+  // "di atas batas". Grafik harga (/api/market/prices) sudah memfilter
+  // scope sejak awal — hanya checkPriceBand yang ketinggalan.
+  async function checkPriceBand(db, commodityId, tier, price, scope) {
     const since = Date.now() - PRICE_BAND.days * 86400000;
-    const rows = await db.sql('SELECT price_each FROM market_tx WHERE commodity_id = ? AND tier = ? AND created_at > ? ORDER BY price_each',
-      [commodityId, tier, since]);
+    const rows = await db.sql('SELECT price_each FROM market_tx WHERE scope = ? AND commodity_id = ? AND tier = ? AND created_at > ? ORDER BY price_each',
+      [scope === 'global' ? 'global' : 'local', commodityId, tier, since]);
     if (rows.length < PRICE_BAND.minTx) return { ok: true, median: null, n: rows.length };
     const mid = Math.floor(rows.length / 2);
     const median = rows.length % 2 ? rows[mid].price_each : (rows[mid - 1].price_each + rows[mid].price_each) / 2;
@@ -248,12 +255,25 @@ export function registerCore(app) {
   // Tolak harga di luar batas wajar SEBELUM transaksi (cek di luar tx agar
   // catatan market_flags tidak ikut ter-rollback saat penolakan).
   // Mengembalikan objek band bila ditolak, null bila lolos.
-  async function enforcePriceBand(commodityId, tier, price, actorId) {
-    const band = await checkPriceBand({ sql }, commodityId, tier, price);
+  // Format batas dengan SATUAN yang benar per scope (bug #55): pasar lokal
+  // = Rupiah (nilai API USD), pasar global = emas. Sebelumnya pesan error
+  // menampilkan angka mentah tanpa satuan — pemain membaca "0.03–0.40"
+  // sebagai emas lalu mengisi 0.24 di form Rupiah (lokal), yang terkonversi
+  // jadi 0.0000131 USD dan ikut ditolak.
+  function priceBandText(band, scope) {
+    if (scope === 'global') return `median 14 hari ${band.median.toFixed(2)} emas — batas ${band.lo.toFixed(2)}–${band.hi.toFixed(2)} emas`;
+    return `median 14 hari ${fmtRp(band.median)} — batas ${fmtRp(band.lo)}–${fmtRp(band.hi)}`;
+  }
+  function priceBandError(band, scope) {
+    return `Harga di luar batas wajar (${priceBandText(band, scope)}).`;
+  }
+  async function enforcePriceBand(commodityId, tier, price, actorId, scope) {
+    const sc = scope === 'global' ? 'global' : 'local';
+    const band = await checkPriceBand({ sql }, commodityId, tier, price, sc);
     if (band.ok) return null;
     await flagMarket({ run }, 'price_band', null, actorId, commodityId,
-      `Harga ${price} di luar batas wajar ${band.lo.toFixed(2)}–${band.hi.toFixed(2)} (median 14 hari ${band.median.toFixed(2)}, ${band.n} transaksi).`);
-    return band;
+      `Harga ${price} (${sc === 'global' ? 'emas' : 'Rupiah'}) di luar batas wajar ${priceBandText(band, sc)} (${band.n} transaksi).`);
+    return { ...band, scope: sc };
   }
   // Wash trading: ≥3 transaksi antara pasangan pembeli↔penjual yang sama
   // dalam 24 jam (dua arah) → catat saja untuk ditinjau admin (bukan ban).
@@ -2770,8 +2790,8 @@ export function registerCore(app) {
     if (!p || p <= 0) return res.status(400).json({ error: 'Harga harus lebih dari 0.' });
     const t = Math.max(1, Math.min(5, Number(tier) || 1));
     // Tahap 4: harga di luar batas wajar ditolak + dicatat di market_flags.
-    const bad = await enforcePriceBand(commodity_id, t, p, req.citizen.id);
-    if (bad) return res.status(400).json({ error: `Harga di luar batas wajar (median 14 hari ${bad.median.toFixed(2)} — batas ${bad.lo.toFixed(2)}–${bad.hi.toFixed(2)}).` });
+    const bad = await enforcePriceBand(commodity_id, t, p, req.citizen.id, scope);
+    if (bad) return res.status(400).json({ error: priceBandError(bad, scope) });
     // Atomik: kunci baris warga, ambil barang di dalam tx, lalu pasang
     // penawaran — dua jual paralel tidak bisa mengambil stok yang sama.
     const offerId = await tx(async (tx) => {
@@ -2818,8 +2838,8 @@ export function registerCore(app) {
     if (newPrice !== null) {
       const offer0 = await one('SELECT * FROM market_offers WHERE id = ? AND seller_id = ?', [offerId, req.citizen.id]);
       if (!offer0) return res.status(404).json({ error: 'Penawaran tidak ditemukan.' });
-      const bad = await enforcePriceBand(offer0.commodity_id, offer0.tier, newPrice, req.citizen.id);
-      if (bad) return res.status(400).json({ error: `Harga di luar batas wajar (median 14 hari ${bad.median.toFixed(2)} — batas ${bad.lo.toFixed(2)}–${bad.hi.toFixed(2)}).` });
+      const bad = await enforcePriceBand(offer0.commodity_id, offer0.tier, newPrice, req.citizen.id, offer0.scope);
+      if (bad) return res.status(400).json({ error: priceBandError(bad, offer0.scope) });
     }
     const updated = await tx(async (t) => {
       const offer = await t.one(forUpdate('SELECT * FROM market_offers WHERE id = ? AND seller_id = ?'), [offerId, req.citizen.id]);
@@ -2854,8 +2874,8 @@ export function registerCore(app) {
     if (!p || p <= 0) return res.status(400).json({ error: 'Harga harus lebih dari 0.' });
     const t = Math.max(1, Math.min(5, Number(tier) || 1));
     const sc = scope === 'global' ? 'global' : 'local';
-    const bad = await enforcePriceBand(commodity_id, t, p, req.citizen.id);
-    if (bad) return res.status(400).json({ error: `Harga di luar batas wajar (median 14 hari ${bad.median.toFixed(2)} — batas ${bad.lo.toFixed(2)}–${bad.hi.toFixed(2)}).` });
+    const bad = await enforcePriceBand(commodity_id, t, p, req.citizen.id, sc);
+    if (bad) return res.status(400).json({ error: priceBandError(bad, sc) });
     // Order hanya mencatat — saldo pembeli TIDAK dipotong di sini.
     const o = await tx(async (tx) => tx.run(
       'INSERT INTO market_buy_orders (buyer_id, scope, commodity_id, tier, qty, qty_filled, price, created_at) VALUES (?,?,?,?,?,0,?,?) RETURNING id',
@@ -2958,8 +2978,8 @@ export function registerCore(app) {
     if (newPrice !== null) {
       const order0 = await one('SELECT * FROM market_buy_orders WHERE id = ? AND buyer_id = ?', [orderId, req.citizen.id]);
       if (!order0) return res.status(404).json({ error: 'Order beli tidak ditemukan.' });
-      const bad = await enforcePriceBand(order0.commodity_id, order0.tier, newPrice, req.citizen.id);
-      if (bad) return res.status(400).json({ error: `Harga di luar batas wajar (median 14 hari ${bad.median.toFixed(2)} — batas ${bad.lo.toFixed(2)}–${bad.hi.toFixed(2)}).` });
+      const bad = await enforcePriceBand(order0.commodity_id, order0.tier, newPrice, req.citizen.id, order0.scope);
+      if (bad) return res.status(400).json({ error: priceBandError(bad, order0.scope) });
     }
     const updated = await tx(async (t) => {
       const order = await t.one(forUpdate('SELECT * FROM market_buy_orders WHERE id = ? AND buyer_id = ?'), [orderId, req.citizen.id]);
