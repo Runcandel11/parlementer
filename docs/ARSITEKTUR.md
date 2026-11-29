@@ -2842,9 +2842,9 @@ ada pilihan bahasa Inggris.
   sosial-16 (total 232 → 233).
 - Tes: `test/freelance-dom.js` (port 3519), e2e [73] (klaim tentatif —
   xp-boost-1-9 juga mengklaim [73]; parent menomori ulang saat merge),
-  pg-verify [51]. Catatan penomoran: klaim versi 7.0.2 BERTABRAKAN
+  pg-verify [51]. Catatan penomoran: klaim awal 7.0.2 BERTABRAKAN
   dengan lag-kompresi (7.0.2, sudah LIVE saat rebase 00:55 WIB 30 Nov) —
-  klaim renumber jadi 7.0.3 (smooth-ui juga mengklaim 7.0.3; parent
+  renumber jadi 7.0.3 (smooth-ui juga mengklaim 7.0.3; parent
   menomori ulang saat merge). Seksi pg-verify skema 50 (hukum-7)
   memang tidak ada di file itu (celah lama) — seksi baru memakai
   nomor skema ([51]) supaya konsisten dengan [46]–[49].

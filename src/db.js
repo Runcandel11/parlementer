@@ -2886,7 +2886,7 @@ export async function migrateLawEnforcement(t) {
   return { ok: true };
 }
 
-// ---------- PENGAJUAN FREELANCE (v7.0.2, skema 50 → 51) ----------
+// ---------- PENGAJUAN FREELANCE (v7.0.3, skema 50 → 51) ----------
 // Menu #/freelance: pemain yang belum ambassador bisa apply; admin
 // menyetujui (jadi ambassador) atau menolak. Satu tabel, satu status:
 //   ambassador_applications — satu baris per pengajuan; status
@@ -3439,7 +3439,7 @@ const CHECK_CONSTRAINTS = [
   ['law_requests', 'ck_law_requests_kind', "kind IN ('tangkap', 'sita')"],
   ['law_requests', 'ck_law_requests_status', "status IN ('menunggu', 'disetujui', 'ditolak')"],
   ['corruption_acts', 'ck_corruption_acts_amount_pos', 'amount_usd > 0'],
-  // v7.0.2 menu Freelance: status pengajuan ambassador harus dalam daftar.
+  // v7.0.3 menu Freelance: status pengajuan ambassador harus dalam daftar.
   ['ambassador_applications', 'ck_amb_apps_status', "status IN ('pending', 'approved', 'rejected')"],
 ];
 // Tambahkan CHECK saldo/qty ke database Postgres yang sudah ada (Neon live).

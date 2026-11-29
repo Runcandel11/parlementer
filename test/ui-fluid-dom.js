@@ -21,7 +21,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-ui-fluid-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.2';
+const EXPECTED_VERSION = '7.0.3';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -91,7 +91,7 @@ async function main() {
 
     // --- (1) VERSI ---
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 7.0.2', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 7.0.3', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) CSS POLISH (baca file, bukan computed style — jsdom tak berlayout) ---
     const css = fs.readFileSync(ROOT + 'public/css/style.css', 'utf8');

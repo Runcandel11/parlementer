@@ -1,4 +1,4 @@
-// Parlementer — tes DOM Menu Freelance Brand Ambassador (v7.0.2, jsdom + server sungguhan).
+// Parlementer — tes DOM Menu Freelance Brand Ambassador (v7.0.3, jsdom + server sungguhan).
 // Membuktikan:
 //   (1) Skema 51: tabel ambassador_applications ada + db_meta = 51.
 //   (2) Apply: alasan <10 karakter ditolak; alasan valid → pending;
@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3519);
 const DB_PATH = testDbPath('/tmp/parlementer-freelance-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.2';
+const EXPECTED_VERSION = '7.0.3';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -104,7 +104,7 @@ async function main() {
     if (!up) { console.log('[freelance-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.2', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarADM = makeJar();
     const jarA = makeJar();

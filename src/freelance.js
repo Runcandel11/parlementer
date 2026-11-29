@@ -1,4 +1,4 @@
-// API Menu Freelance — Brand Ambassador (v7.0.2, perintah pemilik 30 Nov 2026).
+// API Menu Freelance — Brand Ambassador (v7.0.3, perintah pemilik 30 Nov 2026).
 // Menu sendiri (#/freelance) di luar panel Ambassador: ambassador melihat
 // link + statistik + template kata-kata; yang belum ambassador bisa APPLY;
 // admin menyetujui/menolak; admin bisa membagikan link freelance.

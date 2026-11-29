@@ -2015,7 +2015,7 @@ async function main() {
   await pool.query('DELETE FROM citizens WHERE id = 999073');
   await pool.query('DELETE FROM users WHERE id = 999073');
 
-  console.log('\n[51] v7.0.2 — Menu Freelance: tabel ambassador_applications (skema 51)');
+  console.log('\n[51] v7.0.3 — Menu Freelance: tabel ambassador_applications (skema 51)');
   // (Celah penomoran lama: skema 50/hukum-7 tidak punya seksi di file ini;
   // seksi ini memakai nomor skema supaya nomor = skema, seperti [46]–[49].)
   // Simulasi DB versi lama: hapus tabel pengajuan, turunkan versi ke 50.

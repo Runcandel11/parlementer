@@ -2,7 +2,7 @@
 // koreksi pemilik 29 Nov 2026 10:55 WIB — harga lama ×n(n+1)/2 DIBATALKAN:
 // +50 emas per tingkat + bahan konstruksi 10× per tingkat).
 // Membuktikan (jsdom + server sungguhan + SQLite):
-//   (1) /api/world melaporkan versi 7.0.2; GET /api/companies membawa
+//   (1) /api/world melaporkan versi 7.0.3; GET /api/companies membawa
 //       founding_costs per jenis (Tambang/Pabrik 100/150/200/250/300;
 //       Ringan 250/300/350/400/450; Berat 500/550/600/650/700) +
 //       build_materials (Besi Mentah, Kayu, Batu Bara) +
@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3491;
 const DB_PATH = '/tmp/parlementer-company-founding-tier-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.2';
+const EXPECTED_VERSION = '7.0.3';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -130,7 +130,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.2', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Klien memuat pemilih tingkat + bahan ---
     const appJs = await (await fetch(BASE + '/js/app.js')).text();

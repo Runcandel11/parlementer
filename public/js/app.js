@@ -8528,7 +8528,7 @@ ROUTES.share = async () => {
   }
 };
 
-// ---------- FREELANCE — MENU BRAND AMBASSADOR (v7.0.2) ----------
+// ---------- FREELANCE — MENU BRAND AMBASSADOR (v7.0.3) ----------
 // Menu sendiri di luar panel Ambassador: ambassador melihat link +
 // statistik + template kata-kata; yang belum ambassador bisa apply;
 // admin memutuskan di Panel Admin → Moderator & Ambassador.
