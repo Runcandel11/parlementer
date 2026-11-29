@@ -2061,9 +2061,24 @@ function applyPageBg(slug) {
 // v6.0.1: muat semua gambar latar sekali di awal (setelah halaman
 // pertama tampil) supaya pindah tab tidak perlu unduh/decode gambar
 // baru — itu yang bikin latar berkedip gelap tiap ganti tab di HP.
+// v6.0.37 (lag): 12 latar = ~1,77 MB sekaligus — di HP berkoneksi lambat
+// itu yang membuat boot + pindah tab terasa berat (unduhan berebut
+// bandwidth dengan panggilan API). Inti yang paling sering dipakai
+// (dashboard=city, chat=night, pasar=market ≈ 433 KB) tetap di-preload
+// selalu; 9 sisanya hanya bila koneksi dilaporkan cepat (effectiveType
+// 4g, bukan hemat-data) atau bila info koneksi tidak tersedia (desktop /
+// jsdom — perilaku lama, semua 12). Di koneksi lambat, latar lain tetap
+// dimuat saat dibutuhkan (crossfade applyPageBg sudah menanganinya).
+// TIDAK ada animasi yang diubah — hanya jumlah gambar yang diunduh di awal.
+const PAGE_BG_CORE = ['city', 'night', 'market'];
 function preloadPageBgs() {
   try {
-    [...new Set(Object.values(PAGE_BG))].forEach((n) => {
+    const conn = (typeof navigator !== 'undefined' && navigator.connection) || null;
+    const slow = !!conn && (conn.saveData === true || (conn.effectiveType && conn.effectiveType !== '4g'));
+    const names = [...new Set(Object.values(PAGE_BG))];
+    const wanted = slow ? names.filter((n) => PAGE_BG_CORE.includes(n)) : names;
+    window.__preloadedBgs = wanted.slice();
+    wanted.forEach((n) => {
       const im = new Image();
       im.src = '/img/backgrounds/' + n + '.jpg';
     });
@@ -6863,6 +6878,11 @@ async function markChatRead(room, force) {
     document.querySelector(`.chat-tabs .tab[data-room="${key}"] .chat-count`)?.remove();
   } catch {}
 }
+// v6.0.37 (lag): batas pesan chat yang disimpan di DOM (lihat trim di
+// renderChatRoom). Server mengembalikan 100 terbaru saat muat awal;
+// polling menambahkan yang baru — tanpa batas, DOM tumbuh tanpa henti
+// selama sesi.
+const CHAT_MAX_RENDERED = 200;
 async function renderChatRoom(room) {
   if (chatLoading) return false;
   const list = $('#chat-list');
@@ -6922,23 +6942,41 @@ async function renderChatRoom(room) {
           </div>
         </div>
       </div>`;
+      // v6.0.37 (lag): ikat tombol HANYA pada pesan baru ini — sebelumnya
+      // tiap polling 5 detik memindai SELURUH dokumen 3× ($$('[data-...]'))
+      // + mengikat ulang semua tombol pesan lama (O(n) per poll, makin
+      // lambat seiring daftar memanjang). Perilaku tombol tidak berubah.
+      const repBtn = div.querySelector('[data-report]');
+      if (repBtn) repBtn.onclick = () => openReport(Number(repBtn.dataset.report));
+      const blkBtn = div.querySelector('[data-block]');
+      if (blkBtn) blkBtn.onclick = async () => {
+        try { await post('/api/chat/block', { citizen_id: Number(blkBtn.dataset.block) }); toast('Warga diblokir. Pesannya tidak akan terlihat lagi.'); route(); }
+        catch (e) { toast(e.message); }
+      };
+      // v5.7.1 (Clueless): tombol GABUNG di kartu ajakan partai — gabung
+      // langsung dari chat, tanpa harus membuka halaman partai dulu.
+      const joinBtn = div.querySelector('[data-join-party]');
+      if (joinBtn) joinBtn.onclick = async () => {
+        try { const r = await post('/api/parties/' + joinBtn.dataset.joinParty + '/join'); toast(r.role === 'pending' ? 'Lamaran dikirim. Menunggu persetujuan ketua.' : r.display_name ? 'Kamu resmi bergabung dengan partai ' + r.display_name + '!' : 'Kamu resmi bergabung dengan partai!'); await refreshMe(); }
+        catch (e) { toast(e.message); }
+      };
       list.appendChild(div);
       chatSince = Math.max(chatSince, m.created_at);
     }
-    $$('[data-report]').forEach((b) => b.onclick = () => openReport(Number(b.dataset.report)));
-    $$('[data-block]').forEach((b) => b.onclick = async () => {
-      try { await post('/api/chat/block', { citizen_id: Number(b.dataset.block) }); toast('Warga diblokir. Pesannya tidak akan terlihat lagi.'); route(); }
-      catch (e) { toast(e.message); }
-    });
-    // v5.7.1 (Clueless): tombol GABUNG di kartu ajakan partai — gabung
-    // langsung dari chat, tanpa harus membuka halaman partai dulu.
-    $$('[data-join-party]').forEach((b) => b.onclick = async () => {
-      try { const r = await post(`/api/parties/${b.dataset.joinParty}/join`); toast(r.role === 'pending' ? 'Lamaran dikirim. Menunggu persetujuan ketua.' : r.display_name ? 'Kamu resmi bergabung dengan partai ' + r.display_name + '!' : 'Kamu resmi bergabung dengan partai!'); await refreshMe(); }
-      catch (e) { toast(e.message); }
-    });
+    // v6.0.37 (lag): batasi DOM chat — bila pengguna mengikuti obrolan
+    // (di bawah), buang pesan tertua di atas 200; bila sedang membaca ke
+    // atas, jangan ganggu posisi bacanya (trim ditunda sampai ia kembali
+    // ke bawah). Pesan tetap tersimpan di server; buka ulang ruangan
+    // memuat 100 terbaru. TIDAK ada animasi yang diubah.
+    if (wasNearBottom) {
+      while (list.children.length > CHAT_MAX_RENDERED) list.removeChild(list.firstChild);
+    }
     // Scroll: muat awal / sudah di bawah → lompat ke bawah; sedang baca ke
     // atas → tahan posisi dan tampilkan penanda pesan baru.
-    if (wasNearBottom) {
+    // v6.0.37 (lag): sentuh scroll HANYA bila ada pesan baru — sebelumnya
+    // tiap polling 5 detik membaca scrollHeight (layout paksa) walau tidak
+    // ada pesan baru sama sekali.
+    if (wasNearBottom && data.messages.length) {
       list.scrollTop = list.scrollHeight;
       hideChatNewPill();
     } else if (data.messages.length) {

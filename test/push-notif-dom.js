@@ -42,7 +42,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-push-notif-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.32';const HOUR = 60 * 60 * 1000;
+const EXPECTED_VERSION = '6.0.37';const HOUR = 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -214,7 +214,7 @@ async function main() {
     await sleep(1200);
     const anon = makeJar();
     let r = await api(anon, '/api/world');
-    check('API /api/world: versi 6.0.32', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.37', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) Endpoint tanpa login + validasi ---
     r = await api(anon, '/api/push/status', undefined, 'GET');

@@ -1749,6 +1749,55 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   +11; RS kedaluwarsa kembali +20; cap; tick harian penuh; bangunan lain
   tidak mengubah regen) + rs-regen-dom (popover 2,2/2,0 + /api/me
   regenPerMin) + guide-massive-dom (216 entri).
+- **Perbaikan lag v6.0.37 (29 Nov 2026, perintah pemilik 14:55 WIB —
+  laporan Vincent "Masa game web lebih berat" + "apalagi buka tab 'Yang
+  Dibenarkan'" dan LIO "hpnya kalau panas atau lagi di cas suka lag";
+  koreksi pemilik 14:58 WIB: optimalisasi MENYELURUH semua halaman,
+  tapi JANGAN ubah/hapus/matikan animasi apa pun). TIDAK ADA animasi yang
+  diubah.** **Diagnosa terukur (server lokal, jsdom):** /api/world
+  ~27–31 ms (server cepat — bukan penyebab); /api/me 4.343 byte tiap
+  30 detik; /api/chat/global muat awal 100 pesan 49.939 byte; /api/announcements
+  100 item 30.189 byte; /api/fix-queue 23 item 7.605 byte; app.js 555 KB
+  (154 KB gzip); 12 latar JPG 1,77 MB SEMUANYA di-preload 1,2 detik
+  setelah paint pertama; DOM chat 1.731 node (#/perbaikan 721, #/book
+  2.391); TTFB 1,4–1,6 detik dari VM adalah artefak proxy egress VM,
+  bukan pengalaman pemain. **Akar masalah yang terbukti:** (1) badai
+  bandwidth preload 1,77 MB di HP lambat — berebut dengan panggilan API
+  saat boot + pindah tab; (2) tiap polling chat 5 detik memindai SELURUH
+  dokumen 3× (`$$('[data-report]')` + `$$('[data-block]')` +
+  `$$('[data-join-party]')`) dan mengikat ulang semua tombol pesan lama
+  — O(n) per poll, makin lambat seiring daftar memanjang; (3) tiap
+  polling membaca `scrollHeight` (layout paksa) walau 0 pesan baru;
+  (4) DOM chat tumbuh tanpa batas selama sesi. #/perbaikan sendiri TIDAK
+  punya cacat per halaman — lag-nya dijelaskan preload + teardown DOM
+  chat saat pindah route. **Perbaikan (public/js/app.js, tanpa migrasi,
+  tanpa ubah aturan main):** (a) `preloadPageBgs()` dikunci di koneksi
+  lambat — bila `navigator.connection` melaporkan `saveData` atau
+  `effectiveType` bukan 4g, hanya 3 inti yang di-preload (city + night +
+  market ≈ 433 KB, hemat ~1,34 MB/−76%); bila info koneksi tidak tersedia
+  (desktop/jsdom) semua 12 tetap di-preload (perilaku lama); daftar yang
+  diminta dicatat di `window.__preloadedBgs`; (b) tombol lapor/blokir/
+  gabung-partai diikat per-pesan BARU saat dibuat (bukan pindai ulang
+  seluruh dokumen); (c) scroll + `scrollHeight` hanya disentuh bila ada
+  pesan baru; (d) DOM chat dibatasi `CHAT_MAX_RENDERED = 200` — pesan
+  tertua dibuang hanya bila pengguna sedang di bawah (posisi baca ke atas
+  tidak diganggu); pesan tetap tersimpan di server. **Tes:** suite baru
+  `test/lag-fix-dom.js` (port 3507, `npm run test:lag-fix`) 22/22 —
+  preload 3g tepat 3 inti, tanpa-info-koneksi 12 penuh, polling 30→32,
+  tombol lapor pesan baru + lama, cap 200 (212 masuk, API LIMIT 100 per
+  polling → butuh 2 polling), #/perbaikan 3 item tampil. Regresi:
+  route-flicker-dom 34/34 + chat-dom 100/100 + chat-anim-dom 24/24 +
+  backgrounds-dom 53/53. **Temuan samping (di luar cakupan, untuk batch
+  berikut):** `route()` ganda bersamaan (set hash + panggil `route()`
+  eksplisit) membuat ROUTES.chat jalan dua kali — render pertama menempel
+  ke #chat-list yang dilepas render kedua (pesan hilang dari DOM walau
+  `chatSince` sudah maju); di browser nyata navigasi hanya lewat hash
+  (sekali), jadi tidak terpicu — suite ini menavigasi via hash saja.
+  **Opsi yang butuh keputusan pemilik (TIDAK diubah):** interval polling
+  /api/me 30 detik + chat 5 detik tetap; backdrop-filter blur, Google
+  Fonts (3 keluarga), skrip AdSense/gtag tetap; restart auto-pull VPS
+  tetap (keputusan 28 Nov — pengukuran menunjukkan server menjawab
+  27–31 ms, restart bukan penyebab dominan saat pemain lag di HP).
 - **Moderator & Brand Ambassador v6.0.28 (29 Nov 2026, perintah pemilik
   12:00 WIB + tambahan anti-bot 12:07 WIB, PRIORITAS #1):** admin bisa
   mengangkat pemain menjadi Moderator dan/atau Brand Ambassador.
