@@ -315,11 +315,15 @@ export function registerCore(app) {
     }
     const hash = await hashPassword(password);
     const now = Date.now();
+    // IP terakhir pemain (v6.0.34): dicatat saat registrasi agar akun baru
+    // langsung terdeteksi multi-akun; diperbarui di setiap login berhasil.
+    // req.ip = IP asli dari X-Forwarded-For (trust proxy, src/app.js).
+    const regIp = String(req.ip || 'unknown').slice(0, 45);
     const result = await tx(async (t) => {
       const myCode = await generateReferralCode(t);
       const user = await t.run(
-        'INSERT INTO users (email, username, pass_hash, referred_by, referral_code, premium_until, is_admin, created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id',
-        [email.toLowerCase(), username, hash, referredBy, myCode, 0, isAdmin, now]);
+        'INSERT INTO users (email, username, pass_hash, referred_by, referral_code, premium_until, is_admin, created_at, last_ip, last_ip_at) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id',
+        [email.toLowerCase(), username, hash, referredBy, myCode, 0, isAdmin, now, regIp, now]);
       // Wilayah awal ACAK dan merata dari semua region yang ada (Tahap 5,
       // perbaikan bug 2026-11-27: sebelumnya hardcode region 1 = Kepulauan
       // Riau, sehingga SEMUA pemain baru lahir di sana). Query mengambil
@@ -370,6 +374,13 @@ export function registerCore(app) {
     const ok = await verifyPassword(password, user.pass_hash);
     if (!ok) return res.status(400).json({ error: 'Password salah.' });
     res.cookie(COOKIE_NAME, signToken(user.id, user.token_version || 0), cookieOptions());
+    // IP terakhir pemain (v6.0.34, deteksi multi-akun): perbarui di setiap
+    // login berhasil. Ditulis best-effort — kegagalan tulis TIDAK BOLEH
+    // menggagalkan login.
+    try {
+      await run('UPDATE users SET last_ip = ?, last_ip_at = ? WHERE id = ?',
+        [String(req.ip || 'unknown').slice(0, 45), Date.now(), user.id]);
+    } catch { /* abaikan — login tetap jalan */ }
     const citizen = await loadCitizen(user.id);
     res.json({
       ok: true,

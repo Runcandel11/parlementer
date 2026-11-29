@@ -4948,7 +4948,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.27', r.data.version === '6.0.27', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.34', r.data.version === '6.0.34', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5428,7 +5428,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.27', r.version === '6.0.27', `version=${r.version}`);
+  check('Versi dunia 6.0.34', r.version === '6.0.34', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6154,6 +6154,63 @@ async function main() {
   check('Setelah hapus: /api/me title null', r.data.citizen.title === null, `title=${r.data.citizen.title}`);
   r = await ADM.post('/api/admin/title/remove', { user_id: 999999 });
   check('Hapus gelar pemain tak dikenal → 404', r.status === 404, `status=${r.status}`);
+
+  // [64] Deteksi multi-akun dari 1 IP (v6.0.34): IP terakhir tercatat saat
+  // registrasi + login; GET /api/admin/multi-accounts (adminOnly)
+  // mengelompokkan 2+ akun dari 1 IP publik; IP unik tidak muncul; IP
+  // loopback yang sama (127.0.0.2) TIDAK muncul.
+  console.log('\n[64] Deteksi multi-akun dari 1 IP');
+  const MA1 = new Client(); const MA2 = new Client(); const MA3 = new Client();
+  const MA4 = new Client(); const MA5 = new Client();
+  MA1.extraHeaders = { 'X-Forwarded-For': '203.0.113.110' };
+  MA2.extraHeaders = { 'X-Forwarded-For': '203.0.113.110' };
+  MA3.extraHeaders = { 'X-Forwarded-For': '203.0.113.111' };
+  MA4.extraHeaders = { 'X-Forwarded-For': '127.0.0.2' };
+  MA5.extraHeaders = { 'X-Forwarded-For': '127.0.0.2' };
+  r = await MA1.post('/api/auth/register', { email: 'm1@e2e.local', password: 'rahasia123', username: 'ma_satu' });
+  check('Daftar ma_satu (IP 203.0.113.110)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await MA2.post('/api/auth/register', { email: 'm2@e2e.local', password: 'rahasia123', username: 'ma_dua' });
+  check('Daftar ma_dua (IP sama)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await MA3.post('/api/auth/register', { email: 'm3@e2e.local', password: 'rahasia123', username: 'ma_tiga' });
+  check('Daftar ma_tiga (IP lain)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await MA4.post('/api/auth/register', { email: 'm4@e2e.local', password: 'rahasia123', username: 'ma_empat' });
+  check('Daftar ma_empat (loopback 127.0.0.2)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await MA5.post('/api/auth/register', { email: 'm5@e2e.local', password: 'rahasia123', username: 'ma_lima' });
+  check('Daftar ma_lima (loopback sama)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const db64 = new DatabaseSync(DB_PATH);
+  const ip64 = db64.prepare('SELECT last_ip FROM users WHERE username = ?').get('ma_satu');
+  check('Registrasi mencatat last_ip', ip64?.last_ip === '203.0.113.110', `last_ip=${ip64?.last_ip}`);
+  db64.close();
+  r = await B.get('/api/admin/multi-accounts');
+  check('Non-admin multi-accounts → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.get('/api/admin/multi-accounts');
+  check('Admin multi-accounts → 200', r.status === 200, `status=${r.status}`);
+  const groups64 = r.data.groups || [];
+  // Seksi e2e sebelumnya sudah mendaftarkan beberapa akun dari IP yang
+  // sama (mis. warga_teman1/2/3) — jadi daftar berisi banyak grup; asersi
+  // di sini menyasar grup KAMI (203.0.113.110), bukan jumlah total grup.
+  const g110 = (groups64 || []).find((g) => g.ip === '203.0.113.110');
+  check('Grup 203.0.113.110 ada, 2 akun', !!g110 && g110.count === 2, `groups=${JSON.stringify(groups64.map((g) => g.ip + ':' + g.count))}`);
+  const names64 = (g110?.accounts || []).map((a) => a.username);
+  check('Grup berisi ma_satu + ma_dua (bukan ma_tiga/ma_empat/ma_lima)',
+    names64.includes('ma_satu') && names64.includes('ma_dua') && !names64.includes('ma_tiga') && !names64.includes('ma_empat') && !names64.includes('ma_lima'),
+    `names=${names64.join(',')}`);
+  check('Akun membawa publicId + level + lastSeenAt',
+    (g110?.accounts || []).every((a) => /^PL-\d{6}$/.test(a.publicId || '') && typeof a.level === 'number' && 'lastSeenAt' in a));
+  check('Tidak ada grup loopback (127.x tidak dideteksi)',
+    !(groups64 || []).some((g) => String(g.ip || '').startsWith('127.')));
+  // Login dari IP baru memindahkan akun — grup lama hilang.
+  MA1.extraHeaders = { 'X-Forwarded-For': '203.0.113.112' };
+  r = await MA1.post('/api/auth/login', { email: 'm1@e2e.local', password: 'rahasia123' });
+  check('Login ma_satu dari IP baru', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await ADM.get('/api/admin/multi-accounts');
+  check('Setelah pindah IP: grup .110 hilang (ma_dua sendirian)', !(r.data.groups || []).some((g) => g.ip === '203.0.113.110'), `groups=${JSON.stringify((r.data.groups || []).map((g) => g.ip + ':' + g.count))}`);
+  MA1.extraHeaders = { 'X-Forwarded-For': '203.0.113.110' };
+  r = await MA1.post('/api/auth/login', { email: 'm1@e2e.local', password: 'rahasia123' });
+  check('Login ma_satu kembali ke IP lama', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await ADM.get('/api/admin/multi-accounts');
+  const g110b = (r.data.groups || []).find((g) => g.ip === '203.0.113.110');
+  check('Grup kembali muncul (ma_satu + ma_dua)', !!g110b && g110b.count === 2, `groups=${JSON.stringify((r.data.groups || []).map((g) => g.ip + ':' + g.count))}`);
 
   dbS6.close();
 

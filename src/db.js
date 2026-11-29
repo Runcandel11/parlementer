@@ -1495,6 +1495,7 @@ export async function initDb() {
     await migrateFixQueue(t);
     await migrateMaterialTiers(t);
     await migratePlayerTitles(t);
+    await migrateUserLastIp(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1591,7 +1592,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 45;
+const SCHEMA_VERSION = 47;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2669,6 +2670,35 @@ export async function migratePlayerTitles(t) {
     const cols = await t.sql('PRAGMA table_info(citizens)');
     if (!cols.some((c) => c.name === 'title')) await t.exec('ALTER TABLE citizens ADD COLUMN title TEXT');
   }
+  return { ok: true };
+}
+
+// IP terakhir pemain (v6.0.34, skema 45 → 47 — 46 dicadangkan untuk
+// Moderator & Brand Ambassador yang masih dibangun di branch lain):
+// kolom `last_ip` + `last_ip_at` di users, diisi saat login berhasil dan
+// saat registrasi. Satu-satunya sumber IP per akun yang tercatat —
+// sebelumnya TIDAK ADA IP per akun yang tersimpan di mana pun (IP hanya
+// tercatat sesaat saat voting/petisi di election_votes.ip +
+// election_petitions.ip, dan IP pengklik di share_clicks.ip — ketiganya
+// bukan IP pemilik akun). Deteksi multi-akun (#/admin/multi-accounts)
+// mengelompokkan users.last_ip; akun yang belum pernah login/daftar
+// setelah v6.0.34 punya last_ip NULL dan tidak masuk deteksi. Idempotent
+// (pola addCol migrateOnlineColumns); pemain lama tidak disentuh.
+export async function migrateUserLastIp(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('users', 'last_ip', 'TEXT');
+  await addCol('users', 'last_ip_at', 'BIGINT NOT NULL DEFAULT 0');
+  // Indeks dibuat DI SINI (setelah ADD COLUMN), bukan di schema() — lihat
+  // migrateOnlineColumns: database lama belum punya kolom ini saat
+  // schema() jalan.
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_users_last_ip ON users(last_ip)');
   return { ok: true };
 }
 export async function migrateV5710ParliamentFirstElection(t) {

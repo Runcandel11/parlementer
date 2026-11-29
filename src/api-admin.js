@@ -7,6 +7,7 @@
 import { sql, one, run, tx, forUpdate, convoyBuildings } from './db.js';
 import { authRequired, publicId, bootstrapActive, fmtRp, creditScoreSettled, todayStr } from './util.js';
 import { checkRateLimit } from './rate-limit.js';
+import { isDetectableIp } from './api-civic.js';
 import { energyCapFor, CREDIT_DEDUCTION_PROVEN_REPORT, CREDIT_UNBAN_RESET_SCORE, SHARE_GOLD_PER_CLICK, TITLE_MAX_LEN } from './game.js';
 
 const PREMIUM_MONTHS = [1, 3, 6, 12];
@@ -247,6 +248,42 @@ export function registerAdmin(app) {
       kind: w.kind, electionId: w.election_id, choice: w.choice,
       status: w.status, createdAt: w.created_at,
     })) });
+  }));
+
+  // Deteksi multi-akun dari 1 IP (v6.0.34): kelompokkan akun berdasarkan
+  // users.last_ip (IP terakhir saat login/registrasi) — tampilkan HANYA
+  // grup dengan 2+ akun, terbanyak dulu. DETEKSI SAJA: tanpa auto-ban,
+  // tanpa ubah data, tanpa label "curang" otomatis — satu IP bisa dipakai
+  // banyak orang sah (satu rumah / satu WiFi / CGNAT), admin yang menilai.
+  // IP loopback/privat/'unknown' dilewati (isDetectableIp, pola yang sama
+  // dengan deteksi voting ganda) — kalau tidak, semua login lokal akan
+  // mengelompok di 127.0.0.1. Akun yang last_ip-nya NULL (belum pernah
+  // login/daftar setelah v6.0.34) tidak masuk deteksi.
+  app.get('/api/admin/multi-accounts', authRequired, admin, r(async (req, res) => {
+    const groups = await sql(`SELECT u.last_ip AS ip, COUNT(*) AS n
+      FROM users u
+      WHERE u.last_ip IS NOT NULL AND u.last_ip <> '' AND u.last_ip <> 'unknown'
+      GROUP BY u.last_ip HAVING COUNT(*) >= 2
+      ORDER BY n DESC, u.last_ip ASC LIMIT 100`, []);
+    const out = [];
+    for (const g of groups) {
+      if (!isDetectableIp(g.ip)) continue;
+      const accounts = await sql(`SELECT u.id, u.username, u.is_banned, u.is_admin, u.created_at,
+          c.level, c.last_seen_at
+        FROM users u JOIN citizens c ON c.user_id = u.id
+        WHERE u.last_ip = ? ORDER BY c.level DESC, u.username ASC`, [g.ip]);
+      out.push({
+        ip: g.ip,
+        count: accounts.length,
+        accounts: accounts.map((a) => ({
+          id: a.id, publicId: publicId(a.id), username: a.username,
+          level: a.level, lastSeenAt: a.last_seen_at,
+          isBanned: !!a.is_banned, isAdmin: !!a.is_admin,
+          createdAt: a.created_at,
+        })),
+      });
+    }
+    res.json({ groups: out });
   }));
 
   app.get('/api/admin/actions', authRequired, admin, r(async (req, res) => {

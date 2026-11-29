@@ -43,7 +43,8 @@ function clientIp(req) {
 // 'unknown' dilewati — server tidak bisa membedakan pengguna di balik
 // alamat itu (semua klien tes lokal berbagi 127.0.0.1; satu rumah yang
 // berbagi WiFi juga berbagi satu IP publik — lihat risiko di ARSITEKTUR).
-function isDetectableIp(ip) {
+// Diekspor untuk deteksi multi-akun (src/api-admin.js).
+export function isDetectableIp(ip) {
   if (!ip || ip === 'unknown') return false;
   const v4 = ip.replace(/^::ffff:/, '');
   if (v4 === '::1') return false;

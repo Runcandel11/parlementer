@@ -3232,6 +3232,7 @@ ROUTES.admin = async (q) => {
   if (q === 'fix-queue') return renderAdminFixQueue();
   if (q === 'flags') return renderAdminFlags();
   if (q === 'vote-warnings') return renderAdminVoteWarnings();
+  if (q === 'multi-accounts') return renderAdminMultiAccounts();
   if (q === 'share') return renderAdminShare();
   // Customer Service (v6.0.19): boleh dibuka admin DAN akun agen CS.
   if (q === 'cs') return renderAdminCs('');
@@ -3288,6 +3289,7 @@ ROUTES.admin = async (q) => {
     <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
+    <button class="tab" data-goto="#/admin/multi-accounts">🔍 Multi-Akun (IP)</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
   </div>
   <div class="panel" id="admin-overview"><h3>📊 RINGKASAN</h3>
@@ -3579,6 +3581,48 @@ async function renderAdminVoteWarnings() {
     ${data.warnings.length ? data.warnings.map((w) => `<div class="kv"><span class="k"><b>${esc(w.username)}</b> <span class="chip">${w.status === 'banned' ? '⛔ BAN' : '⚠️ PERINGATAN'}</span><br><small class="muted">${esc(w.kind)} · ${esc(w.choice)} · pemilu #${w.electionId} · IP ${esc(w.ip)} · ${ago(w.createdAt)}</small></span></div>`).join('')
       : '<p class="muted">Belum ada pelanggaran voting ganda yang terdeteksi.</p>'}
   </div>`);
+}
+
+// Deteksi multi-akun dari 1 IP (v6.0.34): daftar grup IP dengan 2+ akun
+// (IP terakhir saat login/registrasi). DETEKSI SAJA — tanpa auto-ban, tanpa
+// ubah data, tanpa label "curang": satu IP bisa dipakai banyak orang sah
+// (satu rumah / satu WiFi / CGNAT). Admin menilai sendiri tiap grup.
+async function renderAdminMultiAccounts() {
+  const data = await api('/api/admin/multi-accounts');
+  const groups = data.groups || [];
+  $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Deteksi multi-akun: 2+ akun dari 1 IP (IP terakhir saat login/registrasi, tercatat sejak v6.0.34). Satu IP bisa dipakai banyak orang sah — satu rumah, satu WiFi, CGNAT — jadi ini daftar untuk diselidiki admin, BUKAN bukti curang otomatis. IP loopback/privat tidak dideteksi.', `
+  <div class="tabs">
+    <button class="tab" data-goto="#/admin">👥 Pemain</button>
+    <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
+    <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
+    <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
+    <button class="tab active">🔍 Multi-Akun (IP)</button>
+  </div>
+  <div class="panel"><h3>🔍 MULTI-AKUN (IP) — ${groups.length} GRUP</h3>
+    <div class="row"><input id="ma-search" placeholder="Cari IP / nama pemain…" style="flex:1"></div>
+    <p class="muted small" id="ma-count">${groups.length ? groups.length + ' grup IP dipakai 2+ akun.' : ''}</p>
+    <div id="ma-list">
+    ${groups.length ? groups.map((g) => `
+    <div class="panel" data-ma-group data-ip="${esc(g.ip)}" data-names="${esc(g.accounts.map((a) => a.username).join(' ').toLowerCase())}">
+      <div class="panel-head"><h3>🌐 ${esc(g.ip)}</h3><span class="chip">${g.count} akun</span></div>
+      ${g.accounts.map((a) => `<div class="kv"><span class="k"><b>${esc(a.username)}</b> ${a.isAdmin ? '<span class="chip">🛡️ ADMIN</span>' : ''}${a.isBanned ? '<span class="chip">⛔ BANNED</span>' : ''}<br><small class="muted">${esc(a.publicId)} · Level ${a.level} · terakhir aktif ${ago(a.lastSeenAt)} · bergabung ${fmtDate(a.createdAt)}</small></span></div>`).join('')}
+    </div>`).join('')
+      : '<p class="muted">Tidak ada grup IP dengan 2+ akun. Akun yang belum pernah login/daftar setelah v6.0.34 belum tercatat IP-nya.</p>'}
+    </div>
+  </div>`);
+  const search = $('#ma-search');
+  if (search) search.oninput = () => {
+    const q = search.value.trim().toLowerCase();
+    let visible = 0;
+    $$('[data-ma-group]').forEach((el) => {
+      const hit = !q || el.dataset.ip.toLowerCase().includes(q) || (el.dataset.names || '').includes(q);
+      el.style.display = hit ? '' : 'none';
+      if (hit) visible++;
+    });
+    const count = $('#ma-count');
+    if (count) count.textContent = q ? visible + ' grup cocok dengan "' + search.value.trim() + '".' : groups.length + ' grup IP dipakai 2+ akun.';
+  };
 }
 
 async function renderAdminFlags() {

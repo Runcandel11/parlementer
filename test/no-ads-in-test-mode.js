@@ -8,7 +8,7 @@
 //   [2] file di disk (public/js/app.js, public/index.html, src/app.js,
 //       src/api-core.js, public/js/guide-data.js) TIDAK mengandung
 //       host/zona iklan; public/sw_2_gy1q.js (SW Monetag) TIDAK ada;
-//   [3] aset lain tetap jalan: /js/app.js 200, /api/world versi 6.0.27.
+//   [3] aset lain tetap jalan: /js/app.js 200, /api/world versi 6.0.34.
 // Jalankan: npm run test:no-ads
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -21,7 +21,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-no-ads.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.27';
+const EXPECTED_VERSION = '6.0.34';
 const AD_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com', 'jhnwr.com', 'my.rtmark.net', 'api.adinplay.com'];
 const AD_ZONES = ['12375708', '12375573', '12375605', '317348'];
 

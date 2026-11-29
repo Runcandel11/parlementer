@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3471;
 const DB_PATH = '/tmp/parlementer-ads-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.27';
+const EXPECTED_VERSION = '6.0.34';
 const AD_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com', 'jhnwr.com', 'my.rtmark.net', 'api.adinplay.com'];
 const AD_ZONES = ['12375708', '12375573', '12375605', '317348'];
 const AD_SYMBOLS = ['maybeLoadMonetag', 'unloadMonetagInPage', 'loadAdinPlay', 'watchRewardedAd',
@@ -104,7 +104,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login) — tanpa bump.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.27', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.34', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) CSP: TIDAK ada host iklan di script-src/connect-src.
     const csp = (await fetch(BASE + '/')).headers.get('content-security-policy') || '';
