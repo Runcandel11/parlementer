@@ -1496,6 +1496,7 @@ export async function initDb() {
     await migrateMaterialTiers(t);
     await migratePlayerTitles(t);
     await migrateModeratorAmbassador(t);
+    await migrateRsRegenFrac(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1592,7 +1593,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 46;
+const SCHEMA_VERSION = 47;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2735,6 +2736,23 @@ export async function migrateModeratorAmbassador(t) {
   created_at BIGINT NOT NULL,
   decided_by INTEGER REFERENCES users(id)
 )`);
+  return { ok: true };
+}
+
+// RS Lapangan menaikkan regen +10% (v6.0.32, skema 46 → 47): pecahan
+// 0,2/menit disimpan sebagai bilangan bulat mili-energi di
+// citizens.energy_frac_milli (0–999) supaya terakumulasi sampai genap 1
+// energi — tidak pernah dibulatkan pergi (lihat util.js applyEnergyRegen).
+export async function migrateRsRegenFrac(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('citizens', 'energy_frac_milli', 'INTEGER NOT NULL DEFAULT 0');
   return { ok: true };
 }
 export async function migrateV5710ParliamentFirstElection(t) {

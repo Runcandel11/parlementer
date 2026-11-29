@@ -2,7 +2,7 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
 import { one, run, convoyBuildings } from './db.js';
-import { energyCapFor, ENERGY_REGEN_PER_MIN, ENERGY_REGEN_MS, CREDIT_START_SCORE, CREDIT_MAX_SCORE, CREDIT_RECOVERY_PER_DAY, CREDIT_DAY_MS, DAY_MS } from './game.js';
+import { energyCapFor, energyRegenMilliPerMin, ENERGY_REGEN_MS, CREDIT_START_SCORE, CREDIT_MAX_SCORE, CREDIT_RECOVERY_PER_DAY, CREDIT_DAY_MS, DAY_MS } from './game.js';
 
 export const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
 // Fail-closed: di production server MENOLAK start bila JWT_SECRET tidak
@@ -190,6 +190,11 @@ export async function settleTravel(c) {
 // dipertahankan (jam baru = jam lama + menit penuh). UPDATE bersyarat pada
 // jam lama mencegah dua request paralel menghitung regen yang sama dua kali
 // (pola Tahap 2: kunci + cek changes).
+// (v6.0.32) RS Lapangan menaikkan laju +10% → 2,2/menit. Pecahan 0,2/menit
+// TIDAK hilang: disimpan sebagai bilangan bulat mili-energi di
+// citizens.energy_frac_milli (0–999) dan terakumulasi sampai genap 1
+// energi — 5× baca 1 menit dengan RS memberi total +11, bukan +10.
+// Aritmetika bilangan bulat (mili) supaya tidak ada drift float.
 export async function applyEnergyRegen(c) {
   const now = Date.now();
   const last = c.energy_updated_at || 0;
@@ -202,8 +207,6 @@ export async function applyEnergyRegen(c) {
   const elapsed = now - last;
   if (elapsed < ENERGY_REGEN_MS) return c;
   const minutes = Math.floor(elapsed / ENERGY_REGEN_MS);
-  const gain = minutes * ENERGY_REGEN_PER_MIN;
-  if (gain <= 0) return c;
   // Batas absolut (level + Premium + RS Lapangan): bila energi sudah di
   // atasnya, tidak ada regen yang mungkin — lewati query konvoi.
   // (Tahap 7) Dulu rumus ini ditulis ulang di sini sebagai
@@ -221,17 +224,26 @@ export async function applyEnergyRegen(c) {
     await run('UPDATE citizens SET energy_updated_at = ? WHERE id = ?', [now, c.id]);
     return { ...c, energy_updated_at: now };
   }
+  // Laju regen (mili-energi/menit): 2000 tanpa RS, 2200 dengan RS aktif.
+  // total = sisa fraksi + menit penuh × laju; grant = bagian bulatnya,
+  // sisanya (0–999 mili) disimpan lagi — tidak pernah dibulatkan pergi.
+  const rateMilli = energyRegenMilliPerMin(buildings.has('health'));
+  const fracMilli = c.energy_frac_milli || 0;
+  const totalMilli = fracMilli + minutes * rateMilli;
+  const gain = Math.floor(totalMilli / 1000);
+  const newFracMilli = totalMilli - gain * 1000;
+  if (gain <= 0) return c;
   const newEnergy = Math.min(cap, c.energy + gain);
   const newTs = last + minutes * ENERGY_REGEN_MS;
   const upd = await run(
-    'UPDATE citizens SET energy = ?, energy_updated_at = ? WHERE id = ? AND energy_updated_at = ?',
-    [newEnergy, newTs, c.id, last]);
+    'UPDATE citizens SET energy = ?, energy_updated_at = ?, energy_frac_milli = ? WHERE id = ? AND energy_updated_at = ?',
+    [newEnergy, newTs, newFracMilli, c.id, last]);
   if (!upd.changes) {
     // Kalah race: baca ulang baris yang sudah di-regen request lain.
     const fresh = await one('SELECT * FROM citizens WHERE id = ?', [c.id]);
     return fresh ? { ...c, ...fresh } : c;
   }
-  return { ...c, energy: newEnergy, energy_updated_at: newTs };
+  return { ...c, energy: newEnergy, energy_updated_at: newTs, energy_frac_milli: newFracMilli };
 }
 
 // Ambil userId dari token sesi tanpa melempar error — untuk middleware yang
