@@ -5068,7 +5068,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
+  check('API /api/world: versi 6.0.40', r.data.version === '6.0.40', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
   check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
@@ -5547,7 +5547,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.39', r.version === '6.0.39', `version=${r.version}`);  // Daftar awal kosong.
+  check('Versi dunia 6.0.40', r.version === '6.0.40', `version=${r.version}`);  // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
   // Validasi permintaan.
@@ -6780,7 +6780,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.39', w64.version === '6.0.39', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
+  check('[69] /api/world tanpa login: version 6.0.40', w64.version === '6.0.40', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
   check('[69] /api/world tanpa login: tanpa data pemain (tanpa users/me/leaderboard)', !('users' in w64) && !('me' in w64) && !('leaderboard' in w64) && !('citizens' in w64));
@@ -6806,13 +6806,70 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 222 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 222,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 223 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 223,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);
+  check('i18n: /api/world versi 6.0.40', r.data.version === '6.0.40', `version=${r.data.version}`);
+
+  // [70] Overlay Kronik di dashboard (v6.0.40): kondisi tampil dihitung dari
+  // GET /api/chronicle — overlay muncul bila ada babak yang belum selesai
+  // (done < total) ATAU sudah selesai tapi hadiahnya belum diklaim; TIDAK
+  // muncul bila semua babak selesai + diklaim. Render + tutup-per-sesi +
+  // LEWATI dibuktikan suite DOM test/kronik-overlay-dom.js (port 3513).
+  console.log('\n[70] Overlay Kronik di dashboard (v6.0.40): kondisi tampil dari /api/chronicle');
+  {
+    const KO = new Client();
+    // Registrasi dibatasi 20/IP/24 jam; e2e sudah memakai tepat 20 dari
+    // 127.0.0.1 — pemain [70] memakai IP berbeda lewat X-Forwarded-For
+    // (pola yang sama seperti [23b]/[28]/[5b]).
+    KO.extraHeaders = { 'X-Forwarded-For': '127.0.0.70' };
+    r = await KO.post('/api/auth/register', { email: 'kro70@test.local', password: 'rahasia123', username: 'warga_kro70' });
+    check('[70] Daftar warga_kro70 (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
+    const meKo = (await KO.get('/api/me')).data;
+    const koId = meKo.citizen.id;
+    // (a) Pemain baru: Babak 1 belum selesai -> kondisi overlay BENAR.
+    r = await KO.get('/api/chronicle');
+    const koCh1 = (r.data.chapters || []).find((c) => c.chapter === 1);
+    const koPendingFresh = (r.data.chapters || []).some((c) => c.done < c.total || !c.claimed);
+    check('[70] Pemain baru: Babak 1 0/8 belum diklaim -> overlay tampil', koCh1?.done === 0 && koCh1?.total === 8 && koCh1?.claimed === false && koPendingFresh, JSON.stringify(koCh1));
+    // (b) Babak 1 selesai tapi BELUM diklaim -> kondisi overlay TETAP benar.
+    const KO_KEYS_1 = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country'];
+    for (const k of KO_KEYS_1) dbS6.prepare('INSERT OR IGNORE INTO chronicle_done (citizen_id, ckey, done_at) VALUES (?,?,?)').run(koId, k, Date.now());
+    r = await KO.get('/api/chronicle');
+    const koCh1b = (r.data.chapters || []).find((c) => c.chapter === 1);
+    check('[70] Babak 1 selesai 8/8 tapi belum diklaim -> overlay tetap tampil', koCh1b?.done === 8 && koCh1b?.total === 8 && koCh1b?.claimed === false, JSON.stringify(koCh1b));
+    // (c) Semua babak selesai + diklaim -> kondisi overlay SALAH.
+    const KO_KEYS_ALL = ['travel', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
+    for (const k of KO_KEYS_ALL) dbS6.prepare('INSERT OR IGNORE INTO chronicle_done (citizen_id, ckey, done_at) VALUES (?,?,?)').run(koId, k, Date.now());
+    let claimOk = true;
+    for (let ch = 1; ch <= 5; ch++) {
+      const rc = await KO.post('/api/chronicle/claim', { chapter: ch });
+      if (!(rc.status === 200 && rc.data.ok)) claimOk = false;
+    }
+    check('[70] Klaim 5 babak via API (semua tugas selesai)', claimOk);
+    r = await KO.get('/api/chronicle');
+    const koPendingDone = (r.data.chapters || []).some((c) => c.done < c.total || !c.claimed);
+    check('[70] Semua babak done penuh + diklaim -> overlay tidak tampil', !koPendingDone && (r.data.chapters || []).length === 5,
+      JSON.stringify((r.data.chapters || []).map((c) => `${c.chapter}:${c.done}/${c.total}${c.claimed ? '✓' : ''}`)));
+    // (d) Kode klien: slot + fungsi overlay + tutup-per-sesi + CSS ada.
+    const appKoText = await (await fetch(BASE + '/js/app.js')).text();
+    check('[70] app.js: slot #kronik-overlay-slot + maybeShowChronicleOverlay + data-kronik-dismiss + Set sesi',
+      appKoText.includes('id="kronik-overlay-slot"') && appKoText.includes('function maybeShowChronicleOverlay') && appKoText.includes('data-kronik-dismiss') && appKoText.includes('dismissedChronicleOverlays'),
+      'slot/fungsi/dismiss ada');
+    check('[70] app.js: overlay TIDAK membaca parlementer_kronik_hide (LEWATI tidak mematikan overlay)',
+      !appKoText.split('maybeShowChronicleOverlay')[1].split('ROUTES.dashboard')[0].includes('parlementer_kronik_hide'),
+      'overlay independen dari flag LEWATI');
+    check('[70] app.js: CTA overlay ke #/chronicle', appKoText.includes("data-goto=\"#/chronicle\"") && appKoText.includes("t('dash.kronikOverlay.cta')"), 'CTA ada');
+    const cssKoText = await (await fetch(BASE + '/css/style.css')).text();
+    check('[70] CSS .kronik-overlay ada', cssKoText.includes('.kronik-overlay'), '.kronik-overlay ada');
+    const guideKoText = await (await fetch(BASE + '/js/guide-data.js')).text();
+    check("[70] Panduan harian-14 'Overlay Kronik: wajib diselesaikan' ada (total 223 entri)",
+      guideKoText.includes("id: 'harian-14'") && (guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length === 223,
+      `count=${(guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
+  }
 
   dbS6.close();
 
