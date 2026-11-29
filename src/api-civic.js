@@ -1827,7 +1827,7 @@ export function registerCivic(app) {
     const fighters = await sql(
       `SELECT wa.citizen_id, u.username, wa.side, SUM(wa.damage) AS damage, COUNT(*) AS attacks
        FROM war_attacks wa JOIN citizens c ON c.id = wa.citizen_id JOIN users u ON u.id = c.user_id
-       WHERE wa.war_id = ? GROUP BY wa.citizen_id, u.username, wa.side ORDER BY damage DESC LIMIT 20`,
+       WHERE wa.war_id = ? AND u.is_admin = 0 GROUP BY wa.citizen_id, u.username, wa.side ORDER BY damage DESC LIMIT 20`,
       [war.id]);
     const feed = await sql(
       `SELECT wa.*, u.username FROM war_attacks wa JOIN citizens c ON c.id = wa.citizen_id JOIN users u ON u.id = c.user_id
@@ -2205,11 +2205,13 @@ export function registerCivic(app) {
       `SELECT n.id, n.name, COALESCE(SUM(a.likes - a.dislikes),0) * 3 + COALESCE(SUM(a.views),0) AS score,
         COALESCE(SUM(a.likes),0) AS likes, COALESCE(SUM(a.views),0) AS views
        FROM newspapers n LEFT JOIN articles a ON a.newspaper_id = n.id AND a.created_at > ?
+       LEFT JOIN citizens oc ON oc.id = n.owner_id LEFT JOIN users ou ON ou.id = oc.user_id
+       WHERE ou.is_admin IS NULL OR ou.is_admin = 0
        GROUP BY n.id, n.name ORDER BY score DESC LIMIT 10`, [since]);
     const journalists = await sql(
       `SELECT u.username, COALESCE(SUM(a.likes - a.dislikes),0) * 3 + COALESCE(SUM(a.views),0) AS score
        FROM articles a JOIN citizens c ON c.id = a.author_id JOIN users u ON u.id = c.user_id
-       WHERE a.created_at > ? GROUP BY u.username ORDER BY score DESC LIMIT 10`, [since]);
+       WHERE a.created_at > ? AND u.is_admin = 0 GROUP BY u.username ORDER BY score DESC LIMIT 10`, [since]);
     res.json({ papers, journalists });
   }));
 

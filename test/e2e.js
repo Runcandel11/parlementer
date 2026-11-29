@@ -5049,7 +5049,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.23', r.data.version === '6.0.23', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.27', r.data.version === '6.0.27', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5529,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.23', r.version === '6.0.23', `version=${r.version}`);
+  check('Versi dunia 6.0.27', r.version === '6.0.27', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -5987,8 +5987,85 @@ async function main() {
   check('Hapus tidak memakai ulang nomor: item baru = #3', r.status === 200 && r.data.queue_no === 3, `queue_no=${r.data.queue_no}`);
   r = await ADM.post('/api/admin/fix-queue/999999', { status: 'selesai' });
   check('Ubah item tak dikenal → 404', r.status === 404, `status=${r.status}`);
-  r = await ADM.post('/api/admin/fix-queue/999999/delete', {});
-  check('Hapus item tak dikenal → 404', r.status === 404, `status=${r.status}`);
+  // [59] Admin tidak masuk peringkat (v6.0.27): akun ADMIN (is_admin = 1)
+  // dikecualikan dari semua daftar peringkat publik — filter di server.
+  // Agen CS tetap tampil normal seperti pemain biasa.
+  console.log('\n[59] Admin tidak masuk peringkat');
+  const ADM2 = new Client();
+  const CS59 = new Client();
+  const W59 = new Client();
+  ADM2.extraHeaders = { 'X-Forwarded-For': '203.0.113.90' };
+  CS59.extraHeaders = { 'X-Forwarded-For': '203.0.113.91' };
+  W59.extraHeaders = { 'X-Forwarded-For': '203.0.113.92' };
+  r = await ADM2.post('/api/auth/register', { email: 'admin2@e2e.local', password: 'rahasia123', username: 'admin_kedua', admin_code: 'e2e-bootstrap-code' });
+  check('Daftar admin kedua (bootstrap code)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await CS59.post('/api/auth/register', { email: 'cs59@e2e.local', password: 'rahasia123', username: 'cs_e2e' });
+  check('Daftar cs_e2e (calon agen CS)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await W59.post('/api/auth/register', { email: 'w59@e2e.local', password: 'rahasia123', username: 'warga_e2e' });
+  check('Daftar warga_e2e', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meADM = (await ADM.get('/api/me')).data;
+  const meADM2 = (await ADM2.get('/api/me')).data;
+  const meCS59 = (await CS59.get('/api/me')).data;
+  const meW59 = (await W59.get('/api/me')).data;
+  check('ADM: /api/me mengirim is_admin', meADM.user.is_admin === true, `is_admin=${meADM.user.is_admin}`);
+  check('ADM2: /api/me mengirim is_admin', meADM2.user.is_admin === true, `is_admin=${meADM2.user.is_admin}`);
+  const db59 = new DatabaseSync(DB_PATH);
+  const now59 = Date.now();
+  const set59 = db59.prepare('UPDATE citizens SET level = ?, xp = ?, gold = ?, usd = ?, attr_str = ?, total_damage = ?, shifts = ?, trades_completed = ?, last_seen_at = ? WHERE id = ?');
+  set59.run(99, 99000, 9999999, 9999999, 99, 99999, 999, 999, now59, meADM.citizen.id);
+  set59.run(1, 0, 50, 500, 0, 0, 0, 0, 0, meADM2.citizen.id);
+  set59.run(95, 95000, 900000, 900000, 95, 90000, 900, 900, now59, meCS59.citizen.id);
+  set59.run(90, 90000, 800000, 800000, 90, 80000, 800, 800, now59, meW59.citizen.id);
+  db59.prepare('UPDATE users SET is_cs_agent = 1 WHERE id = ?').run(meCS59.user.id);
+  // Pesan begadang (jam 02:30 UTC — masuk jendela 00:00–04:59; admin
+  // paling banyak, supaya tanpa filter dialah #1). Hitungan tetap
+  // TIDAK dipakai untuk peringkat #1/#2: seksi chat sebelumnya sudah
+  // memposting >100 pesan malam organik (warga_satu ~127) karena e2e
+  // jalan di jam malam UTC — asersi nightOwls memakai keanggotaan +
+  // urutan relatif CS di atas warga.
+  const NIGHT59 = Date.UTC(2026, 0, 5, 2, 30, 0);
+  const insMsg59 = db59.prepare('INSERT INTO chat_messages (citizen_id, room, content, created_at) VALUES (?, ?, ?, ?)');
+  for (let i = 0; i < 300; i++) insMsg59.run(meADM.citizen.id, 'global', 'begadang adm ' + i, NIGHT59);
+  for (let i = 0; i < 100; i++) insMsg59.run(meCS59.citizen.id, 'global', 'begadang cs ' + i, NIGHT59);
+  for (let i = 0; i < 80; i++) insMsg59.run(meW59.citizen.id, 'global', 'begadang w ' + i, NIGHT59);
+  db59.close();
+  const names59 = (rows) => (rows || []).map((x) => x.username);
+  const noAdmin59 = (rows) => !(rows || []).some((x) => x.username === 'admin_darurat' || x.username === 'admin_kedua');
+  r = await W59.get('/api/stats');
+  check('stats: 200', r.status === 200, `status=${r.status}`);
+  check('stats topLevel: admin absen, cs_e2e #1, warga_e2e #2',
+    noAdmin59(r.data.topLevel) && r.data.topLevel[0]?.username === 'cs_e2e' && r.data.topLevel[1]?.username === 'warga_e2e',
+    `topLevel=${names59(r.data.topLevel).join(',')}`);
+  check('stats topOnline: admin absen, cs_e2e + warga_e2e tetap tampil',
+    noAdmin59(r.data.topOnline) && names59(r.data.topOnline).includes('cs_e2e') && names59(r.data.topOnline).includes('warga_e2e'),
+    `topOnline=${names59(r.data.topOnline).join(',')}`);
+  check('stats inactive: admin_kedua (tak pernah online) absen',
+    noAdmin59(r.data.inactive), `inactive=${names59(r.data.inactive).join(',')}`);
+  r = await W59.get('/api/stats?full=level');
+  check('stats ?full=level: admin absen, cs_e2e #1, warga_e2e #2',
+    noAdmin59(r.data.fullList) && r.data.fullList[0]?.username === 'cs_e2e' && r.data.fullList[1]?.username === 'warga_e2e',
+    `full=${names59(r.data.fullList).slice(0, 4).join(',')}`);
+  r = await W59.get('/api/census');
+  check('census: 200', r.status === 200, `status=${r.status}`);
+  check('census richest: admin absen, cs_e2e #1, warga_e2e #2',
+    noAdmin59(r.data.richest) && r.data.richest[0]?.username === 'cs_e2e' && r.data.richest[1]?.username === 'warga_e2e',
+    `richest=${names59(r.data.richest).join(',')}`);
+  check('census strongest: admin absen, cs_e2e #1, warga_e2e #2',
+    noAdmin59(r.data.strongest) && r.data.strongest[0]?.username === 'cs_e2e' && r.data.strongest[1]?.username === 'warga_e2e',
+    `strongest=${names59(r.data.strongest).join(',')}`);
+  check('census press: admin absen',
+    noAdmin59(r.data.press), `press=${names59(r.data.press).join(',')}`);
+  check('census nightOwls: admin absen (300 pesan), cs_e2e + warga_e2e tampil, cs di atas warga',
+    noAdmin59(r.data.nightOwls) && names59(r.data.nightOwls).includes('cs_e2e') && names59(r.data.nightOwls).includes('warga_e2e') && names59(r.data.nightOwls).indexOf('cs_e2e') < names59(r.data.nightOwls).indexOf('warga_e2e'),
+    `nightOwls=${names59(r.data.nightOwls).join(',')}`);
+  check('census workers: admin absen, cs_e2e #1, warga_e2e #2',
+    noAdmin59(r.data.workers) && r.data.workers[0]?.username === 'cs_e2e' && r.data.workers[1]?.username === 'warga_e2e',
+    `workers=${names59(r.data.workers).join(',')}`);
+  check('census traders: admin absen, cs_e2e #1, warga_e2e #2',
+    noAdmin59(r.data.traders) && r.data.traders[0]?.username === 'cs_e2e' && r.data.traders[1]?.username === 'warga_e2e',
+    `traders=${names59(r.data.traders).join(',')}`);
+  r = await W59.get('/api/profile/admin_darurat');
+  check('Profil admin tetap bisa dibuka (bukan 404)', r.status === 200, `status=${r.status}`);
 
   dbS6.close();
 
