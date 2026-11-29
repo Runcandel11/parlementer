@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.39';
+export const VERSION = '6.0.40';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -504,7 +504,7 @@ export function dailyMissionsFor(worldDay) {
   return out;
 }
 
-// --- Misi harian WAJIB chat (v6.0.39) ---
+// --- Misi harian WAJIB chat (v6.0.40) ---
 // Perintah pemilik 29 Nov 2026: kirim 5 pesan di Obrolan Global + 5 pesan
 // di Obrolan Indonesia per hari (reset 00:00 WIB). "Wajib" = tampil SETIAP
 // hari di luar rotasi 4-dari-9 di atas (bukan pemblokiran fitur); hadiah =

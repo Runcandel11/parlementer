@@ -1991,7 +1991,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   — progresnya sudah hidup di kolom warga `energy_spent_today` /
   `bread_today`). Misi harian direset tiap hari di tick
   (`DELETE FROM mission_progress/claims`); Kronik permanen (tidak direset).
-- **Misi harian wajib chat (v6.0.39):** dua misi TETAP di luar rotasi
+- **Misi harian wajib chat (v6.0.40):** dua misi TETAP di luar rotasi
   (`FIXED_DAILY_MISSIONS` di `game.js`: `chat_global` + `chat_indonesia`,
   target 5, reward +10 emas = standar misi harian). Progres BUKAN di
   `mission_progress` melainkan tabel `chat_room_counts`

@@ -2802,7 +2802,7 @@ export async function migrateLeaderboards(t) {
   return { ok: true };
 }
 
-// v6.0.39 — Misi harian wajib chat (skema 49 -> 50): hitung pesan per room
+// v6.0.40 — Misi harian wajib chat (skema 49 -> 50): hitung pesan per room
 // per hari WIB. Pola migrateChatLeaderboard: periksa dulu keberadaan tabel
 // (pg-mem MELEMPAR NotSupported bila CREATE TABLE IF NOT EXISTS dijalankan
 // saat tabel SUDAH ada — schema() tidak membuat tabel ini, tapi guard ini

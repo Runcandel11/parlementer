@@ -1188,7 +1188,7 @@ export function registerCore(app) {
       progress: await missionProgressFor(null, c, d.key),
       claimed: claimed.includes(d.key),
     })));
-    // Misi harian wajib chat (v6.0.39): tampil SETIAP hari di luar rotasi.
+    // Misi harian wajib chat (v6.0.40): tampil SETIAP hari di luar rotasi.
     // Progres dari chat_room_counts hari WIB ini; klaim day-scoped.
     const day = wibDateStr();
     const fixed = await Promise.all(FIXED_DAILY_MISSIONS.map(async (d) => {

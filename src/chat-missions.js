@@ -1,4 +1,4 @@
-// Misi harian wajib chat (v6.0.39): hitung pesan per room per hari WIB.
+// Misi harian wajib chat (v6.0.40): hitung pesan per room per hari WIB.
 //
 // Perintah pemilik 29 Nov 2026: kirim 5 pesan di Obrolan Global + 5 pesan
 // di Obrolan Indonesia per hari, reset 00:00 WIB. Pola mengikuti

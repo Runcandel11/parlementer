@@ -14,7 +14,7 @@
 //   (6) dashboard menampilkan panel streak + "Selama Kamu Pergi" + 6 misi;
 //       halaman #/census menampilkan 6 panel ranking; halaman #/chat
 //       menampilkan strip progres misi Global/Indonesia.
-//   (7) Misi harian wajib chat (v6.0.39): Global 5× + Indonesia 5× per
+//   (7) Misi harian wajib chat (v6.0.40): Global 5× + Indonesia 5× per
 //       hari WIB — progres per room terpisah, pesan <3 kata tidak dihitung,
 //       pesan cepat tidak menambah (jeda 30 dtk), klaim +10 emas sekali saja,
 //       baris kemarin tidak dihitung hari ini.
@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3473);
 const DB_PATH = testDbPath('/tmp/parlementer-missions-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.39';
+const EXPECTED_VERSION = '6.0.40';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
 let failed = 0;
@@ -92,13 +92,21 @@ async function main() {
     if (!up) { console.log('[missions-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.39', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.40', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // Penjaga: selisihkan users.id dari citizens.id (dummy tanpa warga)
     // supaya seksi (7) membuktikan progres misi chat dibaca lewat user_id,
     // bukan citizen id — keduanya sama di DB segar tanpa penjaga ini.
-    const dbGuard = new DatabaseSync(DB_PATH);
-    dbGuard.prepare(`INSERT INTO users (email, username, pass_hash, created_at) VALUES ('dummy-guard@test.local', 'dummy_guard', 'x', 0)`).run();
-    dbGuard.close();
+    // initDb bisa belum selesai saat server sudah merespons 200 → retry.
+    let guardOk = false;
+    for (let i = 0; i < 60 && !guardOk; i++) {
+      try {
+        const dbGuard = new DatabaseSync(DB_PATH);
+        dbGuard.prepare(`INSERT INTO users (email, username, pass_hash, created_at) VALUES ('dummy-guard@test.local', 'dummy_guard', 'x', 0)`).run();
+        dbGuard.close();
+        guardOk = true;
+      } catch { await sleep(500); }
+    }
+    check('penjaga dummy-user tersisip (users.id selisih citizens.id)', guardOk);
     const reg = await jarFetch(BASE + '/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -196,7 +204,7 @@ async function main() {
     check("misi 'read': progres 1/1 setelah baca artikel",
       (m.missions || []).find((x) => x.key === 'read')?.progress === 1, JSON.stringify((m.missions || []).find((x) => x.key === 'read')));
 
-    // --- (7) Misi harian wajib chat (v6.0.39): Global 5× + Indonesia 5×.
+    // --- (7) Misi harian wajib chat (v6.0.40): Global 5× + Indonesia 5×.
     // Muncul SETIAP hari di luar rotasi; progres per room per hari WIB.
     const wibToday = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
     const wibYesterday = new Date(Date.now() - 86400000 + 7 * 3600_000).toISOString().slice(0, 10);

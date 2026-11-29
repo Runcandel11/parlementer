@@ -7329,7 +7329,7 @@ ROUTES.chat = async (sub) => {
   </div>
   <p class="muted small" style="margin-top:8px">Misi harian: 5 pesan di Obrolan Global + 5 pesan di Obrolan Indonesia (minimal 3 kata, jeda 30 detik, reset 00:00 WIB). Chat dimulai kosong — hanya pesan pemain asli.</p>
   </div>`);
-  // Misi harian wajib chat (v6.0.39): progres Global/Indonesia hari ini.
+  // Misi harian wajib chat (v6.0.40): progres Global/Indonesia hari ini.
   const refreshChatMissions = () => api('/api/missions').then((m) => {
     const el = $('#chat-missions');
     if (!el) return;

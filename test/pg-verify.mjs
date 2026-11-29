@@ -2010,7 +2010,7 @@ async function main() {
   // Bersihkan seed.
   await pool.query('DELETE FROM citizens WHERE id = 999073');
   await pool.query('DELETE FROM users WHERE id = 999073');
-  console.log('\n[50] v6.0.39 — Misi harian wajib chat: tabel chat_room_counts (skema 50)');
+  console.log('\n[50] v6.0.40 — Misi harian wajib chat: tabel chat_room_counts (skema 50)');
   // Simulasi DB versi lama: hapus tabel, turunkan versi ke 49.
   await pool.query('DROP TABLE IF EXISTS chat_room_counts');
   await pool.query("UPDATE db_meta SET value = '49' WHERE key = 'schema_version'");

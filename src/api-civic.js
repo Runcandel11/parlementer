@@ -2474,7 +2474,7 @@ export function registerCivic(app) {
         await setMissionValue(t, c.id, 'last_chat_counted', Date.now());
         counted = true;
       }
-      // Misi harian wajib chat (v6.0.39): hitung per room (global/indonesia)
+      // Misi harian wajib chat (v6.0.40): hitung per room (global/indonesia)
       // di tx yang sama — aturan anti-spam sama (≥3 kata, jeda 30 dtk,
       // duplikat 1 jam, cap 5). Room lain tidak dihitung.
       await countChatRoom(t, { citizen: c, room, text, excludeId: msg.id });
