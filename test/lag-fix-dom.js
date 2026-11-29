@@ -1,6 +1,6 @@
 // Parlementer — tes DOM perbaikan lag v6.0.33.
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 6.0.42;
+//   (1) /api/world melaporkan versi 7.0.0;
 //   (2) Preload latar DIKUNCI di koneksi lambat (navigator.connection
 //       effectiveType 3g): hanya 3 inti (city, night, market ≈ 433 KB)
 //       yang diminta, bukan 12 (≈ 1,77 MB);
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3507;
 const DB_PATH = '/tmp/parlementer-lag-fix-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
+const EXPECTED_VERSION = '7.0.0';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -125,7 +125,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.42', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar(BASE);
     const jarB = makeJar(BASE);

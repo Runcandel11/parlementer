@@ -24,9 +24,9 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3478);
 const DB_PATH = testDbPath('/tmp/parlementer-parliament-bootstrap-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
+const EXPECTED_VERSION = '7.0.0';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
@@ -101,7 +101,8 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.42', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+
     // Setup: pendiri A (presiden negara A) + calon menteri + pendiri B
     // (negara B, target perang). DB segar: semua wilayah merdeka.
     const jarA = makeJar();

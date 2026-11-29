@@ -27,8 +27,9 @@
 <meta name="twitter:title" content="Parlementer — Dunia yang Berjalan oleh Para Pemain">
 <meta name="twitter:description" content="Bekerja, berdagang, memilih, memerintah, hingga berperang — setiap keputusan dibuat oleh pemain seperti kamu. Gratis untuk dimainkan, langsung di browser.">
 <meta name="twitter:image" content="https://parlementer.my.id/og-image.jpg?v=2">
-<!-- Logo P MERAH (pilihan pemilik, 28 Nov 2026): favicon + ikon aplikasi. -->
-<link rel="icon" type="image/png" href="/favicon.png">
+<!-- Logo P emas-kaca v7.0.0 (re-design 29 Nov 2026, gantikan P merah): favicon SVG + ikon aplikasi PNG. -->
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
 <link rel="apple-touch-icon" href="/logo-192.png">
 <!-- JSON-LD: mesin pencari memahami Parlementer sebagai game + siapa pembuatnya. -->
 <script type="application/ld+json">
@@ -87,7 +88,7 @@
 <body>
 <!-- ============ LAYAR LOADING (tampil saat cold start, sebelum JS boot) ============ -->
 <div id="loading-screen">
-  <img class="loading-logo" src="/logo-192.png" alt="Parlementer">
+  <img class="loading-logo" src="/logo.svg" alt="Parlementer">
   <div class="loading-title">PARLEMENTER</div>
   <div class="loading-spinner" aria-hidden="true"></div>
   <p class="loading-text" data-i18n="common.loading">Memuat...</p>
@@ -133,7 +134,7 @@
       </svg>
     </div>
     <div class="landing-content">
-      <img class="landing-logo" src="/logo-512.png" alt="Logo Parlementer">
+      <img class="landing-logo" src="/logo.svg" alt="Logo Parlementer">
       <p class="landing-badge" data-i18n="landing.badge">◆ OPEN BETA · 100% PEMAIN ASLI · GRATIS</p>
       <p class="landing-kicker" data-i18n="landing.kicker">MMO Simulasi Negara · Di Browser · Gratis</p>
       <h1 class="landing-title" data-i18n-html="landing.title">DUNIA YANG<br>BERJALAN OLEH<br><span class="gold">PARA PEMAIN</span></h1>
@@ -269,7 +270,7 @@
 
   <!-- Footer -->
   <footer class="landing-footer" aria-label="Tentang Parlementer">
-    <img class="landing-footer-logo" src="/logo-192.png" alt="Logo Parlementer">
+    <img class="landing-footer-logo" src="/logo.svg" alt="Logo Parlementer">
     <p class="landing-footer-name">PARLEMENTER</p>
     <p class="landing-footer-desc" data-i18n="landing.footer.desc">Dunia berkelanjutan berisi negara-negara nyata — dikerjakan, diperdagangkan, diperintah dan diperebutkan sepenuhnya oleh para pemainnya.</p>
     <p class="landing-footer-social"><a href="https://discord.gg/JX7DWX3pF" target="_blank" rel="noopener">💬 Discord</a></p>
@@ -281,7 +282,7 @@
   <div id="auth-card-wrap" hidden>
   <div class="auth-card">
     <button id="auth-back" class="btn-text" type="button" data-i18n="auth.back">← Kembali ke Beranda</button>
-    <img class="auth-logo" src="/logo-192.png" alt="Parlementer">
+    <img class="auth-logo" src="/logo.svg" alt="Parlementer">
     <h1 class="auth-title">PARLEMENTER</h1>
     <p class="auth-sub" data-i18n="auth.title.sub">Simulasi geopolitik online — hidup sebagai warga, bangun namamu.</p>
     <div class="auth-tabs">

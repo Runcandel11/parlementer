@@ -16,6 +16,9 @@
 //       logo P MERAH, angka dunia live cocok dengan /api/world (bukan
 //       hardcode), front damai yang jujur bila tak ada perang, kabar
 //       langsung + tiga pilar + penutup + footer Discord.
+//   (v7.0.0 UI overhaul: logo di-re-design jadi P emas-kaca — favicon +
+//       semua logo kini /logo.svg; PNG 512/192/64 tetap ada, apple-touch-icon
+//       tetap PNG.)
 // Jalankan: node test/landing-glass-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,9 +30,9 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3462;
 const DB_PATH = '/tmp/parlementer-landing-glass-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let passed = 0;let failed = 0;
+const EXPECTED_VERSION = '7.0.0';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let passed = 0;
+let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
@@ -109,7 +112,7 @@ async function main() {
     check('landing: 3 badge bawah ada', html.includes('GRATIS DIMAINKAN') && html.includes('DIMAINKAN DI BROWSER') && html.includes('SEMUA BISA DIDAPAT DENGAN BERMAIN'));
     check('landing: label OPEN BETA tampil (status game saat ini)', html.includes('OPEN BETA'));
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.42 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.0 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- v5.1.0: kartu preview link (OG) + favicon/logo ---
     check('OG: og:title judul baru (Dunia yang Berjalan oleh Para Pemain)', html.includes('og:title" content="Parlementer — Dunia yang Berjalan oleh Para Pemain'));
     check('OG: og:description tagline Bahasa Indonesia', html.includes('og:description" content="Bekerja, berdagang, memilih, memerintah, hingga berperang'));
@@ -220,9 +223,9 @@ async function main() {
     check('tamu: DB segar tanpa perang — kartu front menampilkan keadaan damai yang jujur', document.querySelector('#landing-front-body').hidden === true && document.querySelector('#landing-front-peace').hidden === false && (document.querySelector('#lf-peace-note')?.textContent || '').includes('Belum ada perang'));
     check('tamu: DB segar tanpa kabar — feed kosong menampilkan keadaan kosong yang jujur', document.querySelector('#landing-feed-list').children.length === 0 && document.querySelector('#landing-feed-empty').hidden === false);
     check('tamu: jam KABAR LANGSUNG tampil format UTC', /^\d{2}:\d{2} UTC$/.test(document.querySelector('#landing-feed-clock')?.textContent || ''), document.querySelector('#landing-feed-clock')?.textContent);
-    check('tamu: logo P MERAH tampil di hero landing', (document.querySelector('.landing-logo')?.getAttribute('src') || '').includes('/logo-512.png'));
-    check('tamu: logo P MERAH tampil di footer landing', (document.querySelector('.landing-footer-logo')?.getAttribute('src') || '').includes('/logo-192.png'));
-    check('tamu: logo P MERAH tampil di layar loading + kartu login', (document.querySelector('img.loading-logo')?.getAttribute('src') || '').includes('/logo-192.png') && (document.querySelector('img.auth-logo')?.getAttribute('src') || '').includes('/logo-192.png'));
+    check('tamu: logo P emas-kaca v7 tampil di hero landing', (document.querySelector('.landing-logo')?.getAttribute('src') || '').includes('/logo.svg'));
+    check('tamu: logo P emas-kaca v7 tampil di footer landing', (document.querySelector('.landing-footer-logo')?.getAttribute('src') || '').includes('/logo.svg'));
+    check('tamu: logo P emas-kaca v7 tampil di layar loading + kartu login', (document.querySelector('img.loading-logo')?.getAttribute('src') || '').includes('/logo.svg') && (document.querySelector('img.auth-logo')?.getAttribute('src') || '').includes('/logo.svg'));
     check('tamu: footer landing menampilkan versi + kredit pembuat', (document.querySelector('#landing-footer-version')?.textContent || '').includes('Parlementer v' + EXPECTED_VERSION) && (document.querySelector('.landing-footer-credits')?.textContent || '').includes('Khalid Talal Muhammad Zain Al-Ghunaim'));
 
     // CTA daftar → form DAFTAR; kembali → hero; CTA masuk → form MASUK.

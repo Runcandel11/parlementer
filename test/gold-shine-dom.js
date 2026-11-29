@@ -1,18 +1,25 @@
 // Parlementer — tes DOM kilau tombol emas (v6.0.13, Lane 13).
 // Membuktikan, dari file yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 6.0.42;
+//   (1) /api/world melaporkan versi 7.0.0;
 //   (2) .btn-gold diposisikan relatif + overflow hidden supaya pita
 //       kilau terpotong rapi di dalam tombol (pola shine sweep:
 //       Shopify community + Effect.Labs "Shine Sweep");
-//   (3) ::after membawa pita gradasi putih miring (105deg, 28% putih,
-//       lebar 45%, skewX -20deg) yang digerakkan pakai transform
-//       (lapisan GPU, bukan left) — tidak memicu layout tiap frame;
+//   (3) ::after membawa pita gradasi putih miring (105deg, 38% putih
+//       sejak v7.0.0, lebar 45%, skewX -20deg) yang digerakkan pakai
+//       transform (lapisan GPU, bukan left) — tidak memicu layout tiap
+//       frame; ::before (baru v7) memberi kilau atas statis;
+//   (4) Animasi goldShine 3.5s: sapuan masuk 0%→25% lalu istirahat
 //   (4) Animasi goldShine 3.5s: sapuan masuk 0%→25% lalu istirahat
 //       sampai 100%, jadi kilau terasa sesekali, bukan berkedip terus;
 //   (5) Tombol nonaktif tidak berkilau; prefers-reduced-motion
 //       mematikan kilau;
 //   (6) Perilaku lama tombol emas tidak berubah: umpan balik tekan
 //       (scale .96 saat :active) + bayangan hover tetap ada.
+//   (7) v7.0.0 (UI overhaul): gradasi dasar jadi glass-gold 5 stop
+//       (#ffe9a8 → #c08a2e) + highlight dalam (inset) + sapuan lebih
+//       terang (.38). Aturan dasar lama MASIH ada di file CSS tapi
+//       ditimpa seksi v7 di akhir file — tes ini menegaskan nilai
+//       EFEKTIF (aturan terakhir), bukan nilai dasar yang sudah mati.
 // Catatan jujur: jsdom tidak menjalankan animasi sungguhan, jadi
 // "kilau" dibuktikan lewat nilai CSS-nya (keyframes, durasi, aturan
 // reduced-motion). Periksa visual akhir tetap di HP pemilik.
@@ -24,9 +31,9 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3481;
 const DB_PATH = '/tmp/parlementer-gold-shine-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let passed = 0;let failed = 0;
+const EXPECTED_VERSION = '7.0.0';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let passed = 0;
+let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
@@ -52,8 +59,9 @@ async function main() {
     if (!up) { console.log('[gold-shine-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.42', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    const cssRes = await fetch(BASE + '/css/style.css');    const css = await cssRes.text();
+    check('API /api/world: versi 7.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    const cssRes = await fetch(BASE + '/css/style.css');
+    const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
 
     // --- (2) .btn-gold siap menampung pita kilau ---
@@ -63,11 +71,14 @@ async function main() {
       /\.btn-gold\s*\{[^}]*overflow:\s*hidden;/.test(css));
 
     // --- (3) Pita kilau di ::after ---
-    const after = css.match(/\.btn-gold::after\s*\{([\s\S]*?)\}/);
-    check('aturan .btn-gold::after ada', !!after);
-    const afterBody = after ? after[1] : '';
-    check('pita: gradasi 105deg transparan–putih 28%–transparan',
-      afterBody.includes('linear-gradient(105deg, transparent, rgba(255,255,255,.28), transparent)'));
+    // Aturan dasar membawa struktur pita; seksi v7 di akhir CSS hanya
+    // menimpa background (alpha .28 → .38). Nilai EFEKTIF = aturan terakhir.
+    const afterAll = [...css.matchAll(/\.btn-gold::after\s*\{([\s\S]*?)\}/g)];
+    check('aturan .btn-gold::after ada', afterAll.length > 0);
+    const afterBody = afterAll.length ? afterAll[0][1] : '';
+    const afterLast = afterAll.length ? afterAll[afterAll.length - 1][1] : '';
+    check('pita: gradasi 105deg transparan–putih 38%–transparan (v7, efektif)',
+      afterLast.includes('linear-gradient(105deg, transparent, rgba(255,255,255,.38) 50%, transparent)'));
     check('pita: lebar 45% dari tombol', afterBody.includes('width: 45%;'));
     check('pita: miring skewX(-20deg)', afterBody.includes('skewX(-20deg)'));
     check('pita: pointer-events none (tidak menghalangi klik)',
@@ -99,10 +110,22 @@ async function main() {
     // --- (6) Perilaku lama tombol emas utuh ---
     check('umpan balik tekan tetap ada (scale .96 saat :active)',
       css.includes(':active { transform: scale(.96); }'));
-    check('bayangan hover tombol emas tetap ada',
-      css.includes('.btn-gold:hover { box-shadow: 0 4px 18px rgba(217,164,65,.35); }'));
-    check('warna tombol emas tidak berubah (gradasi gold-bright → gold)',
-      css.includes('background: linear-gradient(180deg, var(--gold-bright), var(--gold));'));
+    check('bayangan hover tombol emas v7 (lebih dalam + highlight)',
+      css.includes('.btn-gold:hover {') &&
+      css.includes('box-shadow: 0 10px 28px rgba(217,164,65,.55), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -2px 0 rgba(120,80,10,.35);'));
+    check('tombol emas v7: gradasi glass-gold 5 stop (efektif)',
+      css.includes('background: linear-gradient(180deg, #ffe9a8 0%, #f7cd62 26%, #f2c14e 52%, #d9a441 78%, #c08a2e 100%);'));
+    check('tombol emas v7: highlight dalam (inset) di bayangan',
+      css.includes('inset 0 1px 0 rgba(255,255,255,.65)'));
+
+    // --- (7) Kilau atas statis ::before (baru v7) ---
+    const before = css.match(/\.btn-gold::before\s*\{([\s\S]*?)\}/);
+    check('aturan .btn-gold::before ada (kilau atas v7)', !!before);
+    const beforeBody = before ? before[1] : '';
+    check('kilau atas: gradasi putih .55 → transparan',
+      beforeBody.includes('linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,0))'));
+    check('kilau atas: tidak menghalangi klik (pointer-events none)',
+      beforeBody.includes('pointer-events: none;'));
   } finally {
     stop();
   }

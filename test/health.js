@@ -23,9 +23,9 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-health.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.43';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
+const EXPECTED_VERSION = '7.0.0';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
