@@ -502,8 +502,9 @@ export function registerCore(app) {
         [country.id, Date.now(), country.id, Date.now()])
       : [];
     const isPremium = c.premium_until > Date.now();
-    // Bebas iklan (v6.0.10): Premium sisa LEBIH DARI 7 hari (tegas) — tag
-    // Monetag tidak dimuat klien + /api/ads/* ditolak server. premiumDaysLeft
+    // Bebas iklan (v6.0.10): Premium sisa LEBIH DARI 7 hari (tegas).
+    // Iklan sudah dihapus dari game (29 Nov 2026), jadi tidak ada tag
+    // iklan yang dimuat. premiumDaysLeft
     // = sisa hari penuh (bulat ke bawah), 0 bila tidak premium.
     const premiumDaysLeft = isPremium ? Math.max(0, Math.floor((c.premium_until - Date.now()) / DAY_MS)) : 0;
     const adsFree = (c.premium_until - Date.now()) > ADS_FREE_MIN_DAYS * DAY_MS;
@@ -674,9 +675,6 @@ export function registerCore(app) {
   // server ini yang mengikat (klien bisa dipalsukan dari console).
   // req.citizen.premium_until tersedia via loadCitizen (join users).
   function adsFreeFor(c) { return (c?.premium_until || 0) - Date.now() > ADS_FREE_MIN_DAYS * DAY_MS; }
-  function rejectAdsFree(res) {
-    return res.status(403).json({ error: 'Kamu bebas iklan — Premiummu masih lebih dari 7 hari, jadi tidak ada hadiah iklan untukmu.' });
-  }
 
   // ---------- KLAIM HADIAH IKLAN PREMIUM TANPA MENONTON (v6.0.21) ----------
   // Pemain bebas iklan (Premium sisa > 7 hari) tidak bisa menonton iklan,
@@ -703,108 +701,30 @@ export function registerCore(app) {
     }
     return out;
   }
-  // Alur: klien minta token tontonan (POST /api/ads/start) → video AdinPlay
-  // diputar → bila selesai (callback AIP_REWARDEDGRANTED), klien panggil
-  // POST /api/ads/reward dengan token itu. Hadiah TIDAK PERNAH diberikan
-  // tanpa token server yang valid — callback klien mentah-mentah tidak
-  // dipercaya (bisa dipalsukan dari console). Token: acak 256-bit, berlaku
-  // 5 menit, satu kali pakai. Jeda minimum 30 detik antar grant per pemain
-  // (anti-skrip). TANPA batas harian (perintah pemilik 28 Nov 2026).
-  // Bila AdinPlay belum aktif (property ID kosong), /start menolak 503 —
-  // klien menampilkan "segera hadir" dan tidak ada hadiah apa pun.
+  // Iklan video DIHAPUS dari game (29 Nov 2026, perintah pemilik):
+  // endpoint start/reward di bawah kini menolak 410 untuk semua pemain.
   app.post('/api/ads/start', authRequired, citizenRequired, r(async (req, res) => {
-    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
-    if (!ADINPLAY_PROPERTY_ID) return res.status(503).json({ error: 'Iklan berhadiah belum aktif. Tunggu aktivasi dari admin.' });
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = Date.now() + AD_TOKEN_TTL_MS;
-    await run('INSERT INTO ad_tokens (token, citizen_id, expires_at, used_at) VALUES (?,?,?,NULL)', [token, req.citizen.id, expiresAt]);
-    res.json({ ok: true, token, expiresAt });
+    // Iklan DIHAPUS dari game (29 Nov 2026, perintah pemilik): endpoint ini tidak lagi memberi token tontonan.
+    return res.status(410).json({ error: 'Iklan sudah dihapus dari game.' });
   }));
 
   app.post('/api/ads/reward', authRequired, citizenRequired, r(async (req, res) => {
-    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
-    const { token } = req.body || {};
-    if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Token tontonan tidak valid.' });
-    const now = Date.now();
-    const result = await tx(async (t) => {
-      const row = await t.one(forUpdate('SELECT * FROM ad_tokens WHERE token = ?'), [token]);
-      if (!row || Number(row.citizen_id) !== req.citizen.id) throw Object.assign(new Error('Token tontonan tidak valid.'), { status: 400 });
-      // (v5.3.0) Token banner tidak boleh ditukar hadiah video (+30) —
-      // token banner lebih mudah didapat (cukup lihat 10 detik).
-      if (row.kind !== 'video') throw Object.assign(new Error('Token ini bukan token video.'), { status: 400 });
-      if (row.used_at) throw Object.assign(new Error('Token sudah dipakai.'), { status: 400 });
-      if (Number(row.expires_at) <= now) throw Object.assign(new Error('Token sudah kedaluwarsa. Tonton iklan lagi.'), { status: 400 });
-      // Jeda minimum antar grant (anti-skrip): 30 detik sejak grant terakhir.
-      const last = await t.one('SELECT granted_at FROM ad_rewards WHERE citizen_id = ? ORDER BY granted_at DESC LIMIT 1', [req.citizen.id]);
-      if (last && now - Number(last.granted_at) < AD_MIN_INTERVAL_MS) throw Object.assign(new Error('Terlalu cepat. Tunggu sebentar sebelum menonton lagi.'), { status: 400 });
-      // Tandai token terpakai + beri emas + catat audit — atomik: UPDATE
-      // bersyarat (used_at IS NULL) + cek changes membuat dua request
-      // paralel dengan token yang sama hanya satu yang berhasil.
-      const upd = await t.run('UPDATE ad_tokens SET used_at = ? WHERE token = ? AND used_at IS NULL', [now, token]);
-      if (!upd.changes) throw Object.assign(new Error('Token sudah dipakai.'), { status: 400 });
-      await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [AD_REWARD_GOLD, req.citizen.id]);
-      await t.run("INSERT INTO ad_rewards (citizen_id, gold, granted_at, kind) VALUES (?,?,?,'video')", [req.citizen.id, AD_REWARD_GOLD, now]);
-      return { gold: AD_REWARD_GOLD };
-    });
-    res.json({ ok: true, reward: { gold: result.gold } });
+    // Iklan DIHAPUS dari game (29 Nov 2026, perintah pemilik): endpoint ini tidak lagi memberi hadiah video.
+    return res.status(410).json({ error: 'Iklan sudah dihapus dari game.' });
   }));
 
-  // ---------- BANNER IKLAN BERHADIAH (v5.3.0 AdSense; v6.0.7 Monetag) ----------
-  // Alur (meniru token flow video): klien merender banner;
-  // BILA banner terisi/terlihat, klien minta token
-  // (POST /api/ads/banner/start) → banner harus terlihat minimal
-  // BANNER_VIEW_MS (10 detik) → klien panggil POST /api/ads/banner/reward
-  // dengan token itu. Hadiah HANYA untuk MELIHAT banner — klik iklan
-  // TIDAK PERNAH dilacak atau diberi hadiah.
-  // (v6.0.7) Provider banner: AdSense bila ADSENSE_BANNER_SLOT terisi,
-  // kalau tidak Monetag In-Page Push bila MONETAG_BANNER_ZONE terisi
-  // (tag zona sudah site-wide di <head>). Deteksi "banner terlihat" milik
-  // masing-masing provider di klien (AdSense: data-ad-status="filled";
-  // Monetag: elemen iklan In-Page Push terdeteksi di DOM) — server hanya
-  // menegakkan token + 10 detik + jeda 30 detik antar grant.
-  // (29 Nov 2026, perintah pemilik) Batas harian banner DIHAPUS — hadiah
-  // +15 emas per tampilan TANPA batas (sama seperti video). Bila tidak
-  // ada provider banner yang aktif, /start menolak 503 — klien
-  // menampilkan placeholder jujur.
-  // Token banner TIDAK bisa ditukar hadiah video (cek kind di kedua arah).
+  // ---------- BANNER IKLAN BERHADIAH — DIHAPUS 29 Nov 2026 ----------
+  // Banner (AdSense + Monetag In-Page Push) DIHAPUS dari game atas
+  // perintah pemilik: banner bocor ke semua halaman. Endpoint
+  // start/reward di bawah kini menolak 410 untuk semua pemain.
   app.post('/api/ads/banner/start', authRequired, citizenRequired, r(async (req, res) => {
-    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
-    if (!ADSENSE_BANNER_SLOT && !MONETAG_BANNER_ZONE) return res.status(503).json({ error: 'Banner iklan belum aktif. Belum ada slot AdSense maupun zona Monetag yang dikonfigurasi.' });
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = Date.now() + AD_TOKEN_TTL_MS;
-    await run("INSERT INTO ad_tokens (token, citizen_id, expires_at, used_at, kind) VALUES (?,?,?,NULL,'banner')", [token, req.citizen.id, expiresAt]);
-    res.json({ ok: true, token, expiresAt, viewMs: BANNER_VIEW_MS });
+    // Iklan DIHAPUS dari game (29 Nov 2026, perintah pemilik): endpoint ini tidak lagi memberi token banner.
+    return res.status(410).json({ error: 'Iklan sudah dihapus dari game.' });
   }));
 
   app.post('/api/ads/banner/reward', authRequired, citizenRequired, r(async (req, res) => {
-    if (adsFreeFor(req.citizen)) return rejectAdsFree(res);
-    const { token } = req.body || {};
-    if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Token banner tidak valid.' });
-    const now = Date.now();
-    const result = await tx(async (t) => {
-      const row = await t.one(forUpdate('SELECT * FROM ad_tokens WHERE token = ?'), [token]);
-      if (!row || Number(row.citizen_id) !== req.citizen.id) throw Object.assign(new Error('Token banner tidak valid.'), { status: 400 });
-      if (row.kind !== 'banner') throw Object.assign(new Error('Token ini bukan token banner.'), { status: 400 });
-      if (row.used_at) throw Object.assign(new Error('Token sudah dipakai.'), { status: 400 });
-      if (Number(row.expires_at) <= now) throw Object.assign(new Error('Token sudah kedaluwarsa. Lihat banner lagi.'), { status: 400 });
-      // Banner harus terlihat minimal BANNER_VIEW_MS sejak token diterbitkan.
-      // Waktu terbit = expires_at − TTL (tidak ada kolom created_at).
-      const issuedAt = Number(row.expires_at) - AD_TOKEN_TTL_MS;
-      if (now - issuedAt < BANNER_VIEW_MS) throw Object.assign(new Error('Banner belum cukup lama terlihat. Tunggu sebentar lagi.'), { status: 400 });
-      // Jeda minimum antar grant (semua jenis iklan): 30 detik sejak grant
-      // terakhir — sama seperti video. (Batas harian banner dihapus
-      // 29 Nov 2026 atas perintah pemilik: tanpa batas, seperti video.)
-      const last = await t.one('SELECT granted_at FROM ad_rewards WHERE citizen_id = ? ORDER BY granted_at DESC LIMIT 1', [req.citizen.id]);
-      if (last && now - Number(last.granted_at) < AD_MIN_INTERVAL_MS) throw Object.assign(new Error('Terlalu cepat. Tunggu sebentar sebelum klaim lagi.'), { status: 400 });
-      // Tandai token terpakai + beri emas + catat audit — atomik (pola yang
-      // sama dengan reward video: UPDATE bersyarat + cek changes).
-      const upd = await t.run('UPDATE ad_tokens SET used_at = ? WHERE token = ? AND used_at IS NULL', [now, token]);
-      if (!upd.changes) throw Object.assign(new Error('Token sudah dipakai.'), { status: 400 });
-      await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [BANNER_REWARD_GOLD, req.citizen.id]);
-      await t.run("INSERT INTO ad_rewards (citizen_id, gold, granted_at, kind) VALUES (?,?,?,'banner')", [req.citizen.id, BANNER_REWARD_GOLD, now]);
-      return { gold: BANNER_REWARD_GOLD };
-    });
-    res.json({ ok: true, reward: { gold: result.gold } });
+    // Iklan DIHAPUS dari game (29 Nov 2026, perintah pemilik): endpoint ini tidak lagi memberi hadiah banner.
+    return res.status(410).json({ error: 'Iklan sudah dihapus dari game.' });
   }));
 
   // Klaim hadiah iklan Premium TANPA menonton (v6.0.21) — HANYA untuk
@@ -813,8 +733,8 @@ export function registerCore(app) {
   // (video/banner independen). Grant atomik: kunci baris warga supaya
   // dua klaim paralel dari pemain yang sama tidak sama-sama lolos batas
   // (pola yang sama dengan klaim harian). Keempat endpoint /api/ads/*
-  // yang lama TETAP menolak pemain adsFree — klaim premium hanya lewat
-  // endpoint ini.
+  // yang lama kini menolak 410 untuk semua pemain (iklan dihapus
+  // 29 Nov 2026) — klaim premium hanya lewat endpoint ini.
   app.post('/api/ads/premium-claim', authRequired, citizenRequired, r(async (req, res) => {
     if (!adsFreeFor(req.citizen)) return res.status(403).json({ error: 'Klaim tanpa menonton hanya untuk pemain Premium bebas iklan (sisa Premium lebih dari 7 hari).' });
     const { kind } = req.body || {};
