@@ -6912,10 +6912,16 @@ async function main() {
     db71.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(targetRegionId, targetRegionId, vid);
     db71.prepare('INSERT INTO election_petitions (election_id, region_id, citizen_id, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(el71.id, targetRegionId, vid, Date.now());
   }
+  // (c) Jendela waktu notifikasi HARUS dimulai SEBELUM request petition ini:
+  // GET /api/elections/.../petition adalah request /api/ biasa dan ikut
+  // memicu maybeTick — pemilu bisa dibuka + notifikasi terkirim oleh
+  // request ini sendiri, sebelum t71 dicatat di langkah (a). Bila t71
+  // dicatat setelahnya, notifikasi itu terlewat jendela (notif=0) padahal
+  // fitur bekerja benar (tepat 1×, idempotent). Asersi tetap === 1.
+  const t71 = Date.now();
   r = await W41.get(`/api/elections/${el71.id}/petition`);
   check('[71] Petisi lengkap (5 pendukung, ambang 5 siklus ke-2) -> allMet', r.status === 200 && r.data.allMet === true && r.data.regions[0].count === 5 && r.data.regions[0].needed === 5, JSON.stringify(r.data.regions));
   // (a) Petisi terpenuhi -> request biasa (TANPA forceTick) LANGSUNG buka.
-  const t71 = Date.now();
   await W41.get('/api/me');
   await sleep(1500);
   check('[71] (a) Petisi terpenuhi: pemilu parlemen DIBUKA oleh request biasa (tanpa tick harian)', db71.prepare('SELECT status FROM elections WHERE id = ?').get(el71.id).status === 'open');
