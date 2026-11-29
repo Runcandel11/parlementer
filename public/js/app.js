@@ -65,6 +65,10 @@ let ME = null; // hasil /api/me
 let chatTimer = null;
 let chatRoom = null; // ruangan chat yang sedang dibuka (untuk refresh saat tab kembali aktif)
 let chatSince = 0;
+// Overlay pemilu di dashboard (v6.0.39): id pemilu yang sudah ditutup
+// pemain dicatat di memori sesi SAJA (bukan localStorage) — reload/login
+// berikutnya overlay muncul lagi selama pemilu masih aktif.
+const dismissedElectionOverlays = new Set();
 // Jendela pengelompokan pesan beruntun (v5.7.5, Lane 10): pesan dari
 // pengirim yang sama dalam 60 detik tampil sebagai satu giliran bicara
 // (pola WhatsApp/Discord/Telegram — rujukan: ethora.com/blog/chat-app-ui-ux-design
@@ -1827,6 +1831,13 @@ async function showApp() {
       const left = Number(el.dataset.arrivesAt) - now;
       if (total > 0) el.style.width = Math.min(100, Math.max(0, (1 - left / total) * 100)) + '%';
     });
+    // Hitung mundur pemilu (v6.0.39): perbarui [data-election-countdown]
+    // tiap detik; bila waktu habis, overlay dilepas (pemilu sudah tutup).
+    document.querySelectorAll('[data-election-countdown]').forEach((el) => {
+      const left = Number(el.dataset.closesAt) - now;
+      if (left <= 0) { el.closest('#election-overlay')?.remove(); }
+      else el.textContent = fmtCountdown(left);
+    });
     if (arrived && !window.__travelArrived) { window.__travelArrived = true; refreshMe(); route(); }
     if (!arrived) window.__travelArrived = false;
   }, 1000);
@@ -2420,6 +2431,44 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 // endpoint ~2–4 ms hangat (dashboard Promise.all ~15 ms) — jadi lambatnya
 // di live bukan query-nya, melainkan stall server + render all-or-nothing;
 // perbaikan ini menghilangkan bagian render-nya.
+// ---------- OVERLAY PEMILU DI DASHBOARD (v6.0.39) ----------
+// Bila ada pemilu AKTIF (status 'open') di negara pemain, tampilkan kartu
+// menonjol di atas dashboard: jenis pemilu, negara, sisa waktu, tombol
+// "Lihat & Pilih" ke #/elections. Sumber data: GET /api/elections —
+// server HANYA mengembalikan pemilu negara pemain sendiri, jadi pemilu
+// negara lain tidak pernah tampil. Bila ada dua pemilu aktif (parlemen +
+// presiden), yang ditampilkan yang paling cepat ditutup. Tutup (X) hanya
+// menyembunyikan untuk sesi ini (Set di memori — reload/login berikutnya
+// muncul lagi selama pemilu masih aktif). Gagal fetch = slot tetap kosong
+// (tanpa overlay palsu). Murni tampilan: aturan, jadwal, hak pilih, dan
+// hasil pemilu tidak diubah.
+async function maybeShowElectionOverlay() {
+  const slot = $('#election-overlay-slot');
+  if (!slot) return;
+  let d;
+  try { d = await api('/api/elections'); } catch { return; }
+  const open = (d.elections || [])
+    .filter((e) => e.status === 'open')
+    .sort((a, b) => Number(a.closes_at) - Number(b.closes_at))[0];
+  if (!open || dismissedElectionOverlays.has(open.id)) { slot.innerHTML = ''; return; }
+  const typeLabel = open.type === 'parliament' ? t('dash.election.parliament') : t('dash.election.president');
+  const countryName = d.country ? d.country.name : '';
+  const closesMs = Number(open.closes_at) - Date.now();
+  const countdownHtml = `<span data-election-countdown data-closes-at="${Number(open.closes_at)}">${fmtCountdown(closesMs)}</span>`;
+  slot.innerHTML = `
+  <div class="panel election-overlay" id="election-overlay" role="alert">
+    <div class="panel-head"><h3>${t('dash.election.title', { type: typeLabel })}</h3><button class="btn-text" type="button" data-election-dismiss="${open.id}" aria-label="${esc(t('dash.election.close'))}">✕</button></div>
+    <p class="muted small" style="margin:6px 0">${t('dash.election.country', { country: esc(countryName) })}</p>
+    <p style="margin:6px 0">${t('dash.election.closes', { t: countdownHtml })} · <span class="muted small">${t('dash.election.closesDate', { date: fmtDate(open.closes_at) })}</span></p>
+    ${open.myVote ? `<p class="teal-text small">${t('dash.election.voted')}</p>` : ''}
+    <button class="btn-gold btn-sm" type="button" data-goto="#/elections">${t('dash.election.cta')}</button>
+  </div>`;
+  slot.querySelector('[data-election-dismiss]')?.addEventListener('click', () => {
+    dismissedElectionOverlays.add(open.id);
+    slot.innerHTML = '';
+  });
+}
+
 ROUTES.dashboard = async () => {
   const c = ME.citizen;
   const cap = c.energyCap || 100;
@@ -2462,6 +2511,7 @@ ROUTES.dashboard = async () => {
   const evDaysLeft = evEndsDay ? Math.max(0, evEndsDay - evDay) : 0;
   const evChangeLabel = !evEndsDay ? '' : evDaysLeft === 0 ? `hari terakhir — berganti besok (hari ${evEndsDay})` : evDaysLeft === 1 ? `berganti besok (hari ${evEndsDay})` : `berganti dalam ${evDaysLeft} hari (hari ${evEndsDay})`;
   $('#page').innerHTML = page('DASHBOARD', `${t('dash.sub.day')} ${ME.world.day} · ${t('dash.sub.pop')}: ${fmt(ME.population)} ${t('dash.sub.citizens')} · <span title="Pemain aktif dalam 5 menit terakhir">🟢 ${fmt(ME.onlineCount ?? 0)} online</span>`, `
+  <div id="election-overlay-slot"></div>
   <div class="panel" id="dash-starter">
     <div class="panel-head"><h3>${t('dash.starter.title')}</h3><button class="btn-gold btn-sm" type="button" data-goto="#/book">${t('dash.starter.howto')}</button></div>
     ${starterAllDone
@@ -2671,6 +2721,9 @@ ROUTES.dashboard = async () => {
         (rows.length ? rows.join('') + `<p class="muted small"><button class="btn-text gold" type="button" data-goto="#/notifications" style="padding:0">Lihat semua notifikasi ›</button></p>` : '<p class="muted small">Tidak ada yang terlewat — tidak ada notifikasi, penjualan, perang, atau pemilu baru sejak kunjungan terakhirmu.</p>');
     }).catch(() => { const el = $('#dash-away'); if (el) el.innerHTML = `<div class="panel-head"><h3>${t('dash.away.title')}</h3></div><p class="muted">Gagal memuat ringkasan.</p>`; });
   })();
+  // Overlay pemilu (v6.0.39): isi slot di atas dashboard bila ada pemilu
+  // aktif di negara pemain — pola isi-asinkron yang sama dengan panel lain.
+  const fillElection = maybeShowElectionOverlay();
   const fillMissions = api('/api/missions').then((m) => {
     const el = $('#dash-missions');
     if (!el) return;
@@ -2870,7 +2923,7 @@ ROUTES.dashboard = async () => {
         return `<div class="kv"><span class="k">${esc(def?.name || x.building)}</span><span class="v small muted">Berakhir ${fmtDate(x.expires_at)}</span></div>`;
       }).join('') : '<p class="muted">Belum ada bangunan. Konvoi berjalan kosong.</p>');
   }).catch(() => { const el = $('#dash-convoy-body'); if (el) el.innerHTML = '<p class="muted">Gagal memuat konvoi.</p>'; });
-  await Promise.allSettled([fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy]);
+  await Promise.allSettled([fillElection, fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy]);
   // Kartu izin notifikasi push (v5.7.5): muncul otomatis bila pemain belum
   // memutuskan — lihat maybeShowPushCard(). Fire-and-forget.
   maybeShowPushCard().catch(() => {});

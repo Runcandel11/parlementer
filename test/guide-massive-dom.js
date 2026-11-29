@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Buku Panduan masif v6.0.25 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma data):
-//   (1) #/book memuat database 222 panduan + 16 kategori + penghitung.
+//   (1) #/book memuat database 223 panduan + 16 kategori + penghitung.
 //   (2) Kotak pencarian memfilter live (judul + isi); chip kategori memfilter.
 //   (3) Entri bisa dibuka/tutup (details/summary); tautan halaman terkait ada.
 //   (4) Panel Tutorial + Riwayat Update tetap ada dan berfungsi.
@@ -17,7 +17,8 @@ const PORT = 3490;
 const DB_PATH = '/tmp/parlementer-guide-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '6.0.39';
-const EXPECTED_ENTRIES = 222;
+const EXPECTED_ENTRIES = 223;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -155,7 +156,7 @@ async function main() {
     await sleep(100);
     check('Bersihkan pencarian: semua entri kembali', visibleEntries(doc).length === EXPECTED_ENTRIES, `visible=${visibleEntries(doc).length}`);
 
-    // (5) Chip kategori: perang = 20 entri; Semua = 222 lagi.
+    // (5) Chip kategori: perang = 20 entri; Semua = 223 lagi.
     const chipWar = chips.find((b) => b.dataset.cat === 'perang');
     check('Chip "perang" ada', !!chipWar);
     chipWar.click();
@@ -209,7 +210,7 @@ async function main() {
 
     // (9) Data mentah: file guide-data.js termuat (const top-level = binding
     // global leksikal, BUKAN properti window — cek lewat eval di konteks window).
-    check('GUIDE_DATA termuat (222 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
+    check('GUIDE_DATA termuat (223 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
     check('GUIDE_CATEGORIES termuat (16 kategori)', window.eval('typeof GUIDE_CATEGORIES') === 'object' && window.eval('GUIDE_CATEGORIES.length') === 16, `len=${window.eval('GUIDE_CATEGORIES.length')}`);
   } catch (e) {
     console.error('[guide-massive-dom] ERROR:', e);

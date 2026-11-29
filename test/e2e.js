@@ -5068,7 +5068,8 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
+  check('API /api/world: versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);
+  const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
   check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
@@ -5547,7 +5548,8 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.39', r.version === '6.0.39', `version=${r.version}`);  // Daftar awal kosong.
+  check('Versi dunia 6.0.39', r.version === '6.0.39', `version=${r.version}`);
+  // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
   // Validasi permintaan.
@@ -6780,7 +6782,8 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.39', w64.version === '6.0.39', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
+  check('[69] /api/world tanpa login: version 6.0.39', w64.version === '6.0.39', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
   check('[69] /api/world tanpa login: tanpa data pemain (tanpa users/me/leaderboard)', !('users' in w64) && !('me' in w64) && !('leaderboard' in w64) && !('citizens' in w64));
@@ -6806,13 +6809,71 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 222 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 222,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 223 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 223,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
   check('i18n: /api/world versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);
+
+  console.log('\n[70] v6.0.39 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
+  const db70 = new DatabaseSync(DB_PATH);
+  // Negara baru untuk overlay: 1 wilayah paling sepi dibebaskan, 1 warga
+  // baru dipindah ke sana (Level 10 + emas) lalu mendirikan negara via API.
+  const free70 = db70.prepare(`SELECT r.id FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id WHERE r.id NOT IN (SELECT region_id FROM wars WHERE status IN ('active','declared')) GROUP BY r.id ORDER BY COUNT(c.id) ASC, r.id ASC LIMIT 1`).all().map((x) => x.id);
+  const OV = new Client(); OV.extraHeaders = { 'X-Forwarded-For': '127.0.0.71' };
+  r = await OV.post('/api/auth/register', { email: 'v6_overlay@test.local', password: 'rahasia123', username: 'warga_overlay' });
+  check('[70] Daftar warga_overlay', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const ovId = (await OV.get('/api/me')).data.citizen.id;
+  db70.prepare('UPDATE regions SET country_id = NULL, occupied_by = NULL, occupied_from = NULL WHERE id = ?').run(free70[0]);
+  db70.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 10, gold = 500, created_at = ? WHERE id = ?').run(free70[0], free70[0], Date.now() - 4 * 86400000, ovId);
+  r = await OV.post('/api/countries', { ideology: 'Konservatisme', system: 'presidensial' });
+  check('[70] warga_overlay mendirikan negara', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const country70 = r.data.countryId;
+  // Tutup pemilu terjadwal otomatis pendirian, lalu buka 2 pemilu langsung:
+  // parlemen tutup +3 hari, presiden tutup +1 hari (paling cepat ditutup).
+  db70.prepare("UPDATE elections SET status = 'closed' WHERE country_id = ? AND status IN ('scheduled','open')").run(country70);
+  const now70 = Date.now();
+  db70.prepare("INSERT INTO elections (type, status, opens_at, closes_at, country_id, created_at) VALUES ('parliament','open',?,?,?,?)").run(now70 - 1000, now70 + 3 * 86400000, country70, now70);
+  db70.prepare("INSERT INTO elections (type, status, opens_at, closes_at, country_id, created_at) VALUES ('president','open',?,?,?,?)").run(now70 - 1000, now70 + 1 * 86400000, country70, now70);
+  const el70 = await OV.get('/api/elections');
+  const open70 = (el70.data.elections || []).filter((e) => e.status === 'open');
+  check('[70] GET /api/elections: 2 pemilu open di negara sendiri (arsip tutup ikut terdaftar)',
+    el70.status === 200 && open70.length === 2 && open70.every((e) => e.status === 'open'),
+    `status=${el70.status} open=${open70.length} total=${(el70.data.elections || []).length}`);
+  const types70 = open70.map((e) => e.type).sort();
+  check('[70] Pemilu aktif: 1 parlemen + 1 presiden', types70.join(',') === 'parliament,president', types70.join(','));
+  check('[70] Pemilu aktif punya closes_at di masa depan + nama negara',
+    open70.every((e) => Number(e.closes_at) > now70) && typeof el70.data.country?.name === 'string' && el70.data.country.name.length > 0,
+    `country=${el70.data.country?.name}`);
+  const earliest70 = [...open70].sort((a, b) => Number(a.closes_at) - Number(b.closes_at))[0];
+  check('[70] Pemilu yang paling cepat ditutup = presiden (dipilih overlay)',
+    earliest70.type === 'president', `type=${earliest70?.type}`);
+  // Warga tanpa negara: tidak ada pemilu (overlay tidak boleh menampilkan
+  // pemilu negara lain).
+  const NV = new Client(); NV.extraHeaders = { 'X-Forwarded-For': '127.0.0.72' };
+  r = await NV.post('/api/auth/register', { email: 'v6_overlay_nocountry@test.local', password: 'rahasia123', username: 'warga_overlay_nc' });
+  check('[70] Daftar warga tanpa negara', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const elNV = await NV.get('/api/elections');
+  check('[70] Warga tanpa negara: GET /api/elections kosong (tanpa pemilu asing)',
+    elNV.status === 200 && (elNV.data.elections || []).length === 0, `n=${(elNV.data.elections || []).length}`);
+  // Kontrak client: hook overlay ada di app.js + i18n + panduan.
+  const app70 = await fetch(BASE + '/js/app.js').then((x) => x.text());
+  check('[70] app.js: slot + maybeShowElectionOverlay + pilih status open',
+    app70.includes('id="election-overlay-slot"') && app70.includes('maybeShowElectionOverlay') && app70.includes("status === 'open'") && app70.includes('data-election-dismiss') && app70.includes('data-election-countdown') && app70.includes('data-goto="#/elections"'),
+    'hook overlay');
+  check('[70] app.js: tutup (X) hanya sesi ini — Set memori, bukan localStorage',
+    app70.includes('dismissedElectionOverlays') && !/localStorage\.(setItem|getItem)\('parlementer_election/.test(app70),
+    'dismiss sesi');
+  const i18n70 = await fetch(BASE + '/js/i18n.js').then((x) => x.text());
+  check('[70] i18n: kunci overlay ada di id + en',
+    i18n70.includes("'dash.election.title'") && i18n70.includes("'dash.election.cta'") && i18n70.includes("'dash.election.closes'"),
+    'kunci dash.election.*');
+  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 223 entri)",
+    guideJsText.includes("id: 'politik-17'") && guideJsText.includes('Overlay pemilu di dashboard'),
+    'politik-17');
+  db70.close();
 
   dbS6.close();
 
