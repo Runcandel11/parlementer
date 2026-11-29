@@ -1611,7 +1611,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (`companies.bonus_credit`) tetap jalan — Drone 7,5/shift: shift 1
   memberi 7, shift 2 memberi 8. Yang TIDAK berubah: produksi harian
   (tick), resep input bertingkat, upah/gaji, bayaran ADMIN, biaya
-  dirikan/naik-tingkat. Tanpa migrasi skema (tetap 49). Dicek e2e
+  dirikan/naik-tingkat. Tanpa migrasi skema (tetap 50). Dicek e2e
   (seksi [22l] ditulis ulang: Tambang 50, Dapur 20, Pabrik 25, Berat
   7+8 akumulasi; [34] bonus 50; [59] bonus T3 25 + tick 4) +
   company-dom + guide-massive-dom.
@@ -2528,7 +2528,7 @@ ke sana karena DUA akar masalah klien (tanpa perubahan server/aturan):
    diganti; bila submit tetap gagal, pesannya juga tampil MENETAP di
    dalam form (`#f-error`) selain toast. Tombol tetap aktif — server
    tetap otoritas akhir; gagal baca inventaris → tampil kebutuhan saja.
-- Tanpa migrasi skema (tetap 49). Tes: seksi (6) baru di
+- Tanpa migrasi skema (tetap 50). Tes: seksi (6) baru di
   `test/company-founding-tier-dom.js` (scrollIntoView tercatat via stub
   di harness; stok 0 + peringatan; pesan menetap; tidak terbuat + emas
   utuh; setelah bahan diisi → terbuat).
@@ -2772,3 +2772,15 @@ ada pilihan bahasa Inggris.
 - Tes: `test/law-dom.js` (port 3516), e2e [72]. Catatan penomoran:
   seksi e2e [73] sudah dipakai branch xp-boost-1-9 — [72] di sini
   bebas, tidak tabrakan.
+## Lag Scroll di HP — Kompresi Tanpa Mengurangi Kualitas (v7.0.2)
+- **Perintah pemilik 30 Nov 2026 00:10 WIB (screenshot #/chat): "benerin, web nya terlalu berat (lag saat digeser) benerin kompresi tanpa mengurangi kualitas". LIO di #/chat 00:09 WIB: "kaya serasa berat pas geser". Kelas bug performa — prioritas tinggi.**
+- **Diagnosa (diukur, bukan ditebak):**
+  - (a) `backdrop-filter` glass v7.0.0 adalah penyebab utama. Elemen di DALAM container yang di-scroll memaksa GPU me-blur ulang backdrop-nya tiap frame scroll: `.msg-bubble` blur(8px) × sampai 200 pesan di #/chat (CHAT_MAX_RENDERED = 200), `.chip`/`input`/`select`/`textarea` blur(8px), `.hud-icon`/`.crate-btn`/`.btn-ghost`/`.hud-pill` blur(10px). Chrome tetap (.hud/.bottom-nav/.drawer 18px) + permukaan besar tunggal (.chat-column/.cs-panel 16px, .chat-input/.toast/.music-mini 14px, .landing-stat 12px, .modal-overlay 8px) hanya beberapa permukaan — bukan penyebab utama.
+  - (b) Gambar latar 12 file = 1.774.754 byte (1000–1200 px, sudah optimal). Diukur: re-encode JPEG q75 progressive = +6,2% LEBIH BESAR; WebP q80 = +11,4% LEBIH BESAR (PSNR 34–47 dB). Artinya file asli sudah dikompresi optimal (kemungkinan mozjpeg) — recompress TIDAK dilakukan. `qris-donasi.jpg` (217.781 byte) TIDAK disentuh sama sekali: donasi-dom mengunci ukuran byte persis (integritas QR pembayaran pemilik) dan file itu hanya dimuat di #/donasi, bukan di scroll. `og-image.jpg` tidak dimuat di aplikasi (hanya scraper) — dibiarkan.
+  - (c) Preload: `preloadPageBgs()` memuat 12 latar (~1,77 MB unduh + ~50 MB bitmap hasil decode) 1.200 ms setelah boot — di HP 4g pun semua 12 dimuat; hanya koneksi lambat yang dibatasi 3 inti (v6.0.33).
+  - (d) Render chat sudah efisien: muat awal TIDAK dianimasikan, polling hanya mengikat tombol pesan baru (v6.0.33), cap DOM 200 pesan. Bukan penyebab.
+- **Perbaikan (tampilan akhir tetap glass 7.0.0):**
+  - `backdrop-filter` DICABUT dari `.msg-bubble`, `input/select/textarea`, `.chip`, `.btn-ghost`, `.hud-icon/.crate-btn`, `.hud-pill` — semuanya tetap tampak kaca lewat gradasi + border + shadow yang sudah ada. Chrome tetap, kolom chat/input/toast/panel CS/stat landing tetap blur.
+  - HP (≤560px): token `--glass-blur` ditimpa jadi `blur(10px) saturate(1.25)` lewat `@media` di akhir seksi v7 — `.chat-column`/`.cs-panel` turun 16px → 10px hanya di HP; desktop tidak berubah. Hanya token yang ditimpa supaya asersi desktop tetap berlaku.
+  - Preload: layar kecil (innerWidth ≤ 560) juga hanya memuat 3 latar inti (city/night/market ≈ 433 KB) — hemat ~1,34 MB unduh + ~37 MB decode di HP; latar lain tetap dimuat saat dibutuhkan via crossfade `applyPageBg`.
+- Tanpa migrasi skema (tetap 50). Tanpa ubah aturan main/harga/data pemain/label/rute. Tes: seksi (9) baru di `test/ui-overhaul-dom.js` (port 3508) — gelembung/ikon tanpa backdrop-filter, HP menurunkan token, preload dibatasi di layar kecil; asersi (5)/(6) diperbarui mengikuti desain baru.
