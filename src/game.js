@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.12';
+export const VERSION = '7.0.13';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -320,6 +320,18 @@ export function xpGainForShiftEnergy(usedEnergy, now = Date.now()) {
   const base = Math.max(1, Math.floor(xpGainForShift() * usedEnergy / 100));
   return isDoubleXpHour(now) ? base * 2 : base;
 }
+
+// XP 2× untuk pemain level 1–9 (keputusan pemilik 29 Nov 2026, 22:25 WIB):
+// XP nambah lama itu by design dan dibiarkan untuk level 10+; pemain baru
+// (level 1–9) mendapat XP 2× dari SEMUA sumber (shift, latihan, pasokan
+// harian, dilema harian) supaya progres awal lebih cepat. Dievaluasi dari
+// level SAAT XP diberikan (bukan level setelah naik) — pemain yang naik
+// dari 9 ke 10 di tengah pemberian tetap dapat 2× untuk pemberian itu.
+// Menumpuk dengan jam ganda ×2 dan Festival ×1,5 (diterapkan sebelum
+// addXp dipanggil, jadi total bisa ×6 di jam ganda + festival).
+export const LOW_LEVEL_XP_MAX_LEVEL = 9;
+export const LOW_LEVEL_XP_MULT = 2;
+export function xpMultForLevel(level) { return level <= LOW_LEVEL_XP_MAX_LEVEL ? LOW_LEVEL_XP_MULT : 1; }
 
 // Kelelahan menurunkan hasil kerja: mulai 10.000 (×0,75), 15.000 (×0,5).
 // Berlaku untuk gaji USD maupun upah bahan mentah.
