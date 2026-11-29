@@ -7,7 +7,7 @@
 import { sql, one, run, tx, forUpdate, convoyBuildings } from './db.js';
 import { authRequired, publicId, bootstrapActive, fmtRp, creditScoreSettled, todayStr } from './util.js';
 import { checkRateLimit } from './rate-limit.js';
-import { energyCapFor, CREDIT_DEDUCTION_PROVEN_REPORT, CREDIT_UNBAN_RESET_SCORE, SHARE_GOLD_PER_CLICK } from './game.js';
+import { energyCapFor, CREDIT_DEDUCTION_PROVEN_REPORT, CREDIT_UNBAN_RESET_SCORE, SHARE_GOLD_PER_CLICK, TITLE_MAX_LEN } from './game.js';
 
 const PREMIUM_MONTHS = [1, 3, 6, 12];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -163,7 +163,7 @@ export function registerAdmin(app) {
     else if (q) { where += ' AND (u.username LIKE ? OR u.email LIKE ?)'; params.push(`%${q}%`, `%${q}%`); }
     const rows = await sql(
       `SELECT u.id, u.username, u.email, u.avatar, u.is_admin, u.is_banned, u.banned_reason,
-         u.premium_until, u.created_at, c.level, c.gold, c.usd, c.credit_score
+         u.premium_until, u.created_at, c.level, c.gold, c.usd, c.credit_score, c.title
        FROM users u JOIN citizens c ON c.user_id = u.id
        WHERE ${where} ORDER BY u.id ASC LIMIT 100`,
       params);
@@ -336,6 +336,49 @@ export function registerAdmin(app) {
       await notifyCitizen(t, target.citizen_id, note.title, note.content);
     });
     res.json({ ok: true, premium_until: until });
+  }));
+
+  // ---------- GELAR PEMAIN / NAME TAG (v6.0.26) ----------
+  // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
+  // (mis. "Sultan 1" untuk yang top-up banyak) — tanpa efek statistik,
+  // hadiah, atau gameplay apa pun. Validasi di server (defense in depth;
+  // render client pun selalu lewat esc()): trim, 1–30 karakter, tolak
+  // '<' dan '>' supaya gelar tidak bisa membawa HTML/script.
+  function cleanTitle(raw) {
+    const t = String(raw ?? '').trim();
+    if (!t) return { error: 'Gelar tidak boleh kosong.' };
+    if (t.length > TITLE_MAX_LEN) return { error: `Gelar maksimal ${TITLE_MAX_LEN} karakter.` };
+    if (/[<>]/.test(t)) return { error: 'Gelar tidak boleh mengandung < atau >.' };
+    return { title: t };
+  }
+  async function findTitleTarget(userId) {
+    const target = await one('SELECT u.*, c.id AS citizen_id FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.id = ?', [Number(userId)]);
+    return target || null;
+  }
+  app.post('/api/admin/title', authRequired, admin, r(async (req, res) => {
+    const { user_id, title } = req.body || {};
+    const checked = cleanTitle(title);
+    if (checked.error) return res.status(400).json({ error: checked.error });
+    const target = await findTitleTarget(user_id);
+    if (!target) return res.status(404).json({ error: 'Pemain tidak ditemukan.' });
+    await tx(async (t) => {
+      await t.run('UPDATE citizens SET title = ? WHERE id = ?', [checked.title, target.citizen_id]);
+      await logAction(t, req.userId, target.id, 'title', `Gelar diberikan: "${checked.title}"`);
+      await notifyCitizen(t, target.citizen_id, 'Kamu mendapat gelar!', `Admin memberimu gelar "${checked.title}". Gelar ini tampil di samping namamu.`);
+    });
+    res.json({ ok: true, title: checked.title });
+  }));
+
+  app.post('/api/admin/title/remove', authRequired, admin, r(async (req, res) => {
+    const { user_id } = req.body || {};
+    const target = await findTitleTarget(user_id);
+    if (!target) return res.status(404).json({ error: 'Pemain tidak ditemukan.' });
+    await tx(async (t) => {
+      await t.run('UPDATE citizens SET title = NULL WHERE id = ?', [target.citizen_id]);
+      await logAction(t, req.userId, target.id, 'title_remove', 'Gelar dihapus');
+      await notifyCitizen(t, target.citizen_id, 'Gelarmu dicabut', 'Admin mencabut gelarmu.');
+    });
+    res.json({ ok: true });
   }));
 
   // ---------- BERI EMAS / USD ----------

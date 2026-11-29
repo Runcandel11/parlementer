@@ -1638,6 +1638,46 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   pg-verify [43] (migrasi 42→43, UNIQUE queue_no, CHECK kind/status,
   idempotensi) + fix-queue-dom (halaman publik + tautan + form admin +
   status/edit/hapus + 403 + validasi).
+- **Gelar Pemain (name tag) v6.0.26 (29 Nov 2026, perintah pemilik
+  10:10 WIB — \"admin bisa memberikan gelar ke pemain (contohnya
+  sultan 1 karena dia top up banyak, atau lain-lain) jadi bisa
+  memberikan name tag\"):** gelar = teks yang ditetapkan ADMIN secara
+  manual per pemain (BUKAN otomatis, BUKAN hadiah pembelian) — murni
+  kosmetik, tanpa efek statistik/hadiah/gameplay apa pun. **Data:**
+  kolom `title TEXT` (NULL = tanpa gelar) di `citizens`, skema 44→45,
+  migrasi `migratePlayerTitles` (pola addCol migrateV579PushColumns:
+  `ADD COLUMN IF NOT EXISTS` di PG, cek PRAGMA di SQLite; idempotent)
+  + kolom yang sama di CREATE TABLE dasar. Dipilih kolom di citizens
+  (bukan tabel terpisah): gelar 1:1 dengan warga, tidak ada entitas
+  lain yang memakainya, dan `loadCitizen` memakai `SELECT c.*` sehingga
+  `/api/me` langsung membawa `title` tanpa perubahan. **Server:**
+  `POST /api/admin/title` {user_id, title} + `POST
+  /api/admin/title/remove` {user_id} — middleware `admin` (adminOnly +
+  rate limit) + `logAction` ('title' / 'title_remove') + notifikasi ke
+  pemain; validasi server: trim, 1–30 karakter (`TITLE_MAX_LEN`),
+  tolak `<`/`>` (tidak ada HTML di gelar sama sekali — defense in
+  depth; render pun selalu lewat `esc()`). Non-admin 403, pemain
+  tak dikenal 404, gelar kosong/terlalu panjang 400. **Alur gelar ke
+  client:** `/api/profile/:username` (allowlist eksplisit + `c.title`
+  di SELECT), `/api/stats` (topLevel/topOnline/inactive + `c.title`),
+  chat global (api-civic cols + `c.title AS title`), `/api/friends`
+  (+ `c.title`), `/api/dms` + `/api/dms/:id` (+ title lawan bicara),
+  `/api/admin/players` (+ `c.title`). **Render:** helper
+  `titleTag(t)` (dekat `esc()` di app.js) → `<span
+  class="title-tag">` + teks yang sudah di-escape (JANGAN innerHTML
+  mentah); CSS `.title-tag` (pill emas kecil, di style.css). Tampil di
+  samping nama di: profil (hero), leaderboard #/stats (level +
+  aktif), chat global, daftar teman, daftar DM + header thread DM,
+  HUD (nama pemain), panel admin. **Panel admin:** di kartu pemain,
+  baris \"Gelar\" (gelar saat ini atau \"—\") + preset cepat
+  (`TITLE_PRESETS`: Sultan 1, Sultan 2, Sultan 3, Pendiri, Legenda,
+  Veteran) + input bebas (maxlength 30) + tombol \"Beri Gelar\" /
+  \"Hapus Gelar\". **Backward compat:** pemain lama `title` NULL =
+  tidak ada tag yang tampil; tidak ada data pemain yang berubah karena
+  fitur ini. Dicek e2e [61] + pg-verify [45] (migrasi 44→45, kolom
+  NULL default, set/hapus) + player-titles-dom (API admin + validasi
+  + 403 + render tag di profil/leaderboard/chat/teman + XSS lolos
+  sebagai teks biasa).
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   sebagai v5.7.11).

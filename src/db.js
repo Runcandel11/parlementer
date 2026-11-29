@@ -421,6 +421,10 @@ CREATE TABLE IF NOT EXISTS citizens (
   party_id INTEGER,
   job_id INTEGER,
   bio TEXT NOT NULL DEFAULT '',
+  -- Gelar pemain / name tag (v6.0.26): teks kosmetik yang ditetapkan
+  -- ADMIN secara manual (mis. "Sultan 1"); NULL = tanpa gelar (semua
+  -- pemain lama). Tanpa efek gameplay apa pun.
+  title TEXT,
   shifts INTEGER NOT NULL DEFAULT 0,
   total_salary REAL NOT NULL DEFAULT 0,
   total_goods_usd REAL NOT NULL DEFAULT 0,
@@ -1490,6 +1494,7 @@ export async function initDb() {
     await migrateV579PushColumns(t);
     await migrateFixQueue(t);
     await migrateMaterialTiers(t);
+    await migratePlayerTitles(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1586,7 +1591,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 44;
+const SCHEMA_VERSION = 45;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2651,6 +2656,19 @@ export async function migrateFixQueue(t) {
   updated_at BIGINT NOT NULL
 )`);
   await t.exec('CREATE INDEX IF NOT EXISTS idx_fix_queue_status ON fix_queue(status, queue_no)');
+  return { ok: true };
+}
+
+// Gelar Pemain / name tag (v6.0.26, skema 44 → 45): kolom `title` di
+// citizens — NULL = tanpa gelar. Idempotent (pola addCol
+// migrateV579PushColumns); pemain lama tidak disentuh.
+export async function migratePlayerTitles(t) {
+  if (isPg) {
+    await t.exec('ALTER TABLE citizens ADD COLUMN IF NOT EXISTS title TEXT');
+  } else {
+    const cols = await t.sql('PRAGMA table_info(citizens)');
+    if (!cols.some((c) => c.name === 'title')) await t.exec('ALTER TABLE citizens ADD COLUMN title TEXT');
+  }
   return { ok: true };
 }
 export async function migrateV5710ParliamentFirstElection(t) {

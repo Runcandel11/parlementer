@@ -5049,7 +5049,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.25', r.data.version === '6.0.25', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.26', r.data.version === '6.0.26', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5529,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.25', r.version === '6.0.25', `version=${r.version}`);
+  check('Versi dunia 6.0.26', r.version === '6.0.26', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6121,6 +6121,64 @@ async function main() {
     const appText = await appRes.text();
     check('ROUTES.book memakai GUIDE_DATA + pencarian + chip', appText.includes('GUIDE_DATA') && appText.includes('guide-search') && appText.includes('guide-chip'), 'book baru');
   }
+  // [61] Gelar Pemain (v6.0.26): admin memberi/mengubah/menghapus gelar; gelar mengalir ke profil, /api/me, chat, DM; non-admin 403; validasi 400.
+  console.log('\n[61] Gelar Pemain');
+  const T = new Client();
+  // Batas registrasi 20/IP/24 jam sudah habis di 127.0.0.1 — pakai IP lain
+  // lewat X-Forwarded-For (pola yang sama seperti [23b]/[28]/[5b]).
+  T.extraHeaders = { 'X-Forwarded-For': '127.0.0.21' };
+  r = await T.post('/api/auth/register', { email: 'gelar@test.local', password: 'rahasia123', username: 'warga_gelar' });
+  check('Daftar pemain gelar berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meT = (await T.get('/api/me')).data;
+  const tUserId = meT.user.id;
+  check('Pemain baru tanpa gelar (title null)', meT.citizen.title === null, `title=${meT.citizen.title}`);
+  r = await B.post('/api/admin/title', { user_id: tUserId, title: 'Sultan 1' });
+  check('Non-admin beri gelar → 403', r.status === 403, `status=${r.status}`);
+  r = await B.post('/api/admin/title/remove', { user_id: tUserId });
+  check('Non-admin hapus gelar → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.post('/api/admin/title', { user_id: tUserId, title: '' });
+  check('Validasi: gelar kosong → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/title', { user_id: tUserId, title: 'x'.repeat(31) });
+  check('Validasi: gelar 31 karakter → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/title', { user_id: tUserId, title: '<script>alert(1)</script>' });
+  check('Validasi: gelar berisi < > ditolak → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/title', { user_id: 999999, title: 'Sultan 1' });
+  check('Beri gelar ke pemain tak dikenal → 404', r.status === 404, `status=${r.status}`);
+  r = await ADM.post('/api/admin/title', { user_id: tUserId, title: '  Sultan 1  ' });
+  check('Admin beri gelar "Sultan 1" (spasi dipangkas)', r.status === 200 && r.data.title === 'Sultan 1', `status=${r.status} title=${r.data.title}`);
+  r = await T.get('/api/profile/warga_gelar');
+  check('Profil membawa gelar', r.status === 200 && r.data.profile?.title === 'Sultan 1', `title=${r.data.profile?.title}`);
+  r = await T.get('/api/me');
+  check('/api/me membawa gelar', r.data.citizen.title === 'Sultan 1', `title=${r.data.citizen.title}`);
+  r = await T.post('/api/chat/global', { content: 'Halo, aku Sultan 1!' });
+  check('T kirim pesan global', r.status === 200 && !!r.data.messageId, `status=${r.status}`);
+  r = await T.get('/api/chat/global');
+  const tMsg = (r.data.messages || []).find((m) => m.content === 'Halo, aku Sultan 1!');
+  check('Pesan chat membawa gelar pengirim', !!tMsg && tMsg.title === 'Sultan 1', `title=${tMsg?.title}`);
+  const meB61 = (await B.get('/api/me')).data;
+  r = await T.post('/api/dms/' + meB61.citizen.id, { content: 'Salam dari Sultan 1' });
+  check('T kirim DM ke B', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await B.get('/api/dms');
+  const convT = (r.data.conversations || []).find((c) => c.other_name === 'warga_gelar');
+  check('Daftar DM B: lawan bicara membawa gelar', !!convT && convT.other_title === 'Sultan 1', `other_title=${convT?.other_title}`);
+  r = await B.get('/api/dms/' + meT.citizen.id);
+  check('Isi DM: pesan membawa from_title', (r.data.messages || []).some((m) => m.content === 'Salam dari Sultan 1' && m.from_title === 'Sultan 1'));
+  r = await ADM.post('/api/admin/title', { user_id: tUserId, title: 'Legenda' });
+  check('Admin ubah gelar jadi "Legenda"', r.status === 200 && r.data.title === 'Legenda', `title=${r.data.title}`);
+  r = await T.get('/api/profile/warga_gelar');
+  check('Profil mengikuti gelar baru', r.data.profile?.title === 'Legenda', `title=${r.data.profile?.title}`);
+  const db61 = new DatabaseSync(DB_PATH);
+  const log61 = db61.prepare("SELECT COUNT(*) AS n FROM admin_actions WHERE action = 'title' AND target_id = ?").get(tUserId);
+  check('Pemberian gelar tercatat di log admin', Number(log61?.n) >= 2, `n=${log61?.n}`);
+  db61.close();
+  r = await ADM.post('/api/admin/title/remove', { user_id: tUserId });
+  check('Admin hapus gelar', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await T.get('/api/profile/warga_gelar');
+  check('Setelah hapus: profil title null', r.data.profile?.title === null, `title=${r.data.profile?.title}`);
+  r = await T.get('/api/me');
+  check('Setelah hapus: /api/me title null', r.data.citizen.title === null, `title=${r.data.citizen.title}`);
+  r = await ADM.post('/api/admin/title/remove', { user_id: 999999 });
+  check('Hapus gelar pemain tak dikenal → 404', r.status === 404, `status=${r.status}`);
 
   dbS6.close();
 

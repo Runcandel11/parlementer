@@ -95,8 +95,13 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.25';
-
+export const VERSION = '6.0.26';
+// --- Gelar Pemain / name tag (v6.0.26) ---
+// Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
+// (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
+// Preset cepat di panel admin; input bebas tetap dibatasi 30 karakter.
+export const TITLE_MAX_LEN = 30;
+export const TITLE_PRESETS = ['Sultan 1', 'Sultan 2', 'Sultan 3', 'Pendiri', 'Legenda', 'Veteran'];
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
 // aktif: menu menampilkan "segera hadir" dan TIDAK ada iklan yang

@@ -2334,7 +2334,7 @@ export function registerCivic(app) {
     // lama, lalu polling menumpuk batch lama berikutnya (chatSince naik
     // perlahan dari pesan tertua), jadi chat terasa "stuck" di pesan lama.
     // Polling (since>0) tetap mengambil pesan yang benar-benar baru.
-    const cols = `SELECT m.*, u.username, u.avatar_sm AS avatar, u.premium_until, p.tag AS party_tag,
+    const cols = `SELECT m.*, u.username, u.avatar_sm AS avatar, u.premium_until, c.title, p.tag AS party_tag,
         (SELECT COUNT(*) FROM article_comments WHERE article_id = m.article_id) AS article_comments,
         (SELECT title FROM articles WHERE id = m.article_id) AS article_title,
         (SELECT likes FROM articles WHERE id = m.article_id) AS article_likes,
@@ -2479,7 +2479,7 @@ export function registerCivic(app) {
   // ---------- PESAN PRIBADI (DM) ----------
   app.get('/api/dms', authRequired, citizenRequired, r(async (req, res) => {
     const rows = await sql(
-      `SELECT d.*, u.username AS other_name,
+      `SELECT d.*, u.username AS other_name, c.title AS other_title,
         CASE WHEN d.from_id = ? THEN d.to_id ELSE d.from_id END AS other_id
        FROM dms d JOIN citizens c ON c.id = (CASE WHEN d.from_id = ? THEN d.to_id ELSE d.from_id END)
        JOIN users u ON u.id = c.user_id
@@ -2489,7 +2489,7 @@ export function registerCivic(app) {
     for (const d of rows) {
       if (!convs.has(d.other_id)) {
         const unread = await one('SELECT COUNT(*) AS n FROM dms WHERE from_id = ? AND to_id = ? AND is_read = 0', [d.other_id, req.citizen.id]);
-        convs.set(d.other_id, { other_id: d.other_id, other_name: d.other_name, last: d.content, at: d.created_at, unread: Number(unread.n) });
+        convs.set(d.other_id, { other_id: d.other_id, other_name: d.other_name, other_title: d.other_title ?? null, last: d.content, at: d.created_at, unread: Number(unread.n) });
       }
     }
     res.json({ conversations: [...convs.values()] });
@@ -2498,7 +2498,7 @@ export function registerCivic(app) {
   app.get('/api/dms/:citizenId', authRequired, citizenRequired, r(async (req, res) => {
     const other = Number(req.params.citizenId);
     const rows = await sql(
-      `SELECT d.*, u.username AS from_name, u.avatar_sm AS from_avatar FROM dms d JOIN citizens c ON c.id = d.from_id JOIN users u ON u.id = c.user_id
+      `SELECT d.*, u.username AS from_name, u.avatar_sm AS from_avatar, c.title AS from_title FROM dms d JOIN citizens c ON c.id = d.from_id JOIN users u ON u.id = c.user_id
        WHERE (d.from_id = ? AND d.to_id = ?) OR (d.from_id = ? AND d.to_id = ?) ORDER BY d.created_at ASC LIMIT 100`,
       [req.citizen.id, other, other, req.citizen.id]);
     await run('UPDATE dms SET is_read = 1 WHERE from_id = ? AND to_id = ?', [other, req.citizen.id]);
