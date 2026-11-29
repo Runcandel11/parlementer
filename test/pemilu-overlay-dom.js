@@ -1,6 +1,6 @@
-// Parlementer — tes DOM overlay pemilu di dashboard (v6.0.39, jsdom + server sungguhan).
+// Parlementer — tes DOM overlay pemilu di dashboard (v6.0.40, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 6.0.39;
+//   (1) /api/world melaporkan versi 6.0.40;
 //   (2) Bila ada pemilu AKTIF di negara pemain: kartu overlay tampil di ATAS
 //       dashboard (sebelum #dash-starter) — jenis pemilu (yang paling cepat
 //       ditutup bila ada dua), nama negara, hitung mundur [data-election-countdown]
@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3512;
 const DB_PATH = '/tmp/parlementer-pemilu-overlay-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.39';
+const EXPECTED_VERSION = '6.0.40';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -113,7 +113,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.39', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.40', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar(BASE);
     const jarB = makeJar(BASE);

@@ -65,7 +65,7 @@ let ME = null; // hasil /api/me
 let chatTimer = null;
 let chatRoom = null; // ruangan chat yang sedang dibuka (untuk refresh saat tab kembali aktif)
 let chatSince = 0;
-// Overlay pemilu di dashboard (v6.0.39): id pemilu yang sudah ditutup
+// Overlay pemilu di dashboard (v6.0.40): id pemilu yang sudah ditutup
 // pemain dicatat di memori sesi SAJA (bukan localStorage) — reload/login
 // berikutnya overlay muncul lagi selama pemilu masih aktif.
 const dismissedElectionOverlays = new Set();
@@ -1831,7 +1831,7 @@ async function showApp() {
       const left = Number(el.dataset.arrivesAt) - now;
       if (total > 0) el.style.width = Math.min(100, Math.max(0, (1 - left / total) * 100)) + '%';
     });
-    // Hitung mundur pemilu (v6.0.39): perbarui [data-election-countdown]
+    // Hitung mundur pemilu (v6.0.40): perbarui [data-election-countdown]
     // tiap detik; bila waktu habis, overlay dilepas (pemilu sudah tutup).
     document.querySelectorAll('[data-election-countdown]').forEach((el) => {
       const left = Number(el.dataset.closesAt) - now;
@@ -2431,7 +2431,7 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 // endpoint ~2–4 ms hangat (dashboard Promise.all ~15 ms) — jadi lambatnya
 // di live bukan query-nya, melainkan stall server + render all-or-nothing;
 // perbaikan ini menghilangkan bagian render-nya.
-// ---------- OVERLAY PEMILU DI DASHBOARD (v6.0.39) ----------
+// ---------- OVERLAY PEMILU DI DASHBOARD (v6.0.40) ----------
 // Bila ada pemilu AKTIF (status 'open') di negara pemain, tampilkan kartu
 // menonjol di atas dashboard: jenis pemilu, negara, sisa waktu, tombol
 // "Lihat & Pilih" ke #/elections. Sumber data: GET /api/elections —
@@ -2721,7 +2721,7 @@ ROUTES.dashboard = async () => {
         (rows.length ? rows.join('') + `<p class="muted small"><button class="btn-text gold" type="button" data-goto="#/notifications" style="padding:0">Lihat semua notifikasi ›</button></p>` : '<p class="muted small">Tidak ada yang terlewat — tidak ada notifikasi, penjualan, perang, atau pemilu baru sejak kunjungan terakhirmu.</p>');
     }).catch(() => { const el = $('#dash-away'); if (el) el.innerHTML = `<div class="panel-head"><h3>${t('dash.away.title')}</h3></div><p class="muted">Gagal memuat ringkasan.</p>`; });
   })();
-  // Overlay pemilu (v6.0.39): isi slot di atas dashboard bila ada pemilu
+  // Overlay pemilu (v6.0.40): isi slot di atas dashboard bila ada pemilu
   // aktif di negara pemain — pola isi-asinkron yang sama dengan panel lain.
   const fillElection = maybeShowElectionOverlay();
   const fillMissions = api('/api/missions').then((m) => {
