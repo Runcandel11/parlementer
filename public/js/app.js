@@ -1664,6 +1664,7 @@ const NAV = [
     ['market', 'nav.market', '🏪'], ['global', 'nav.global', '🌐'], ['fx', 'nav.fx', '⇄'],
     ['jobs', 'nav.jobs', '💼'], ['companies', 'nav.companies', '🏭'], ['contracts', 'nav.contracts', '🧾'],
     ['ads', 'nav.ads', '🎬'], ['share', 'nav.share', '🔗'],
+    ['freelance', 'nav.freelance', '📣'],
   ]},
   { group: 'nav.group.community', items: [
     ['press', 'nav.press', '📰'], ['newspaper', 'nav.newspaper', '✏️'],
@@ -3699,11 +3700,12 @@ async function renderAdminShare() {
 // melihat ringkasan per-ambassador + permintaan penarikan dana. Semua aksi
 // di sini adminOnly di server — moderator tidak pernah melihat halaman ini.
 async function renderAdminRoles() {
-  const [roles, requests, amb, wds] = await Promise.all([
+  const [roles, requests, amb, wds, flApps] = await Promise.all([
     api('/api/admin/roles'),
     api('/api/admin/mod-requests?status=pending'),
     api('/api/admin/ambassadors'),
     api('/api/admin/withdrawals?status=pending'),
+    api('/api/admin/freelance-applications?status=pending'),
   ]);
   const pendingCount = requests.requests.length;
   const reqLabel = (r) => r.type === 'ban' ? `🚫 Usulan Ban — ${esc(r.target_name || '?')}`
@@ -3747,6 +3749,24 @@ async function renderAdminRoles() {
         <button class="btn-gold btn-sm" data-mod-decide="approve" type="button">✅ Setujui &amp; Jalankan</button>
         <button class="btn-danger btn-sm" data-mod-decide="reject" type="button">❌ Tolak</button></div>
       </div>`).join('') : '<p class="muted">Tidak ada usulan menunggu.</p>'}</div>
+  </div>
+  <div class="panel"><h3>📣 PENGAJUAN FREELANCE (${flApps.applications.length})</h3>
+    <p class="muted small">Pemain yang mengajukan diri jadi Brand Ambassador lewat menu Freelance. Disetujui → langsung jadi ambassador (dapat link + komisi klik). Ditolak → pemain diberi tahu lewat Notifikasi dan boleh mengajukan lagi.</p>
+    <div id="fl-apps-list">${flApps.applications.length ? flApps.applications.map((a) => `
+      <div class="panel" data-fl-app="${a.id}" style="margin-bottom:10px">
+        <div class="panel-head"><h3>📣 ${esc(a.username)} <small class="muted">${esc(a.publicId)}</small></h3><span class="chip">Diajukan ${fmtDate(a.created_at)}</span></div>
+        <p class="small">“${esc(a.reason)}”</p>
+        ${a.social ? `<p class="muted small">Sosmed: ${esc(a.social)}</p>` : ''}
+        <div class="row"><input class="fl-note" placeholder="Catatan admin (opsional, terlihat pelamar bila ditolak)" style="flex:2">
+        <button class="btn-gold btn-sm" data-fl-decide="approve" data-fl-id="${a.id}" type="button">✅ Setujui Jadi Ambassador</button>
+        <button class="btn-danger btn-sm" data-fl-decide="reject" data-fl-id="${a.id}" type="button">❌ Tolak</button></div>
+      </div>`).join('') : '<p class="muted">Tidak ada pengajuan menunggu.</p>'}</div>
+  </div>
+  <div class="panel"><h3>🔗 BAGIKAN LINK FREELANCE</h3>
+    <p class="muted small">Sebarkan link ini supaya pemain bisa apply jadi Brand Ambassador — pakai template di bawah.</p>
+    <div class="row"><input id="fl-admin-link" value="${esc(location.origin + '/#/freelance')}" readonly style="flex:1"><button class="btn-ghost btn-sm" id="btn-fl-admin-copy-link" type="button">📋 Salin Link</button></div>
+    <textarea id="fl-admin-tpl" rows="3" readonly style="width:100%;margin-top:10px">${esc(FREELANCE_ADMIN_TEMPLATE.replaceAll('{link}', location.origin + '/#/freelance'))}</textarea>
+    <div class="row" style="margin-top:6px"><button class="btn-ghost btn-sm" id="btn-fl-admin-copy-tpl" type="button">📋 Salin Template</button></div>
   </div>
   <div class="panel"><h3>📣 RINGKASAN PER AMBASSADOR (${amb.ambassadors.length})</h3>
     <p class="muted small">Klik valid = klik manusia unik (1 IP = 1 klik valid/hari, lolos anti-bot). Klik tidak valid tetap tercatat beserta alasannya (bot-ua / rate-limit / terlalu-cepat / duplikat-hari-ini). Rupiah didapat = klik valid × Rp10.</p>
@@ -3818,6 +3838,32 @@ async function renderAdminRoles() {
       } catch (e) { toast(e.message); }
     };
   });
+  $$('#page [data-fl-decide]').forEach((b) => {
+    b.onclick = async () => {
+      const panel = b.closest('[data-fl-app]');
+      const note = panel.querySelector('.fl-note').value.trim();
+      try {
+        await post('/api/admin/freelance-applications/' + b.dataset.flId + '/' + b.dataset.flDecide,
+          b.dataset.flDecide === 'reject' ? { note } : {});
+        toast(b.dataset.flDecide === 'approve' ? 'Disetujui — pemain kini Brand Ambassador.' : 'Pengajuan ditolak — pelamar diberi tahu.');
+        route();
+      } catch (e) { toast(e.message); }
+    };
+  });
+  const flLinkBtn = $('#btn-fl-admin-copy-link');
+  if (flLinkBtn) {
+    flLinkBtn.onclick = async () => {
+      try { await navigator.clipboard.writeText(location.origin + '/#/freelance'); toast('Link Freelance disalin.'); }
+      catch { toast('Salin manual dari kolom link.'); }
+    };
+  }
+  const flTplBtn = $('#btn-fl-admin-copy-tpl');
+  if (flTplBtn) {
+    flTplBtn.onclick = async () => {
+      try { await navigator.clipboard.writeText($('#fl-admin-tpl').value); toast('Template disalin.'); }
+      catch { toast('Salin manual dari kotaknya.'); }
+    };
+  }
   $$('#page [data-amb-copy]').forEach((b) => {
     b.onclick = async () => {
       try { await navigator.clipboard.writeText(location.origin + '/s/' + b.dataset.ambCopy); toast('Link disalin.'); }
@@ -8476,6 +8522,122 @@ ROUTES.share = async () => {
         const r = await post('/api/ambassador/withdraw', { amount_rp: amount });
         toast('Permintaan penarikan dibuat — WhatsApp admin dibuka, kirim pesannya.');
         window.open(r.waUrl, '_blank', 'noopener');
+        route();
+      } catch (e) { toast(e.message); }
+    };
+  }
+};
+
+// ---------- FREELANCE — MENU BRAND AMBASSADOR (v7.0.2) ----------
+// Menu sendiri di luar panel Ambassador: ambassador melihat link +
+// statistik + template kata-kata; yang belum ambassador bisa apply;
+// admin memutuskan di Panel Admin → Moderator & Ambassador.
+// Template ditulis gaya gaul Indonesia, dari sudut "cari uang dengan jadi
+// brand ambassador" — {link} diganti link ambassador saat disalin.
+const FREELANCE_TEMPLATES = [
+  'Aku main game simulasi politik namanya Parlementer — mulai dari nol, bisa jadi presiden, punya perusahaan, ikut pemilu beneran lawan pemain asli. Gratis, coba deh: {link}',
+  'Lagi cari game yang beda? Di Parlementer aku udah punya perusahaan sendiri, dagang di pasar, terus ikut partai. Pemainnya asli semua, bukan bot. Main bareng yuk: {link}',
+  'Iseng daftar Parlementer, eh keterusan 😂 sekarang udah ngurus perusahaan, ikut pemilu, kadang perang juga. Seru banget — gabung lewat link aku ya: {link}',
+  'Game politik Indonesia yang pemainnya beneran: jadi presiden, bikin partai, perang antar negara. Semuanya gratis. Daftar di sini: {link}',
+];
+// Template admin untuk menyebarkan link freelance ({link} = halaman #/freelance).
+const FREELANCE_ADMIN_TEMPLATE = 'Mau cari uang jajan cuma dari HP? Jadi Brand Ambassador PARLEMENTER aja — bagikan link, tiap ada yang klik kamu dapat rupiah, bisa ditarik. Daftar gratis di sini: {link}';
+ROUTES.freelance = async () => {
+  const d = await api('/api/freelance');
+  const myApp = d.myApplication;
+  const amb = d.isAmbassador;
+  const shareUrl = amb && d.share ? location.origin + d.share.url : '';
+  const fillTpl = (tpl) => tpl.replaceAll('{link}', shareUrl);
+  let body = '';
+  if (amb) {
+    const s = d.stats || {};
+    body += `
+  <div class="panel"><h3>📣 LINK AMBASSADOR-MU</h3>
+    <p class="muted small">Link yang sama dengan link Bagikan — tiap klik valid (manusia unik, lolos anti-bot) memberimu <b>Rp${fmt(s.perClickRp || 10)}</b>.</p>
+    <div class="row"><input id="fl-share-url" value="${esc(shareUrl)}" readonly style="flex:1"><button class="btn-gold" id="btn-fl-copy" type="button">📋 SALIN LINK</button></div>
+    <p class="muted small" id="fl-copy-note"></p>
+  </div>
+  <div class="panel"><h3>📊 STATISTIK AMBASSADOR</h3>
+    <div class="kv"><span class="k">Saldo rupiah</span><span class="v gold-text"><b>${fmtIDR(s.rp || 0)}</b></span></div>
+    <div class="kv"><span class="k">Klik valid (total)</span><span class="v"><b>${fmt(s.clicksValid || 0)}</b></span></div>
+    <div class="kv"><span class="k">Klik tidak valid (total)</span><span class="v"><b>${fmt(s.clicksInvalid || 0)}</b></span></div>
+    <div class="kv"><span class="k">Rupiah didapat (valid × Rp${fmt(s.perClickRp || 10)})</span><span class="v gold-text"><b>${fmtIDR(s.rpEarned || 0)}</b></span></div>
+    <div class="row"><input id="fl-wd-amount" type="number" min="1" placeholder="Jumlah rupiah yang ditarik" style="flex:1">
+    <button class="btn-gold" id="btn-fl-withdraw" type="button">💸 TARIK DANA</button></div>
+    <p class="muted small">Setelah menekan TARIK DANA, WhatsApp admin terbuka dengan pesan terisi (nama + ID + jumlah) — kirim pesannya supaya admin membayar.</p>
+    ${(s.withdrawals || []).length ? `<h4 style="margin-top:10px">Riwayat penarikan</h4>` + s.withdrawals.map((w) => `
+      <div class="kv"><span class="k">${fmtIDR(w.amount_rp)} <small class="muted">· ${fmtDate(w.created_at)}</small></span>
+      <span class="v">${w.status === 'pending' ? '⏳ MENUNGGU' : w.status === 'paid' ? '✅ DIBAYAR' : '❌ DITOLAK'}</span></div>`).join('') : ''}
+  </div>
+  <div class="panel"><h3>💬 TEMPLATE KATA-KATA PROMO</h3>
+    <p class="muted small">Siap salin — tinggal tempel ke Threads / WhatsApp / status. Link di dalamnya otomatis link ambassador-mu.</p>
+    ${FREELANCE_TEMPLATES.map((tpl, i) => `
+    <div class="panel" style="margin-bottom:10px"><p class="small">${esc(fillTpl(tpl))}</p>
+    <button class="btn-ghost btn-sm" data-fl-tpl="${i}" type="button">📋 Salin Template ${i + 1}</button></div>`).join('')}
+  </div>`;
+  } else {
+    body += `
+  <div class="panel"><h3>📣 JADI BRAND AMBASSADOR — CARI UANG DARI HP</h3>
+    <p class="small">Bagikan link pribadimu — tiap ada yang klik (manusia unik, lolos anti-bot) kamu dapat <b>Rp10</b>. Saldo bisa ditarik kapan saja tanpa batas minimum, dibayar admin lewat WhatsApp.</p>
+    <p class="small">• Link yang dipakai SAMA dengan link Bagikan (<b>/s/&lt;kode&gt;</b>) — kliknya juga tetap memberi +10 emas seperti biasa.</p>
+    <p class="small">• Klik bot / terlalu cepat / duplikat di hari yang sama tidak dihitung.</p>
+    <p class="muted small">Pengajuanmu ditinjau admin — bila disetujui, kamu langsung jadi ambassador dan linkmu aktif.</p>
+  </div>`;
+    if (myApp && myApp.status === 'pending') {
+      body += `
+  <div class="panel"><h3>⏳ PENGAJUANMU SEDANG DITINJAU</h3>
+    <p class="small">Alasanmu: “${esc(myApp.reason)}”</p>
+    <p class="muted small">Diajukan ${fmtDate(myApp.created_at)} — admin akan memutuskan secepatnya. Kamu akan diberi tahu lewat Notifikasi.</p>
+  </div>`;
+    } else {
+      if (myApp && myApp.status === 'rejected') {
+        body += `
+  <div class="panel"><h3>❌ PENGAJUAN SEBELUMNYA BELUM DISETUJUI</h3>
+    <p class="small">Pengajuanmu sebelumnya belum disetujui admin${myApp.admin_note ? ` — catatan admin: “${esc(myApp.admin_note)}”` : ''}. Kamu boleh mengajukan lagi di bawah ini.</p>
+  </div>`;
+      }
+      body += `
+  <div class="panel"><h3>📝 AJUKAN DIRI JADI AMBASSADOR</h3>
+    <label>KENAPA KAMU MAU JADI AMBASSADOR?<textarea id="fl-reason" rows="4" maxlength="500" placeholder="Contoh: Aku aktif di Threads dan sering main Parlementer, mau bantu sebarkan gamenya ke teman-temanku... (10–500 karakter)"></textarea></label>
+    <label>AKUN SOSIAL MEDIA (OPSIONAL)<input id="fl-social" maxlength="120" placeholder="Contoh: Threads @namamu, TikTok @namamu"></label>
+    <button class="btn-gold" id="btn-fl-apply" type="button">KIRIM PENGAJUAN</button>
+  </div>`;
+    }
+  }
+  $('#page').innerHTML = page('📣 FREELANCE', 'Menu Brand Ambassador — link, statistik, template, dan pengajuan.', body);
+  const copyBtn = $('#btn-fl-copy');
+  if (copyBtn) {
+    copyBtn.onclick = async () => {
+      try { await navigator.clipboard.writeText(shareUrl); $('#fl-copy-note').textContent = 'Link disalin! Bagikan ke teman-temanmu.'; }
+      catch { const input = $('#fl-share-url'); input.select(); $('#fl-copy-note').textContent = 'Salin manual: link sudah dipilih, tekan Ctrl+C.'; }
+    };
+  }
+  $$('#page [data-fl-tpl]').forEach((b) => {
+    b.onclick = async () => {
+      const text = fillTpl(FREELANCE_TEMPLATES[Number(b.dataset.flTpl)]);
+      try { await navigator.clipboard.writeText(text); toast('Template disalin.'); }
+      catch { toast('Salin manual dari kotaknya.'); }
+    };
+  });
+  const wdBtn = $('#btn-fl-withdraw');
+  if (wdBtn) {
+    wdBtn.onclick = async () => {
+      const amount = Number($('#fl-wd-amount').value);
+      if (!amount || amount <= 0) { toast('Isi jumlah rupiah yang mau ditarik.'); return; }
+      try {
+        const r2 = await post('/api/ambassador/withdraw', { amount_rp: amount });
+        toast('Permintaan penarikan dibuat — WhatsApp admin dibuka, kirim pesannya.');
+        window.open(r2.waUrl, '_blank', 'noopener');
+        route();
+      } catch (e) { toast(e.message); }
+    };
+  }
+  const applyBtn = $('#btn-fl-apply');
+  if (applyBtn) {
+    applyBtn.onclick = async () => {
+      try {
+        await post('/api/freelance/apply', { reason: $('#fl-reason').value.trim(), social: $('#fl-social').value.trim() });
+        toast('Pengajuan terkirim — admin akan meninjaunya.');
         route();
       } catch (e) { toast(e.message); }
     };

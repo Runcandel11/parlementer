@@ -6605,7 +6605,7 @@ async function main() {
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 50 setelah migrasi', Number(ver64?.value) === 50, `schema=${ver64?.value}`);
+  check('Skema 51 setelah migrasi', Number(ver64?.value) === 51, `schema=${ver64?.value}`);
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
   // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
@@ -6866,8 +6866,8 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 232 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 232,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 233 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 233,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
@@ -6935,7 +6935,7 @@ async function main() {
   check('[70] i18n: kunci overlay ada di id + en',
     i18n70.includes("'dash.election.title'") && i18n70.includes("'dash.election.cta'") && i18n70.includes("'dash.election.closes'"),
     'kunci dash.election.*');
-  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 232 entri)",
+  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 233 entri)",
     guideJsText.includes("id: 'politik-17'") && guideJsText.includes('Overlay pemilu di dashboard'),
     'politik-17');
   db70.close();
@@ -7199,13 +7199,83 @@ async function main() {
   // (h) Statis: panduan + i18n + route.
   const guide72 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds72 = guide72.match(/id: '[a-z]+-\d+'/g) || [];
-  check('[72] Panduan: 9 entri hukum-* (total 232)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 232, `total=${guideIds72.length}`);
+  check('[72] Panduan: 9 entri hukum-* (total 233)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 233, `total=${guideIds72.length}`);
   const i18n72 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[72] i18n: 'nav.law' + 'law.title' ada di id + en",
     (i18n72.match(/'nav\.law'/g) || []).length >= 2 && (i18n72.match(/'law\.title'/g) || []).length >= 2);
   const app72 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
   check('[72] app.js: ROUTES.law + tombol travel kendaraan ada', app72.includes('ROUTES.law = async') && app72.includes('data-travel-mode'));
   db72.close();
+
+  console.log('\n[73] v7.0.2 — Menu Freelance Brand Ambassador: apply + approve/reject + penjaga diri-sendiri');
+  const db73 = new DatabaseSync(DB_PATH);
+  const mk73 = async (suffix, ip) => {
+    const C = new Client(); C.extraHeaders = { 'X-Forwarded-For': ip };
+    const rr = await C.post('/api/auth/register', { email: `w73_${suffix}@test.local`, password: 'rahasia123', username: `w73_${suffix}` });
+    check(`[73] Daftar w73_${suffix}`, rr.status === 200 && rr.data.ok, `status=${rr.status}`);
+    const id = (await C.get('/api/me')).data.citizen.id;
+    return { C, id };
+  };
+  const A73 = await mk73('pelamar', '127.0.0.73');
+  const B73 = await mk73('pelamar2', '127.0.0.74');
+  // (a) GET /api/freelance awal + validasi apply.
+  r = await A73.C.get('/api/freelance');
+  check('[73] GET /api/freelance: bukan ambassador + belum ada pengajuan', r.status === 200 && r.data.isAmbassador === false && r.data.myApplication === null, `status=${r.status}`);
+  r = await A73.C.post('/api/freelance/apply', { reason: 'pendek' });
+  check('[73] Apply alasan <10 karakter DITOLAK (400)', r.status === 400, `status=${r.status}`);
+  r = await A73.C.post('/api/freelance/apply', { reason: 'Aku aktif di Threads dan sering main Parlementer, mau bantu sebarkan gamenya ke teman-temanku.', social: 'Threads @w73_pelamar' });
+  check('[73] Apply valid → pending', r.status === 200 && r.data.ok && r.data.status === 'pending', `status=${r.status} ${r.data.error || ''}`);
+  const appA73 = db73.prepare("SELECT * FROM ambassador_applications WHERE user_id = (SELECT user_id FROM citizens WHERE id = ?)").get(A73.id);
+  check('[73] Pengajuan A tersimpan di DB (pending)', !!appA73 && appA73.status === 'pending');
+  r = await A73.C.post('/api/freelance/apply', { reason: 'Apply kedua saat pending, alasannya cukup panjang.' });
+  check('[73] Apply kedua saat pending DITOLAK (400)', r.status === 400, `status=${r.status}`);
+  // (b) Gate admin + approve A.
+  r = await B73.C.get('/api/admin/freelance-applications');
+  check('[73] Non-admin GET antrean → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.get('/api/admin/freelance-applications?status=pending');
+  check('[73] Admin GET antrean pending: 1 pengajuan (A)', r.status === 200 && (r.data.applications || []).length === 1 && r.data.applications[0].username === 'w73_pelamar', `n=${(r.data.applications || []).length}`);
+  r = await ADM.post(`/api/admin/freelance-applications/${appA73.id}/approve`, {});
+  check('[73] Admin approve A → 200', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  check('[73] DB: A is_brand_ambassador = 1 + share_code terisi',
+    db73.prepare('SELECT is_brand_ambassador FROM users WHERE id = (SELECT user_id FROM citizens WHERE id = ?)').get(A73.id).is_brand_ambassador === 1
+    && !!db73.prepare('SELECT share_code FROM citizens WHERE id = ?').get(A73.id).share_code);
+  check('[73] Notifikasi approve terkirim ke A',
+    db73.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND title = 'Kamu jadi Brand Ambassador!'").get(A73.id).n === 1);
+  r = await A73.C.get('/api/freelance');
+  check('[73] GET /api/freelance A: ambassador + link /s/ + Rp10/klik',
+    r.data.isAmbassador === true && String(r.data.share?.url || '').startsWith('/s/') && r.data.stats?.perClickRp === 10);
+  r = await A73.C.post('/api/freelance/apply', { reason: 'Sudah ambassador tapi apply lagi, alasannya cukup panjang.' });
+  check('[73] Ambassador apply lagi DITOLAK (400)', r.status === 400, `status=${r.status}`);
+  // (c) Reject B + apply lagi.
+  r = await B73.C.post('/api/freelance/apply', { reason: 'Aku punya banyak teman gamer dan sering bikin konten game di TikTok, mau jadi ambassador.' });
+  check('[73] Apply B valid → pending', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const appB73 = db73.prepare("SELECT * FROM ambassador_applications WHERE user_id = (SELECT user_id FROM citizens WHERE id = ?) AND status = 'pending'").get(B73.id);
+  r = await ADM.post(`/api/admin/freelance-applications/${appB73.id}/reject`, { note: 'Coba lagi nanti ya.' });
+  check('[73] Admin reject B → 200', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  check('[73] DB: B rejected + catatan tersimpan',
+    db73.prepare("SELECT status FROM ambassador_applications WHERE id = ?").get(appB73.id).status === 'rejected'
+    && db73.prepare("SELECT admin_note FROM ambassador_applications WHERE id = ?").get(appB73.id).admin_note === 'Coba lagi nanti ya.');
+  r = await B73.C.post('/api/freelance/apply', { reason: 'Aku sudah lebih aktif sebulan terakhir dan punya lebih banyak teman yang main.' });
+  check('[73] B yang ditolak BOLEH apply lagi', r.status === 200 && r.data.ok, `status=${r.status}`);
+  // (d) Penjaga diri-sendiri: pengajuan atas nama admin (disisipkan di DB).
+  const admMe73 = (await ADM.get('/api/me')).data;
+  const self73 = db73.prepare("INSERT INTO ambassador_applications (user_id, citizen_id, reason, status, created_at) VALUES (?,?,?,?,?) RETURNING id")
+    .get(admMe73.user.id, admMe73.citizen.id, 'Pengajuan palsu atas nama admin.', 'pending', Date.now());
+  r = await ADM.post(`/api/admin/freelance-applications/${self73.id}/approve`, {});
+  check('[73] Admin approve pengajuan diri sendiri DITOLAK (400)', r.status === 400, `status=${r.status}`);
+  r = await ADM.post(`/api/admin/freelance-applications/${self73.id}/reject`, {});
+  check('[73] Admin reject pengajuan diri sendiri DITOLAK (400)', r.status === 400, `status=${r.status}`);
+  db73.prepare('DELETE FROM ambassador_applications WHERE id = ?').run(self73.id);
+  // (e) Statis: panduan + i18n + route.
+  const guide73 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
+  const guideIds73 = guide73.match(/id: '[a-z]+-\d+'/g) || [];
+  check("[73] Panduan: entri sosial-16 'Freelance' ada (total 233)", guide73.includes("id: 'sosial-16'") && guideIds73.length === 233, `total=${guideIds73.length}`);
+  const i18n73 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
+  check("[73] i18n: 'nav.freelance' ada di id + en", (i18n73.match(/'nav\.freelance'/g) || []).length >= 2);
+  const app73 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
+  check('[73] app.js: ROUTES.freelance + NAV freelance + template admin ada',
+    app73.includes('ROUTES.freelance = async') && app73.includes("['freelance', 'nav.freelance', '📣']") && app73.includes('FREELANCE_ADMIN_TEMPLATE'));
+  db73.close();
 
   dbS6.close();
 
