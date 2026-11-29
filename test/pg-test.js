@@ -174,7 +174,7 @@ const tPar = Date.now() - t0;
 r = await one('SELECT COUNT(*) AS n FROM regions');
 check('initDb 10× paralel: seed tetap 17 (tidak terduplikasi)', Number(r.n) === 17, `n=${r.n}, ${tPar}ms`);
 const ver = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-check('Penanda versi skema tersimpan (= 41)', ver?.value === '41', `value=${ver?.value}`);
+check('Penanda versi skema tersimpan (= 42)', ver?.value === '42', `value=${ver?.value}`);
 const t1 = Date.now();
 await initDb();
 const tFast = Date.now() - t1;
@@ -198,7 +198,7 @@ const opensAt = Number(po?.value);
 check('parliament_opens_at tersimpan di db_meta', Number.isFinite(opensAt) && opensAt > 0, `value=${po?.value}`);
 check('parliament_opens_at = 28 Nov 2026 20:00 WIB', opensAt === Date.parse('2026-11-28T20:00:00+07:00'), `value=${opensAt}`);
 // Tabel baru ada.
-for (const t of ['party_seats', 'country_joins', 'country_join_votes', 'friendships']) {
+for (const t of ['party_seats', 'country_joins', 'country_join_votes', 'friendships', 'fix_queue']) {
   r = await one("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = ?", [t]).catch(() => null);
   const exists = r ? Number(r.n) === 1 : false;
   // pg-mem tidak selalu punya information_schema — fallback: query langsung.

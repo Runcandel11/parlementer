@@ -707,6 +707,77 @@ export function registerAdmin(app) {
     res.json({ ok: true });
   }));
 
+  // ---------- DAFTAR YANG AKAN DIBENARKAN (v6.0.20, skema 42) ----------
+  // Nomor antrean ditetapkan server (MAX(queue_no)+1 dalam transaksi —
+  // tidak dipakai ulang bila item dihapus, pola penomoran pengumuman).
+  // Versi teks X.Y.Z boleh kosong (tampil "menyusul" di halaman publik).
+  const FIX_QUEUE_KINDS = ['bug', 'fitur'];
+  const FIX_QUEUE_STATUSES = ['antrean', 'dikerjakan', 'selesai'];
+  const FIX_QUEUE_VERSION_RE = /^\d+\.\d+\.\d+$/;
+  function fixQueueError(body, partial) {
+    if (!partial || body.kind !== undefined) {
+      if (!FIX_QUEUE_KINDS.includes(body?.kind)) return 'Jenis harus bug atau fitur.';
+    }
+    if (!partial || body.title !== undefined) {
+      const t = String(body?.title ?? '').trim();
+      if (!t) return 'Judul item wajib diisi.';
+      if (t.length > 120) return 'Judul maksimal 120 karakter.';
+    }
+    if (body.detail !== undefined && String(body.detail).length > 1000) return 'Detail maksimal 1000 karakter.';
+    if (body.status !== undefined && !FIX_QUEUE_STATUSES.includes(body.status)) return 'Status tidak dikenal.';
+    if (body.version !== undefined && body.version !== null && String(body.version).trim() !== '' && !FIX_QUEUE_VERSION_RE.test(String(body.version).trim())) return 'Versi harus pola X.Y.Z (mis. 6.0.21).';
+    return null;
+  }
+  app.get('/api/admin/fix-queue', authRequired, admin, r(async (req, res) => {
+    const rows = await sql(`SELECT * FROM fix_queue ORDER BY CASE status WHEN 'dikerjakan' THEN 0 WHEN 'antrean' THEN 1 ELSE 2 END, queue_no ASC, id ASC`);
+    res.json({ items: rows });
+  }));
+  app.post('/api/admin/fix-queue', authRequired, admin, r(async (req, res) => {
+    const err = fixQueueError(req.body || {}, false);
+    if (err) return res.status(400).json({ error: err });
+    const { kind, title, detail, version, source_thread_id } = req.body;
+    const ins = await tx(async (t) => {
+      const maxRow = await t.one('SELECT COALESCE(MAX(queue_no), 0) AS m FROM fix_queue');
+      const queueNo = Number(maxRow?.m || 0) + 1;
+      const row = await t.run('INSERT INTO fix_queue (queue_no, kind, title, detail, status, version, source_thread_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id',
+        [queueNo, kind, String(title).trim(), String(detail || '').trim().slice(0, 1000), 'antrean', version && String(version).trim() ? String(version).trim() : null, Number.isInteger(source_thread_id) ? source_thread_id : null, Date.now(), Date.now()]);
+      await logAction(t, req.userId, req.userId, 'fix_queue_create', `Item perbaikan #${queueNo} dibuat: "${String(title).trim().slice(0, 80)}"`);
+      return { id: row?.id, queue_no: queueNo };
+    });
+    res.json({ ok: true, id: ins.id, queue_no: ins.queue_no });
+  }));
+  app.post('/api/admin/fix-queue/:id', authRequired, admin, r(async (req, res) => {
+    const id = Number(req.params.id);
+    const cur = await one('SELECT * FROM fix_queue WHERE id = ?', [id]);
+    if (!cur) return res.status(404).json({ error: 'Item tidak ditemukan.' });
+    const err = fixQueueError(req.body || {}, true);
+    if (err) return res.status(400).json({ error: err });
+    const b = req.body || {};
+    const next = {
+      kind: b.kind !== undefined ? b.kind : cur.kind,
+      title: b.title !== undefined ? String(b.title).trim() : cur.title,
+      detail: b.detail !== undefined ? String(b.detail).trim().slice(0, 1000) : cur.detail,
+      status: b.status !== undefined ? b.status : cur.status,
+      version: b.version !== undefined ? (b.version && String(b.version).trim() ? String(b.version).trim() : null) : cur.version,
+    };
+    await tx(async (t) => {
+      await t.run('UPDATE fix_queue SET kind = ?, title = ?, detail = ?, status = ?, version = ?, updated_at = ? WHERE id = ?',
+        [next.kind, next.title, next.detail, next.status, next.version, Date.now(), id]);
+      await logAction(t, req.userId, req.userId, 'fix_queue_update', `Item perbaikan #${cur.queue_no} diubah (${next.status})`);
+    });
+    res.json({ ok: true });
+  }));
+  app.post('/api/admin/fix-queue/:id/delete', authRequired, admin, r(async (req, res) => {
+    const id = Number(req.params.id);
+    const cur = await one('SELECT * FROM fix_queue WHERE id = ?', [id]);
+    if (!cur) return res.status(404).json({ error: 'Item tidak ditemukan.' });
+    await tx(async (t) => {
+      await t.run('DELETE FROM fix_queue WHERE id = ?', [id]);
+      await logAction(t, req.userId, req.userId, 'fix_queue_delete', `Item perbaikan #${cur.queue_no} dihapus: "${(cur.title || '').slice(0, 80)}"`);
+    });
+    res.json({ ok: true });
+  }));
+
   // ---------- TANDA PASAR (Tahap 4) ----------
   // Daftar heuristik harga di luar batas wajar + pola wash trading, terbaru
   // dulu. Hanya log untuk ditinjau — bukan bukti pelanggaran otomatis.
