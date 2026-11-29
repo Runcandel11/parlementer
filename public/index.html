@@ -147,6 +147,23 @@
     </div>
   </section>
 
+  <!-- KEADAAN DUNIA — live dari /api/world (v6.0.34): hari, populasi, negara,
+       wilayah, online, event + cap diperbarui. Diisi JS (refresh 60 detik +
+       saat tab kembali terlihat); tanpa login; hanya agregat dunia. -->
+  <section class="landing-world" aria-label="Keadaan dunia saat ini">
+    <p class="landing-section-kicker center">◆ KEADAAN DUNIA ◆</p>
+    <h2 class="landing-world-title">DUNIA, SAAT INI</h2>
+    <div class="landing-world-grid">
+      <div class="landing-world-stat"><span class="landing-stat-num" id="lw-day">—</span><span class="landing-stat-label">HARI DUNIA</span></div>
+      <div class="landing-world-stat"><span class="landing-stat-num" id="lw-population">—</span><span class="landing-stat-label">WARGA</span></div>
+      <div class="landing-world-stat"><span class="landing-stat-num" id="lw-countries">—</span><span class="landing-stat-label">NEGARA</span></div>
+      <div class="landing-world-stat"><span class="landing-stat-num" id="lw-regions">—</span><span class="landing-stat-label">WILAYAH</span></div>
+      <div class="landing-world-stat"><span class="landing-stat-num" id="lw-online">—</span><span class="landing-stat-label">ONLINE SEKARANG</span></div>
+      <div class="landing-world-stat wide"><span class="landing-world-event" id="lw-event">—</span><span class="landing-world-event-effect" id="lw-event-effect"></span><span class="landing-stat-label">EVENT DUNIA</span></div>
+    </div>
+    <p class="landing-world-updated" id="lw-updated">Memuat data dunia…</p>
+  </section>
+
   <!-- Angka dunia LIVE (diisi JS dari /api/world — data nyata) -->
   <section class="landing-stats" aria-label="Angka dunia">
     <div class="landing-stats-grid">

@@ -1332,6 +1332,15 @@ body {
 .landing-stat-den { font-size: 22px; color: var(--muted); }
 .landing-stat-label { display: block; margin-top: 6px; font-family: 'Oswald', sans-serif; font-size: 14px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
 .landing-world-label { margin-top: 34px; color: var(--teal); font-family: 'Oswald', sans-serif; font-size: 15px; letter-spacing: .16em; }
+
+/* ---------- landing v6.0.34: KEADAAN DUNIA live (pre-login) ---------- */
+.landing-world { padding: 44px 20px 8px; max-width: 640px; margin: 0 auto; }
+.landing-world-title { font-family: 'Oswald', sans-serif; font-size: clamp(30px, 8vw, 44px); font-weight: 700; line-height: 1; color: #fff; margin-top: 8px; text-align: center; text-transform: uppercase; }
+.landing-world-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 16px; margin-top: 26px; }
+.landing-world-stat.wide { grid-column: 1 / -1; }
+.landing-world-event { display: block; font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 30px; line-height: 1.1; color: var(--gold-bright); text-transform: uppercase; }
+.landing-world-event-effect { display: block; margin-top: 4px; color: #c6cfdd; font-size: 15px; }
+.landing-world-updated { margin-top: 26px; text-align: center; color: var(--teal); font-family: 'Oswald', sans-serif; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; }
 .landing-legend { list-style: none; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--muted); font-size: 14px; }
 .legend-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
 .legend-swatch.owned { background: linear-gradient(90deg, #e5484d 50%, #3b82f6 50%); }

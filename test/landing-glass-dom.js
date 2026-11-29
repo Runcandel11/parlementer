@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3462;
 const DB_PATH = '/tmp/parlementer-landing-glass-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.30';
+const EXPECTED_VERSION = '6.0.34';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -50,7 +50,7 @@ async function jarFetch(url, opts = {}) {
   return res;
 }
 
-async function bootDom(url) {
+async function bootDom(url, opts = {}) {
   const html = await (await fetch(BASE + '/')).text();
   const htmlNoFonts = html.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/g, '')
     .replace(/<link[^>]*fonts\.gstatic\.com[^>]*>\s*/g, '');
@@ -59,7 +59,17 @@ async function bootDom(url) {
     resources: 'usable',
     runScripts: 'dangerously',
     pretendToBeVisual: true,
-    beforeParse(window) { window.fetch = jarFetch; },
+    beforeParse(window) {
+      // failWorld: /api/world selalu gagal (simulasi server mati) — untuk
+      // membuktikan landing tetap jujur tanpa merusak CTA (v6.0.34).
+      if (opts.failWorld) {
+        window.__API_TIMEOUT_MS__ = 200;
+        window.__API_RETRY_DELAYS_MS__ = [1, 1]; // 0 = falsy di api() (delays[i] || 3000), pakai 1ms
+        window.fetch = (u, o) => (String(u).includes('/api/world') ? Promise.reject(new Error('offline (tes)')) : jarFetch(u, o));
+      } else {
+        window.fetch = jarFetch;
+      }
+    },
   });
   const { window } = dom;
   await new Promise((resolve) => {
@@ -100,7 +110,7 @@ async function main() {
     check('landing: 3 badge bawah ada', html.includes('GRATIS DIMAINKAN') && html.includes('DIMAINKAN DI BROWSER') && html.includes('SEMUA BISA DIDAPAT DENGAN BERMAIN'));
     check('landing: label OPEN BETA tampil (status game saat ini)', html.includes('OPEN BETA'));
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.30 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.34 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- v5.1.0: kartu preview link (OG) + favicon/logo ---
     check('OG: og:title judul baru (Dunia yang Berjalan oleh Para Pemain)', html.includes('og:title" content="Parlementer — Dunia yang Berjalan oleh Para Pemain'));
     check('OG: og:description tagline Bahasa Indonesia', html.includes('og:description" content="Bekerja, berdagang, memilih, memerintah, hingga berperang'));
@@ -142,6 +152,10 @@ async function main() {
     check('landing: penutup ada (PIMPIN NEGARAMU + UCAPKAN SUMPAH)', html.includes('PIMPIN') && html.includes('KEHILANGAN') && html.includes('UCAPKAN SUMPAH — GRATIS'));
     check('landing: footer ada (nama + deskripsi + Discord)', html.includes('landing-footer') && html.includes('discord.gg/JX7DWX3pF'));
     check('landing: /api/world membawa angka live (regionsOwned/front/tx/feed)', typeof world.regionsOwned === 'number' && typeof world.activeFronts === 'number' && typeof world.tx24h === 'number' && Array.isArray(world.feed) && 'front' in world, `owned=${world.regionsOwned} fronts=${world.activeFronts} tx=${world.tx24h} feed=${world.feed?.length}`);
+    // --- v6.0.34: seksi KEADAAN DUNIA + field /api/world yang dipakainya ---
+    check('landing: seksi KEADAAN DUNIA ada (id lw-day s.d. lw-updated)', html.includes('KEADAAN DUNIA') && html.includes('id="lw-day"') && html.includes('id="lw-population"') && html.includes('id="lw-countries"') && html.includes('id="lw-regions"') && html.includes('id="lw-online"') && html.includes('id="lw-event"') && html.includes('id="lw-updated"'));
+    check('landing: KEADAAN DUNIA menampilkan status awal "Memuat data dunia…"', html.includes('Memuat data dunia…'));
+    check('landing: /api/world membawa field KEADAAN DUNIA (day/online/event)', typeof world.day === 'number' && typeof world.onlineCount === 'number' && typeof world.event?.name === 'string' && typeof world.event?.icon === 'string' && typeof world.event?.effect === 'string', `day=${world.day} online=${world.onlineCount} event=${world.event?.icon} ${world.event?.name}`);
 
     // --- Kredit pembuat + SEO JSON-LD (28 Nov 2026) ---
     const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
@@ -176,6 +190,34 @@ async function main() {
     check('tamu: angka NEGARA landing cocok dengan /api/world', (document.querySelector('#ls-countries')?.textContent || '') === fmtId(world.countries), document.querySelector('#ls-countries')?.textContent);
     check('tamu: WILAYAH DIKUASAI landing cocok (dimiliki/total dari API)', (document.querySelector('#ls-regions-owned')?.textContent || '') === fmtId(world.regionsOwned) && (document.querySelector('#ls-regions-total')?.textContent || '') === fmtId(world.regions), `${document.querySelector('#ls-regions-owned')?.textContent}/${document.querySelector('#ls-regions-total')?.textContent}`);
     check('tamu: FRONT AKTIF + TRANSAKSI 24 JAM landing cocok dengan API', (document.querySelector('#ls-fronts')?.textContent || '') === fmtId(world.activeFronts) && (document.querySelector('#ls-tx')?.textContent || '') === fmtId(world.tx24h), `${document.querySelector('#ls-fronts')?.textContent} / ${document.querySelector('#ls-tx')?.textContent}`);
+    // --- v6.0.34: KEADAAN DUNIA live di-render dari /api/world ---
+    check('tamu: KEADAAN DUNIA HARI cocok dengan /api/world', (document.querySelector('#lw-day')?.textContent || '') === fmtId(world.day), document.querySelector('#lw-day')?.textContent);
+    check('tamu: KEADAAN DUNIA WARGA + NEGARA + WILAYAH cocok dengan API', (document.querySelector('#lw-population')?.textContent || '') === fmtId(world.population) && (document.querySelector('#lw-countries')?.textContent || '') === fmtId(world.countries) && (document.querySelector('#lw-regions')?.textContent || '') === fmtId(world.regions), `${document.querySelector('#lw-population')?.textContent} / ${document.querySelector('#lw-countries')?.textContent} / ${document.querySelector('#lw-regions')?.textContent}`);
+    check('tamu: KEADAAN DUNIA ONLINE cocok dengan API', (document.querySelector('#lw-online')?.textContent || '') === fmtId(world.onlineCount), document.querySelector('#lw-online')?.textContent);
+    check('tamu: KEADAAN DUNIA EVENT menampilkan ikon + nama + efek dari API', (document.querySelector('#lw-event')?.textContent || '').includes(world.event.icon) && (document.querySelector('#lw-event')?.textContent || '').includes(world.event.name) && (document.querySelector('#lw-event-effect')?.textContent || '') === world.event.effect, `${document.querySelector('#lw-event')?.textContent} — ${document.querySelector('#lw-event-effect')?.textContent}`);
+    check('tamu: KEADAAN DUNIA cap "Diperbarui HH:MM:SS WIB" tampil', /^● Diperbarui \d{2}:\d{2}:\d{2} WIB$/.test(document.querySelector('#lw-updated')?.textContent || ''), document.querySelector('#lw-updated')?.textContent);
+    check('tamu: timer refresh dunia berjalan (interval 60 detik)', !!window.landingWorldTimer);
+    // Refresh manual: panggil fungsi refresh, fetch kedua terjadi + nilai tetap cocok.
+    let fetchCount = 0;
+    const origFetch = window.fetch;
+    window.fetch = (...a) => { fetchCount++; return origFetch(...a); };
+    await window.refreshLandingWorld();
+    check('tamu: refresh dunia memanggil /api/world lagi', fetchCount >= 1, `fetch=${fetchCount}`);
+    check('tamu: setelah refresh, angka HARI tetap cocok dengan API', (document.querySelector('#lw-day')?.textContent || '') === fmtId(world.day));
+    window.fetch = origFetch;
+    // Gagal fetch (data sudah ada): CTA tetap ada, data terakhir tetap tampil, pesan jujur muncul.
+    window.__API_TIMEOUT_MS__ = 200;
+    window.__API_RETRY_DELAYS_MS__ = [1, 1]; // 0 = falsy di api() (delays[i] || 3000), pakai 1ms
+    window.fetch = () => Promise.reject(new Error('offline (tes)'));
+    await window.refreshLandingWorld();
+    check('tamu: fetch gagal + ada data: pesan jujur "gagal memperbarui" tampil', (document.querySelector('#lw-updated')?.textContent || '').includes('gagal memperbarui'), document.querySelector('#lw-updated')?.textContent);
+    check('tamu: fetch gagal: data terakhir tetap tampil (WARGA tidak kosong)', (document.querySelector('#lw-population')?.textContent || '') === fmtId(world.population));
+    check('tamu: fetch gagal: CTA login/daftar tetap ada', !!document.querySelector('#landing-register') && !!document.querySelector('#landing-login'));
+    window.fetch = origFetch;
+    delete window.__API_TIMEOUT_MS__;
+    delete window.__API_RETRY_DELAYS_MS__;
+    await window.refreshLandingWorld();
+    check('tamu: setelah fetch pulih, cap kembali "Diperbarui"', /^● Diperbarui \d{2}:\d{2}:\d{2} WIB$/.test(document.querySelector('#lw-updated')?.textContent || ''), document.querySelector('#lw-updated')?.textContent);
     check('tamu: DB segar tanpa perang — kartu front menampilkan keadaan damai yang jujur', document.querySelector('#landing-front-body').hidden === true && document.querySelector('#landing-front-peace').hidden === false && (document.querySelector('#lf-peace-note')?.textContent || '').includes('Belum ada perang'));
     check('tamu: DB segar tanpa kabar — feed kosong menampilkan keadaan kosong yang jujur', document.querySelector('#landing-feed-list').children.length === 0 && document.querySelector('#landing-feed-empty').hidden === false);
     check('tamu: jam KABAR LANGSUNG tampil format UTC', /^\d{2}:\d{2} UTC$/.test(document.querySelector('#landing-feed-clock')?.textContent || ''), document.querySelector('#landing-feed-clock')?.textContent);
@@ -230,6 +272,7 @@ async function main() {
     check('CSS: ikon atas diperkecil (32px)', /\.hud-icon \{[^}]*width: 32px/.test(css));
     check('CSS: ubin merdeka punya aturan kaca abu-abu (.map-tile.free)', css.includes('.map-tile.free') && css.includes('--glass-free'));
     check('CSS: gaya landing ada (.landing-hero + .landing-title)', css.includes('.landing-hero') && css.includes('.landing-title'));
+    check('CSS: gaya KEADAAN DUNIA ada (.landing-world + .landing-world-title)', css.includes('.landing-world') && css.includes('.landing-world-title'));
 
     // --- ?ref= tetap membuka tab DAFTAR dengan kode terisi ---
     cookie = ''; // tamu baru
@@ -237,6 +280,13 @@ async function main() {
     const docRef = domRef.window.document;
     check('?ref=: kartu tampil langsung (landing dilewati)', !docRef.querySelector('#auth-card-wrap').hidden && docRef.querySelector('#landing-hero').hidden === true);
     check('?ref=: tab DAFTAR aktif + kode terisi', !docRef.querySelector('#form-register').hidden && docRef.querySelector('#form-register input[name="ref"]').value === 'ABCDEFGH');
+    // --- v6.0.34: /api/world mati sejak awal — landing tetap jujur, CTA utuh ---
+    const domDead = await bootDom(BASE + '/', { failWorld: true });
+    const docDead = domDead.window.document;
+    check('mati: seksi KEADAAN DUNIA tetap ada walau API mati', !!docDead.querySelector('#lw-day') && !!docDead.querySelector('#lw-updated'));
+    check('mati: status jujur "Data dunia tidak bisa dimuat saat ini" tampil', (docDead.querySelector('#lw-updated')?.textContent || '').includes('tidak bisa dimuat'), docDead.querySelector('#lw-updated')?.textContent);
+    check('mati: CTA login/daftar tetap ada + hero tampil', !!docDead.querySelector('#landing-register') && !!docDead.querySelector('#landing-login') && !docDead.querySelector('#landing-hero').hidden);
+    domDead.window.close();
   } finally {
     stop();
     if (dom) dom.window.close();

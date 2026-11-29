@@ -5049,7 +5049,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.30', r.data.version === '6.0.30', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.34', r.data.version === '6.0.34', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5529,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.30', r.version === '6.0.30', `version=${r.version}`);
+  check('Versi dunia 6.0.34', r.version === '6.0.34', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6408,6 +6408,20 @@ async function main() {
   check('Admin cabut peran moderator', r.status === 200 && r.data.granted === false, `status=${r.status} granted=${r.data.granted}`);
   r = await M63.get('/api/me');
   check('/api/me: is_moderator false setelah dicabut', r.data.user.is_moderator === false, `is_moderator=${r.data.user.is_moderator}`);
+
+  // --- [64] Landing pre-login: KEADAAN DUNIA live (v6.0.34) ---
+  // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
+  // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
+  const w64 = await (await fetch(BASE + '/api/world')).json();
+  check('[64] /api/world tanpa login: version 6.0.34', w64.version === '6.0.34', `version=${w64.version}`);
+  check('[64] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
+  check('[64] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
+  check('[64] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
+  check('[64] /api/world tanpa login: tanpa data pemain (tanpa users/me/leaderboard)', !('users' in w64) && !('me' in w64) && !('leaderboard' in w64) && !('citizens' in w64));
+  const idx64 = await fetch(BASE + '/').then((x) => x.text());
+  check('[64] landing memuat seksi KEADAAN DUNIA + cap "Memuat data dunia…"', idx64.includes('KEADAAN DUNIA') && idx64.includes('id="lw-day"') && idx64.includes('id="lw-event"') && idx64.includes('Memuat data dunia…'));
+  const app64 = await fetch(BASE + '/js/app.js').then((x) => x.text());
+  check('[64] app.js: refresh dunia tiap 60 detik + visibilitychange', app64.includes('LANDING_WORLD_INTERVAL_MS = 60 * 1000') && app64.includes("visibilitychange") && app64.includes('refreshLandingWorld'));
 
   dbS6.close();
 
