@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3501);
 const DB_PATH = testDbPath('/tmp/parlementer-donasi-transparansi.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.4';
+const EXPECTED_VERSION = '7.0.5';
 // UA browser sungguhan (Chrome desktop) — dipakai untuk membuktikan pop-up
 // HANYA nonaktif di mode tes (jsdom), bukan di browser biasa.
 const REAL_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -230,10 +230,10 @@ async function main() {
     // --- (5) MENU DRAWER + TAUTAN DARI #/donasi ---
     const navRev = dom2.window.document.querySelector('#drawer-nav .nav-item[data-route="pendapatan-iklan"]');
     check('Drawer berisi menu "Pendapatan Iklan" (data-route=pendapatan-iklan)', !!navRev, navRev?.textContent.trim());
-    check('Menu drawer Pendapatan Iklan memakai ikon 💰', (navRev?.textContent || '').includes('💰'));
+    check('Menu drawer Pendapatan Iklan memakai ikon SVG (bukan emoji)', !!navRev?.querySelector('.ico svg'));
     const navRank = dom2.window.document.querySelector('#drawer-nav .nav-item[data-route="peringkat"]');
     check('Drawer berisi menu "Peringkat" (data-route=peringkat)', !!navRank, navRank?.textContent.trim());
-    check('Menu drawer Peringkat memakai ikon 🏆', (navRank?.textContent || '').includes('🏆'));
+    check('Menu drawer Peringkat memakai ikon SVG (bukan emoji)', !!navRank?.querySelector('.ico svg'));
     dom2.window.location.hash = '#/donasi';
     await sleep(1200);
     check('Halaman #/donasi menautkan ke #/pendapatan-iklan', !!dom2.window.document.querySelector('#page a[href="#/pendapatan-iklan"]'));

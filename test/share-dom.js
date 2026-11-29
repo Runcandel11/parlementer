@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3474;
 const DB_PATH = '/tmp/parlementer-share-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.4';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const EXPECTED_VERSION = '7.0.5';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -121,8 +121,8 @@ async function main() {
     check('Top bar: #btn-share menuju #/share', btnShare?.dataset.goto === '#/share', `data-goto=${btnShare?.dataset.goto}`);
     check('Top bar: #btn-share punya aria-label "Bagikan Link"',
       btnShare?.getAttribute('aria-label') === 'Bagikan Link', btnShare?.getAttribute('aria-label') || '');
-    check('Top bar: #btn-share berisi glyph 🔗',
-      (btnShare?.textContent || '').includes('🔗'), btnShare?.textContent.trim());
+    check('Top bar: #btn-share berisi ikon SVG (bukan emoji)',
+      !!btnShare?.querySelector('svg'), btnShare?.textContent.trim());
     check('Top bar: #btn-share memakai gaya .hud-icon (sejajar tombol lain)',
       btnShare?.classList.contains('hud-icon') === true);
     const actionsOrder = [...(hud?.querySelectorAll('.hud-actions .hud-icon') || [])].map((el) => el.id);

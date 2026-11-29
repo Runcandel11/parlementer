@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-law-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.4';
+const EXPECTED_VERSION = '7.0.5';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -276,7 +276,7 @@ async function main() {
     const appSrc = fs.readFileSync(ROOT + 'public/js/app.js', 'utf8');
     check('app.js: ROUTES.law ada', appSrc.includes('ROUTES.law = async'));
     check('app.js: tombol travel kendaraan (data-travel-mode) ada', appSrc.includes('data-travel-mode'));
-    check('app.js: menu drawer POLITIK berisi Penegakan Hukum', appSrc.includes("['law', 'nav.law', '⚖️']"));
+    check('app.js: menu drawer POLITIK berisi Penegakan Hukum', appSrc.includes("['law', 'nav.law', 'clipboard']"));
     const gameSrc = fs.readFileSync(ROOT + 'src/game.js', 'utf8');
     check('game.js: REGION_ISLAND + regionIslandOf ada', gameSrc.includes('REGION_ISLAND') && gameSrc.includes('regionIslandOf'));
     check('game.js: harga kendaraan + bahan bakar sesuai desain',

@@ -106,8 +106,8 @@ async function main() {
     check('HUD: 5 tombol aksi (chat, lonceng, iklan, share, gear)',
       actions.join(',') === 'btn-chat,btn-notif,btn-ads,btn-share,btn-settings', `aksi=${actions.join(',')}`);
     const icons = [...(hud?.querySelectorAll('.hud-icon') || [])];
-    check('HUD: semua tombol ikon berisi glyph (tidak kosong)',
-      icons.length === 6 && icons.every((el) => el.textContent.trim().length > 0), `tombol=${icons.length}`);
+    check('HUD: semua tombol ikon berisi SVG (bukan emoji)',
+      icons.length === 6 && icons.every((el) => el.querySelector('svg')), `tombol=${icons.length}`);
   } finally {
     stop();
     if (dom) dom.window.close();

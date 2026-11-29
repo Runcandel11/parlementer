@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3508;
 const DB_PATH = '/tmp/parlementer-ui-overhaul-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.4';
+const EXPECTED_VERSION = '7.0.5';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -110,7 +110,10 @@ async function main() {
       && !lastRule(css, '.hud-icon, .crate-btn').includes('backdrop-filter'));
     check('ikon drawer: chip kaca .nav-item .ico', css.includes('.nav-item .ico {'));
     check('ikon nav bawah: chip kaca .bn-ico', css.includes('.bottom-nav .bn-ico {'));
-    check('ikon nav bawah aktif: bingkai emas', css.includes('.bottom-nav .bn-item.active .bn-ico {'));
+    // v7.0.1: selektor v7 ".bottom-nav .bn-item.active .bn-ico" salah ketik
+    // (kelas .bn-item tidak ada) dan sudah dihapus; yang benar
+    // ".bottom-nav-item.active .bn-ico".
+    check('ikon nav bawah aktif: bingkai emas', css.includes('.bottom-nav-item.active .bn-ico {'));
 
     // --- (6) Chat + input glass ---
     check('kolom chat: kaca kuat + blur', lastRule(css, '.chat-column').includes('backdrop-filter: var(--glass-blur);'));

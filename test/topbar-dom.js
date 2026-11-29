@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3473;
 const DB_PATH = '/tmp/parlementer-topbar-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.4';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const EXPECTED_VERSION = '7.0.5';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -129,8 +129,8 @@ async function main() {
     check('Top bar: #btn-ads menuju #/ads', btnAds?.dataset.goto === '#/ads', `data-goto=${btnAds?.dataset.goto}`);
     check('Top bar: #btn-ads punya aria-label "Nonton Iklan"',
       btnAds?.getAttribute('aria-label') === 'Nonton Iklan', btnAds?.getAttribute('aria-label') || '');
-    check('Top bar: #btn-ads berisi glyph 🎬',
-      (btnAds?.textContent || '').includes('🎬'), btnAds?.textContent.trim());
+    check('Top bar: #btn-ads berisi ikon SVG (bukan emoji)',
+      !!btnAds?.querySelector('svg'));
     check('Top bar: #btn-ads memakai gaya .hud-icon (sejajar tombol lain)',
       btnAds?.classList.contains('hud-icon') === true);
     const actionsOrder = [...(hud?.querySelectorAll('.hud-actions .hud-icon') || [])].map((el) => el.id);
