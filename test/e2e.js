@@ -4383,6 +4383,11 @@ async function main() {
   db41.prepare('UPDATE citizens SET level = 10, gold = 500, created_at = ? WHERE id = ?').run(Date.now() - 4 * 86400000, w41Id);
   r = await W41.post(`/api/elections/${elParlT.id}/petition`, {});
   check('Dukung petisi kedua ditolak (400, satu warga satu dukungan)', r.status === 400, `status=${r.status}`);
+  // Jeda: POST di atas memicu maybeTick -> processDueElections membuka
+  // pemilu (v6.0.40, tiap request) + notifyCountry menulis notifikasi
+  // secara async — beri server selesai menulis sebelum tulis DB langsung,
+  // kalau tidak tabrakan "database is locked" (CI #46265825957).
+  await sleep(1500);
   // 4 pendukung lagi via DB (warga yang dipindah ke wilayah target).
   const four41 = db41.prepare('SELECT id FROM citizens WHERE id NOT IN (?,?,?) LIMIT 4').all(w41Id, m6Id, cId).map((x) => x.id);
   for (const vid of four41) {
@@ -5275,9 +5280,10 @@ async function main() {
   r = await PA.cl.post(`/api/elections/${parElA.id}/petition`, {});
   check('PA dukung petisi: 1/1 terpenuhi', r.status === 200 && r.data.count === 1 && r.data.needed === 1 && r.data.met === true, JSON.stringify(r.data));
   r = await MA.cl.post(`/api/elections/${parElA.id}/petition`, {});
-  check('MA dukung petisi: 2/1', r.status === 200 && r.data.count === 2 && r.data.met === true, JSON.stringify(r.data));
+  check('MA dukung petisi: DITOLAK 400 — pemilu sudah DIBUKA oleh request sesudah 1/1 (v6.0.40: buka tiap request, bukan tick harian)', r.status === 400 && (r.data.error || '').includes('sudah dibuka'), JSON.stringify(r.data));
+  check('Pemilu parlemen langsung OPEN setelah petisi 1/1 (tanpa forceTick)', db50.prepare('SELECT status FROM elections WHERE id = ?').get(parElA.id).status === 'open');
   r = await SUP.cl.post(`/api/elections/${parElA.id}/petition`, {});
-  check('SUP dukung petisi: 3/1 terpenuhi', r.status === 200 && r.data.count === 3 && r.data.met === true, JSON.stringify(r.data));
+  check('SUP dukung petisi: DITOLAK 400 — petisi tidak lagi diperlukan (pemilu sudah dibuka)', r.status === 400 && (r.data.error || '').includes('sudah dibuka'), JSON.stringify(r.data));
   const notifPet = db50.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND category = 'POLITIK' AND title LIKE 'Petisi%'").get(PA.id).n;
   check('Notifikasi petisi wilayah terpenuhi terkirim', notifPet >= 1, `notif=${notifPet}`);
   db50.prepare('UPDATE elections SET opens_at = ? WHERE id = ?').run(Date.now() - 1000, parElA.id);
@@ -6882,6 +6888,59 @@ async function main() {
     guideJsText.includes("id: 'politik-17'") && guideJsText.includes('Overlay pemilu di dashboard'),
     'politik-17');
   db70.close();
+
+  console.log('\n[71] v6.0.40 — Buka pemilu cepat: buka/tutup tiap request (maybeTick), bukan tick harian');
+  const db71 = new DatabaseSync(DB_PATH);
+  // Pemilu parlemen negara target (siklus ke-2; [41] sudah menutup yang
+  // pertama): pastikan ada yang 'scheduled' — bila belum ada, satu
+  // forceTick memicu ensureElections di runDailyTick.
+  let el71 = db71.prepare("SELECT * FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(targetCountryId);
+  if (!el71) {
+    await forceTick(W41);
+    el71 = db71.prepare("SELECT * FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(targetCountryId);
+  }
+  check('[71] Pemilu parlemen siklus ke-2 negara target terjadwal', !!el71, `id=${el71?.id}`);
+  db71.prepare('UPDATE elections SET opens_at = ? WHERE id = ?').run(Date.now() - 1000, el71.id);
+  // (b) Gate petisi tetap: waktunya tiba tapi petisi 0/5 -> request biasa
+  // (TANPA forceTick / tanpa tick harian) TIDAK membuka pemilu.
+  await W41.get('/api/me');
+  await sleep(1500);
+  check('[71] (b) Petisi belum terpenuhi: pemilu TETAP scheduled meski waktunya tiba (request biasa, tanpa tick harian)', db71.prepare('SELECT status FROM elections WHERE id = ?').get(el71.id).status === 'scheduled');
+  // 5 pendukung via DB (warga dipindah ke wilayah target, pola [41]).
+  const five71 = db71.prepare('SELECT id FROM citizens WHERE id NOT IN (?,?,?) LIMIT 5').all(w41Id, m6Id, cId).map((x) => x.id);
+  for (const vid of five71) {
+    db71.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(targetRegionId, targetRegionId, vid);
+    db71.prepare('INSERT INTO election_petitions (election_id, region_id, citizen_id, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(el71.id, targetRegionId, vid, Date.now());
+  }
+  r = await W41.get(`/api/elections/${el71.id}/petition`);
+  check('[71] Petisi lengkap (5 pendukung, ambang 5 siklus ke-2) -> allMet', r.status === 200 && r.data.allMet === true && r.data.regions[0].count === 5 && r.data.regions[0].needed === 5, JSON.stringify(r.data.regions));
+  // (a) Petisi terpenuhi -> request biasa (TANPA forceTick) LANGSUNG buka.
+  const t71 = Date.now();
+  await W41.get('/api/me');
+  await sleep(1500);
+  check('[71] (a) Petisi terpenuhi: pemilu parlemen DIBUKA oleh request biasa (tanpa tick harian)', db71.prepare('SELECT status FROM elections WHERE id = ?').get(el71.id).status === 'open');
+  // (c) Notifikasi pembukaan tepat 1× per warga meski request diulang.
+  const notif71 = () => db71.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND title = 'Pemilu parlemen dibuka!' AND created_at >= ?").get(w41Id, t71).n;
+  check('[71] (c) Notifikasi pemilu dibuka terkirim 1× ke W41', notif71() === 1, `notif=${notif71()}`);
+  await W41.get('/api/me');
+  await sleep(1500);
+  check('[71] (c) Request kedua: notifikasi TIDAK ganda (tetap 1×)', notif71() === 1, `notif=${notif71()}`);
+  // (d) Penutupan + pemenang lewat jalur yang sama: pemilu presiden
+  // negara target (dibuka di [41], 1 suara untuk W41) ditutup request biasa.
+  const elPres71 = db71.prepare("SELECT * FROM elections WHERE country_id = ? AND type = 'president' AND status = 'open'").get(targetCountryId);
+  check('[71] (d) Pemilu presiden negara target masih open (dari [41])', !!elPres71, `id=${elPres71?.id}`);
+  const t71b = Date.now();
+  db71.prepare('UPDATE elections SET closes_at = ? WHERE id = ?').run(Date.now() - 1000, elPres71.id);
+  await W41.get('/api/me');
+  await sleep(1500);
+  check('[71] (d) Pemilu presiden DITUTUP oleh request biasa (tanpa tick harian)', db71.prepare('SELECT status FROM elections WHERE id = ?').get(elPres71.id).status === 'closed');
+  check('[71] (d) Pemenang presiden = W41 (1 suara) + president_id negara = W41', db71.prepare('SELECT winner_id FROM elections WHERE id = ?').get(elPres71.id).winner_id === w41Id && db71.prepare('SELECT president_id FROM country WHERE id = ?').get(targetCountryId).president_id === w41Id, `winner=${db71.prepare('SELECT winner_id FROM elections WHERE id = ?').get(elPres71.id).winner_id}`);
+  check('[71] (d) Notifikasi pemenang terkirim 1× ke W41', db71.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND title LIKE '%terpilih%' AND created_at >= ?").get(w41Id, t71b).n === 1, `notif=${db71.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND title LIKE '%terpilih%' AND created_at >= ?").get(w41Id, t71b).n}`);
+  // Regresi: pemilu parlemen [41] yang sudah closed + kursinya tidak terusik.
+  const el41closed = db71.prepare("SELECT status FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'closed'").get(targetCountryId);
+  const seats71 = db71.prepare('SELECT party_id, seats FROM party_seats WHERE country_id = ? ORDER BY seats DESC').all(targetCountryId);
+  check('[71] Regresi: pemilu parlemen [41] tetap closed + kursi tetap 36:24', !!el41closed && seats71.length === 2 && seats71[0].seats === 36 && seats71[1].seats === 24, JSON.stringify(seats71));
+  db71.close();
 
   dbS6.close();
 
