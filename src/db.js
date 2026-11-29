@@ -2772,7 +2772,26 @@ export async function migrateModeratorAmbassador(t) {
 // Tabel juga dibuat di schema() — fungsi ini memastikan DB lama yang naik
 // versi mendapatkannya (idempotent, CREATE TABLE IF NOT EXISTS).
 export async function migrateChatLeaderboard(t) {
-  await t.exec(`CREATE TABLE IF NOT EXISTS chat_day_counts (
+  // pg-mem (dipakai test/pg-test.js + test/xp-rollback.js) MELEMPAR
+  // NotSupported bila CREATE TABLE IF NOT EXISTS dijalankan saat tabel
+  // SUDAH ada — ia tetap mem-parsing seluruh AST lalu melaporkannya
+  // "tidak dibaca" (cek AST coverage). schema() sudah membuat kedua tabel
+  // ini, jadi di DB baru migrasi ini menabrak tabel yang sudah ada dan
+  // menggagalkan initDb di pg-mem (CI #46241336489: misc xp-rollback +
+  // Postgres pg-test; di Postgres sungguhan + SQLite ini no-op biasa).
+  // Karena itu periksa dulu keberadaan tabelnya — pola yang sama seperti
+  // hasCol di migrateStage7Columns — dan lewati pembuatan bila sudah ada.
+  // Idempotent di ketiga mesin; tidak ada DROP tabel/data.
+  const hasTable = async (name) => {
+    if (isPg) {
+      const r = await t.one('SELECT 1 AS x FROM information_schema.tables WHERE table_schema = ? AND table_name = ?', ['public', name]);
+      return !!r;
+    }
+    const r = await t.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", [name]);
+    return !!r;
+  };
+  if (!(await hasTable('chat_day_counts'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS chat_day_counts (
   user_id INTEGER NOT NULL REFERENCES users(id),
   day_start TEXT NOT NULL,
   count INTEGER NOT NULL DEFAULT 0,
@@ -2780,8 +2799,10 @@ export async function migrateChatLeaderboard(t) {
   last_counted_at BIGINT NOT NULL DEFAULT 0,
   UNIQUE(user_id, day_start)
 )`);
+  }
   await t.exec('CREATE INDEX IF NOT EXISTS idx_chat_day_counts_day ON chat_day_counts(day_start, count DESC, first_counted_at ASC)');
-  await t.exec(`CREATE TABLE IF NOT EXISTS chat_day_rewards (
+  if (!(await hasTable('chat_day_rewards'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS chat_day_rewards (
   day_start TEXT NOT NULL,
   user_id INTEGER NOT NULL REFERENCES users(id),
   rank INTEGER NOT NULL,
@@ -2790,6 +2811,7 @@ export async function migrateChatLeaderboard(t) {
   UNIQUE(day_start, rank),
   UNIQUE(day_start, user_id)
 )`);
+  }
   return { ok: true };
 }
 export async function migrateV5710ParliamentFirstElection(t) {
