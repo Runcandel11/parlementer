@@ -1564,7 +1564,7 @@ const NAV = [
   { group: 'BANTUAN', items: [
     ['help', 'Meja Bantuan', '🎧'], ['contact', 'Kontak', '📞'],
     ['book', 'Buku', '📖'], ['perbaikan', 'Yang Dibenarkan', '🔧'],
-    ['shop', 'Toko', '💎'],
+    ['shop', 'Toko', '💎'], ['donasi', 'Donasi', '💝'],
   ]},
 ];
 
@@ -2461,6 +2461,11 @@ ROUTES.dashboard = async () => {
     <div class="panel-head"><h3>🔗 BAGIKAN LINK</h3><button class="btn-text gold" type="button" data-goto="#/share">BUKA ›</button></div>
     <p class="muted small">Bagikan link pribadimu ke siapa pun — tiap klik unik dapat +10 emas (maks 200 emas/hari). Tanpa perlu login untuk yang mengklik.</p>
     <button class="btn-gold" type="button" data-goto="#/share">SALIN LINK ›</button>
+  </div>
+  <div class="panel" id="dash-donasi">
+    <div class="panel-head"><h3>💝 DONASI</h3><button class="btn-text gold" type="button" data-goto="#/donasi">BUKA ›</button></div>
+    <p class="muted small">Dukung pengembangan Parlementer — donasi berapapun, tanpa batas minimum, via QRIS.</p>
+    <button class="btn-gold" type="button" data-goto="#/donasi">💝 DONASI SEKARANG</button>
   </div>
   ${(() => { const s = c.claim_streak || 0; const next = 5 + Math.min(6, s); return `<div class="panel" id="dash-streak">
     <div class="panel-head"><h3>🔥 STREAK KLAIM HARIAN</h3><span class="chip"><b>${s} hari beruntun</b></span></div>
@@ -6951,6 +6956,37 @@ ROUTES.shop = async () => {
       await refreshMe(); route();
     } catch (e) { toast(e.message); buyBtn.disabled = false; }
   };
+};
+
+// ---------- DONASI (v6.0.29) ----------
+// Halaman statis — tanpa endpoint baru, tanpa perubahan data pemain.
+// Donasi lewat QRIS GoPay Merchant milik pemilik (GOLD PARLAMENTUM),
+// berapapun tanpa batas minimum; bukti dikirim manual via WhatsApp
+// admin (pola yang sama dengan Toko). Donasi murni dukungan — TIDAK
+// memberi emas, Premium, atau item apa pun.
+ROUTES.donasi = async () => {
+  // Pesan WhatsApp menyertakan nama warga + ID publik pemain yang login,
+  // supaya admin tahu siapa yang berdonasi (pola yang sama dengan Toko).
+  const who = (ME?.user?.username && ME?.user?.publicId)
+    ? `. Nama warga: ${ME.user.username} (ID: ${ME.user.publicId})`
+    : '';
+  const wa = 'https://wa.me/6285220743283?text=' + encodeURIComponent('Halo, saya mau donasi untuk Parlementer' + who);
+  $('#page').innerHTML = page('💝 DONASI', 'Dukung pengembangan Parlementer — berapapun, tanpa batas minimum.', `
+  <div class="panel" style="text-align:center">
+    <h3>💝 DUKUNG PARLEMENTER</h3>
+    <p class="muted small">Parlementer dikembangkan mandiri oleh pembuatnya. Donasimu — <b>berapapun</b>, <b>tanpa batas minimum</b> — langsung membantu biaya server dan pengembangan game.</p>
+    <img src="/qris-donasi.jpg" alt="QRIS donasi Parlementer" style="max-width:360px;width:100%;height:auto;border-radius:12px">
+    <p style="margin-top:10px"><b>GOLD PARLAMENTUM</b><br><span class="muted small">NMID: ID1026623127978 · Kode: A01</span></p>
+  </div>
+  <div class="panel">
+    <h3>📱 CARA DONASI</h3>
+    <p class="muted small">1) Scan QRIS di atas dengan aplikasi e-wallet atau m-banking apa pun (GoPay, BCA, Mandiri, BNI, BRI, dan bank lainnya).<br>2) Masukkan nominal <b>berapapun</b> — tidak ada batas minimum.<br>3) Kirim bukti transfer via WhatsApp ke admin dengan menyertakan <b>nama + ID pemain</b> kamu.</p>
+    <div class="row"><a class="btn-gold" id="btn-donasi-wa" style="flex:1;text-align:center;text-decoration:none" href="${wa}" target="_blank" rel="noopener">💬 KIRIM BUKTI VIA WHATSAPP</a></div>
+  </div>
+  <div class="panel">
+    <h3>⚠️ PENTING — DONASI BUKAN PEMBELIAN</h3>
+    <p class="muted small">Donasi murni dukungan untuk pengembangan game — <b>donasi TIDAK memberi emas, Premium, atau item apa pun</b> secara otomatis. Kalau kamu mau emas atau Premium, belilah paket di <a href="#/shop">Toko</a>. Terima kasih atas dukunganmu! 💕</p>
+  </div>`);
 };
 
 // ---------- KONVERSI GOOGLE ADS (v5.3.0) ----------

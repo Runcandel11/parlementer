@@ -287,6 +287,7 @@ const GUIDE_DATA = [
   { id: 'toko-11', cat: 'toko', title: 'Klaim hadiah Premium tanpa menonton', body: 'Pemain bebas iklan (Premium > 7 hari) bisa klaim hadiah iklan TANPA menonton: video +30 emas dan banner +15 emas, masing-masing maksimal 5×/hari dengan jeda 1 jam antar klaim sejenis. Tombol klaim ada di halaman Iklan.' },
   { id: 'toko-12', cat: 'toko', title: 'Iklan hanya tampil di halaman Iklan', body: 'Tag iklan Monetag hanya dimuat saat halaman Iklan (#/ads) dibuka, dan dicabut saat kamu pindah halaman. Di luar #/ads tidak ada iklan apa pun di game.' },
   { id: 'toko-13', cat: 'toko', title: 'Hadiah iklan masuk langsung', body: 'Hadiah iklan (video, banner, maupun klaim Premium) masuk langsung ke saldo emasmu begitu klaim berhasil — tanpa menunggu, tanpa antrean.' },
+  { id: 'toko-14', cat: 'toko', title: 'Donasi: dukung Parlementer, berapapun', body: 'Kamu bisa donasi untuk pengembangan Parlementer lewat QRIS di halaman Donasi: scan kode QRIS (merchant GOLD PARLAMENTUM, NMID ID1026623127978) dengan e-wallet atau m-banking apa pun, masukkan nominal berapapun — tanpa batas minimum. Setelah transfer, kirim bukti via WhatsApp admin dengan nama + ID pemainmu. Donasi murni dukungan: tidak memberi emas, Premium, atau item.', route: '#/donasi' },
 
   // --- KEAMANAN & SKOR KREDIT ---
   // Sumber: src/game.js CREDIT_* (220-250); src/api-password-reset.js.
