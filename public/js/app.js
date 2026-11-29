@@ -69,6 +69,11 @@ let chatSince = 0;
 // pemain dicatat di memori sesi SAJA (bukan localStorage) — reload/login
 // berikutnya overlay muncul lagi selama pemilu masih aktif.
 const dismissedElectionOverlays = new Set();
+// Overlay Kronik di dashboard (v6.0.40): babak yang sudah ditutup pemain
+// dicatat di memori sesi SAJA (bukan localStorage) — reload/login
+// berikutnya overlay muncul lagi selama masih ada babak yang belum
+// selesai/diklaim. Pola yang sama dengan overlay pemilu (Set sesi).
+const dismissedChronicleOverlays = new Set();
 // Jendela pengelompokan pesan beruntun (v5.7.5, Lane 10): pesan dari
 // pengirim yang sama dalam 60 detik tampil sebagai satu giliran bicara
 // (pola WhatsApp/Discord/Telegram — rujukan: ethora.com/blog/chat-app-ui-ux-design
@@ -2525,6 +2530,45 @@ const TASK_HINTS = {
 };
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 
+// ---------- OVERLAY KRONIK DI DASHBOARD (v6.0.40) ----------
+// Bila masih ada babak Kronik yang belum selesai (done < total) ATAU
+// sudah selesai tapi hadiahnya belum diklaim, tampilkan kartu menonjol di
+// atas dashboard: babak aktif pertama, progres tugas, hadiah emas, tombol
+// "Lanjutkan Kronik" ke #/chronicle. Sumber data: GET /api/chronicle —
+// diambil SENDIRI di sini (bukan memakai fetch kartu #kronik-card), supaya
+// overlay tetap muncul walau pemain pernah menekan "LEWATI PELATIHAN"
+// (tombol itu hanya menyembunyikan kartu lewat localStorage
+// parlementer_kronik_hide, dan saat kartu disembunyikan fetch kroniknya
+// dilewati). Keputusan bos 19:40 WIB: "kronikmu wajib diselesaikan, jadi
+// overlay nya muncul" — overlay adalah pengingat wajib, bukan kartu yang
+// bisa disembunyikan permanen. Tutup (X) hanya menyembunyikan untuk sesi
+// ini (Set di memori — reload/login berikutnya muncul lagi selama masih
+// ada babak yang belum selesai/diklaim). Gagal fetch = slot tetap kosong
+// (tanpa overlay palsu). Murni tampilan: aturan, tugas, hadiah, dan tombol
+// LEWATI di kartu tidak diubah.
+async function maybeShowChronicleOverlay() {
+  const slot = $('#kronik-overlay-slot');
+  if (!slot) return;
+  let d;
+  try { d = await api('/api/chronicle'); } catch { return; }
+  const pending = (d.chapters || []).find((cc) => cc.done < cc.total || !cc.claimed);
+  if (!pending || dismissedChronicleOverlays.has(pending.chapter)) { slot.innerHTML = ''; return; }
+  const roman = ROMAN[pending.chapter - 1] || pending.chapter;
+  const ready = pending.done === pending.total && !pending.claimed;
+  slot.innerHTML = `
+  <div class="panel kronik-overlay" id="kronik-overlay" role="alert">
+    <div class="panel-head"><h3>${t('dash.kronikOverlay.title')}</h3><button class="btn-text" type="button" data-kronik-dismiss="${pending.chapter}" aria-label="${esc(t('dash.kronikOverlay.close'))}">✕</button></div>
+    <p class="muted small" style="margin:6px 0">${t('dash.kronikOverlay.chapter', { n: roman, title: esc(pending.title) })}</p>
+    <p style="margin:6px 0">${t('dash.kronikOverlay.progress', { done: pending.done, total: pending.total })} · ${t('dash.kronikOverlay.reward', { n: pending.reward })}</p>
+    ${ready ? `<p class="teal-text small">${t('dash.kronikOverlay.claimReady')}</p>` : ''}
+    <button class="btn-gold btn-sm" type="button" data-goto="#/chronicle">${t('dash.kronikOverlay.cta')}</button>
+  </div>`;
+  slot.querySelector('[data-kronik-dismiss]')?.addEventListener('click', () => {
+    dismissedChronicleOverlays.add(pending.chapter);
+    slot.innerHTML = '';
+  });
+}
+
 // ---------- DASHBOARD ----------
 // Render progresif (perbaikan lag dashboard): kerangka dari data ME (hero,
 // level, energi, kelelahan, dompet, latihan) tampil LANGSUNG tanpa menunggu
@@ -2616,6 +2660,7 @@ ROUTES.dashboard = async () => {
   const evDaysLeft = evEndsDay ? Math.max(0, evEndsDay - evDay) : 0;
   const evChangeLabel = !evEndsDay ? '' : evDaysLeft === 0 ? `hari terakhir — berganti besok (hari ${evEndsDay})` : evDaysLeft === 1 ? `berganti besok (hari ${evEndsDay})` : `berganti dalam ${evDaysLeft} hari (hari ${evEndsDay})`;
   $('#page').innerHTML = page('DASHBOARD', `${t('dash.sub.day')} ${ME.world.day} · ${t('dash.sub.pop')}: ${fmt(ME.population)} ${t('dash.sub.citizens')} · <span title="Pemain aktif dalam 5 menit terakhir">🟢 ${fmt(ME.onlineCount ?? 0)} online</span>`, `
+  <div id="kronik-overlay-slot"></div>
   <div id="election-overlay-slot"></div>
   <div class="panel" id="dash-starter">
     <div class="panel-head"><h3>${t('dash.starter.title')}</h3><button class="btn-gold btn-sm" type="button" data-goto="#/book">${t('dash.starter.howto')}</button></div>
@@ -2829,6 +2874,11 @@ ROUTES.dashboard = async () => {
   // Overlay pemilu (v6.0.40): isi slot di atas dashboard bila ada pemilu
   // aktif di negara pemain — pola isi-asinkron yang sama dengan panel lain.
   const fillElection = maybeShowElectionOverlay();
+  // Overlay Kronik (v6.0.40): isi slot di atas dashboard bila masih ada
+  // babak yang belum selesai/diklaim — pola isi-asinkron yang sama dengan
+  // panel lain. Fetch sendiri (tidak bergantung pada kartu #kronik-card)
+  // supaya tetap muncul walau kartu disembunyikan via LEWATI.
+  const fillKronikOverlay = maybeShowChronicleOverlay();
   const fillMissions = api('/api/missions').then((m) => {
     const el = $('#dash-missions');
     if (!el) return;
@@ -3028,7 +3078,7 @@ ROUTES.dashboard = async () => {
         return `<div class="kv"><span class="k">${esc(def?.name || x.building)}</span><span class="v small muted">Berakhir ${fmtDate(x.expires_at)}</span></div>`;
       }).join('') : '<p class="muted">Belum ada bangunan. Konvoi berjalan kosong.</p>');
   }).catch(() => { const el = $('#dash-convoy-body'); if (el) el.innerHTML = '<p class="muted">Gagal memuat konvoi.</p>'; });
-  await Promise.allSettled([fillElection, fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy]);
+  await Promise.allSettled([fillElection, fillKronikOverlay, fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy]);
   // Kartu izin notifikasi push (v5.7.5): muncul otomatis bila pemain belum
   // memutuskan — lihat maybeShowPushCard(). Fire-and-forget.
   maybeShowPushCard().catch(() => {});

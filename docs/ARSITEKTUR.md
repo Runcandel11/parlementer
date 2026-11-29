@@ -2901,3 +2901,38 @@ ada pilihan bahasa Inggris.
   renumber jadi 7.0.6 (merge setelah drawer-redesign 7.0.5). Seksi pg-verify skema 50 (hukum-7)
   memang tidak ada di file itu (celah lama) — seksi baru memakai
   nomor skema ([51]) supaya konsisten dengan [46]–[49].
+## Overlay Kronik di Dashboard (v6.0.40)
+- Perintah pemilik 29 Nov 2026 19:40 WIB: "kronikmu wajib diselesaikan,
+  jadi overlay nya muncul" — prioritas setelah prioritas lain (antre di
+  belakang overlay pemilu, buka-cepat pemilu, produksi-energi, dan misi
+  harian chat).
+- Masalah yang diselesaikan: kartu KRONIKMU di dashboard punya tombol
+  "LEWATI PELATIHAN (TANPA HADIAH)" yang menyembunyikan kartu SELAMANYA
+  (localStorage `parlementer_kronik_hide`) — pemain bisa menyembunyikan
+  Kronik lalu tidak pernah melihatnya lagi (pola "clueless" v5.7.1).
+- Keputusan desain ("wajib"): overlay adalah pengingat WAJIB, bukan kartu
+  yang bisa disembunyikan permanen. Overlay TIDAK membaca
+  `parlementer_kronik_hide` sama sekali — pemain yang pernah menekan
+  LEWATI tetap melihat overlay selama masih ada babak yang belum selesai
+  atau hadiahnya belum diklaim. Tombol LEWATI di kartu tidak diubah
+  (tetap hanya menyembunyikan kartu).
+- Tampil: kartu di atas dashboard (`#kronik-overlay-slot`, sebelum
+  `#dash-starter`) bila ada babak dengan `done < total` ATAU sudah selesai
+  tapi `claimed === false`. Isi: babak aktif pertama (judul + "Babak {ROMAN}"),
+  progres `{done}/{total} tugas`, hadiah `+{reward} emas` (plus baris
+  "Babak selesai — klaim hadiahmu!" bila done penuh tapi belum diklaim),
+  CTA "Lanjutkan Kronik" → `#/chronicle`.
+- Tutup (X): hanya sesi ini — `dismissedChronicleOverlays` adalah `Set`
+  di memori (bukan localStorage), pola yang sama dengan overlay pemilu.
+  Reload/login berikutnya overlay muncul lagi selama kondisinya masih aktif.
+- Data: `GET /api/chronicle` yang sudah ada, diambil SENDIRI oleh
+  `maybeShowChronicleOverlay()` — bukan memakai fetch kartu
+  `#kronik-card`, karena saat kartu disembunyikan fetch kroniknya dilewati
+  (`kronikHidden ? Promise.resolve() : api(...)`). Tidak ada endpoint baru.
+  Gagal fetch = slot tetap kosong (tanpa overlay palsu). Tidak pernah
+  memblokir login/dashboard. Murni tampilan + navigasi: aturan, tugas,
+  hadiah, dan tombol LEWATI tidak diubah.
+- i18n: kunci `dash.kronikOverlay.*` (id + en, 7 kunci) — judul, babak,
+  progres, hadiah, klaim-siap, CTA, tutup.
+- Panduan: harian-14 (Overlay Kronik: wajib diselesaikan). Total 235 → 236.
+- Tes: `test/kronik-overlay-dom.js` (port 3513), e2e [76].
