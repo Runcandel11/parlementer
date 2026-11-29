@@ -1580,7 +1580,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 41;
+const SCHEMA_VERSION = 42;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2370,7 +2370,7 @@ async function migrateV571Columns(t) {
   await addCol('citizens', 'total_goods_usd', 'REAL NOT NULL DEFAULT 0');
 }
 
-// Notifikasi push (v5.7.5, skema 33): tabel push_subscriptions sudah dibuat
+// Notifikasi push (v6.0.20, skema 41 → 42): tabel push_subscriptions sudah dibuat
 // oleh schema() (CREATE TABLE IF NOT EXISTS jalan juga untuk DB lama);
 // migrasi ini hanya menambah kolom cooldown + indeksnya.
 async function migrateV579PushColumns(t) {

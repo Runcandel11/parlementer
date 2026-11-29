@@ -1846,3 +1846,92 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   30 dtk preview, helper `__tick`), `URL.createObjectURL` di-stub, dan
   store diuji lewat jalur fallback memori (jalur yang sama dengan
   browser yang memblokir IndexedDB).
+## 11. Notifikasi push (v6.0.20, 29 Nov 2026)
+
+Web Push standar (VAPID + service worker). Satu-satunya trigger otomatis
+saat ini: pengingat pemain offline ≥ 3 jam. Trigger lain (perang, pemilu,
+balasan CS, barang terjual) BELUM dibangun — modul kirimnya
+(`sendPushToCitizen` di `src/api-push.js`) sudah siap dipakai ulang.
+
+### Alur izin (aturan tampil, perintah pemilik 28 Nov 2026 21:16 WIB)
+
+- Kartu izin muncul OTOMATIS di dashboard saat pemain pertama kali buka
+  game setelah fitur live — untuk SEMUA pemain, baru maupun lama (sistem
+  baru, jadi semua orang ditawari sekali). Kriteria tampil: belum
+  langganan push + izin browser belum denied + snooze < 3× + snooze
+  terakhir > 24 jam lalu. State snooze disimpan di localStorage
+  (`parlementer_push_snooze`: {count, lastAt}).
+- Prompt ASLI browser (`Notification.requestPermission()` + `PushManager.
+  subscribe`) HANYA dipanggil saat pemain mengetuk "AKTIFKAN
+  NOTIFIKASI" — aturan browser: prompt asli butuh gestur user dan tidak
+  boleh muncul otomatis saat load. Yang muncul otomatis adalah kartu
+  game; prompt browser menyusul setelah ketukan. Ini sengaja, bukan
+  kekurangan kartu.
+- "NANTI SAJA": tutup kartu, tampil lagi di login berikutnya setelah
+  1 hari. Setelah 3× NANTI, berhenti menampilkan otomatis (hanya via
+  Pengaturan).
+- Bila pemain MENOLAK di prompt browser (denied): kartu tidak pernah
+  tampil otomatis lagi — keputusan itu dihormati. Pengaturan menampilkan
+  status + cara mengaktifkan manual (ikon gembok di address bar → izin
+  situs). Browser yang menolak lewat pengaturan situs tidak bisa
+  diminta ulang dari halaman web.
+- Toggle di Pengaturan ("🔔 NOTIFIKASI PUSH") tetap ada: mengaktifkan =
+  subscribe; mematikan = unsubscribe (langganan dihapus dari DB).
+  Bila VAPID belum dikonfigurasi, panel menampilkan catatan dan toggle
+  disembunyikan — fitur nonaktif dengan rapi, tanpa crash.
+
+### Service worker (`public/sw.js`)
+
+- HANYA menangani `push` (tampilkan notifikasi) dan `notificationclick`
+  (buka/fokuskan game ke `/#/dashboard`). TIDAK ada `fetch` handler,
+  TIDAK ada caching: game adalah SPA hash-routing — service worker yang
+  men-cache halaman/API bisa merusak load game. Scope root, didaftarkan
+  dari `app.js` hanya bila browser mendukung (`serviceWorker` +
+  `PushManager` + `Notification`) dan konteks aman (HTTPS / localhost).
+
+### Server (`src/api-push.js`, `src/db.js`, `src/app.js`, `server.js`)
+
+- Env: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`
+  (default `mailto:admin@parlementer.my.id`). Kunci privat ASLI TIDAK
+  BOLEH masuk repo/kode — hanya dari env saat deploy (generate dengan
+  `npx web-push generate-vapid-keys`). Bila env tidak diset, fitur
+  nonaktif: `GET /api/push/status` → `configured: false`, subscribe →
+  503, pengirim no-op, UI menyembunyikan toggle. Kunci VAPID tidak
+  valid juga diperlakukan sebagai "belum dikonfigurasi" (dicatat log).
+- Tabel `push_subscriptions` (skema 42): `id`, `citizen_id` (FK),
+  `endpoint TEXT UNIQUE`, `p256dh`, `auth`, `created_at`, `updated_at`.
+  Satu baris per endpoint; satu pemain boleh punya beberapa endpoint
+  (HP + laptop). Satu endpoint = satu pemilik: bila browser yang sama
+  dipakai dua akun dan akun kedua subscribe, langganan PINDAH ke akun
+  terakhir (upsert `ON CONFLICT(endpoint)`). Migrasi idempotent `migrateV579PushColumns`.
+- Endpoint: `GET /api/push/status` (auth; `{configured, subscribed,
+  vapidPublicKey}`), `POST /api/push/subscribe` (auth; rate limit 10/jam
+  per pemain; validasi endpoint https + kunci base64url; upsert per
+  endpoint), `POST /api/push/unsubscribe` (auth; satu endpoint atau
+  semua; selalu 200 bila login — mematikan tidak boleh gagal).
+- Pelacakan aktivitas: `citizens.last_seen_at` SUDAH ada dan SUDAH
+  di-update (throttled > 60 detik) di `GET /api/me` — tidak ada kolom
+  baru untuk itu. Kolom baru: `citizens.last_offline_notif_at`
+  (BIGINT, epoch ms terakhir pengingat offline terkirim).
+- Pengirim `maybeSendOfflineReminders(now)`: kirim bila `last_seen_at`
+  ≥ 3 jam lalu DAN ≤ 7 hari lalu DAN `last_offline_notif_at` > 24 jam
+  lalu DAN tidak di-ban DAN punya langganan. MAKS 1 notifikasi offline
+  per pemain per hari. Langganan yang dijawab 404/410 oleh push service
+  dihapus dari DB. Batas 7 hari: pemain yang diam > 7 hari dianggap
+  sudah pergi — mengirimi mereka push tiap hari adalah spam, bukan
+  pengingat (keputusan desain; bisa diubah pemilik).
+- Scheduler: `setInterval` 15 menit di `server.js` (proses Node VPS).
+  Vercel serverless TIDAK bisa diandalkan untuk tick berkala — tick
+  hanya jalan di proses server utama yang persisten.
+- Isi notifikasi offline (Bahasa Indonesia): judul "Parlementer
+  memanggilmu, Bos!", isi "Kamu sudah 3 jam tidak main — kotamu
+  menunggumu. Buka game dan lanjutkan perjuanganmu!", klik → `/#/dashboard`.
+- Dependensi: paket `web-push` 4.0.0 (ESM, named imports saja —
+  `import { setVapidDetails, sendNotification, generateVAPIDKeys }`).
+- Tes: `test/push-notif-dom.js` (port 3477; VAPID + kunci ECDH P-256
+  asli di-generate di dalam tes; server penangkap push lokal; mock
+  Notification/PushManager/serviceWorker di jsdom; kartu auto-show /
+  NANTI 1 hari / NANTI 3× / denied / unsupported / toggle; pengirim
+  offline + cooldown + 410), e2e [56] (jalur tanpa VAPID: 401/503 +
+  `/sw.js` 200 tanpa fetch), pg-verify [42] (tabel + kolom + UNIQUE +
+  idempotensi migrasi).
