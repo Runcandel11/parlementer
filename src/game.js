@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.22';
+export const VERSION = '6.0.24';
 
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
@@ -779,9 +779,51 @@ export const COMPANY_TYPES = [
   { type: 'light', name: 'Industri Ringan', cost: 250, desc: 'Memproduksi barang konsumsi setiap hari.' },
   { type: 'heavy', name: 'Industri Berat', cost: 500, desc: 'Memproduksi kapal, drone, dan alat berat.' },
 ];
+// Produk yang bisa dipilih Pabrik (factory): Bahan Bangunan (default,
+// perilaku lama) atau Senjata. Disimpan di companies.resource (yang
+// selama ini kosong untuk factory); companyProduct mengembalikan
+// co.resource || 'Bahan Bangunan'. Senjata sebelumnya tidak diproduksi
+// perusahaan mana pun (hanya paket awal + hadiah admin + pasar).
+export const FACTORY_PRODUCTS = ['Bahan Bangunan', 'Senjata'];
+// --- Tingkat perusahaan (v6.0.24, perintah pemilik 29 Nov 2026) ---
+// Perusahaan tingkat L (1–5) menghasilkan barang tingkat L; tingkat 1 =
+// perilaku lama persis. Biaya naik ke tingkat L = biaya pendirian × L
+// (L2 = 2×, L3 = 3×, L4 = 4×, L5 = 5×). Jumlah produksi harian TIDAK
+// berubah — hanya tingkat barangnya (lihat docs/ARSITEKTUR.md).
+export const COMPANY_MAX_LEVEL = 5;
+export function companyLevelOf(co) { return Math.max(1, Math.min(COMPANY_MAX_LEVEL, Number(co?.level) || 1)); }
+export function companyUpgradeCost(type, level) {
+  const def = COMPANY_TYPES.find((x) => x.type === type);
+  if (!def) return null;
+  return def.cost * Math.max(1, Math.min(COMPANY_MAX_LEVEL, Number(level) || 1));
+}
+export function tieredName(name, tier) { return tier > 1 ? `${name} T${tier}` : name; }
+// Harga acuan bertingkat: ref × tingkat (linear, selaras dengan
+// foodEnergy tier×10 dan pengali damage perang +15%/tingkat).
+export function tieredRef(ref, tier) {
+  return Math.round(Number(ref || 0) * Math.max(1, Math.min(5, Number(tier) || 1)) * 100) / 100;
+}
 export const RESOURCE_PRODUCTS = ['Gandum Mentah', 'Besi Mentah', 'Minyak Mentah', 'Kapas Mentah', 'Kayu', 'Batu Bara', 'Tembaga Mentah'];
-// Produksi harian per perusahaan (unit), sebelum bonus wilayah.
+// Produksi harian per perusahaan (unit) pada TINGKAT 1, sebelum bonus
+// wilayah. v6.0.24 (aturan pemilik 29 Nov 2026 09:57 WIB):
+//   (1) INPUT NAIK × TINGKAT: resep per unit = dasar × tingkat — Pabrik
+//       2/4/6/8/10 Besi Mentah per unit; Ringan 1/2/3/4/5 Gandum Mentah;
+//       Berat (1+1)/(2+2)/(3+3)/(4+4)/(5+5) Besi+Minyak per Drone.
+//   (2) HASIL MENTAH TURUN ÷ TINGKAT: Tambang menghasilkan
+//       20/10/7/5/4 unit per hari (T1–T5) — makin langka, makin sedikit,
+//       tapi tiap unit makin berharga (ref × tingkat) sehingga total nilai
+//       ekonomi per hari tetap ≈ 20 unit-ref.
+//   Barang jadi (Pabrik/Ringan/Berat) JUMLAH hariannya tetap — yang naik
+//   hanya biaya bahannya; efeknya tetap lebih kuat di tingkat tinggi.
 export const DAILY_PRODUCTION = { resource: 20, factory: 10, light: 8, heavy: 3 };
+// Hasil harian perusahaan SETINGKAT (satu sumber kebenaran untuk tick +
+// bonus shift): bahan mentah 20÷tingkat (dibulatkan, min 1); barang jadi
+// tetap seperti DAILY_PRODUCTION.
+export function companyDailyOutput(type, level = 1) {
+  const lv = companyLevelOf({ level });
+  if (type === 'resource') return Math.max(1, Math.round((DAILY_PRODUCTION.resource || 0) / lv));
+  return DAILY_PRODUCTION[type] || 0;
+}
 // Bonus shift karyawan (v2.4.0): tiap shift penuh menambah ~1/10 produksi
 // harian ke inventaris pemilik — dihitung dalam persepuluh unit (kolom
 // companies.bonus_credit) supaya produk bernilai tinggi (Drone, 3/hari)
@@ -789,15 +831,15 @@ export const DAILY_PRODUCTION = { resource: 20, factory: 10, light: 8, heavy: 3 
 // Angka per shift penuh (unit): resource 2, factory 1, light 0,8, heavy 0,3.
 export const SHIFT_BONUS_DIVISOR = 10;
 export function companyProduct(co) {
-  if (co.type === 'factory') return 'Bahan Bangunan';
+  if (co.type === 'factory') return co.resource || 'Bahan Bangunan';
   if (co.type === 'light') return 'Makanan';
   if (co.type === 'heavy') return 'Drone';
   return co.resource || '';
 }
 export function shiftBonusText(co) {
-  const per = (DAILY_PRODUCTION[co.type] || 0) / SHIFT_BONUS_DIVISOR;
+  const per = companyDailyOutput(co.type, companyLevelOf(co)) / SHIFT_BONUS_DIVISOR;
   const s = Number.isInteger(per) ? String(per) : per.toFixed(1).replace('.', ',');
-  return `${s}× ${companyProduct(co)} per shift penuh`;
+  return `${s}× ${tieredName(companyProduct(co), companyLevelOf(co))} per shift penuh`;
 }
 
 // --- Toko (harga rupiah, top-up manual via WhatsApp) ---
@@ -904,6 +946,9 @@ export const FACTORY_INPUT = { commodity: 'Besi Mentah', perUnit: 2 };
 //   light (Industri Ringan): 1× Gandum Mentah per 1× Makanan.
 //   heavy (Industri Berat): 1× Besi Mentah + 1× Minyak Mentah per 1× Drone.
 // FACTORY_INPUT di atas dipertahankan sebagai alias lama (dipakai tes lama).
+// v6.0.24: angka di atas adalah TINGKAT 1 — resep per unit = dasar ×
+// tingkat perusahaan (productionInputsForLevel), dan hasil mentah harian
+// = 20 ÷ tingkat (companyDailyOutput). Lihat DAILY_PRODUCTION.
 export const PRODUCTION_INPUT = {
   resource: [],
   factory: [{ commodity: 'Besi Mentah', perUnit: 2 }],
@@ -911,10 +956,19 @@ export const PRODUCTION_INPUT = {
   heavy: [{ commodity: 'Besi Mentah', perUnit: 1 }, { commodity: 'Minyak Mentah', perUnit: 1 }],
 };
 export function productionInputsFor(type) { return PRODUCTION_INPUT[type] || []; }
-export function productionInputText(type) {
-  const inputs = productionInputsFor(type);
+// Input produksi SETINGKAT perusahaan (v6.0.24): komoditas sama, tingkat
+// = tingkat perusahaan, JUMLAH per unit = dasar × tingkat (aturan pemilik
+// 29 Nov 2026 09:57 WIB). Dipakai tick + bonus shift + bagi hasil supaya
+// ketiganya tidak pernah berbeda.
+export function productionInputsForLevel(type, level) {
+  const lv = companyLevelOf({ level });
+  return (PRODUCTION_INPUT[type] || []).map((i) => ({ ...i, tier: lv, perUnit: i.perUnit * lv }));
+}
+export function productionInputText(type, level = 1) {
+  const inputs = productionInputsForLevel(type, level);
   if (!inputs.length) return 'Tanpa bahan baku — menambang langsung dari wilayah.';
-  return 'Butuh: ' + inputs.map((i) => `${i.perUnit}× ${i.commodity}`).join(' + ') + ' per unit.';
+  const lv = companyLevelOf({ level });
+  return 'Butuh: ' + inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, lv)}`).join(' + ') + ' per unit.';
 }
 
 // --- Militer (Tahap 6) ---

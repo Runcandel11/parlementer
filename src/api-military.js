@@ -7,7 +7,7 @@ import { authRequired, citizenRequired, fmtRp } from './util.js';
 import { militaryPowerOf, militaryUnitsOf } from './api-civic.js';
 import {
   MILITARY_UNITS, unitCapFor, militaryPowerFor, unitDamageMult,
-  unitUpkeepFor, unitCountFor,
+  unitUpkeepFor, unitCountFor, tieredName,
 } from './game.js';
 
 export function registerMilitary(app) {
@@ -44,6 +44,8 @@ export function registerMilitary(app) {
   // Rekrut unit: bayar komoditas (dari inventaris, tier 1) + USD, atomik.
   // Batas pasukan 50 + 10×level (unitCapFor) — tanpa batas, pengali perang
   // bisa pecah. Jumlah 1–50 per perekrutan.
+  // v6.0.24: tingkat barang boleh dipilih (body: tier 1–5); bila tidak
+  // disebutkan, pakai tingkat TERENDAH yang stoknya cukup (dulu: T1).
   app.post('/api/military/recruit', authRequired, citizenRequired, r(async (req, res) => {
     const { type, qty } = req.body || {};
     const def = MILITARY_UNITS[type];
@@ -60,16 +62,28 @@ export function registerMilitary(app) {
       const needCom = def.commodityQty * q;
       const com = await t.one('SELECT id FROM commodities WHERE name = ?', [def.commodity]);
       if (!com) throw Object.assign(new Error('Komoditas unit tidak tersedia.'), { status: 500 });
-      const stock = await t.one(forUpdate('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = 1'), [locked.id, com.id]);
-      if (!stock || stock.qty < needCom) throw Object.assign(new Error(`Butuh ${needCom}× ${def.commodity} di inventaris (punya ${stock?.qty || 0}).`), { status: 400 });
+      const wantTier = req.body?.tier;
+      let tier = 1;
+      let stock = null;
+      if (wantTier !== undefined && wantTier !== null && wantTier !== '') {
+        tier = Number(wantTier);
+        if (!Number.isInteger(tier) || tier < 1 || tier > 5) throw Object.assign(new Error('Tingkat barang 1–5.'), { status: 400 });
+        stock = await t.one(forUpdate('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?'), [locked.id, com.id, tier]);
+        if (!stock || stock.qty < needCom) throw Object.assign(new Error(`Butuh ${needCom}× ${tieredName(def.commodity, tier)} di inventaris (punya ${stock?.qty || 0}).`), { status: 400 });
+      } else {
+        const rows = await t.sql('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND qty > 0 ORDER BY tier ASC', [locked.id, com.id]);
+        stock = rows.find((r) => r.qty >= needCom);
+        if (!stock) throw Object.assign(new Error(`Butuh ${needCom}× ${def.commodity} di inventaris.`), { status: 400 });
+        tier = Number(stock.tier) || 1;
+      }
       const took = await t.run('UPDATE inventory SET qty = qty - ? WHERE id = ? AND qty >= ?', [needCom, stock.id, needCom]);
-      if (!took.changes) throw Object.assign(new Error(`Butuh ${needCom}× ${def.commodity} di inventaris.`), { status: 400 });
+      if (!took.changes) throw Object.assign(new Error(`Butuh ${needCom}× ${tieredName(def.commodity, tier)} di inventaris.`), { status: 400 });
       const paid = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [costUsd, locked.id, costUsd]);
       if (!paid.changes) throw Object.assign(new Error(`Butuh ${fmtRp(costUsd)} untuk merekrut ${q}× ${def.name}.`), { status: 400 });
       await t.run(
         'INSERT INTO military_units (citizen_id, unit_type, qty, created_at) VALUES (?,?,?,?) ON CONFLICT (citizen_id, unit_type) DO UPDATE SET qty = military_units.qty + excluded.qty',
         [locked.id, type, q, Date.now()]);
-      return { costUsd, commodity: def.commodity, commodityQty: needCom };
+      return { costUsd, commodity: def.commodity, commodityQty: needCom, tier };
     });
     const units = await militaryUnitsOf(req.citizen.id);
     const power = militaryPowerFor(units);

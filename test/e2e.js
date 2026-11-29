@@ -5049,7 +5049,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.22', r.data.version === '6.0.22', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.24', r.data.version === '6.0.24', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5529,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.22', r.version === '6.0.22', `version=${r.version}`);
+  check('Versi dunia 6.0.24', r.version === '6.0.24', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -5941,6 +5941,120 @@ async function main() {
     dbP.close();
     check('Audit ad_rewards PC1: 5× premium-video + 3× premium-banner', nV === 5 && nB === 3, `video=${nV} banner=${nB}`);
   }
+
+  console.log('\n[58] v6.0.24 — Tingkat Perusahaan & Barang Bertingkat: resep naik × tingkat, hasil mentah turun ÷ tingkat');
+  const MT = new Client(); const WT = new Client(); const WT2 = new Client();
+  for (const c of [MT, WT, WT2]) c.extraHeaders = { 'X-Forwarded-For': '203.0.113.58' };
+  r = await MT.post('/api/auth/register', { email: 'tiers58o@test.local', password: 'rahasia123', username: 'tiers58_owner' });
+  check('Daftar tiers58_owner berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await WT.post('/api/auth/register', { email: 'tiers58w@test.local', password: 'rahasia123', username: 'tiers58_worker' });
+  check('Daftar tiers58_worker berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await WT2.post('/api/auth/register', { email: 'tiers58w2@test.local', password: 'rahasia123', username: 'tiers58_worker2' });
+  check('Daftar tiers58_worker2 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const db58 = new DatabaseSync(DB_PATH);
+  const meMT = (await MT.get('/api/me')).data;
+  const meWT = (await WT.get('/api/me')).data;
+  const meWT2 = (await WT2.get('/api/me')).data;
+  const mtId = meMT.citizen.id;
+  const mtRegion = meMT.citizen.region_id;
+  db58.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id IN (?,?,?)').run(mtRegion, mtRegion, meWT.citizen.id, meWT2.citizen.id, mtId);
+  db58.prepare('UPDATE citizens SET gold = 5000, usd = 10000 WHERE id = ?').run(mtId);
+  const com58 = (name) => db58.prepare('SELECT id, ref_usd FROM commodities WHERE name = ?').get(name);
+  const besi58 = com58('Besi Mentah'); const gandum58 = com58('Gandum Mentah');
+  const give58 = (cid, tier, qty) => db58.prepare(
+    'INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = inventory.qty + excluded.qty'
+  ).run(mtId, cid, tier, qty);
+  give58(besi58.id, 3, 100);
+  give58(gandum58.id, 2, 100);
+  const inv58 = (cid, tier) => db58.prepare('SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?').get(mtId, cid, tier)?.qty || 0;
+  const stock58 = (coId, cid, tier) => db58.prepare('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?').get(coId, cid, tier)?.qty || 0;
+  const jobId58 = (coId) => db58.prepare('SELECT id FROM jobs WHERE company_id = ? ORDER BY id LIMIT 1').get(coId)?.id;
+  // (a) Pabrik Senjata → T3; biaya upgrade = pendirian × tingkat tujuan.
+  r = await MT.post('/api/companies', { type: 'factory', name: 'Pabrik 58', resource: 'Senjata' });
+  check('Pabrik 58 (Senjata) didirikan (100 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
+  const pabrik58Id = r.data.companyId;
+  r = await MT.post(`/api/companies/${pabrik58Id}/upgrade`, {});
+  check('Pabrik 58 → T2 (200 emas)', r.status === 200 && r.data.level === 2, `level=${r.data.level}`);
+  r = await MT.post(`/api/companies/${pabrik58Id}/upgrade`, {});
+  check('Pabrik 58 → T3 (300 emas), produk Senjata T3', r.status === 200 && r.data.level === 3 && r.data.product_label === 'Senjata T3', `level=${r.data.level} label=${r.data.product_label}`);
+  let co58 = (await MT.get('/api/companies')).data.companies.find((x) => x.id === pabrik58Id);
+  check('Pabrik 58 T3: input_text 6× Besi Mentah T3 per unit', co58?.input_text === 'Butuh: 6× Besi Mentah T3 per unit.', co58?.input_text);
+  // (b) Industri Ringan → T2; Industri Berat → T2 (teks resep saja).
+  r = await MT.post('/api/companies', { type: 'light', name: 'Dapur 58' });
+  check('Dapur 58 didirikan (250 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status}`);
+  const dapur58Id = r.data.companyId;
+  r = await MT.post(`/api/companies/${dapur58Id}/upgrade`, {});
+  check('Dapur 58 → T2 (500 emas)', r.status === 200 && r.data.level === 2, `level=${r.data.level}`);
+  r = await MT.post('/api/companies', { type: 'heavy', name: 'Berat 58' });
+  check('Industri Berat 58 didirikan (500 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status}`);
+  const berat58Id = r.data.companyId;
+  r = await MT.post(`/api/companies/${berat58Id}/upgrade`, {});
+  check('Industri Berat 58 → T2 (1000 emas)', r.status === 200 && r.data.level === 2, `level=${r.data.level}`);
+  co58 = (await MT.get('/api/companies')).data.companies;
+  check('Dapur 58 T2: input_text 2× Gandum Mentah T2 per unit', co58.find((x) => x.id === dapur58Id)?.input_text === 'Butuh: 2× Gandum Mentah T2 per unit.', co58.find((x) => x.id === dapur58Id)?.input_text);
+  check('Berat 58 T2: input_text 2× Besi T2 + 2× Minyak T2 per unit', co58.find((x) => x.id === berat58Id)?.input_text === 'Butuh: 2× Besi Mentah T2 + 2× Minyak Mentah T2 per unit.', co58.find((x) => x.id === berat58Id)?.input_text);
+  // (c) Tambang: T1 vs T5 — hasil mentah turun ÷ tingkat; teks bonus ikut.
+  r = await MT.post('/api/companies', { type: 'resource', name: 'Tambang 58', resource: 'Besi Mentah' });
+  check('Tambang 58 didirikan (100 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status}`);
+  const tambang58Id = r.data.companyId;
+  r = await MT.post('/api/companies', { type: 'resource', name: 'Tambang Kapas 58', resource: 'Kapas Mentah' });
+  check('Tambang Kapas 58 didirikan (100 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status}`);
+  const kapas58Id = r.data.companyId;
+  for (let lv = 2; lv <= 5; lv++) {
+    r = await MT.post(`/api/companies/${kapas58Id}/upgrade`, {});
+    check(`Tambang Kapas 58 → T${lv} (${100 * lv} emas)`, r.status === 200 && r.data.level === lv, `level=${r.data.level}`);
+  }
+  co58 = (await MT.get('/api/companies')).data.companies;
+  check('Tambang Kapas 58 T5: bonus_text 0,4× Kapas Mentah T5 per shift', co58.find((x) => x.id === kapas58Id)?.bonus_text === '0,4× Kapas Mentah T5 per shift penuh', co58.find((x) => x.id === kapas58Id)?.bonus_text);
+  // (d) Stok + bonus shift Pabrik T3: 1 unit Senjata T3 memakai 6× Besi T3.
+  r = await MT.post(`/api/companies/${pabrik58Id}/stock`, { commodity: 'Besi Mentah', tier: 3, qty: 30 });
+  check('Stok Pabrik 58: 30× Besi Mentah T3', r.status === 200 && r.data.stock?.some((s) => s.tier === 3 && s.qty === 30), `status=${r.status}`);
+  r = await WT.post('/api/jobs/apply', { job_id: jobId58(pabrik58Id) });
+  check('WT melamar ke Pabrik 58', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await WT.post('/api/jobs/shift');
+  check('Shift WT di Pabrik T3: bonus 1× Senjata T3', r.status === 200 && r.data.companyBonus?.qty === 1 && r.data.companyBonus?.product === 'Senjata T3', JSON.stringify(r.data.companyBonus));
+  check('Bonus T3 memakai 6× Besi T3 dari stok (30 → 24)', stock58(pabrik58Id, besi58.id, 3) === 24, `stok=${stock58(pabrik58Id, besi58.id, 3)}`);
+  // (e) Bagi hasil Dapur T2: pekerja dibayar Makanan T2 (ref ×2), 2× Gandum T2 per unit.
+  r = await MT.post(`/api/companies/${dapur58Id}/stock`, { commodity: 'Gandum Mentah', tier: 2, qty: 20 });
+  check('Stok Dapur 58: 20× Gandum Mentah T2', r.status === 200 && r.data.stock?.some((s) => s.tier === 2 && s.qty === 20), `status=${r.status}`);
+  r = await MT.post(`/api/companies/${dapur58Id}/job`, { title: 'Bagi Hasil Dapur 58', salary: 100, salary_type: 'share', seats: 4 });
+  check('Buka lowongan bagi hasil Dapur 58', r.status === 200 && !!r.data.jobId, `status=${r.status}`);
+  const jobShare58 = r.data.jobId;
+  r = await WT2.post('/api/jobs/apply', { job_id: jobShare58 });
+  check('WT2 melamar lowongan bagi hasil Dapur 58', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const makananRef58 = com58('Makanan').ref_usd * 2;
+  const expShare58 = Math.floor(100 * 0.9 / makananRef58);
+  const expCost58 = Math.round(expShare58 * makananRef58 * 100) / 100;
+  const usdBefore58 = (await MT.get('/api/me')).data.citizen.usd;
+  r = await WT2.post('/api/jobs/shift');
+  check('WT2 shift bagi hasil Dapur T2: 200', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  check('Bagi hasil T2: pekerja dapat Makanan T2 (ref ×2)', r.data.goodsQty === expShare58 && r.data.goodsName === 'Makanan T2', `goods=${r.data.goodsQty}×${r.data.goodsName} (ekspektasi ${expShare58})`);
+  check('Bagi hasil T2: 2× Gandum T2 per unit dari stok', stock58(dapur58Id, gandum58.id, 2) === 20 - expShare58 * 2, `stok=${stock58(dapur58Id, gandum58.id, 2)}`);
+  const usdAfter58 = (await MT.get('/api/me')).data.citizen.usd;
+  check('Bagi hasil T2: pemilik membayar nilai barang (ref ×2)', Math.abs(usdAfter58 - (usdBefore58 - expCost58)) < 0.01, `pemilik ${usdBefore58} -> ${usdAfter58} (biaya ${expCost58})`);
+  // (f) Tick: Pabrik T3 (stok 24 → 4 unit), Tambang T1 +20, Tambang T5 +4, Dapur T2 (stok sisa → 6 unit).
+  // CATATAN: day dibaca LANGSUNG dari DB, bukan /api/world — endpoint itu
+  // punya cache 30 detik dan seksi lain memanipulasi day via setDayO,
+  // sehingga /api/world bisa menyajikan angka basi (pernah 3 → 2).
+  const dayBefore58 = db58.prepare('SELECT day FROM world WHERE id = 1').get().day;
+  const besiT1Before58 = inv58(besi58.id, 1);
+  const dapurStockBefore58 = stock58(dapur58Id, gandum58.id, 2);
+  db58.prepare('UPDATE world SET last_tick_date = ? WHERE id = 1').run(new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+  let day58 = dayBefore58;
+  for (let i = 0; i < 35 && day58 === dayBefore58; i++) {
+    await sleep(2000);
+    await MT.get('/api/me'); // picu maybeTick (tanpa cache /api/world)
+    day58 = db58.prepare('SELECT day FROM world WHERE id = 1').get().day;
+  }
+  check('Tick [58] berjalan: hari dunia maju 1', day58 === dayBefore58 + 1, `day ${dayBefore58} → ${day58}`);
+  const senjata58 = com58('Senjata');
+  const kapas58 = com58('Kapas Mentah');
+  check('Tick: Pabrik T3 total 5× Senjata T3 (1 bonus + 4 produksi)', inv58(senjata58.id, 3) === 5, `Senjata T3=${inv58(senjata58.id, 3)}`);
+  check('Tick: Tambang T1 +20× Besi Mentah T1', inv58(besi58.id, 1) === besiT1Before58 + 20, `Besi T1 ${besiT1Before58} → ${inv58(besi58.id, 1)}`);
+  check('Tick: Tambang Kapas T5 → 4× Kapas Mentah T5 (20÷5)', inv58(kapas58.id, 5) === 4, `Kapas T5=${inv58(kapas58.id, 5)}`);
+  check('Tick: Dapur T2 → 6× Makanan T2 dari stok sisa (12÷2)', inv58(com58('Makanan').id, 2) === 6, `Makanan T2=${inv58(com58('Makanan').id, 2)}`);
+  check('Tick: stok Gandum T2 Dapur habis', stock58(dapur58Id, gandum58.id, 2) === 0, `stok=${stock58(dapur58Id, gandum58.id, 2)} (sebelum tick ${dapurStockBefore58})`);
+  db58.close();
 
   dbS6.close();
 

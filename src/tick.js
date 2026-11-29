@@ -4,7 +4,7 @@
 import { sql, one, run, getParliamentOpensAt, recomputeAllRegionEducation } from './db.js';
 import { declareCountryWar, parliamentPetitionNeeded, notifyCountry } from './api-civic.js';
 import { fmtRp } from './util.js';
-import { DAILY_PRODUCTION, PRODUCTION_INPUT, MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER } from './game.js';
+import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForLevel } from './game.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
 
@@ -170,34 +170,41 @@ export async function runDailyTick() {
     .map((r) => r.citizen_id));
   const companies = await sql('SELECT * FROM companies');
   for (const co of companies) {
-    const baseAmount = DAILY_PRODUCTION[co.type] || 0;
+    // v6.0.24: hasil harian SETINGKAT — bahan mentah 20÷tingkat, barang
+    // jadi tetap (companyDailyOutput).
+    const level = companyLevelOf(co);
+    const baseAmount = companyDailyOutput(co.type, level);
     // Bonus konvoi (Tahap 3, BUG-7): Gudang Industri aktif -> produksi +10%.
     const amount = industryOwners.has(co.owner_id) ? productionWithBonus(baseAmount) : baseAmount;
+    // v6.0.24 — produksi BERTINGKAT: perusahaan tingkat L menghasilkan
+    // barang tingkat L (tingkat 1 = perilaku lama persis).
     let commodity = co.resource || '';
-    if (co.type === 'factory') commodity = 'Bahan Bangunan';
+    if (co.type === 'factory') commodity = companyProduct(co);
     if (co.type === 'light') commodity = 'Makanan';
     if (co.type === 'heavy') commodity = 'Drone';
     if (!commodity || amount <= 0) continue;
     // Tahap 6 — rantai produksi penuh: SEMUA jenis perusahaan butuh bahan
-    // baku (PRODUCTION_INPUT di game.js — satu sumber kebenaran dengan
+    // baku (productionInputsForLevel di game.js — satu sumber kebenaran dengan
     // bonus shift). Bila bahan kurang, produksi hanya sebanyak bahannya
     // cukup (bisa 0 + notifikasi).
     // (v4.6.0, saran LIO): bahan diambil dari STOK PERUSAHAAN
     // (company_stock — diisi pemilik lewat halaman Industri), BUKAN LAGI
     // diam-diam dari inventaris pemilik.
+    // v6.0.24: stok yang dipakai HARUS setingkat perusahaan — tanpa
+    // fallback (Besi T1 murah tidak boleh jadi barang T5).
     let produce = amount;
-    const inputs = PRODUCTION_INPUT[co.type] || [];
+    const inputs = productionInputsForLevel(co.type, level);
     const usedInputs = [];
     for (const input of inputs) {
       const inputRow = await one('SELECT id FROM commodities WHERE name = ?', [input.commodity]);
-      const stock = inputRow ? await one('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ?', [co.id, inputRow.id]) : null;
+      const stock = inputRow ? await one('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?', [co.id, inputRow.id, level]) : null;
       const have = stock?.qty || 0;
       produce = Math.min(produce, Math.floor(have / input.perUnit));
       usedInputs.push({ input, stock, have });
     }
     if (inputs.length && produce <= 0) {
       await notify(co.owner_id, 'EKONOMI', `${co.name} kekurangan bahan`,
-        `${co.name} tidak berproduksi hari ini: stok bahan habis (butuh ${inputs.map((i) => `${amount * i.perUnit}× ${i.commodity}`).join(' + ')}; stok sekarang ${inputs.map((i, idx) => `${usedInputs[idx].have}× ${i.commodity}`).join(', ')}). Isi stok dari halaman Industri → PERUSAHAANKU → ISI BAHAN.`);
+        `${co.name} tidak berproduksi hari ini: stok bahan habis (butuh ${inputs.map((i) => `${amount * i.perUnit}× ${tieredName(i.commodity, level)}`).join(' + ')}; stok sekarang ${inputs.map((i, idx) => `${usedInputs[idx].have}× ${tieredName(i.commodity, level)}`).join(', ')}). Isi stok dari halaman Industri → PERUSAHAANKU → ISI BAHAN.`);
       continue;
     }
     for (const { input, stock } of usedInputs) {
@@ -210,13 +217,13 @@ export async function runDailyTick() {
     if (produce <= 0) continue;
     const com = await one('SELECT id FROM commodities WHERE name = ?', [commodity]);
     if (!com) continue;
-    const inv = await one('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = 1', [co.owner_id, com.id]);
+    const inv = await one('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?', [co.owner_id, com.id, level]);
     if (inv) await run('UPDATE inventory SET qty = qty + ? WHERE id = ?', [produce, inv.id]);
-    else await run('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,?) RETURNING id', [co.owner_id, com.id, produce]);
+    else await run('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) RETURNING id', [co.owner_id, com.id, level, produce]);
     await notify(co.owner_id, 'EKONOMI', 'Produksi perusahaan',
       inputs.length
-        ? `${co.name} mengolah ${usedInputs.map(({ input }) => `${produce * input.perUnit}× ${input.commodity}`).join(' + ')} menjadi ${produce}× ${commodity} hari ini.`
-        : `${co.name} memproduksi ${produce}× ${commodity} hari ini.`);
+        ? `${co.name} mengolah ${usedInputs.map(({ input }) => `${produce * input.perUnit}× ${tieredName(input.commodity, level)}`).join(' + ')} menjadi ${produce}× ${tieredName(commodity, level)} hari ini.`
+        : `${co.name} memproduksi ${produce}× ${tieredName(commodity, level)} hari ini.`);
   }
 
   // 3) Pemilu: buka yang sudah waktunya, tutup & selesaikan yang berakhir.

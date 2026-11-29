@@ -4435,7 +4435,8 @@ ROUTES.companies = async () => {
     <p class="small">• <b>Produksi harian:</b> setiap perusahaan menghasilkan produk setiap hari (otomatis saat pergantian hari) dan langsung masuk inventaris pemilik.</p>
     <p class="small">• <b>Karyawan:</b> setiap shift karyawan menambah produk ke inventaris pemilik — sekitar 1/10 produksi harian per shift penuh. Produk kecil langsung masuk; produk besar seperti Drone terakumulasi beberapa shift.</p>
     <p class="small">• <b>Gaji:</b> gaji karyawan <b>DIPOTONG dari uangmu</b> (Rupiah) tiap shift — bukan dicetak sistem. Gaji maksimal = uang yang sedang kamu pegang; bila uangmu tidak cukup, shift karyawan gagal dan mereka tidak digaji. Gantinya, tiap shift karyawan menambah produk ke inventarismu (bonus shift di atas). Pemilik yang bekerja di perusahaannya sendiri tidak digaji (net nol).</p>
-    <p class="small">• <b>Bahan baku:</b> semua perusahaan (kecuali Pabrik Sumber Daya) butuh bahan baku dari <b>STOK perusahaan</b> — pemilik mengisi stok dulu lewat ISI BAHAN di kartu perusahaannya (bahan pindah dari inventaris ke stok). Pabrik: 2× Besi Mentah per Bahan Bangunan; Industri Ringan: 1× Gandum Mentah per Makanan; Industri Berat: 1× Besi Mentah + 1× Minyak Mentah per Drone. Produksi maupun bonus shift berhenti bila stok habis (pemilik &amp; pekerja diberi tahu).</p>
+    <p class="small">• <b>Bahan baku:</b> semua perusahaan (kecuali Pabrik Sumber Daya) butuh bahan baku dari <b>STOK perusahaan</b> — pemilik mengisi stok dulu lewat ISI BAHAN di kartu perusahaannya (bahan pindah dari inventaris ke stok). Tingkat 1: Pabrik 2× Besi Mentah per Bahan Bangunan; Industri Ringan 1× Gandum Mentah per Makanan; Industri Berat 1× Besi Mentah + 1× Minyak Mentah per Drone — resep naik × tingkat perusahaan (lihat bullet Tingkat perusahaan). Produksi maupun bonus shift berhenti bila stok habis (pemilik &amp; pekerja diberi tahu).</p>
+    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — biayanya = biaya pendirian × tingkat tujuan. Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan atau Senjata.</p>
     <p class="small">• <b>Milikmu:</b> pemilik bisa mengubah nama, tentang, dan bahan yang diproduksi, serta memasang foto perusahaan.</p>
   </div>
   <div class="panel"><h3>➕ DIRIKAN PERUSAHAAN</h3>
@@ -4457,13 +4458,13 @@ ROUTES.companies = async () => {
       <div class="card">
       ${c.photo ? `<img src="${esc(c.photo)}" class="company-photo" alt="Foto ${esc(c.name)}">` : ''}
       <h4>${esc(c.name)}</h4>
-      <p class="muted small">${esc(c.type)} · ${esc(c.region_name)} · ${c.employees} karyawan${c.resource ? ' · Produksi: ' + esc(c.resource) : ''}</p>
+      <p class="muted small">${esc(c.type)} · TINGKAT ${c.level || 1} · ${esc(c.region_name)} · ${c.employees} karyawan${c.product_label ? ' · Produksi: ' + esc(c.product_label) : (c.resource ? ' · Produksi: ' + esc(c.resource) : '')}</p>
       ${c.about ? `<p class="small">${esc(c.about)}</p>` : ''}
       <p class="muted small">🎁 Bonus shift: ${esc(c.bonus_text || '')} · Total dari karyawan: ${fmt(c.bonus_given || 0)} unit</p>
       <p class="muted small">🧱 ${esc(c.input_text || '')}</p>
-      <p class="muted small">📦 Stok bahan: ${c.stock?.length ? c.stock.map((s) => `${fmt(s.qty)}× ${esc(s.commodity)}`).join(', ') : 'KOSONG — isi dulu supaya produksi &amp; bonus shift jalan.'}</p>
-      ${c.inputs?.length ? `<div class="row"><select id="stock-commodity-${c.id}">${c.inputs.map((i) => `<option>${esc(i)}</option>`).join('')}</select><input placeholder="Jumlah" type="number" min="1" value="10" id="stock-qty-${c.id}" style="max-width:100px"><button class="btn-gold btn-sm" data-stockco="${c.id}">📦 ISI BAHAN</button></div>
-      <p class="muted small">Bahan diambil dari inventarismu ke stok perusahaan.</p>` : ''}
+      <p class="muted small">📦 Stok bahan: ${c.stock?.length ? c.stock.map((s) => `${fmt(s.qty)}× ${esc(s.commodity)}${s.tier > 1 ? ' T' + s.tier : ''}`).join(', ') : 'KOSONG — isi dulu supaya produksi &amp; bonus shift jalan.'}</p>
+      ${c.inputs?.length ? `<div class="row"><select id="stock-commodity-${c.id}">${c.inputs.map((i) => `<option>${esc(i)}</option>`).join('')}</select><select id="stock-tier-${c.id}" style="max-width:70px">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${n === (c.level || 1) ? 'selected' : ''}>T${n}</option>`).join('')}</select><input placeholder="Jumlah" type="number" min="1" value="10" id="stock-qty-${c.id}" style="max-width:100px"><button class="btn-gold btn-sm" data-stockco="${c.id}">📦 ISI BAHAN</button></div>
+      <p class="muted small">Bahan diambil dari inventarismu ke stok perusahaan. Isi bahan SETINGKAT perusahaan (T${c.level || 1}) supaya bisa dipakai produksi.</p>` : ''}
       ${c.jobs?.length ? `<div style="margin-top:8px"><p class="muted small">💼 Lowonganmu (edit upah — maks ${fmtRp(ME.citizen?.usd || 0)}, sesuai uangmu sekarang):</p>${c.jobs.map((j) => `
         <div class="row"><span class="small" style="flex:1">${esc(j.title)} · ${fmt(j.workers || 0)} pekerja · sekarang ${fmtRp(j.salary)}</span>
         <input placeholder="Upah baru (Rp)" type="number" min="1" id="wage-${j.id}" style="max-width:130px">
@@ -4472,6 +4473,7 @@ ROUTES.companies = async () => {
       <button class="btn-gold btn-sm" data-newjob="${c.id}">BUKA LOWONGAN</button></div>
       <p class="muted small">Gaji maksimal ${fmtRp(ME.citizen?.usd || 0)} — sesuai uang yang sedang kamu pegang.</p>
       <div class="row" style="margin-top:8px"><button class="btn-gold btn-sm" data-editco="${c.id}">✏️ EDIT</button>
+      ${c.upgrade_cost != null ? `<button class="btn-gold btn-sm" data-upgradeco="${c.id}">⬆️ NAIK TINGKAT (${fmt(c.upgrade_cost)} emas)</button>` : '<span class="muted small">★ TINGKAT MAKS (5)</span>'}
       <button class="btn-gold btn-sm" data-photoco="${c.id}">📷 PASANG FOTO</button>
       <input type="file" accept="image/*" id="co-photo-${c.id}" hidden></div>
       <div id="co-edit-${c.id}"></div></div>`).join('')
@@ -4480,7 +4482,7 @@ ROUTES.companies = async () => {
   <div class="panel"><h3>🌍 SEMUA PERUSAHAAN</h3>
     ${data.companies.length ? data.companies.map((c) => `
       <div class="kv"><span class="k">${c.photo_sm ? `<img src="${esc(c.photo_sm)}" class="company-photo-sm" alt="">` : ''}${esc(c.name)}<br><small class="muted">${esc(c.owner_name)} · ${esc(c.region_name)} · ${c.employees} karyawan</small></span>
-      <span class="v">${esc(c.type)}</span></div>`).join('')
+      <span class="v">${esc(c.type)} · T${c.level || 1}</span></div>`).join('')
       : '<p class="muted">Belum ada perusahaan. Jadilah yang pertama!</p>'}
   </div>`);
   $$('[data-found]').forEach((b) => b.onclick = () => {
@@ -4489,6 +4491,7 @@ ROUTES.companies = async () => {
       <div class="card selected" style="margin-top:12px"><h4>${esc(t.name)} — ${fmt(t.cost)} emas</h4>
       <label>NAMA (OPSIONAL)<input id="f-name" placeholder="${esc(t.name)} ${esc(ME.citizen.username)}"></label>
       ${t.type === 'resource' ? `<label>APA YANG DIBUAT<select id="f-resource">${data.resources.map((r) => `<option>${r}</option>`).join('')}</select></label>` : ''}
+      ${t.type === 'factory' && t.factory_products ? `<label>PRODUK<select id="f-resource">${t.factory_products.map((r) => `<option>${r}</option>`).join('')}</select></label>` : ''}
       <label>TENTANG (OPSIONAL)<input id="f-about" placeholder="Ceritakan perusahaanmu..."></label>
       <button class="btn-gold" id="f-submit">DIRIKAN BARU</button></div>`;
     $('#f-submit').onclick = async () => {
@@ -4512,8 +4515,18 @@ ROUTES.companies = async () => {
   $$('[data-stockco]').forEach((b) => b.onclick = async () => {
     const id = b.dataset.stockco;
     try {
-      const r = await post(`/api/companies/${id}/stock`, { commodity: $('#stock-commodity-' + id).value, qty: Number($('#stock-qty-' + id).value) });
-      toast(`Stok diisi: ${r.stock.map((s) => `${fmt(s.qty)}× ${s.commodity}`).join(', ')}.`);
+      const r = await post(`/api/companies/${id}/stock`, { commodity: $('#stock-commodity-' + id).value, tier: Number($('#stock-tier-' + id)?.value) || 1, qty: Number($('#stock-qty-' + id).value) });
+      toast(`Stok diisi: ${r.stock.map((s) => `${fmt(s.qty)}× ${s.commodity}${s.tier > 1 ? ' T' + s.tier : ''}`).join(', ')}.`);
+      route();
+    } catch (e) { toast(e.message); }
+  });
+  // Naik tingkat perusahaan (v6.0.24): hanya pemilik — tombol hanya
+  // dirender di kartu PERUSAHAANKU sendiri, server memverifikasi (403).
+  $$('[data-upgradeco]').forEach((b) => b.onclick = async () => {
+    const id = b.dataset.upgradeco;
+    try {
+      const r = await post(`/api/companies/${id}/upgrade`, {});
+      toast(`Perusahaan naik ke tingkat ${r.level}! Kini memproduksi ${r.product_label}.`);
       route();
     } catch (e) { toast(e.message); }
   });
@@ -4539,6 +4552,7 @@ ROUTES.companies = async () => {
       <label>NAMA<input id="co-name-${c.id}" value="${esc(c.name)}" maxlength="60"></label>
       <label>TENTANG<input id="co-about-${c.id}" value="${esc(c.about || '')}" maxlength="200"></label>
       ${c.type === 'resource' ? `<label>APA YANG DIBUAT<select id="co-resource-${c.id}">${data.resources.map((r) => `<option ${r === c.resource ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
+      ${c.type === 'factory' ? `<label>PRODUK<select id="co-resource-${c.id}">${['Bahan Bangunan', 'Senjata'].map((r) => `<option ${r === c.product ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
       <button class="btn-gold" id="co-save-${c.id}">SIMPAN PERUBAHAN</button></div>`;
     $('#co-save-' + c.id).onclick = async () => {
       try {

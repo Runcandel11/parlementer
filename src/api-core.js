@@ -17,7 +17,8 @@ import {
   xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
   energyCapFor, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
-  DAILY_PRODUCTION, PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
+  PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
+  FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
   breadLimitFor, AUTO_WORK_DURATION_MS,
   SHIFT_MAX_PER_CALL,
@@ -1207,8 +1208,18 @@ export function registerCore(app) {
       `SELECT i.*, c.name, c.category, c.ref_usd, c.ref_gold FROM inventory i
        JOIN commodities c ON c.id = i.commodity_id WHERE i.citizen_id = ? AND i.qty > 0 ORDER BY c.name, i.tier`,
       [req.citizen.id]);
-    const value = rows.reduce((s, x) => s + x.qty * x.ref_usd, 0);
-    res.json({ items: rows, totalQty: rows.reduce((s, x) => s + x.qty, 0), marketValue: value });
+    // v6.0.24: harga acuan per TINGKAT (ref × tingkat) — nilai inventaris
+    // dan daftar barang ikut tingkatnya.
+    const tieredRows = rows.map((x) => {
+      const tier = Number(x.tier) || 1;
+      return {
+        ...x,
+        ref_usd: tieredRef(Number(x.ref_usd || 0), tier),
+        ref_gold: tieredRef(Number(x.ref_gold || 0), tier),
+      };
+    });
+    const value = tieredRows.reduce((s, x) => s + x.qty * x.ref_usd, 0);
+    res.json({ items: tieredRows, totalQty: tieredRows.reduce((s, x) => s + x.qty, 0), marketValue: value });
   }));
 
   // ---------- PENCAPAIAN ----------
@@ -1676,7 +1687,8 @@ export function registerCore(app) {
     // harian per shift penuh, terakumulasi dalam persepuluh unit (kolom
     // companies.bonus_credit) supaya produk bernilai tinggi (Drone, 3/hari)
     // tetap adil. Atomik dengan shift: dipanggil di dalam tx yang sama.
-    // Factory butuh 2× Besi Mentah per unit (seperti produksi harian); bila
+    // Factory tingkat 1 butuh 2× Besi Mentah per unit (seperti produksi
+    // harian); resep naik × tingkat perusahaan (v6.0.24). Bila
     // bahan kurang, bonus tertahan sebagai kredit + pemilik diberi tahu
     // sekali per 24 jam. Mengembalikan { company, product, qty } bila ada
     // unit yang masuk, { ..., qty: 0, shortage: true } bila tertahan bahan,
@@ -1691,13 +1703,15 @@ export function registerCore(app) {
     // berjalan di dalam tx, jadi semuanya rollback aman.
     async function consumeProductionInputs(t, co, desiredUnits) {
       if (desiredUnits <= 0) return 0;
-      const inputs = PRODUCTION_INPUT[co.type] || [];
+      // v6.0.24: resep SETINGKAT — jumlah per unit = dasar × tingkat.
+      const level = companyLevelOf(co);
+      const inputs = productionInputsForLevel(co.type, level);
       if (!inputs.length) return desiredUnits;
       let affordable = desiredUnits;
       const stocks = [];
       for (const input of inputs) {
         const inputRow = await t.one('SELECT id FROM commodities WHERE name = ?', [input.commodity]);
-        const stock = inputRow ? await t.one('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ?', [co.id, inputRow.id]) : null;
+        const stock = inputRow ? await t.one('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?', [co.id, inputRow.id, level]) : null;
         stocks.push({ input, stock, have: stock?.qty || 0 });
         affordable = Math.min(affordable, Math.floor((stock?.qty || 0) / input.perUnit));
       }
@@ -1716,9 +1730,14 @@ export function registerCore(app) {
       const co = await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [job.company_id]);
       if (!co) return null;
       const product = companyProduct(co);
+      // v6.0.24: bonus masuk sebagai barang SETINGKAT perusahaan.
+      const level = companyLevelOf(co);
+      const productLabel = tieredName(product, level);
       const com = product ? await t.one('SELECT * FROM commodities WHERE name = ?', [product]) : null;
       if (!com) return null;
-      const daily = DAILY_PRODUCTION[co.type] || 0;
+      // v6.0.24: bonus memakai hasil harian SETINGKAT (bahan mentah
+      // 20÷tingkat; barang jadi tetap).
+      const daily = companyDailyOutput(co.type, level);
       if (daily <= 0) return null;
       const added = Math.round(daily * spent.fraction);
       const total = (co.bonus_credit || 0) + added;
@@ -1734,11 +1753,11 @@ export function registerCore(app) {
       // 24 jam + SEMUA karyawan perusahaan itu ikut diberi tahu sekali
       // (supaya pekerja yang menekan tombol kerja tahu kenapa bonusnya
       // tertunda — pemberitahuan ke pekerja yang diminta tiket LIO).
-      const inputs = PRODUCTION_INPUT[co.type] || [];
+      const inputs = productionInputsForLevel(co.type, level);
       let shortage = false;
       let shortageNeed = '';
       if (units > 0 && inputs.length) {
-        shortageNeed = inputs.map((i) => `${i.perUnit}× ${i.commodity}`).join(' + ');
+        shortageNeed = inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, level)}`).join(' + ');
         const made = await consumeProductionInputs(t, co, units);
         if (made <= 0) {
           units = 0; credit = total; shortage = true;
@@ -1748,17 +1767,17 @@ export function registerCore(app) {
             const stockTxt = [];
             for (const input of inputs) {
               const inputRow = await t.one('SELECT id FROM commodities WHERE name = ?', [input.commodity]);
-              const stock = inputRow ? await t.one('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ?', [co.id, inputRow.id]) : null;
-              stockTxt.push(`${stock?.qty || 0}× ${input.commodity}`);
+              const stock = inputRow ? await t.one('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?', [co.id, inputRow.id, level]) : null;
+              stockTxt.push(`${stock?.qty || 0}× ${tieredName(input.commodity, level)}`);
             }
             await notify(co.owner_id, 'EKONOMI', 'Bonus shift tertunda',
-              `${co.name} tidak mendapat bonus shift: stok bahan habis (butuh ${shortageNeed} per unit ${product}; stok sekarang ${stockTxt.join(', ')}). Isi stok dari halaman Industri → PERUSAHAANKU → ISI BAHAN.`, t);
+              `${co.name} tidak mendapat bonus shift: stok bahan habis (butuh ${shortageNeed} per unit ${productLabel}; stok sekarang ${stockTxt.join(', ')}). Isi stok dari halaman Industri → PERUSAHAANKU → ISI BAHAN.`, t);
             // Beri tahu semua karyawan perusahaan ini (sekali per 24 jam,
             // bersamaan dengan peringatan pemilik) — pekerja yang menekan
             // tombol kerja melihat kenapa bonus perusahaan tertunda.
             await t.run(`INSERT INTO notifications (citizen_id, category, title, content, created_at)
               SELECT c.id, 'EKONOMI', 'Perusahaan kehabisan bahan', ?, ? FROM citizens c JOIN jobs j ON j.id = c.job_id WHERE j.company_id = ?`,
-              [`${co.name} kehabisan bahan (butuh ${shortageNeed} per unit ${product}). Produksi & bonus shift berhenti sampai pemilik mengisi stok bahan.`, now, co.id]);
+              [`${co.name} kehabisan bahan (butuh ${shortageNeed} per unit ${productLabel}). Produksi & bonus shift berhenti sampai pemilik mengisi stok bahan.`, now, co.id]);
           }
         } else if (made < units) {
           units = made; credit = total - units * 10;
@@ -1766,10 +1785,10 @@ export function registerCore(app) {
       }
       await t.run('UPDATE companies SET bonus_credit = ?, bonus_given = bonus_given + ? WHERE id = ?', [credit, units, co.id]);
       if (units > 0) {
-        await addItem(co.owner_id, com.id, 1, units, t);
+        await addItem(co.owner_id, com.id, level, units, t);
         await notify(co.owner_id, 'EKONOMI', 'Bonus shift karyawan',
-          `${worker.username} menyelesaikan shift di ${co.name}: +${units}× ${product} masuk inventarismu.`, t);
-        return { company: co.name, product, qty: units };
+          `${worker.username} menyelesaikan shift di ${co.name}: +${units}× ${productLabel} masuk inventarismu.`, t);
+        return { company: co.name, product: productLabel, qty: units };
       }
       return shortage ? { company: co.name, product, qty: 0, shortage: true, need: shortageNeed } : null;
     }
@@ -1815,20 +1834,28 @@ export function registerCore(app) {
       const pct = 80 + Math.min(18, Math.floor(job.share_pct || 90) - 80);
       const company = job.company_id ? await one('SELECT * FROM companies WHERE id = ?', [job.company_id]) : null;
       if (!company) throw Object.assign(new Error('Perusahaan tempatmu bekerja sudah tidak ada.'), { status: 400 });
-      const resource = company?.resource || 'Gandum Mentah';
+      // v6.0.24: bagi hasil dibayar PRODUK perusahaan (companyProduct) —
+      // dulu `company.resource || 'Gandum Mentah'` sehingga pekerja
+      // Industri Ringan/Berat dibayar Gandum Mentah (bukan produk
+      // perusahaannya) — nilai totalnya sama, tapi barangnya salah.
+      // Bagi hasil kini SETINGKAT perusahaan + harga acuan bertingkat.
+      const resource = companyProduct(company);
+      const level = companyLevelOf(company);
+      const resourceLabel = tieredName(resource, level);
       const com = await one('SELECT * FROM commodities WHERE name = ?', [resource]);
       if (!com) throw Object.assign(new Error('Produk perusahaan ini tidak dikenal.'), { status: 500 });
+      const refUsd = tieredRef(com.ref_usd, level);
       const spent = await tx(async (t) => {
         const s = await spendEnergy(t);
         const gross = shiftSalary(job.salary, s.eco, s.fatigue, taxRate).gross * s.fraction;
-        const desired = Math.max(0, Math.floor((gross * pct / 100) / com.ref_usd));
+        const desired = Math.max(0, Math.floor((gross * pct / 100) / refUsd));
         const co = await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [company.id]);
-        const inputs = PRODUCTION_INPUT[co.type] || [];
+        const inputs = productionInputsForLevel(co.type, level);
         const units = await consumeProductionInputs(t, co, desired);
         if (desired > 0 && units <= 0 && inputs.length) {
-          throw Object.assign(new Error(`${co.name} kehabisan bahan (butuh ${inputs.map((i) => `${i.perUnit}× ${i.commodity}`).join(' + ')} per unit ${resource}). Pemilik harus mengisi stok bahan dulu.`), { status: 400 });
+          throw Object.assign(new Error(`${co.name} kehabisan bahan (butuh ${inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, level)}`).join(' + ')} per unit ${resourceLabel}). Pemilik harus mengisi stok bahan dulu.`), { status: 400 });
         }
-        const cost = Math.round(units * com.ref_usd * 100) / 100;
+        const cost = Math.round(units * refUsd * 100) / 100;
         if (cost > 0 && co.owner_id !== c.id) {
           const pay = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [cost, co.owner_id, cost]);
           if (!pay.changes) {
@@ -1836,17 +1863,17 @@ export function registerCore(app) {
             throw Object.assign(new Error(`Pemilik ${co.name} tidak mampu membayar bagi hasilmu (${fmtRp(cost)}; uang pemilik sekarang ${fmtRp(ownerUsd)}). Shift dibatalkan — barang tidak dicetak.`), { status: 400 });
           }
         }
-        if (units > 0) await addItem(c.id, com.id, 1, units, t);
+        if (units > 0) await addItem(c.id, com.id, level, units, t);
         // v5.7.1 (Clueless): seperti shift ADMIN, bagi hasil dibayar BARANG
         // — nilainya dicatat ke total_goods_usd, bukan total_salary.
-        const goodsUsd = Math.round(units * com.ref_usd * 100) / 100;
+        const goodsUsd = Math.round(units * refUsd * 100) / 100;
         if (goodsUsd > 0) await t.run('UPDATE citizens SET total_goods_usd = total_goods_usd + ? WHERE id = ?', [goodsUsd, c.id]);
         const bonus = await grantCompanyShiftBonus(t, job, s, c);
         return { ...s, gross, units, cost, bonus, ownJob: co.owner_id === c.id };
       });
-      goodsNote = `${shiftPrefix(spent)}Dibayar ${spent.units}× ${resource} (bagi hasil ${pct}%).${spent.ownJob ? ' Kerja di perusahaan sendiri — nilai barang tidak dipotong.' : ' Nilai barang dibayar dari uang pemilik perusahaan.'}${bonusNote(spent.bonus)}`;
+      goodsNote = `${shiftPrefix(spent)}Dibayar ${spent.units}× ${resourceLabel} (bagi hasil ${pct}%).${spent.ownJob ? ' Kerja di perusahaan sendiri — nilai barang tidak dipotong.' : ' Nilai barang dibayar dari uang pemilik perusahaan.'}${bonusNote(spent.bonus)}`;
       const xp = await rewardShift(spent);
-      return { ok: true, gross: spent.gross, net: 0, tax: 0, goods: `${spent.units}× ${resource}`, goodsQty: spent.units, goodsName: resource, note: goodsNote + xpNoteSuffix(xp), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
+      return { ok: true, gross: spent.gross, net: 0, tax: 0, goods: `${spent.units}× ${resourceLabel}`, goodsQty: spent.units, goodsName: resourceLabel, note: goodsNote + xpNoteSuffix(xp), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
     }
     const spent = await tx(async (t) => {
       const s = await spendEnergy(t);
@@ -1992,19 +2019,34 @@ export function registerCore(app) {
     // v4.6.0: stock = isi stok bahan perusahaan (company_stock) per
     // perusahaan, supaya pemilik & pekerja melihat bahan yang tersedia;
     // myJobs = lowongan milik warga (untuk edit upah).
+    // v6.0.24: stok BERTINGKAT (commodity + tier); tiap perusahaan
+    // mengirim level + upgrade_cost (biaya naik 1 tingkat, null bila
+    // sudah maks) + product (nama produk + tingkatnya).
     const stockRows = await sql(
-      `SELECT cs.company_id, c.name AS commodity, cs.qty FROM company_stock cs
-       JOIN commodities c ON c.id = cs.commodity_id WHERE cs.qty > 0 ORDER BY c.name`, []);
+      `SELECT cs.company_id, c.name AS commodity, cs.tier, cs.qty FROM company_stock cs
+       JOIN commodities c ON c.id = cs.commodity_id WHERE cs.qty > 0 ORDER BY c.name, cs.tier`, []);
     const stockByCompany = {};
-    for (const s of stockRows) (stockByCompany[s.company_id] ||= []).push({ commodity: s.commodity, qty: Number(s.qty) });
+    for (const s of stockRows) (stockByCompany[s.company_id] ||= []).push({ commodity: s.commodity, tier: Number(s.tier) || 1, qty: Number(s.qty) });
     const myJobs = await sql(
       `SELECT j.id, j.company_id, j.title, j.salary, j.salary_type, j.seats, j.seats_taken,
         (SELECT COUNT(*) FROM citizens WHERE job_id = j.id) AS workers
        FROM jobs j JOIN companies co ON co.id = j.company_id WHERE co.owner_id = ? ORDER BY j.created_at ASC`,
       [req.citizen.id]);
-    const withBonus = rows.map((x) => ({ ...x, bonus_text: shiftBonusText(x), bonus_given: x.bonus_given || 0, input_text: productionInputText(x.type), inputs: (PRODUCTION_INPUT[x.type] || []).map((i) => i.commodity), stock: stockByCompany[x.id] || [], jobs: myJobs.filter((j) => j.company_id === x.id) }));
+    const withBonus = rows.map((x) => {
+      const level = companyLevelOf(x);
+      return {
+        ...x, level,
+        bonus_text: shiftBonusText(x), bonus_given: x.bonus_given || 0,
+        input_text: productionInputText(x.type, level),
+        inputs: (PRODUCTION_INPUT[x.type] || []).map((i) => i.commodity),
+        product: companyProduct(x), product_tier: level,
+        product_label: tieredName(companyProduct(x), level),
+        upgrade_cost: level >= COMPANY_MAX_LEVEL ? null : companyUpgradeCost(x.type, level + 1),
+        stock: stockByCompany[x.id] || [], jobs: myJobs.filter((j) => j.company_id === x.id),
+      };
+    });
     const mine = withBonus.filter((x) => x.owner_id === req.citizen.id);
-    res.json({ companies: withBonus, mine, types: COMPANY_TYPES.map((t) => ({ ...t, input_text: productionInputText(t.type) })), resources: RESOURCE_PRODUCTS });
+    res.json({ companies: withBonus, mine, types: COMPANY_TYPES.map((t) => ({ ...t, input_text: productionInputText(t.type), factory_products: t.type === 'factory' ? FACTORY_PRODUCTS : undefined })), resources: RESOURCE_PRODUCTS });
   }));
 
   app.post('/api/companies', authRequired, citizenRequired, r(async (req, res) => {
@@ -2013,12 +2055,20 @@ export function registerCore(app) {
     if (!def) return res.status(400).json({ error: 'Jenis perusahaan tidak dikenal.' });
     const c = req.citizen;
     if (type === 'resource' && !RESOURCE_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Pilih bahan mentah yang diproduksi.' });
+    // v6.0.24: Pabrik memilih produk — 'Bahan Bangunan' (default) atau
+    // 'Senjata' (disimpan di kolom resource; companyProduct membacanya).
+    let product = '';
+    if (type === 'resource') product = resource;
+    else if (type === 'factory') {
+      if (resource !== undefined && resource !== '' && !FACTORY_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Produk Pabrik: Bahan Bangunan atau Senjata.' });
+      product = resource || 'Bahan Bangunan';
+    }
     const companyId = await tx(async (t) => {
       const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);
       if (locked.gold < def.cost) throw Object.assign(new Error(`Mendirikan ${def.name} butuh ${def.cost} emas (kamu punya ${Math.floor(locked.gold)}).`), { status: 400 });
       const res2 = await t.run(
         `INSERT INTO companies (owner_id, name, about, type, region_id, resource, created_at) VALUES (?,?,?,?,?,?,?) RETURNING id`,
-        [c.id, (name || `${def.name} ${c.username}`).slice(0, 60), (about || '').slice(0, 200), type, c.region_id, resource || '', Date.now()]);
+        [c.id, (name || `${def.name} ${c.username}`).slice(0, 60), (about || '').slice(0, 200), type, c.region_id, product, Date.now()]);
       const upd = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [def.cost, c.id, def.cost]);
       if (!upd.changes) throw Object.assign(new Error(`Mendirikan ${def.name} butuh ${def.cost} emas.`), { status: 400 });
       // Lowongan default perusahaan baru (1 kursi, gaji 40 USD).
@@ -2045,24 +2095,52 @@ export function registerCore(app) {
     const co = await one('SELECT * FROM companies WHERE id = ?', [req.params.id]);
     if (!co) return res.status(404).json({ error: 'Perusahaan tidak ditemukan.' });
     if (co.owner_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya pemilik yang bisa mengisi stok perusahaan ini.' });
-    const inputs = PRODUCTION_INPUT[co.type] || [];
+    const inputs = productionInputsForLevel(co.type, companyLevelOf(co));
     if (!inputs.length) return res.status(400).json({ error: `${co.name} tidak butuh bahan baku (menambang langsung dari wilayah).` });
-    const { commodity, qty } = req.body || {};
+    const { commodity, qty, tier } = req.body || {};
     const input = inputs.find((i) => i.commodity === commodity);
     if (!input) return res.status(400).json({ error: `Bahan yang dibutuhkan: ${inputs.map((i) => i.commodity).join(', ')}.` });
     const n = Number(qty);
     if (!Number.isInteger(n) || n <= 0) return res.status(400).json({ error: 'Jumlah harus bilangan bulat lebih dari 0.' });
+    // v6.0.24: stok BERTINGKAT — tingkat bahan yang diisi (1–5); produksi
+    // hanya memakai stok setingkat perusahaan.
+    const tierNum = Math.max(1, Math.min(5, Number(tier) || 1));
     const com = await one('SELECT * FROM commodities WHERE name = ?', [commodity]);
     if (!com) return res.status(400).json({ error: 'Bahan tidak dikenal.' });
     const stock = await tx(async (t) => {
-      const ok = await takeItem(req.citizen.id, com.id, 1, n, t);
-      if (!ok) throw Object.assign(new Error(`Kamu tidak punya ${n}× ${commodity} di inventaris.`), { status: 400 });
-      const row = await t.one('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ?', [co.id, com.id]);
+      const ok = await takeItem(req.citizen.id, com.id, tierNum, n, t);
+      if (!ok) throw Object.assign(new Error(`Kamu tidak punya ${n}× ${tieredName(commodity, tierNum)} di inventaris.`), { status: 400 });
+      const row = await t.one('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?', [co.id, com.id, tierNum]);
       if (row) await t.run('UPDATE company_stock SET qty = qty + ? WHERE id = ?', [n, row.id]);
-      else await t.run('INSERT INTO company_stock (company_id, commodity_id, qty) VALUES (?,?,?) RETURNING id', [co.id, com.id, n]);
-      return await t.sql('SELECT c.name AS commodity, cs.qty FROM company_stock cs JOIN commodities c ON c.id = cs.commodity_id WHERE cs.company_id = ? AND cs.qty > 0 ORDER BY c.name', [co.id]);
+      else await t.run('INSERT INTO company_stock (company_id, commodity_id, qty, tier) VALUES (?,?,?,?) RETURNING id', [co.id, com.id, n, tierNum]);
+      return await t.sql('SELECT c.name AS commodity, cs.tier, cs.qty FROM company_stock cs JOIN commodities c ON c.id = cs.commodity_id WHERE cs.company_id = ? AND cs.qty > 0 ORDER BY c.name, cs.tier', [co.id]);
     });
-    res.json({ ok: true, stock: stock.map((s) => ({ commodity: s.commodity, qty: Number(s.qty) })) });
+    res.json({ ok: true, stock: stock.map((s) => ({ commodity: s.commodity, tier: Number(s.tier) || 1, qty: Number(s.qty) })) });
+  }));
+
+  // Naik tingkat perusahaan (v6.0.24): HANYA pemilik. Biaya naik ke
+  // tingkat L = biaya pendirian × L; emas dipotong atomik; maks tingkat 5.
+  app.post('/api/companies/:id/upgrade', authRequired, citizenRequired, r(async (req, res) => {
+    const co = await one('SELECT * FROM companies WHERE id = ?', [req.params.id]);
+    if (!co) return res.status(404).json({ error: 'Perusahaan tidak ditemukan.' });
+    if (co.owner_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya pemilik yang bisa menaikkan tingkat perusahaan ini.' });
+    const level = companyLevelOf(co);
+    if (level >= COMPANY_MAX_LEVEL) return res.status(400).json({ error: `Tingkat perusahaan sudah maksimal (${COMPANY_MAX_LEVEL}).` });
+    const cost = companyUpgradeCost(co.type, level + 1);
+    const updated = await tx(async (t) => {
+      const locked = await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [co.id]);
+      if (companyLevelOf(locked) >= COMPANY_MAX_LEVEL) throw Object.assign(new Error(`Tingkat perusahaan sudah maksimal (${COMPANY_MAX_LEVEL}).`), { status: 400 });
+      const paid = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [cost, req.citizen.id, cost]);
+      if (!paid.changes) throw Object.assign(new Error(`Naik ke tingkat ${level + 1} butuh ${cost} emas.`), { status: 400 });
+      await t.run('UPDATE companies SET level = ? WHERE id = ?', [level + 1, co.id]);
+      return await t.one('SELECT * FROM companies WHERE id = ?', [co.id]);
+    });
+    const newLevel = companyLevelOf(updated);
+    res.json({
+      ok: true, level: newLevel,
+      product: companyProduct(updated), product_label: tieredName(companyProduct(updated), newLevel),
+      next_cost: newLevel >= COMPANY_MAX_LEVEL ? null : companyUpgradeCost(updated.type, newLevel + 1),
+    });
   }));
 
   // Edit upah lowongan perusahaan (v4.6.0, saran LIO; rework v5.0.0):
@@ -2159,6 +2237,12 @@ export function registerCore(app) {
     if (about !== undefined) { updates.push('about = ?'); values.push(String(about).slice(0, 200)); }
     if (resource !== undefined && co.type === 'resource') {
       if (!RESOURCE_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Pilih bahan mentah yang diproduksi.' });
+      updates.push('resource = ?'); values.push(resource);
+    }
+    // v6.0.24: Pabrik bisa ganti produk (Bahan Bangunan ↔ Senjata).
+    // Stok lama TIDAK dikonversi — produksi berikutnya memakai produk baru.
+    if (resource !== undefined && co.type === 'factory') {
+      if (!FACTORY_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Produk Pabrik: Bahan Bangunan atau Senjata.' });
       updates.push('resource = ?'); values.push(resource);
     }
     if (!updates.length) return res.status(400).json({ error: 'Tidak ada perubahan.' });
