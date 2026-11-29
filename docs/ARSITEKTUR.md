@@ -2501,6 +2501,36 @@ bertahap (50 emas/tingkat), jadi tidak ada exploit.
   e2e lain yang mendirikan perusahaan diberi bahan konstruksi via
   `seedBuildMaterials`.
 
+## Perbaikan Tombol DIRIKAN Perusahaan (v6.0.43 — bug #37)
+Laporan DAMIANEL (PL-000610, Daftar yang Akan Dibenarkan #37): tombol
+DIRIKAN Pabrik Sumber Daya "tidak merespons" padahal emas cukup.
+Reproduksi (jsdom + server sungguhan, pemain baru emas 500 tanpa bahan):
+penolakan server SEBENARNYA bekerja — 400 "Bahan kurang: butuh 10× Besi
+Mentah (tingkat 1)..." + toast tampil — tapi pemain tidak pernah sampai
+ke sana karena DUA akar masalah klien (tanpa perubahan server/aturan):
+
+1. **Form terbuka di bawah lipatan tanpa scroll.** `#found-form` dirender
+   di bawah 4 kartu jenis perusahaan; di HP (grid 1 kolom ≤560px) form
+   jatuh jauh di bawah lipatan — layar tampak tidak berubah sama sekali
+   saat DIRIKAN diklik. Perbaikan: `scrollIntoView({ behavior: 'smooth',
+   block: 'start' })` pada `#found-form` begitu form dibuka (dijaga
+   `?.()` + try/catch supaya aman di jsdom).
+2. **Alasan penolakan hanya toast 3,5 detik.** Mendirikan juga butuh
+   10× Besi Mentah + 10× Kayu + 10× Batu Bara (T1) dari inventaris —
+   pemain baru (paket awal cuma 3× Makanan/Senjata/Tiket) PASTI gagal
+   submit, dan syarat itu cuma tertulis kecil di form. Perbaikan:
+   form memuat GET /api/inventory saat dibuka dan menampilkan stok
+   pemain per bahan ("10× Besi Mentah (punya 0)") + baris peringatan
+   ("⚠️ Bahan belum cukup: ... — dapatkan dari kerja ADMIN atau beli
+   di Pasar." / "✅ Bahan konstruksi cukup."), diperbarui saat tingkat
+   diganti; bila submit tetap gagal, pesannya juga tampil MENETAP di
+   dalam form (`#f-error`) selain toast. Tombol tetap aktif — server
+   tetap otoritas akhir; gagal baca inventaris → tampil kebutuhan saja.
+- Tanpa migrasi skema (tetap 49). Tes: seksi (6) baru di
+  `test/company-founding-tier-dom.js` (scrollIntoView tercatat via stub
+  di harness; stok 0 + peringatan; pesan menetap; tidak terbuat + emas
+  utuh; setelah bahan diisi → terbuat).
+
 ## Bahasa Inggris — i18n Fase 1 (v6.0.38)
 Perintah pemilik 29 Nov 2026 14:29 WIB: "Bahasa Inggris di game" (BIG
 UPDATE — dipilih via options: bahasa Inggris di game, bukan laporan

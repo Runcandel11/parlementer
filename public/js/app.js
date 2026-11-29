@@ -5204,25 +5204,68 @@ ROUTES.companies = async () => {
     const foundingCosts = (t.founding_costs && t.founding_costs.length === 5 ? t.founding_costs : [1, 2, 3, 4, 5].map((n) => t.cost + 50 * (n - 1)));
     const buildMats = (data.build_materials || ['Besi Mentah', 'Kayu', 'Batu Bara']);
     const buildPer = data.build_material_per_level || 10;
-    const matsText = (n) => `Butuh juga: ${buildMats.map((m) => `${buildPer * n}× ${m}`).join(' + ')} (tingkat 1, dari inventaris)`;
+    // v6.0.43 (bug #37 — DAMIANEL: tombol DIRIKAN "tidak merespons"
+    // padahal emas cukup): stok bahan pemain dibaca dari inventaris dan
+    // ditampilkan per bahan, supaya syarat bahan konstruksi konkret
+    // SEBELUM klik — bukan cuma angka kebutuhan. myStock null = gagal
+    // baca inventaris → tampilkan kebutuhan saja (tanpa stok).
+    let myStock = null;
+    const matsHtml = (n) => `Butuh juga: ${buildMats.map((m) => {
+      const need = buildPer * n;
+      const have = myStock ? (myStock[m] || 0) : null;
+      const ok = have === null || have >= need;
+      return `<span style="${ok ? '' : 'color:#ff7a7a;font-weight:700'}">${need}× ${m}${have === null ? '' : ` (punya ${have})`}</span>`;
+    }).join(' + ')} (tingkat 1, dari inventaris)`;
+    const warnHtml = (n) => {
+      if (!myStock) return '';
+      const missing = buildMats.filter((m) => (myStock[m] || 0) < buildPer * n);
+      return missing.length
+        ? `⚠️ Bahan belum cukup: ${missing.map((m) => `${m} kurang ${buildPer * n - (myStock[m] || 0)}`).join(', ')} — dapatkan dari kerja ADMIN atau beli di Pasar.`
+        : '✅ Bahan konstruksi cukup.';
+    };
+    const renderMats = (n) => {
+      const mEl = $('#f-mats'); if (mEl) mEl.innerHTML = matsHtml(n);
+      const wEl = $('#f-warn'); if (wEl) wEl.textContent = warnHtml(n);
+    };
     $('#found-form').innerHTML = `
       <div class="card selected" style="margin-top:12px"><h4>${esc(t.name)}</h4>
       <p class="price-big gold-text" id="f-price">${fmt(foundingCosts[0])} <small style="font-size:14px">emas</small></p>
-      <p class="muted small" id="f-mats">${matsText(1)}</p>
+      <p class="muted small" id="f-mats">${matsHtml(1)}</p>
+      <p class="small" id="f-warn"></p>
       <label>TINGKAT AWAL<select id="f-level">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}">Tingkat ${n} — ${fmt(foundingCosts[n - 1])} emas</option>`).join('')}</select></label>
       <p class="muted small">Tingkat tinggi langsung menghasilkan barang tingkat tinggi sejak hari pertama. Harga emas = biaya pendirian + 50 per tingkat — sama dengan dirikan T1 lalu naik tingkat bertahap (50 emas + bahan per tingkat).</p>
       <label>NAMA (OPSIONAL)<input id="f-name" placeholder="${esc(t.name)} ${esc(ME.citizen.username)}"></label>
       ${t.type === 'resource' ? `<label>APA YANG DIBUAT<select id="f-resource">${data.resources.map((r) => `<option>${r}</option>`).join('')}</select></label>` : ''}
       ${t.type === 'factory' && t.factory_products ? `<label>PRODUK<select id="f-resource">${t.factory_products.map((r) => `<option>${r}</option>`).join('')}</select></label>` : ''}
       <label>TENTANG (OPSIONAL)<input id="f-about" placeholder="Ceritakan perusahaanmu..."></label>
+      <p class="small" id="f-error" hidden style="color:#ff7a7a"></p>
       <button class="btn-gold" id="f-submit">DIRIKAN BARU</button></div>`;
-    $('#f-level').onchange = () => { const n = Number($('#f-level').value) || 1; $('#f-price').innerHTML = `${fmt(foundingCosts[n - 1])} <small style="font-size:14px">emas</small>`; $('#f-mats').textContent = matsText(n); };
+    // v6.0.43 (bug #37): form dirender di bawah 4 kartu — di HP (grid 1
+    // kolom) form jatuh jauh di bawah lipatan dan layar tampak tidak
+    // berubah sama sekali saat DIRIKAN diklik. Gulung ke form supaya
+    // pemain langsung melihatnya. ?.() = aman bila scrollIntoView tidak
+    // ada (jsdom).
+    try { document.querySelector('#found-form')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); } catch {}
+    // Stok bahan dimuat sesudah form tampil (form tetap langsung terbuka
+    // walau inventaris lambat/gagal dimuat).
+    api('/api/inventory').then((inv) => {
+      myStock = {};
+      for (const it of inv.items || []) if (Number(it.tier) === 1) myStock[it.name] = (myStock[it.name] || 0) + (it.qty || 0);
+      renderMats(Number($('#f-level')?.value) || 1);
+    }).catch(() => { /* tetap tampilkan kebutuhan tanpa stok */ });
+    $('#f-level').onchange = () => { const n = Number($('#f-level').value) || 1; $('#f-price').innerHTML = `${fmt(foundingCosts[n - 1])} <small style="font-size:14px">emas</small>`; renderMats(n); };
     $('#f-submit').onclick = async () => {
+      const errEl = $('#f-error'); if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
       try {
         await post('/api/companies', { type: t.type, name: $('#f-name').value.trim() || undefined, about: $('#f-about').value.trim(), resource: $('#f-resource')?.value, level: Number($('#f-level').value) || 1 });
         toast('Perusahaan didirikan! Produksi dimulai besok.');
         await refreshMe(); route();
-      } catch (e) { toast(e.message); }
+      } catch (e) {
+        // v6.0.43 (bug #37): alasan penolakan tidak boleh cuma toast 3,5
+        // detik — tampilkan juga MENETAP di dalam form.
+        toast(e.message);
+        if (errEl) { errEl.textContent = e.message || 'Terjadi kesalahan.'; errEl.hidden = false; }
+      }
     };
   });
   $$('[data-newjob]').forEach((b) => b.onclick = async () => {
