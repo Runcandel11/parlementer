@@ -2749,7 +2749,7 @@ export async function migrateLeaderboards(t) {
   id ${id},
   kind TEXT NOT NULL CHECK (kind IN ('donasi', 'topup')),
   name TEXT NOT NULL,
-  amount_rp INTEGER NOT NULL DEFAULT 0,
+  amount_rp INTEGER NOT NULL DEFAULT 0 CONSTRAINT ck_leaderboards_amount_nonneg CHECK (amount_rp >= 0),
   note TEXT,
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL
@@ -3249,6 +3249,11 @@ const CHECK_CONSTRAINTS = [
   ['country', 'ck_country_ideology', "ideology IN ('Konservatisme','Sosialisme','Liberalisme','Nasionalisme')"],
   ['country', 'ck_country_system', "system IN ('presidensial','parlementer','imperial','diktator')"],
   ['budgets', 'ck_budgets_amount_range', 'amount >= 50 AND amount <= 500'],
+  // v6.0.31 transparansi donasi: backfill untuk tabel leaderboards yang
+  // dibuat migrasi lama tanpa CHECK amount (nama constraint SAMA dengan
+  // inline CHECK di migrateLeaderboards — migrateChecks melewatinya bila
+  // sudah ada + tervalidasi, jadi tidak ada duplikasi).
+  ['leaderboards', 'ck_leaderboards_amount_nonneg', 'amount_rp >= 0'],
 ];
 // Tambahkan CHECK saldo/qty ke database Postgres yang sudah ada (Neon live).
 // Hanya jalan di Postgres sungguhan (bukan pg-mem/SQLite — skema baru sudah
