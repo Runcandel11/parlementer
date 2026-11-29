@@ -2009,3 +2009,103 @@ balasan CS, barang terjual) BELUM dibangun — modul kirimnya
   offline + cooldown + 410), e2e [56] (jalur tanpa VAPID: 401/503 +
   `/sw.js` 200 tanpa fetch), pg-verify [42] (tabel + kolom + UNIQUE +
   idempotensi migrasi).
+
+## Tingkat Perusahaan & Barang Bertingkat (v6.0.24, skema 44)
+Perintah pemilik 29 Nov 2026 09:42 WIB: "bahan mentah/bahan jadi kayak
+makanan senjata dll bisa di produksi sesuai dengan tingkat perusahaan,
+tingkat 1 ya bahan 1, sampe 5". Perusahaan tingkat L menghasilkan barang
+tingkat L; perusahaan tingkat 1 = perilaku lama persis.
+
+- Kolom baru `companies.level` (INTEGER 1–5, default 1, CHECK 1–5).
+  Perusahaan yang sudah ada → tingkat 1 (kompatibilitas mundur).
+- Naik tingkat: `POST /api/companies/:id/upgrade` (hanya pemilik;
+  emas dipotong atomik; maks tingkat 5). Biaya naik ke tingkat L =
+  **biaya pendirian × L** (L2 = 2×, L3 = 3×, L4 = 4×, L5 = 5×):
+  resource/factory (100) → 200/300/400/500; light (250) →
+  500/750/1000/1250; heavy (500) → 1000/1500/2000/2500. Total ke
+  maks = 15× biaya pendirian. Alasan: proporsional dengan nilai
+  perusahaan, rumusnya gampang diingat; barang T5 adalah barang
+  endgame (makanan 50 energi, amunisi +60% damage) jadi gerbangnya
+  memang mahal — pemilik bisa minta ubah angka kapan saja.
+- Pemetaan produksi — ATURAN BARU pemilik 29 Nov 2026 09:57 WIB
+  (\"makin tinggi level → makin banyak bahan yang diperlukan; bahan
+  mentah makin tinggi levelnya → makin sedikit hasilnya\"):
+  - INPUT NAIK × TINGKAT (resep per unit = dasar × tingkat, semua
+    jenis produksi): factory 2/4/6/8/10× Besi Mentah per unit (T1–T5);
+    light 1/2/3/4/5× Gandum Mentah per Makanan; heavy (1+1)/(2+2)/
+    (3+3)/(4+4)/(5+5)× Besi+Minyak Mentah per Drone. Rumus di
+    `productionInputsForLevel(type, level)` (game.js) — satu sumber
+    kebenaran untuk tick harian + bonus shift + bagi hasil.
+  - HASIL MENTAH TURUN ÷ TINGKAT: Tambang menghasilkan 20/10/7/5/4
+    unit per hari (T1–T5) — rumus `companyDailyOutput(type, level)`
+    = `Math.max(1, round(20 / level))` untuk resource. Makin langka,
+    makin sedikit — tapi tiap unit makin berharga (ref × tingkat)
+    sehingga total nilai ekonomi per hari tetap ≈ 20 unit-ref.
+  - Barang JADI (factory/light/heavy) JUMLAH hariannya tetap
+    (`DAILY_PRODUCTION`: 10/8/3) — yang naik hanya biaya bahannya;
+    efeknya tetap lebih kuat di tingkat tinggi (Makanan T5 = 50
+    energi, amunisi +60% damage).
+  - Bonus shift memakai hasil harian SETINGKAT yang sama
+    (`companyDailyOutput`): Tambang T5 memberi 0,4× bahan per shift
+    penuh (bukan 2×) — teks bonus dihitung dari angka itu.
+- Senjata: sebelumnya TIDAK ADA perusahaan yang memproduksinya
+  (hanya paket awal + hadiah admin + pasar). Pabrik (factory) kini
+  bisa memilih produk: 'Bahan Bangunan' (default, perilaku lama) atau
+  'Senjata' — disimpan di kolom `companies.resource` yang selama ini
+  kosong untuk factory (`companyProduct` mengembalikan
+  `co.resource || 'Bahan Bangunan'`). Resep Senjata = (2×tingkat) Besi
+  Mentah tingkat L (sama seperti Bahan Bangunan — biaya input identik,
+  jadi pilihan produk adalah tradeoff murni, bukan jalan pintas). Produk
+  bisa diganti lewat PATCH seperti bahan resource (stok lama tidak
+  dikonversi — stok per komoditas+tingkat tetap milik pemilik).
+- Stok perusahaan BERTINGKAT: `company_stock.tier` (1–5, default 1)
+  + UNIQUE(company_id, commodity_id, tier) menggantikan
+  UNIQUE(company_id, commodity_id). Stok lama → tingkat 1. Isi stok
+  menerima `tier` (1–5; UI default = tingkat perusahaan). Produksi
+  (tick harian + bonus shift + bagi hasil) HANYA memakai stok
+  SETINGKAT perusahaan — tanpa fallback ke tingkat lain (bila
+  dibiarkan, pemilik bisa mengisi Besi T1 murah lalu memproduksi
+  barang T5 = exploit). Pesan kekurangan bahan menyebut tingkat
+  yang dibutuhkan.
+- Bonus shift + bagi hasil: produk yang masuk inventaris pemilik /
+  dibayar ke pekerja bertingkat = tingkat perusahaan. Bagi hasil
+  memakai harga acuan BERTINGKAT (lihat di bawah) supaya nilai yang
+  dipotong dari pemilik sama dengan nilai barang yang dibayar.
+- Harga acuan bertingkat: `tieredRef(ref, tier) = ref × tier`
+  (game.js) — linear dengan tingkat, selaras dengan `foodEnergy`
+  (tier×10) dan pengali damage perang (+15%/tingkat). Dipakai di:
+  biaya bagi hasil + total_goods_usd, dan nilai inventaris di
+  /api/me (server mengirim ref_usd/ref_gold sudah dikali tingkat).
+  Harga PASAR tetap bebas (pemain yang menentukan per penawaran;
+  price band sudah per (komoditas, tingkat) sejak lama).
+- Efek per tingkat: Makanan T1–T5 = 10/20/30/40/50 energi
+  (`foodEnergy`, sudah ada); Senjata/Drone sebagai amunisi perang =
+  pengali damage (1 + 15%×(tier−1)) (`warDamage`, sudah ada);
+  Bahan Bangunan: rekrut Kendaraan Berat menerima semua tingkat
+  (tingkat TIDAK mengubah power unit — unit tidak menyimpan tingkat;
+  tingkat hanya soal nilai dagang). Bahan mentah T2+: nilai dagang
+  lebih tinggi + bahan baku wajib untuk produksi setingkat.
+- Rekrut unit militer: `POST /api/military/recruit` menerima
+  `tier` opsional; bila tidak diisi, memakai tingkat TERENDAH yang
+  tersedia di inventaris dengan jumlah cukup (perilaku lama bila
+  hanya ada T1). Sebelumnya rekrut HANYA memakai T1 — barang T2+
+  akan terdampar bila tidak diubah.
+- Yang TIDAK berubah: lowongan ADMIN tetap dibayar bahan mentah T1;
+  biaya bangunan konvoi tetap bahan T1; donasi tetap T1; pasar /
+  inventaris / makan / perang SUDAH menangani tingkat (tidak ada
+  perubahan di sana selain yang disebut di atas); `jobs.tier` tidak
+  dipakai untuk ini (selalu 1 di lowongan perusahaan — tingkat
+  barang bagi hasil mengikuti tingkat perusahaan, bukan lowongan).
+- Teks: akhiran " T<n>" hanya ditampilkan bila tingkat > 1
+  ("Besi Mentah T3", "Makanan T5") — teks T1 persis seperti dulu.
+- Migrasi skema 43 → 44 (`migrateMaterialTiers`, di-renumber saat
+  merge karena 43 sudah dipakai fix-queue): `companies.level` +
+  `company_stock.tier` + UNIQUE baru. SQLite: tabel company_stock
+  dibuat ulang (RENAME → CREATE baru → INSERT SELECT → DROP);
+  Postgres: ADD COLUMN + DROP CONSTRAINT lama (nama default
+  `company_stock_company_id_commodity_id_key`, dicari dulu lewat
+  pg_constraint bila namanya berbeda) + ADD CONSTRAINT baru.
+  Idempotent (kolom dicek dulu; constraint baru dibungkus
+  try/catch duplicate_object).
+- Tes: `test/material-tiers-dom.js` (port 3487), e2e [59],
+  pg-verify [44].

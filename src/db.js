@@ -640,6 +640,7 @@ CREATE TABLE IF NOT EXISTS companies (
   type TEXT NOT NULL,
   region_id INTEGER NOT NULL,
   resource TEXT NOT NULL DEFAULT '',
+  level INTEGER NOT NULL DEFAULT 1 CHECK (level >= 1 AND level <= 5),
   photo TEXT,
   photo_sm TEXT,
   bonus_credit INTEGER NOT NULL DEFAULT 0,
@@ -650,13 +651,16 @@ CREATE TABLE IF NOT EXISTS companies (
 -- Stok bahan perusahaan (v4.6.0, saran LIO): bahan produksi TIDAK LAGI
 -- diambil diam-diam dari inventaris pemilik — pemilik mengisi stok ini
 -- dulu (POST /api/companies/:id/stock); produksi harian (tick) + bonus
--- shift mengambil dari sini. Satu baris per (perusahaan, komoditas).
+-- shift mengambil dari sini. Satu baris per (perusahaan, komoditas,
+-- tingkat) — v6.0.24: stok bertingkat supaya produksi tingkat L memakai
+-- bahan tingkat L (tanpa ini, Besi T1 murah bisa jadi barang T5).
 CREATE TABLE IF NOT EXISTS company_stock (
   id ${id},
   company_id INTEGER NOT NULL REFERENCES companies(id),
   commodity_id INTEGER NOT NULL REFERENCES commodities(id),
   qty INTEGER NOT NULL DEFAULT 0 CHECK (qty >= 0),
-  UNIQUE(company_id, commodity_id)
+  tier INTEGER NOT NULL DEFAULT 1 CHECK (tier >= 1 AND tier <= 5),
+  UNIQUE(company_id, commodity_id, tier)
 );
 -- Jejak klik link share (v4.6.0): satu baris per (pemilik link, IP, hari)
 -- — IP yang sama di hari yang sama untuk link yang sama TIDAK dihitung
@@ -1485,6 +1489,7 @@ export async function initDb() {
     await migrateV578CsColumns(t);
     await migrateV579PushColumns(t);
     await migrateFixQueue(t);
+    await migrateMaterialTiers(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1581,7 +1586,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 43;
+const SCHEMA_VERSION = 44;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2385,6 +2390,67 @@ async function migrateV579PushColumns(t) {
   };
   await addCol('citizens', 'last_offline_notif_at', 'BIGINT NOT NULL DEFAULT 0');
   await t.exec('CREATE INDEX IF NOT EXISTS idx_push_subs_citizen ON push_subscriptions(citizen_id)');
+}
+
+// v6.0.24 (skema 43 → 44) — Tingkat perusahaan & stok bertingkat.
+// CATATAN RENUMBER (merge): skema 43 sudah dipakai fix-queue (v6.0.23),
+// jadi migrasi ini naik ke 44. Perusahaan lama → tingkat 1; stok lama →
+// tingkat 1; tidak ada barang/perusahaan yang hilang.
+async function migrateMaterialTiers(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('companies', 'level', 'INTEGER NOT NULL DEFAULT 1 CHECK (level >= 1 AND level <= 5)');
+  // company_stock: tambah tier + UNIQUE(company_id, commodity_id, tier)
+  // menggantikan UNIQUE(company_id, commodity_id).
+  if (isPg) {
+    await t.exec('ALTER TABLE company_stock ADD COLUMN IF NOT EXISTS tier INTEGER NOT NULL DEFAULT 1 CHECK (tier >= 1 AND tier <= 5)');
+    // pg-mem (PG_MEM_TEST=1, hanya untuk pg-test) tidak mengenal
+    // pg_constraint/::regclass; lagipula DB pg-mem selalu baru sehingga
+    // DDL di atas sudah membuat UNIQUE yang benar — lewati swap
+    // constraint di sana (pola yang sama seperti migrateChecks).
+    if (process.env.PG_MEM_TEST !== '1') {
+      // Hapus UNIQUE lama — namanya dicari lewat pg_constraint supaya
+      // tidak bergantung pada penamaan default Postgres.
+      const olds = await t.sql(
+        `SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+         WHERE conrelid = 'company_stock'::regclass AND contype = 'u'`);
+      for (const row of olds) {
+        if (/UNIQUE \(company_id, commodity_id\)/.test(row.def || '')) {
+          await t.exec(`ALTER TABLE company_stock DROP CONSTRAINT "${row.conname}"`);
+        }
+      }
+      // Tambah UNIQUE baru HANYA bila belum ada — perintah ADD CONSTRAINT
+      // yang gagal (duplikat) akan membatalkan SELURUH transaksi Postgres
+      // meski try/catch JS menangkapnya, jadi JANGAN mengandalkan
+      // try/catch di sini (pelajaran pg-verify [3] v6.0.24).
+      if (!olds.some((row) => /UNIQUE \(company_id, commodity_id, tier\)/.test(row.def || ''))) {
+        await t.exec('ALTER TABLE company_stock ADD CONSTRAINT company_stock_company_commodity_tier_key UNIQUE (company_id, commodity_id, tier)');
+      }
+    }
+  } else {
+    const cols = await t.sql('PRAGMA table_info(company_stock)');
+    if (!cols.some((c) => c.name === 'tier')) {
+      // SQLite tidak bisa mengubah UNIQUE — buat ulang tabel (data
+      // dipertahankan; stok lama jadi tingkat 1).
+      await t.exec('ALTER TABLE company_stock RENAME TO company_stock_old');
+      await t.exec(`CREATE TABLE company_stock (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_id INTEGER NOT NULL REFERENCES companies(id),
+        commodity_id INTEGER NOT NULL REFERENCES commodities(id),
+        qty INTEGER NOT NULL DEFAULT 0 CHECK (qty >= 0),
+        tier INTEGER NOT NULL DEFAULT 1 CHECK (tier >= 1 AND tier <= 5),
+        UNIQUE(company_id, commodity_id, tier)
+      )`);
+      await t.exec('INSERT INTO company_stock (id, company_id, commodity_id, qty, tier) SELECT id, company_id, commodity_id, qty, 1 FROM company_stock_old');
+      await t.exec('DROP TABLE company_stock_old');
+    }
+  }
 }
 
 // v5.7.3 (skema 31 → 32) — Backfill tugas Kronik 'level5' ("Capai Level 5",
