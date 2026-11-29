@@ -11,8 +11,14 @@
 //       party_founder, diplomat) tampil di /api/achievements + bisa diklaim
 //       sekali saja (klaim kedua 400);
 //   (5) GET /api/away + GET /api/census merespons dengan bentuk yang benar;
-//   (6) dashboard menampilkan panel streak + "Selama Kamu Pergi" + 4 misi;
-//       halaman #/census menampilkan 6 panel ranking.
+//   (6) dashboard menampilkan panel streak + "Selama Kamu Pergi" + 6 misi;
+//       halaman #/census menampilkan 6 panel ranking; halaman #/chat
+//       menampilkan strip progres misi Global/Indonesia.
+//   (7) Misi harian wajib chat (v7.0.8): Global 5× + Indonesia 5× per
+//       hari WIB — progres per room terpisah, pesan <3 kata tidak dihitung,
+//       pesan cepat tidak menambah (jeda 30 dtk), klaim +10 emas sekali saja,
+//       baris kemarin tidak dihitung hari ini; aturan denda 20 emas tampil
+//       di panel misi dashboard + strip #/chat.
 // Jalankan: node test/missions-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -26,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3473);
 const DB_PATH = testDbPath('/tmp/parlementer-missions-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.7';
+const EXPECTED_VERSION = '7.0.8';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -89,6 +95,20 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
+    // Penjaga: selisihkan users.id dari citizens.id (dummy tanpa warga)
+    // supaya seksi (7) membuktikan progres misi chat dibaca lewat user_id,
+    // bukan citizen id — keduanya sama di DB segar tanpa penjaga ini.
+    // initDb bisa belum selesai saat server sudah merespons 200 → retry.
+    let guardOk = false;
+    for (let i = 0; i < 60 && !guardOk; i++) {
+      try {
+        const dbGuard = new DatabaseSync(DB_PATH);
+        dbGuard.prepare(`INSERT INTO users (email, username, pass_hash, created_at) VALUES ('dummy-guard@test.local', 'dummy_guard', 'x', 0)`).run();
+        dbGuard.close();
+        guardOk = true;
+      } catch { await sleep(500); }
+    }
+    check('penjaga dummy-user tersisip (users.id selisih citizens.id)', guardOk);
     const reg = await jarFetch(BASE + '/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -101,9 +121,9 @@ async function main() {
 
     // --- (1) Misi hari dunia 1: 4 tampil, klaim misi luar hari ditolak.
     const m1 = await jget('/api/missions');
-    check('GET /api/missions hari 1: 4 misi (energy, bread, chat, shift)',
-      m1.worldDay === 1 && (m1.missions || []).length === 4 &&
-      (m1.missions || []).map((m) => m.key).join(',') === 'energy,bread,chat,shift',
+    check('GET /api/missions hari 1: 6 misi (4 rotasi + 2 misi chat wajib)',
+      m1.worldDay === 1 && (m1.missions || []).length === 6 &&
+      (m1.missions || []).map((m) => m.key).join(',') === 'energy,bread,chat,shift,chat_global,chat_indonesia',
       JSON.stringify((m1.missions || []).map((m) => m.key)));
     const notToday = await jpost('/api/missions/claim', { key: 'trade' });
     check("klaim misi 'trade' di hari 1 ditolak 400 (bukan misi hari ini)",
@@ -139,8 +159,8 @@ async function main() {
     db3.prepare('UPDATE world SET day = 5 WHERE id = 1').run();
     db3.close();
     const m5 = await jget('/api/missions');
-    check('GET /api/missions hari 5: 4 misi (trade, train, travel, read)',
-      m5.worldDay === 5 && (m5.missions || []).map((m) => m.key).join(',') === 'trade,train,travel,read',
+    check('GET /api/missions hari 5: 6 misi (4 rotasi + 2 misi chat wajib)',
+      m5.worldDay === 5 && (m5.missions || []).map((m) => m.key).join(',') === 'trade,train,travel,read,chat_global,chat_indonesia',
       JSON.stringify((m5.missions || []).map((m) => m.key)));
     // Latih → progres train 1 → klaim +10 emas.
     r = await jpost('/api/train', { attr: 'str' });
@@ -185,6 +205,90 @@ async function main() {
     m = await jget('/api/missions');
     check("misi 'read': progres 1/1 setelah baca artikel",
       (m.missions || []).find((x) => x.key === 'read')?.progress === 1, JSON.stringify((m.missions || []).find((x) => x.key === 'read')));
+
+    // --- (7) Misi harian wajib chat (v7.0.8): Global 5× + Indonesia 5×.
+    // Muncul SETIAP hari di luar rotasi; progres per room per hari WIB.
+    const wibToday = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const wibYesterday = new Date(Date.now() - 86400000 + 7 * 3600_000).toISOString().slice(0, 10);
+    const dbM7 = new DatabaseSync(DB_PATH);
+    const userId = dbM7.prepare('SELECT user_id FROM citizens WHERE id = ?').get(citizenId).user_id;
+    dbM7.close();
+    m = await jget('/api/missions');
+    const cg0 = (m.missions || []).find((x) => x.key === 'chat_global');
+    const ci0 = (m.missions || []).find((x) => x.key === 'chat_indonesia');
+    check('misi chat wajib tampil tiap hari (progress 0/5, belum diklaim)',
+      cg0?.progress === 0 && cg0?.claimed === false && ci0?.progress === 0 && ci0?.claimed === false,
+      JSON.stringify({ cg0, ci0 }));
+    r = await jpost('/api/chat/global', { content: 'halo dunia parlementer' });
+    check('kirim 1 pesan Global (3 kata) berhasil', r.status === 200, `status=${r.status}`);
+    await sleep(5200); // jeda kirim 5 dtk (CHAT_COOLDOWN_MS)
+    r = await jpost('/api/chat/indonesia', { content: 'selamat pagi semua warga' });
+    check('kirim 1 pesan Indonesia (3 kata) berhasil', r.status === 200, `status=${r.status}`);
+    m = await jget('/api/missions');
+    check('progres per room terpisah: Global 1/5, Indonesia 1/5',
+      (m.missions || []).find((x) => x.key === 'chat_global')?.progress === 1 &&
+      (m.missions || []).find((x) => x.key === 'chat_indonesia')?.progress === 1,
+      JSON.stringify((m.missions || []).filter((x) => x.key.startsWith('chat_'))));
+    await sleep(5200);
+    r = await jpost('/api/chat/global', { content: 'dua kata' });
+    check('pesan 2 kata terkirim tapi tidak dihitung (minimal 3 kata)',
+      r.status === 200 && (await jget('/api/missions')).missions.find((x) => x.key === 'chat_global')?.progress === 1,
+      `status=${r.status}`);
+    // Pesan cepat beruntun: sebagian kena cooldown kirim 5 dtk — apa pun
+    // itu, progres tetap 1 (jeda hitung 30 dtk).
+    await jpost('/api/chat/global', { content: 'pesan cepat pertama sekali' });
+    await jpost('/api/chat/global', { content: 'pesan cepat kedua sekali' });
+    await jpost('/api/chat/global', { content: 'pesan cepat ketiga sekali' });
+    m = await jget('/api/missions');
+    check('pesan cepat beruntun tidak menambah progres (jeda 30 dtk)',
+      (m.missions || []).find((x) => x.key === 'chat_global')?.progress === 1,
+      JSON.stringify((m.missions || []).find((x) => x.key === 'chat_global')));
+    // Seed 5/5 lewat DB (menunggu 30 dtk × 4 pesan terlalu lama untuk tes).
+    const dbS7 = new DatabaseSync(DB_PATH);
+    const nowMs = Date.now();
+    for (const room of ['global', 'indonesia']) {
+      dbS7.prepare(`INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at)
+        VALUES (?,?,?,?,?,?) ON CONFLICT (user_id, room, day_start) DO UPDATE SET count = 5, last_counted_at = ?`)
+        .run(userId, room, wibToday, 5, nowMs, nowMs, nowMs);
+    }
+    dbS7.close();
+    m = await jget('/api/missions');
+    check('progres 5/5 setelah seed (Global + Indonesia)',
+      (m.missions || []).find((x) => x.key === 'chat_global')?.progress === 5 &&
+      (m.missions || []).find((x) => x.key === 'chat_indonesia')?.progress === 5,
+      JSON.stringify((m.missions || []).filter((x) => x.key.startsWith('chat_'))));
+    const goldBefore = (await jget('/api/me')).citizen.gold;
+    r = await jpost('/api/missions/claim', { key: 'chat_global' });
+    rc = await r.json();
+    check("klaim misi 'chat_global' → +10 emas (hadiah standar misi harian)",
+      r.status === 200 && rc.reward === 10, `status=${r.status} reward=${rc.reward}`);
+    r = await jpost('/api/missions/claim', { key: 'chat_global' });
+    check("klaim misi 'chat_global' kedua ditolak 400", r.status === 400, `status=${r.status}`);
+    r = await jpost('/api/missions/claim', { key: 'chat_indonesia' });
+    rc = await r.json();
+    check("klaim misi 'chat_indonesia' → +10 emas", r.status === 200 && rc.reward === 10, `status=${r.status} reward=${rc.reward}`);
+    r = await jpost('/api/missions/claim', { key: 'chat_indonesia' });
+    check("klaim misi 'chat_indonesia' kedua ditolak 400", r.status === 400, `status=${r.status}`);
+    const goldAfter = (await jget('/api/me')).citizen.gold;
+    check('saldo emas naik 20 setelah 2 klaim misi chat', goldAfter === goldBefore + 20, `sebelum=${goldBefore} sesudah=${goldAfter}`);
+    // Batas hari WIB: baris kemarin (5 pesan) tidak dihitung hari ini.
+    const dbY = new DatabaseSync(DB_PATH);
+    dbY.prepare('DELETE FROM chat_room_counts WHERE user_id = ?').run(userId);
+    dbY.prepare('INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?,?)')
+      .run(userId, 'global', wibYesterday, 5, nowMs, nowMs);
+    dbY.close();
+    m = await jget('/api/missions');
+    check('baris kemarin tidak dihitung: progres Global hari ini 0',
+      (m.missions || []).find((x) => x.key === 'chat_global')?.progress === 0,
+      JSON.stringify((m.missions || []).find((x) => x.key === 'chat_global')));
+    // Kembalikan baris hari ini (5/5, sudah diklaim) untuk cek strip DOM.
+    const dbY2 = new DatabaseSync(DB_PATH);
+    dbY2.prepare('DELETE FROM chat_room_counts WHERE user_id = ?').run(userId);
+    for (const room of ['global', 'indonesia']) {
+      dbY2.prepare('INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?,?)')
+        .run(userId, room, wibToday, 5, nowMs, nowMs);
+    }
+    dbY2.close();
 
     // --- (4) Medali profil baru: tampil + bisa diklaim sekali saja.
     const db4 = new DatabaseSync(DB_PATH);
@@ -253,7 +357,9 @@ async function main() {
     check('dashboard: panel streak klaim tampil ("hari beruntun")', streakText.includes('hari beruntun'), streakText.trim().slice(0, 80));
     check('dashboard: panel "Selama Kamu Pergi" tampil', !!document.querySelector('#dash-away'), document.querySelector('#dash-away h3')?.textContent || '');
     const missionRows = document.querySelectorAll('#dash-missions .kv');
-    check('dashboard: panel misi menampilkan 4 misi hari 5', missionRows.length === 4, `baris=${missionRows.length}`);
+    check('dashboard: panel misi menampilkan 6 misi hari 5 (4 rotasi + 2 chat wajib)', missionRows.length === 6, `baris=${missionRows.length}`);
+    const missionText = document.querySelector('#dash-missions')?.textContent || '';
+    check('dashboard: panel misi menampilkan aturan denda (denda 20 emas)', missionText.includes('denda 20 emas'), missionText.trim().slice(0, 200));
     window.location.hash = '#/census';
     window.route();
     await sleep(900);
@@ -263,6 +369,14 @@ async function main() {
       censusText.slice(0, 120));
     check('halaman #/census: warga tes tampil di ranking pekerja',
       censusText.includes('missions_dom'), censusText.slice(0, 200));
+    window.location.hash = '#/chat';
+    window.route();
+    await sleep(1500);
+    const chatStrip = document.querySelector('#chat-missions')?.textContent || '';
+    check('halaman #/chat: strip misi tampil (Global 5/5 ✓ · Indonesia 5/5 ✓)',
+      chatStrip.includes('Global 5/5') && chatStrip.includes('Indonesia 5/5'), chatStrip.trim().slice(0, 140));
+    check('halaman #/chat: strip misi menampilkan aturan denda (denda 20 emas)',
+      chatStrip.includes('denda 20 emas'), chatStrip.trim().slice(0, 200));
   } finally {
     stop();
     if (dom) dom.window.close();

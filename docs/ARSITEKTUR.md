@@ -2018,6 +2018,34 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   — progresnya sudah hidup di kolom warga `energy_spent_today` /
   `bread_today`). Misi harian direset tiap hari di tick
   (`DELETE FROM mission_progress/claims`); Kronik permanen (tidak direset).
+- **Misi harian wajib chat (v6.0.40):** dua misi TETAP di luar rotasi
+  (`FIXED_DAILY_MISSIONS` di `game.js`: `chat_global` + `chat_indonesia`,
+  target 5, reward +10 emas = standar misi harian). Progres BUKAN di
+  `mission_progress` melainkan tabel `chat_room_counts`
+  (user_id, room, day_start WIB, count, first/last_counted_at; UNIQUE
+  user_id+room+day_start) — supaya resetnya 00:00 WIB, bukan 07:00 WIB
+  (tick harian memakai tanggal UTC). Hitung di dalam tx kirim pesan yang
+  sama (`countChatRoom`, `src/chat-missions.js`): ≥3 kata, jeda 30 dtk,
+  duplikat persis 1 jam tidak dihitung, cap 5. Klaim memakai kunci
+  day-scoped (`chat_global:YYYY-MM-DD` di `mission_claims`) supaya hapusan
+  tick tidak memungkinkan klaim ganda. "Wajib" = tampil setiap hari DAN ada
+  sanksi (perintah pemilik 20:14 WIB): pemain yang sampai reset 00:00 WIB
+  belum menyelesaikan KEDUA misi chat kena denda 20 emas SEKALI per hari
+  (`CHAT_MISSION_FINE_GOLD`, `settleChatMissionFines` di `src/chat-missions.js`,
+  dipanggil dari `runDailyTick` §1c). Denda dievaluasi per hari WIB yang
+  berakhir dan diterapkan di tick harian berikutnya (00:00 UTC = 07:00 WIB).
+  Idempotensi berlapis: (1) watermark `db_meta` `chat_fine_settled_through`
+  (diinisialisasi migrasi skema 52 = hari WIB saat migrasi jalan — hari
+  sebelum fitur live tidak pernah didenda; watermark maju per hari yang
+  diproses, maks 7 hari per tick); (2) tabel `chat_mission_fines`
+  (user_id, day_start, amount, fined_at; UNIQUE user+hari) — potongan emas
+  HANYA bila INSERT benar-benar masuk (bila crash di antara INSERT dan
+  potongan, pemain lolos — fail open). Emas floor 0 (potong min(saldo, 20);
+  saldo 0 → baris amount 0 tetap dicatat, notifikasi dilewati). Notifikasi
+  kategori EKONOMI saat denda dikenakan. Dikecualikan: banned, skor kredit
+  < 20 (tidak bisa chat), dan yang terdaftar SETELAH hari itu dimulai
+  (users.created_at >= 00:00 WIB hari itu). Room `indonesia` sudah ada
+  sejak lama (bukan room baru).
 - **Helper relasional** di `src/db.js`: `missionValue`, `setMissionValue`,
   `missionClaimedKeys`, `insertMissionClaim`, `chronicleDoneKeys`,
   `chronicleClaimedChapters`, `insertChronicleClaim`, `markChronicleDone`

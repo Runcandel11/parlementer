@@ -13,10 +13,11 @@ import {
 import { dbRateLimit } from './rate-limit.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax } from './api-civic.js';
 import { requireNotJailed } from './api-law.js';
+import { roomCountFor, wibDateStr, fixedMissionClaimKey } from './chat-missions.js';
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
   xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
-  energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
+  energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, FIXED_DAILY_MISSIONS, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
   FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct,
@@ -1201,30 +1202,47 @@ export function registerCore(app) {
     const worldDay = await getWorldDay();
     const todays = dailyMissionsFor(worldDay);
     const claimed = await missionClaimedKeys(null, c.id);
-    res.json({
-      worldDay,
-      missions: await Promise.all(todays.map(async (d) => ({
+    const rotating = await Promise.all(todays.map(async (d) => ({
+      ...d,
+      progress: await missionProgressFor(null, c, d.key),
+      claimed: claimed.includes(d.key),
+    })));
+    // Misi harian wajib chat (v7.0.8): tampil SETIAP hari di luar rotasi.
+    // Progres dari chat_room_counts hari WIB ini; klaim day-scoped.
+    const day = wibDateStr();
+    const fixed = await Promise.all(FIXED_DAILY_MISSIONS.map(async (d) => {
+      const room = d.key === 'chat_global' ? 'global' : 'indonesia';
+      return {
         ...d,
-        progress: await missionProgressFor(null, c, d.key),
-        claimed: claimed.includes(d.key),
-      }))),
-    });
+        progress: await roomCountFor(null, c.user_id, room, day),
+        claimed: claimed.includes(fixedMissionClaimKey(d.key, day)),
+      };
+    }));
+    res.json({ worldDay, missions: [...rotating, ...fixed] });
   }));
 
   app.post('/api/missions/claim', authRequired, citizenRequired, r(async (req, res) => {
     const { key } = req.body || {};
-    const d = DAILY_MISSIONS.find((x) => x.key === key);
+    const fixed = FIXED_DAILY_MISSIONS.find((x) => x.key === key);
+    const d = fixed || DAILY_MISSIONS.find((x) => x.key === key);
     if (!d) return res.status(400).json({ error: 'Misi tidak dikenal.' });
-    const todays = dailyMissionsFor(await getWorldDay());
-    if (!todays.some((x) => x.key === key)) return res.status(400).json({ error: 'Misi ini bukan misi hari ini.' });
+    if (!fixed) {
+      const todays = dailyMissionsFor(await getWorldDay());
+      if (!todays.some((x) => x.key === key)) return res.status(400).json({ error: 'Misi ini bukan misi hari ini.' });
+    }
     // Atomik: kunci baris warga, baca progres segar, klaim sekali saja.
     const claimTax = await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
-      const progress = await missionProgressFor(t, c, key);
+      const progress = fixed
+        ? await roomCountFor(t, c.user_id, fixed.key === 'chat_global' ? 'global' : 'indonesia')
+        : await missionProgressFor(t, c, key);
       if (progress < d.target) throw Object.assign(new Error('Misi belum selesai.'), { status: 400 });
+      // Kunci klaim misi tetap day-scoped (hari WIB) supaya hapusan
+      // mission_claims oleh tick tidak memungkinkan klaim ganda.
+      const claimKey = fixed ? fixedMissionClaimKey(key) : key;
       const claimed = await missionClaimedKeys(t, c.id);
-      if (claimed.includes(key)) throw Object.assign(new Error('Hadiah misi ini sudah diklaim.'), { status: 400 });
-      await insertMissionClaim(t, c.id, key);
+      if (claimed.includes(claimKey)) throw Object.assign(new Error('Hadiah misi ini sudah diklaim.'), { status: 400 });
+      await insertMissionClaim(t, c.id, claimKey);
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [d.reward, c.id]);
       // v7.0.1 (Dirjen Pajak): hadiah misi kena pajak penghasilan (emas).
       return applyIncomeTax(t, c, { gold: d.reward }, 'Pajak hadiah misi harian');

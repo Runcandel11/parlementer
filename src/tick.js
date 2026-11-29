@@ -3,6 +3,7 @@
 // Aman di Render free (tanpa cron eksternal): tick jalan saat ada yang membuka game.
 import { sql, one, run, getParliamentOpensAt, recomputeAllRegionEducation } from './db.js';
 import { declareCountryWar, parliamentPetitionNeeded, notifyCountry } from './api-civic.js';
+import { settleChatMissionFines } from './chat-missions.js';
 import { fmtRp } from './util.js';
 import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct } from './game.js';
 
@@ -158,6 +159,17 @@ export async function runDailyTick() {
   // dari tabel relasional. Kronik TIDAK direset (progres tutorial permanen).
   await run('DELETE FROM mission_progress');
   await run('DELETE FROM mission_claims');
+
+  // 1c) Denda misi chat wajib (v7.0.8, perintah pemilik 20:14 WIB): pemain
+  // yang kemarin tidak menyelesaikan KEDUA misi chat (Global 5× DAN
+  // Indonesia 5×) kena denda 20 emas sekali per hari — idempotent via
+  // watermark db_meta + UNIQUE chat_mission_fines (lihat
+  // settleChatMissionFines di src/chat-missions.js). Dibungkus try/catch:
+  // kegagalan denda tidak boleh menggagalkan tick (produksi/pemilu/perang).
+  try {
+    const fine = await settleChatMissionFines({ one, sql, run }, now);
+    if (fine.fined) console.log(`[tick] denda misi chat: ${fine.fined} pemain, hari ${fine.days.join(',')}`);
+  } catch (e) { console.error('[tick] denda misi chat gagal:', e.message); }
 
   // 1b) Pendidikan kota (v6.0.14): Pendidikan tiap wilayah = rata-rata
   // atribut Pendidikan warga yang berdomisili di sana (home_region_id).

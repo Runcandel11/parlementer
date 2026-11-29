@@ -5118,7 +5118,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.7', r.data.version === '7.0.7', `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.8', r.data.version === '7.0.8', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5599,7 +5599,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.7', r.version === '7.0.7', `version=${r.version}`);
+  check('Versi dunia 7.0.8', r.version === '7.0.8', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -5687,9 +5687,9 @@ async function main() {
   const meV6 = (await V6.get('/api/me')).data;
   check('/api/me warga baru: claim_streak 0', meV6.citizen.claim_streak === 0, `streak=${meV6.citizen.claim_streak}`);
   r = await V6.get('/api/missions');
-  check('GET /api/missions hari 1: 4 misi (energy, bread, chat, shift)',
-    r.data.worldDay === 1 && (r.data.missions || []).length === 4 &&
-    (r.data.missions || []).map((m) => m.key).join(',') === 'energy,bread,chat,shift',
+  check('GET /api/missions hari 1: 6 misi (4 rotasi + 2 misi chat wajib)',
+    r.data.worldDay === 1 && (r.data.missions || []).length === 6 &&
+    (r.data.missions || []).map((m) => m.key).join(',') === 'energy,bread,chat,shift,chat_global,chat_indonesia',
     JSON.stringify((r.data.missions || []).map((m) => m.key)));
   r = await V6.post('/api/missions/claim', { key: 'trade' });
   check("klaim misi 'trade' di hari 1 ditolak 400 (bukan misi hari ini)", r.status === 400, `status=${r.status}`);
@@ -6604,11 +6604,11 @@ async function main() {
     check(`${name64}: regen tetap 2,0 (50 + 10 mnt = 70)`, c64.energy === 70 && c64.regenPerMin === 2, `energi=${c64.energy} regenPerMin=${c64.regenPerMin}`);
     delConvoy64(b64);
   }
-  // Migrasi: kolom energy_frac_milli ada + skema 48.
+  // Migrasi: kolom energy_frac_milli ada + skema 52 (misi-chat).
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 51 setelah migrasi', Number(ver64?.value) === 51, `schema=${ver64?.value}`);
+  check('Skema 52 setelah migrasi', Number(ver64?.value) === 52, `schema=${ver64?.value}`);
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
   // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
@@ -6842,7 +6842,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.7', w64.version === '7.0.7', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.8', w64.version === '7.0.8', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6869,13 +6869,13 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 234 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 234,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 235 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 235,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.7', r.data.version === '7.0.7', `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.8', r.data.version === '7.0.8', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -6938,7 +6938,7 @@ async function main() {
   check('[70] i18n: kunci overlay ada di id + en',
     i18n70.includes("'dash.election.title'") && i18n70.includes("'dash.election.cta'") && i18n70.includes("'dash.election.closes'"),
     'kunci dash.election.*');
-  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 234 entri)",
+  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 235 entri)",
     guideJsText.includes("id: 'politik-17'") && guideJsText.includes('Overlay pemilu di dashboard'),
     'politik-17');
   db70.close();
@@ -7202,7 +7202,7 @@ async function main() {
   // (h) Statis: panduan + i18n + route.
   const guide72 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds72 = guide72.match(/id: '[a-z]+-\d+'/g) || [];
-  check('[72] Panduan: 9 entri hukum-* (total 234)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 234, `total=${guideIds72.length}`);
+  check('[72] Panduan: 9 entri hukum-* (total 235)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 235, `total=${guideIds72.length}`);
   const i18n72 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[72] i18n: 'nav.law' + 'law.title' ada di id + en",
     (i18n72.match(/'nav\.law'/g) || []).length >= 2 && (i18n72.match(/'law\.title'/g) || []).length >= 2);
@@ -7259,7 +7259,7 @@ async function main() {
   // Statis: panduan + klien.
   const guide73 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds73 = guide73.match(/id: '[a-z]+-\d+'/g) || [];
-  check("[73] Panduan: entri perusahaan-15 ada (total 234)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 234, `total=${guideIds73.length}`);
+  check("[73] Panduan: entri perusahaan-15 ada (total 235)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 235, `total=${guideIds73.length}`);
   const app73 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
   check('[73] app.js: data-delco + endpoint delete ada', app73.includes('data-delco') && app73.includes('/api/companies/${id}/delete'));
   console.log('\n[74] v7.0.6 — Menu Freelance Brand Ambassador: apply + approve/reject + penjaga diri-sendiri');
@@ -7324,7 +7324,7 @@ async function main() {
   // (e) Statis: panduan + i18n + route.
   const guide74 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds74 = guide74.match(/id: '[a-z]+-\d+'/g) || [];
-  check("[74] Panduan: entri sosial-16 'Freelance' ada (total 234)", guide74.includes("id: 'sosial-16'") && guideIds74.length === 234, `total=${guideIds74.length}`);
+  check("[74] Panduan: entri sosial-16 'Freelance' ada (total 235)", guide74.includes("id: 'sosial-16'") && guideIds74.length === 235, `total=${guideIds74.length}`);
   const i18n74 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[74] i18n: 'nav.freelance' ada di id + en", (i18n74.match(/'nav\.freelance'/g) || []).length >= 2);
   const app74 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
@@ -7333,6 +7333,191 @@ async function main() {
   db74.close();
 
   db73.close();
+
+  console.log('\n[75] v7.0.8 — Misi harian wajib chat: Global 5× + Indonesia 5× per hari WIB');
+  const MC = new Client();
+  // IP sendiri (pola seksi lain): daftar di akhir suite dari IP default
+  // bisa menabrak batas in-memory 30/menit/IP → 429.
+  MC.extraHeaders = { 'X-Forwarded-For': '127.0.0.98' };
+  // Penjaga: selisihkan users.id dari citizens.id (dummy tanpa warga)
+  // supaya seksi ini membuktikan progres dibaca lewat user_id, bukan id warga.
+  const db75g = new DatabaseSync(DB_PATH);
+  db75g.prepare(`INSERT INTO users (email, username, pass_hash, created_at) VALUES ('dummy-guard75@test.local', 'dummy_guard75', 'x', 0)`).run();
+  db75g.close();
+  r = await MC.post('/api/auth/register', { email: 'misichat@test.local', password: 'rahasia123', username: 'misi_chat' });
+  check('daftar warga misi-chat berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const mcMe = (await MC.get('/api/me')).data.citizen;
+  // v7.0.1 (Dirjen Pajak): hadiah misi kena pajak penghasilan negara —
+  // pindahkan MC ke wilayah tanpa negara supaya klaim bersih +10 emas
+  // (di Jakarta, negara tarif 5% → neto 9.5, bukan 10).
+  const db75r = new DatabaseSync(DB_PATH);
+  const freeRegion75 = db75r.prepare('SELECT id FROM regions WHERE country_id IS NULL LIMIT 1').get();
+  if (!freeRegion75) throw new Error('[75] tidak ada wilayah tanpa negara untuk MC');
+  db75r.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(freeRegion75.id, freeRegion75.id, mcMe.id);
+  db75r.close();
+  const mcUserId = new DatabaseSync(DB_PATH).prepare('SELECT user_id FROM citizens WHERE id = ?').get(mcMe.id).user_id;
+  const wibToday75 = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const wibYesterday75 = new Date(Date.now() - 86400000 + 7 * 3600_000).toISOString().slice(0, 10);
+  const mcMissions = async () => (await MC.get('/api/missions')).data.missions || [];
+  const mcProg = async (k) => (await mcMissions()).find((x) => x.key === k)?.progress;
+  r = await MC.get('/api/missions');
+  check('misi chat wajib tampil tiap hari (Global + Indonesia, 0/5, belum diklaim)',
+    (r.data.missions || []).some((x) => x.key === 'chat_global' && x.progress === 0 && x.claimed === false) &&
+    (r.data.missions || []).some((x) => x.key === 'chat_indonesia' && x.progress === 0 && x.claimed === false),
+    JSON.stringify((r.data.missions || []).filter((x) => x.key.startsWith('chat_'))));
+  r = await MC.post('/api/chat/global', { content: 'halo dunia parlementer' });
+  check('kirim 1 pesan Global (3 kata) berhasil', r.status === 200, `status=${r.status}`);
+  await sleep(6000); // jeda kirim 5 dtk
+  r = await MC.post('/api/chat/indonesia', { content: 'selamat pagi semua warga' });
+  check('kirim 1 pesan Indonesia (3 kata) berhasil', r.status === 200, `status=${r.status}`);
+  check('progres per room terpisah: Global 1/5, Indonesia 1/5',
+    (await mcProg('chat_global')) === 1 && (await mcProg('chat_indonesia')) === 1,
+    `global=${await mcProg('chat_global')} indonesia=${await mcProg('chat_indonesia')}`);
+  await sleep(6000);
+  r = await MC.post('/api/chat/global', { content: 'dua kata' });
+  check('pesan 2 kata terkirim tapi tidak dihitung (minimal 3 kata)',
+    r.status === 200 && (await mcProg('chat_global')) === 1, `status=${r.status}`);
+  await MC.post('/api/chat/global', { content: 'pesan cepat pertama sekali' });
+  await MC.post('/api/chat/global', { content: 'pesan cepat kedua sekali' });
+  check('pesan cepat beruntun tidak menambah progres (jeda 30 dtk)',
+    (await mcProg('chat_global')) === 1, `global=${await mcProg('chat_global')}`);
+  // Duplikat persis: tunggu jeda hitung 30 dtk lewat, kirim teks yang sama
+  // persis di room yang sama → tetap tidak dihitung.
+  await sleep(31000);
+  r = await MC.post('/api/chat/global', { content: 'halo dunia parlementer' });
+  check('duplikat persis dalam 1 jam tidak dihitung (walau jeda 30 dtk lewat)',
+    r.status === 200 && (await mcProg('chat_global')) === 1, `status=${r.status} global=${await mcProg('chat_global')}`);
+  // Seed 5/5 lewat DB, lalu klaim.
+  const db75 = new DatabaseSync(DB_PATH);
+  const now75 = Date.now();
+  for (const room of ['global', 'indonesia']) {
+    db75.prepare(`INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at)
+      VALUES (?,?,?,?,?,?) ON CONFLICT (user_id, room, day_start) DO UPDATE SET count = 5, last_counted_at = ?`)
+      .run(mcUserId, room, wibToday75, 5, now75, now75, now75);
+  }
+  db75.close();
+  check('progres 5/5 setelah seed (Global + Indonesia)',
+    (await mcProg('chat_global')) === 5 && (await mcProg('chat_indonesia')) === 5,
+    `global=${await mcProg('chat_global')} indonesia=${await mcProg('chat_indonesia')}`);
+  const gold75a = (await MC.get('/api/me')).data.citizen.gold;
+  r = await MC.post('/api/missions/claim', { key: 'chat_global' });
+  check("klaim misi 'chat_global' → +10 emas", r.status === 200 && r.data.reward === 10, `status=${r.status} reward=${r.data.reward}`);
+  r = await MC.post('/api/missions/claim', { key: 'chat_global' });
+  check("klaim misi 'chat_global' kedua ditolak 400", r.status === 400, `status=${r.status}`);
+  r = await MC.post('/api/missions/claim', { key: 'chat_indonesia' });
+  check("klaim misi 'chat_indonesia' → +10 emas", r.status === 200 && r.data.reward === 10, `status=${r.status} reward=${r.data.reward}`);
+  r = await MC.post('/api/missions/claim', { key: 'chat_indonesia' });
+  check("klaim misi 'chat_indonesia' kedua ditolak 400", r.status === 400, `status=${r.status}`);
+  const gold75b = (await MC.get('/api/me')).data.citizen.gold;
+  check('saldo emas naik 20 setelah 2 klaim misi chat', gold75b === gold75a + 20, `sebelum=${gold75a} sesudah=${gold75b}`);
+  // Batas hari WIB: warga baru dengan baris kemarin saja → progres 0.
+  const MC2 = new Client();
+  MC2.extraHeaders = { 'X-Forwarded-For': '127.0.0.97' };
+  r = await MC2.post('/api/auth/register', { email: 'misichat2@test.local', password: 'rahasia123', username: 'misi_chat2' });
+  check('daftar warga misi-chat kedua berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const mc2Me = (await MC2.get('/api/me')).data.citizen;
+  const mc2UserId = new DatabaseSync(DB_PATH).prepare('SELECT user_id FROM citizens WHERE id = ?').get(mc2Me.id).user_id;
+  const db75b = new DatabaseSync(DB_PATH);
+  db75b.prepare('INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?,?)')
+    .run(mc2UserId, 'global', wibYesterday75, 5, now75, now75);
+  db75b.close();
+  const mc2Prog = ((await MC2.get('/api/missions')).data.missions || []).find((x) => x.key === 'chat_global')?.progress;
+  check('baris kemarin tidak dihitung: progres Global warga baru hari ini 0', mc2Prog === 0, `progress=${mc2Prog}`);
+  // Klaim sebelum target tercapai ditolak.
+  r = await MC2.post('/api/missions/claim', { key: 'chat_global' });
+  check("klaim misi 'chat_global' sebelum 5/5 ditolak 400", r.status === 400, `status=${r.status}`);
+
+  // --- Denda misi chat wajib (sanksi 20 emas/hari, perintah bos 20:14 WIB).
+  // MC: kemarin 0/0 (tidak selesai) + terdaftar sebelum kemarin dimulai
+  //   → kena denda 20. MC2: kemarin Global 5 (sudah di-seed) + seed
+  //   Indonesia 5 → selesai → tidak didenda. MC3: skor kredit 10 →
+  //   exempt (tidak bisa chat). MC4: saldo 5 → floor 0 (potong 5).
+  //   MC5: daftar hari ini → tidak dihitung untuk kemarin.
+  const dayBefore75 = new Date(Date.now() - 2 * 86400000 + 7 * 3600_000).toISOString().slice(0, 10);
+  const yStart75 = Date.parse(`${wibYesterday75}T00:00:00+07:00`);
+  const db75f = new DatabaseSync(DB_PATH);
+  db75f.prepare('INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?,?)')
+    .run(mc2UserId, 'indonesia', wibYesterday75, 5, now75, now75);
+  db75f.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(yStart75 - 3600000, mcUserId);
+  db75f.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(yStart75 - 3600000, mc2UserId);
+  const MC3 = new Client();
+  MC3.extraHeaders = { 'X-Forwarded-For': '127.0.0.96' };
+  r = await MC3.post('/api/auth/register', { email: 'misichat3@test.local', password: 'rahasia123', username: 'misi_chat3' });
+  check('daftar warga misi-chat ketiga berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const mc3Me = (await MC3.get('/api/me')).data.citizen;
+  const mc3UserId = new DatabaseSync(DB_PATH).prepare('SELECT user_id FROM citizens WHERE id = ?').get(mc3Me.id).user_id;
+  db75f.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(yStart75 - 3600000, mc3UserId);
+  db75f.prepare('UPDATE citizens SET credit_score = 10 WHERE id = ?').run(mc3Me.id);
+  const MC4 = new Client();
+  MC4.extraHeaders = { 'X-Forwarded-For': '127.0.0.95' };
+  r = await MC4.post('/api/auth/register', { email: 'misichat4@test.local', password: 'rahasia123', username: 'misi_chat4' });
+  check('daftar warga misi-chat keempat berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const mc4Me = (await MC4.get('/api/me')).data.citizen;
+  const mc4UserId = new DatabaseSync(DB_PATH).prepare('SELECT user_id FROM citizens WHERE id = ?').get(mc4Me.id).user_id;
+  db75f.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(yStart75 - 3600000, mc4UserId);
+  db75f.prepare('UPDATE citizens SET gold = 5 WHERE id = ?').run(mc4Me.id);
+  const MC5 = new Client();
+  MC5.extraHeaders = { 'X-Forwarded-For': '127.0.0.94' };
+  r = await MC5.post('/api/auth/register', { email: 'misichat5@test.local', password: 'rahasia123', username: 'misi_chat5' });
+  check('daftar warga misi-chat kelima berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const mc5Me = (await MC5.get('/api/me')).data.citizen;
+  const mc5UserId = new DatabaseSync(DB_PATH).prepare('SELECT user_id FROM citizens WHERE id = ?').get(mc5Me.id).user_id;
+  db75f.close();
+  const gold75 = {};
+  for (const [k, c] of [['mc', MC], ['mc2', MC2], ['mc3', MC3], ['mc4', MC4], ['mc5', MC5]]) {
+    gold75[k] = (await c.get('/api/me')).data.citizen.gold;
+  }
+  // Picu tick: mundurkan last_tick_date + watermark denda, lalu panggil
+  // /api/me (maybeTick async) — polling hari dunia, maks ~30 dtk.
+  const triggerTick75 = async () => {
+    const dbT = new DatabaseSync(DB_PATH);
+    const dayBefore = dbT.prepare('SELECT day FROM world WHERE id = 1').get().day;
+    dbT.prepare('UPDATE world SET last_tick_date = ? WHERE id = 1').run(new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+    dbT.prepare("INSERT INTO db_meta (key, value) VALUES ('chat_fine_settled_through', ?) ON CONFLICT(key) DO UPDATE SET value = ?").run(dayBefore75, dayBefore75);
+    dbT.close();
+    await MC.get('/api/me');
+    for (let i = 0; i < 30; i++) {
+      await sleep(1000);
+      const dbP = new DatabaseSync(DB_PATH);
+      const d = dbP.prepare('SELECT day FROM world WHERE id = 1').get().day;
+      dbP.close();
+      if (d !== dayBefore) return true;
+    }
+    return false;
+  };
+  check('tick berjalan (hari dunia maju)', await triggerTick75());
+  const db75g2 = new DatabaseSync(DB_PATH);
+  const fineOf = (uid) => db75g2.prepare('SELECT * FROM chat_mission_fines WHERE user_id = ? AND day_start = ?').get(uid, wibYesterday75);
+  check('MC tidak selesai kemarin → denda 20 (baris denda amount 20)',
+    fineOf(mcUserId)?.amount === 20, JSON.stringify(fineOf(mcUserId)));
+  check('MC2 selesai kemarin → tidak ada baris denda', !fineOf(mc2UserId), JSON.stringify(fineOf(mc2UserId)));
+  check('MC3 skor kredit 10 → exempt, tidak ada baris denda', !fineOf(mc3UserId), JSON.stringify(fineOf(mc3UserId)));
+  check('MC4 saldo 5 → floor 0 (baris denda amount 5)', fineOf(mc4UserId)?.amount === 5, JSON.stringify(fineOf(mc4UserId)));
+  check('MC5 daftar hari ini → tidak dihitung kemarin, tidak ada baris denda', !fineOf(mc5UserId), JSON.stringify(fineOf(mc5UserId)));
+  const gold75b2 = {};
+  for (const [k, c] of [['mc', MC], ['mc2', MC2], ['mc3', MC3], ['mc4', MC4], ['mc5', MC5]]) {
+    gold75b2[k] = (await c.get('/api/me')).data.citizen.gold;
+  }
+  check('saldo: MC -20, MC2/MC3/MC5 tetap, MC4 → 0',
+    gold75b2.mc === gold75.mc - 20 && gold75b2.mc2 === gold75.mc2 && gold75b2.mc3 === gold75.mc3 &&
+    gold75b2.mc5 === gold75.mc5 && gold75b2.mc4 === 0,
+    JSON.stringify({ sebelum: gold75, sesudah: gold75b2 }));
+  const notif75 = db75g2.prepare("SELECT * FROM notifications WHERE citizen_id = ? AND category = 'EKONOMI' AND title LIKE '%Denda%'").get(mcMe.id);
+  check('MC dapat notifikasi denda (EKONOMI, sebut denda 20 emas)',
+    !!notif75 && notif75.content.includes('denda 20 emas'), notif75?.content || 'tidak ada');
+  db75g2.close();
+  // Idempotensi: tick diulang (watermark dimundurkan lagi supaya tick
+  // memproses ulang hari kemarin — UNIQUE chat_mission_fines jadi
+  // pengaman lapis kedua) → tidak ada denda kedua.
+  check('tick kedua berjalan (hari dunia maju lagi)', await triggerTick75());
+  const db75h = new DatabaseSync(DB_PATH);
+  const finesAgain = db75h.prepare('SELECT COUNT(*) AS n FROM chat_mission_fines WHERE day_start = ?').get(wibYesterday75).n;
+  const gold75c = (await MC.get('/api/me')).data.citizen.gold;
+  const gold75c4 = (await MC4.get('/api/me')).data.citizen.gold;
+  check('tidak ada denda ganda: tetap 2 baris denda untuk kemarin, saldo MC/MC4 tetap',
+    finesAgain === 2 && gold75c === gold75b2.mc && gold75c4 === 0,
+    `baris=${finesAgain} mc=${gold75c} mc4=${gold75c4}`);
+  db75h.close();
 
   dbS6.close();
 

@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.7';
+export const VERSION = '7.0.8';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -572,6 +572,36 @@ export function dailyMissionsFor(worldDay) {
   for (let i = 0; i < DAILY_MISSIONS_PER_DAY; i++) out.push(DAILY_MISSIONS[(start + i) % DAILY_MISSIONS.length]);
   return out;
 }
+
+// --- Misi harian WAJIB chat (v7.0.8) ---
+// Perintah pemilik 29 Nov 2026: kirim 5 pesan di Obrolan Global + 5 pesan
+// di Obrolan Indonesia per hari (reset 00:00 WIB). "Wajib" = tampil SETIAP
+// hari di luar rotasi 4-dari-9 di atas (bukan pemblokiran fitur); hadiah =
+// standar misi harian (+10 emas) — bukan angka baru. Progres dihitung
+// per room per hari WIB (tabel chat_room_counts, src/chat-missions.js),
+// BUKAN mission_progress — supaya resetnya 00:00 WIB, bukan 07:00 WIB
+// (tick harian memakai tanggal UTC). Klaim memakai kunci day-scoped
+// (`chat_global:YYYY-MM-DD`) supaya hapusan mission_claims oleh tick tidak
+// memungkinkan klaim ganda di hari yang sama.
+export const FIXED_DAILY_MISSIONS = [
+  { key: 'chat_global', label: 'Kirim 5 pesan di Obrolan Global', target: 5, reward: 10 },
+  { key: 'chat_indonesia', label: 'Kirim 5 pesan di Obrolan Indonesia', target: 5, reward: 10 },
+];
+// Duplikat persis: pesan yang sama dari pemain yang sama di room yang sama
+// dalam 1 jam tidak dihitung (pola leaderboard chat).
+export const CHAT_MISSION_DUP_MS = 3600000;
+
+// --- Denda misi harian wajib chat (v7.0.8, perintah pemilik 29 Nov 2026
+// 20:14 WIB) ---
+// "Wajib" = ada sanksi: pemain yang sampai reset 00:00 WIB belum
+// menyelesaikan KEDUA misi chat (Global 5× DAN Indonesia 5×) kena denda
+// 20 emas SEKALI per hari (dipotong dari saldo, floor 0 — bila saldo < 20,
+// potong sisanya saja). Denda dievaluasi per hari WIB yang berakhir dan
+// diterapkan di tick harian berikutnya (lihat settleChatMissionFines di
+// src/chat-missions.js). Dikecualikan: banned + skor kredit < 20 (mereka
+// memang tidak bisa chat — mendenda mereka = menghukum yang sudah dihukum).
+export const CHAT_MISSION_FINE_GOLD = 20;
+export const CHAT_MISSION_FINE_EXEMPT_CREDIT = 20;
 
 // --- Streak klaim harian (v6.0.0, Squad D) ---
 // Hadiah emas klaim naik per hari beruntun (hari 1–7, lalu mentok di 11):
