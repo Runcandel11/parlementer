@@ -125,7 +125,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 | UU yang tersedia | `LAW_KINDS` (`game.js`) | usul UU, `lawEffectText`, tick |
 | Harga pasar acuan | `COMMODITIES` + `checkPriceBand` (`game.js`) | pasar lokal/global, chart |
 | Hadiah klik share link | `SHARE_GOLD_PER_CLICK` = 10, `SHARE_MAX_GOLD_PER_DAY` = 200, `SHARE_MAX_CLICKS_PER_DAY` = 20 (`game.js`) | klik `/s/:code`, GET `/api/share`, GET `/api/admin/share`, tes |
-| Hadiah banner | `BANNER_REWARD_GOLD` = 15, TANPA batas harian (cap 10/hari dihapus 29 Nov 2026), `BANNER_VIEW_MS` = 10 detik, `ADSENSE_BANNER_SLOT` (env) ATAU `MONETAG_BANNER_ZONE` = '12375708' (In-Page Push "Excited tag", `game.js`) | POST `/api/ads/banner/start` + `/reward`, halaman #/ads, tes e2e [37] + ads-dom |
+| Hadiah banner | **DIHAPUS 29 Nov 2026 (perintah pemilik)** — banner bocor ke semua halaman; `POST /api/ads/banner/start` + `/reward` kini 410; klaim hadiah Premium banner (+15, 5×/hari) TETAP lewat `POST /api/ads/premium-claim` | halaman #/ads, tes e2e [37] + ads-dom |
 | Upah perusahaan maks | TIDAK ADA batas tetap (v5.0.0) — gaji maksimal = USD yang sedang dipegang pemilik perusahaan; gaji dipotong dari pemilik saat shift; bila pemilik tak mampu bayar, shift gagal (`performShift`, `api-core.js`) | POST `/api/companies/:id/job`, PATCH `/api/jobs/:id`, POST `/api/jobs/shift`, UI edit upah + panel CARA KERJA |
 | Shift maks per tekan | `SHIFT_MAX_PER_CALL` = 10 (`game.js`) | POST `/api/jobs/shift` (multi-shift) |
 | Pesan error HEIC | `HEIC_ERROR_MESSAGE` (`util.js`) + `IMAGE_ERROR_HEIC` (`app.js`) — jaga selaras | endpoint foto profil/perusahaan, klien `isHeicFile` |
@@ -239,7 +239,12 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   pub-2013457230013617, DIRECT, f08c47fec0942fa0`) — dicek landing-glass-dom.
 - **Banner iklan berhadiah v5.3.0 (28 Nov 2026, perintah pemilik) — AdSense;
   v6.0.7 Monetag In-Page Push; TANPA batas harian sejak 29 Nov 2026
-  (perintah pemilik "max nya dihilangkan"):**
+  (perintah pemilik "max nya dihilangkan") — DIHAPUS 29 Nov 2026
+  (perintah pemilik, "hapus hapus cepat"): banner bocor ke semua halaman,
+  jadi seluruh sistem iklan (video + banner) dihapus — tag, meta, file SW,
+  host CSP, strip, dan keempat endpoint (kini 410) dihapus; klaim hadiah
+  Premium TETAP. Detail di bawah ini adalah RIWAYAT cara kerja lama,
+  bukan lagi kode yang berjalan:**
   opsi "Lihat Banner Iklan" di halaman #/ads, +15 emas per tampilan
   (setengah dari video), TANPA batas harian. Token flow
   meniru video (`POST /api/ads/banner/start` → `/reward`, token acak
@@ -1196,7 +1201,12 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (dimuat hanya saat #/ads dibuka, dicabut saat pindah halaman);
   Push 12375573, Onclick 12375605, MultiTag 317348 DIHAPUS; meta
   verifikasi tetap statis di `<head>`. Strip Monetag di `src/app.js`
-  (mode tes) dipertahankan sebagai lapis kedua. (2) Beli Premium pakai
+  (mode tes) dipertahankan sebagai lapis kedua. **DIHAPUS 29 Nov 2026
+  (perintah pemilik):** seluruh sistem iklan dihapus dari game (banner
+  bocor ke semua halaman) — tag, meta verifikasi, file SW, host CSP,
+  strip, dan keempat endpoint hadiah tontonan (kini 410) dihapus;
+  `adsFree` + klaim hadiah Premium TETAP; `/api/me` masih mengirim
+  `adsFree` + `premiumDaysLeft` + `premiumClaim`. (2) Beli Premium pakai
   emas: `POST /api/shop/premium-gold { days }` — FLAT 100 emas/hari
   (`PREMIUM_GOLD_PER_DAY`), min 1 hari, cap total 365 hari
   (`PREMIUM_MAX_TOTAL_DAYS`), potong emas + perpanjang
@@ -1237,7 +1247,8 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `#/ads` (`claimPremiumAd`, `#btn-claim-premium-video/banner`) +
   penghitung `x/5` + hitung mundur jeda (interval 30 dtk,
   dibersihkan `route()` saat pindah halaman); keempat endpoint
-  `/api/ads/*` lama TETAP menolak adsFree. Dicek e2e [56] +
+  `/api/ads/*` lama kini menolak 410 untuk semua pemain (iklan dihapus
+  29 Nov 2026). Dicek e2e [56] +
   `test/premium-claim-dom.js` (baru) + ads-dom + premium-gold-dom.
 - **Anti Macet + Error State v6.0.11 (29 Nov 2026, agen merge v5711 — branch
   lama sejak v5.7.5, merge tertunda 155 commit):** (1) `api()` di

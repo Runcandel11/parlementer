@@ -9,8 +9,8 @@
 //   (3) API: cap harian — 5 baris premium-video hari ini → klaim
 //       video 429 ("Batas klaim harian"), banner TIDAK ikut
 //       terpengaruh (klaim banner tetap berhasil — batas independen);
-//   (4) API lama: /api/ads/start + /api/ads/banner/start tetap 403
-//       untuk pemain adsFree;
+//   (4) API lama: /api/ads/start + /api/ads/banner/start kini 410
+//       untuk semua pemain (iklan dihapus 29 Nov 2026, perintah pemilik);
 //   (5) DOM #/ads (adsFree): dua tombol klaim + penghitung x/5 +
 //       status jeda tampil; klik tombol → emas masuk + penghitung
 //       berubah; DOM #/ads non-adsFree: TIDAK ada tombol klaim.
@@ -164,11 +164,12 @@ async function main() {
     r = await api(jarA, '/api/ads/premium-claim', { kind: 'banner' });
     check('A klaim banner kedua langsung: 429 (jeda 1 jam)', r.status === 429, `status=${r.status}`);
 
-    // --- (5) Endpoint lama tetap 403 untuk adsFree ---
+    // --- (5) Endpoint lama kini 410 untuk semua pemain (iklan dihapus
+    // 29 Nov 2026, perintah pemilik — bukan lagi 403 khusus adsFree) ---
     r = await api(jarA, '/api/ads/start', {});
-    check('A: /api/ads/start tetap 403', r.status === 403, `status=${r.status}`);
+    check('A: /api/ads/start kini 410 (iklan dihapus)', r.status === 410, `status=${r.status}`);
     r = await api(jarA, '/api/ads/banner/start', {});
-    check('A: /api/ads/banner/start tetap 403', r.status === 403, `status=${r.status}`);
+    check('A: /api/ads/banner/start kini 410 (iklan dihapus)', r.status === 410, `status=${r.status}`);
 
     // --- (6) Geser waktu -61 menit: jeda habis, klaim lagi bisa ---
     const db = new DatabaseSync(DB_PATH);

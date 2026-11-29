@@ -27,7 +27,7 @@ const GUIDE_CATEGORIES = [
   { id: 'pers', icon: '📰', label: 'Pers & Koran' },
   { id: 'harian', icon: '📅', label: 'Harian & Misi' },
   { id: 'travel', icon: '🧳', label: 'Perjalanan & Konvoi' },
-  { id: 'toko', icon: '🛒', label: 'Toko, Premium & Iklan' },
+  { id: 'toko', icon: '🛒', label: 'Toko & Premium' },
   { id: 'keamanan', icon: '🛡️', label: 'Keamanan & Skor Kredit' },
   { id: 'dunia', icon: '🌏', label: 'Dunia & Acara' },
   { id: 'lainnya', icon: '✨', label: 'Lainnya' },
@@ -272,21 +272,22 @@ const GUIDE_DATA = [
   // --- TOKO, PREMIUM & IKLAN ---
   // Sumber: src/game.js SHOP_PACKAGES (795), SHOP_PREMIUM (802),
   // PREMIUM_PERKS (808), PREMIUM_GOLD_PER_DAY (155), MINT_RATE (268);
-  // public/js/app.js ROUTES.ads (video +30, banner +15, klaim premium
-  // 5x/hari + jeda 1 jam); src/api-core.js (adsFree > 7 hari).
+  // Iklan DIHAPUS 29 Nov 2026 (perintah pemilik): video +30 dan banner
+  // +15 tidak ada lagi; yang tersisa hanya klaim hadiah Premium di
+  // halaman Iklan untuk pemain bebas iklan (adsFree > 7 hari).
   { id: 'toko-01', cat: 'toko', title: 'Harga Premium (Rupiah)', body: 'Premium 1 bulan Rp5.000, 3 bulan Rp15.000, 6 bulan Rp25.000, 12 bulan Rp45.000. Beli di Toko — tombol beli mengarah ke WhatsApp admin, pembayaran manual (QRIS GoPay Merchant "GOLD PARLAMENTUM").', route: '#/shop' },
   { id: 'toko-02', cat: 'toko', title: 'Beli Premium pakai emas: 100 emas/hari', body: 'Premium juga bisa dibeli pakai emas di Toko: 100 emas per hari, minimal 1 hari, total maksimal 365 hari. Contoh: 30 hari Premium = 3.000 emas.' },
   { id: 'toko-03', cat: 'toko', title: 'Keuntungan Premium', body: 'Batas energi +20, jatah roti 25/hari (bukan 10), kerja otomatis 24 jam, +1 slot konvoi, dan namamu berwarna Premium di chat.' },
-  { id: 'toko-04', cat: 'toko', title: 'Bebas iklan: Premium sisa > 7 hari', body: 'Bila sisa Premiummu lebih dari 7 hari, kamu BEBAS IKLAN — tag iklan tidak dimuat dan halaman Iklan menampilkan state "KAMU BEBAS IKLAN". Iklan berhadiah kembali tersedia saat sisa Premiummu 7 hari atau kurang.' },
+  { id: 'toko-04', cat: 'toko', title: 'Bebas iklan: Premium sisa > 7 hari', body: 'Bila sisa Premiummu lebih dari 7 hari, kamu BEBAS IKLAN — halaman Iklan menampilkan state "KAMU BEBAS IKLAN" dengan dua tombol klaim hadiah Premium (video +30 emas, banner +15 emas, masing-masing maks 5×/hari + jeda 1 jam). Iklan video dan banner sudah dihapus dari game, jadi tidak ada iklan yang kembali tampil saat Premium menipis.' },
   { id: 'toko-05', cat: 'toko', title: 'Paket Pemula: Rp15.000', body: 'Paket Pemula Rp15.000: +1 bulan Premium + 1.000 emas. Langkah pertama ke lingkaran dalam.' },
   { id: 'toko-06', cat: 'toko', title: 'Paket Deluxe: Rp50.000', body: 'Paket Deluxe Rp50.000: +6 bulan Premium + 5.000 emas. Satu musim keistimewaan dengan emas berlimpah.' },
   { id: 'toko-07', cat: 'toko', title: 'Paket Ultimate: Rp100.000', body: 'Paket Ultimate Rp100.000: +12 bulan Premium + 20.000 emas. Setahun penuh di puncak.' },
   { id: 'toko-08', cat: 'toko', title: 'Pembelian dipenuhi manual oleh admin', body: 'Setelah bayar, kirim bukti transfer via WhatsApp ke admin (sertakan nama + ID pemain + paket yang dibeli). Admin langsung memasukkan yang kamu beli ke game (grant jenis PEMBELIAN). Tanpa bukti, pembelian tidak bisa diproses.' },
-  { id: 'toko-09', cat: 'toko', title: 'Iklan video: +30 emas, tanpa batas harian', body: 'Tonton iklan video sampai selesai di halaman Iklan: +30 emas per iklan — TANPA batas harian. Iklan video adalah sumber emas tercepat di awal permainan.', route: '#/ads' },
-  { id: 'toko-10', cat: 'toko', title: 'Iklan banner: +15 emas per tampilan', body: 'Banner iklan di halaman Iklan: +15 emas per tampilan, TANPA batas harian. Banner harus terlihat minimal 10 detik sebelum hadiah bisa diklaim (hitung mundur tampil di layar), dengan jeda minimal 30 detik antar klaim.' },
+  { id: 'toko-09', cat: 'toko', title: 'Iklan video sudah dihapus', body: 'Iklan video (+30 emas) sudah dihapus dari game atas perintah pemilik (29 Nov 2026) — tidak ada lagi tombol tonton iklan di halaman Iklan. Pemain Premium (sisa > 7 hari) tetap bisa klaim hadiah video +30 emas TANPA menonton, maks 5×/hari + jeda 1 jam, di halaman Iklan.', route: '#/ads' },
+  { id: 'toko-10', cat: 'toko', title: 'Iklan banner sudah dihapus', body: 'Iklan banner (+15 emas) sudah dihapus dari game atas perintah pemilik (29 Nov 2026). Banner sempat bocor ke semua halaman, jadi dihapus sekalian dengan iklan video. Pemain Premium (sisa > 7 hari) tetap bisa klaim hadiah banner +15 emas TANPA menonton, maks 5×/hari + jeda 1 jam, di halaman Iklan.' },
   { id: 'toko-11', cat: 'toko', title: 'Klaim hadiah Premium tanpa menonton', body: 'Pemain bebas iklan (Premium > 7 hari) bisa klaim hadiah iklan TANPA menonton: video +30 emas dan banner +15 emas, masing-masing maksimal 5×/hari dengan jeda 1 jam antar klaim sejenis. Tombol klaim ada di halaman Iklan.' },
-  { id: 'toko-12', cat: 'toko', title: 'Iklan hanya tampil di halaman Iklan', body: 'Tag iklan Monetag hanya dimuat saat halaman Iklan (#/ads) dibuka, dan dicabut saat kamu pindah halaman. Di luar #/ads tidak ada iklan apa pun di game.' },
-  { id: 'toko-13', cat: 'toko', title: 'Hadiah iklan masuk langsung', body: 'Hadiah iklan (video, banner, maupun klaim Premium) masuk langsung ke saldo emasmu begitu klaim berhasil — tanpa menunggu, tanpa antrean.' },
+  { id: 'toko-12', cat: 'toko', title: 'Iklan sudah dihapus dari game', body: 'Iklan sudah dihapus dari game (29 Nov 2026, perintah pemilik). Banner sempat bocor ke semua halaman — tag iklan sekali dimuat tidak bisa dicabut dari memori browser, jadi iklan muncul di mana-mana, bukan hanya di halaman Iklan. Karena itu seluruh sistem iklan (video + banner) dihapus; yang tersisa hanya klaim hadiah Premium untuk pemain bebas iklan.' },
+  { id: 'toko-13', cat: 'toko', title: 'Hadiah klaim Premium masuk langsung', body: 'Hadiah klaim Premium masuk langsung ke saldo emasmu begitu klaim berhasil — tanpa menunggu, tanpa antrean.' },
 
   // --- KEAMANAN & SKOR KREDIT ---
   // Sumber: src/game.js CREDIT_* (220-250); src/api-password-reset.js.
