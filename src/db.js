@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { ACHIEVEMENTS, ADMIN_JOB_SEATS, PARLIAMENT_OPENS_AT_DEFAULT, ELECTION_VOTE_MS } from './game.js';
 
 // Email yang menjadi admin otomatis (satu-satunya admin; tidak ada endpoint
@@ -154,6 +155,19 @@ export function forUpdate(query) {
   return isPg && process.env.PG_MEM_TEST !== '1' ? query + ' FOR UPDATE' : query;
 }
 
+// Antrean transaksi SQLite (v6.0.36): SQLite lokal memakai SATU koneksi
+// bersama (sqliteDb) — dua tx() yang tumpang tindih melempar
+// "cannot start a transaction within a transaction" (dulu: 500 pada
+// POST /api/companies bila runner Mode Brutal sedang minum di saat yang
+// sama; runner fire-and-forget dari middleware /api/ vs handler).
+// Karena itu tx() SQLite DIANTREKAN: yang datang belakangan menunggu
+// tx sebelumnya COMMIT/ROLLBACK dulu. Postgres tidak butuh antrean
+// (tiap tx memakai koneksi pool sendiri). tx() BERSARANG tetap ditolak
+// langsung (AsyncLocalStorage) supaya tidak deadlock — hari ini tidak
+// ada jalur yang memanggil tx() dari dalam callback tx().
+const txStore = new AsyncLocalStorage();
+let txQueue = Promise.resolve();
+
 // Transaksi: fn menerima objek tx dengan sql/one/run yang sama.
 export async function tx(fn) {
   if (isPg) {
@@ -178,23 +192,34 @@ export async function tx(fn) {
       throw e;
     } finally { client.release(); }
   }
-  sqliteDb.exec('BEGIN');
-  const t = {
-    sql: async (q, p = []) => sqliteDb.prepare(q).all(...p),
-    one: async (q, p = []) => sqliteDb.prepare(q).get(...p),
-    run: async (q, p = []) => {
-      const r = sqliteDb.prepare(q).run(...p);
-      return { id: r.lastInsertRowid ? Number(r.lastInsertRowid) : null, changes: r.changes };
-    },
-    exec: async (q) => { sqliteDb.exec(q); },
-  };
+  if (txStore.getStore()) throw new Error('tx() bersarang tidak didukung (SQLite): pakai objek t dari tx luar.');
+  const prev = txQueue;
+  let release;
+  txQueue = new Promise((r) => { release = r; });
+  await prev;
   try {
-    const out = await fn(t);
-    sqliteDb.exec('COMMIT');
-    return out;
-  } catch (e) {
-    sqliteDb.exec('ROLLBACK');
-    throw e;
+    return await txStore.run(true, async () => {
+      sqliteDb.exec('BEGIN');
+      const t = {
+        sql: async (q, p = []) => sqliteDb.prepare(q).all(...p),
+        one: async (q, p = []) => sqliteDb.prepare(q).get(...p),
+        run: async (q, p = []) => {
+          const r = sqliteDb.prepare(q).run(...p);
+          return { id: r.lastInsertRowid ? Number(r.lastInsertRowid) : null, changes: r.changes };
+        },
+        exec: async (q) => { sqliteDb.exec(q); },
+      };
+      try {
+        const out = await fn(t);
+        sqliteDb.exec('COMMIT');
+        return out;
+      } catch (e) {
+        sqliteDb.exec('ROLLBACK');
+        throw e;
+      }
+    });
+  } finally {
+    release();
   }
 }
 
@@ -1498,6 +1523,7 @@ export async function initDb() {
     await migrateModeratorAmbassador(t);
     await migrateRsRegenFrac(t);
     await migrateLeaderboards(t);
+    await migrateModeBrutal(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1594,7 +1620,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 48;
+const SCHEMA_VERSION = 49;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2744,8 +2770,7 @@ export async function migrateModeratorAmbassador(t) {
 // 0,2/menit disimpan sebagai bilangan bulat mili-energi di
 // citizens.energy_frac_milli (0–999) supaya terakumulasi sampai genap 1
 // energi — tidak pernah dibulatkan pergi (lihat util.js applyEnergyRegen).
-export async function migrateRsRegenFrac(t) {
-  const addCol = async (table, col, ddl) => {
+export async function migrateRsRegenFrac(t) {  const addCol = async (table, col, ddl) => {
     if (isPg) {
       await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
     } else {
@@ -2775,7 +2800,23 @@ export async function migrateLeaderboards(t) {
   return { ok: true };
 }
 
-export async function migrateV5710ParliamentFirstElection(t) {
+// v6.0.36 — Mode Brutal (skema 48 -> 49): kolom mode kerja otomatis +
+// penghitung kaleng yang diminum runner + flag notifikasi kaleng habis
+// (sekali per aktivasi). Default 'normal' — perilaku lama persis.
+export async function migrateModeBrutal(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('citizens', 'auto_work_mode', "TEXT NOT NULL DEFAULT 'normal'");
+  await addCol('citizens', 'auto_work_drinks', 'INTEGER NOT NULL DEFAULT 0');
+  await addCol('citizens', 'auto_work_brutal_empty', 'INTEGER NOT NULL DEFAULT 0');
+  return { ok: true };
+}export async function migrateV5710ParliamentFirstElection(t) {
   const done = await t.one('SELECT value FROM db_meta WHERE key = ?', [PARLIAMENT_FIRST_ELECTION_NOW_KEY]);
   if (done) {
     console.log('[migrasi parliament-first-now] sudah pernah jalan — dilewati.');

@@ -5068,8 +5068,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.35', r.data.version === '6.0.35', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
-  const swText = await swRes.text();
+  check('API /api/world: versi 6.0.36', r.data.version === '6.0.36', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');  const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
   check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
 
@@ -5547,7 +5546,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.35', r.version === '6.0.35', `version=${r.version}`);  // Daftar awal kosong.
+  check('Versi dunia 6.0.36', r.version === '6.0.36', `version=${r.version}`);  // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
   // Validasi permintaan.
@@ -6546,7 +6545,7 @@ async function main() {
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 48 setelah migrasi', Number(ver64?.value) === 48, `schema=${ver64?.value}`);
+  check('Skema 49 setelah migrasi', Number(ver64?.value) === 49, `schema=${ver64?.value}`);
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
   // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
@@ -6623,7 +6622,159 @@ async function main() {
   check('guide-data.js: entri toko-15 (pendapatan iklan) ada', g67.includes("id: 'toko-15'") && g67.includes('30%'), 'toko-15');
   check('guide-data.js: entri toko-16 (leaderboard) ada', g67.includes("id: 'toko-16'") && g67.includes('Leaderboard'), 'toko-16');
   check('guide-data.js: toko-14 menyebut pop-up 3 jam', g67.includes("id: 'toko-14'") && g67.includes('3 jam'), 'toko-14 popup');
-
+  // [68] Mode Brutal (v6.0.36): kerja otomatis mode brutal meminum
+  // Minuman Energi dari inventaris (tier terendah dulu); beli dari ADMIN
+  // 0,10 emas/kaleng; Pabrik bisa bikin Minuman Energi dari Gandum.
+  // (Parent menomori ulang saat merge — rs-regen + donasi-transparansi
+  // + ip-multi-account juga klaim [64].)
+  // DISIPLIN ANTI-RACE: middleware /api/ memanggil runner fire-and-forget
+  // di SETIAP request — jadi state pasca-trigger dibaca lewat DB langsung
+  // (bukan /api/me), dan sebelum tiap panggilan API saat brutal aktif
+  // energi dipastikan 100 (via DB) supaya runner no-op.
+  console.log('\n[68] Mode Brutal — kerja otomatis minum Minuman Energi + Pabrik Gandum');
+  const db68 = new DatabaseSync(DB_PATH);
+  const setEnergy68 = (id, energy) => db68.prepare('UPDATE citizens SET energy = ?, energy_updated_at = ? WHERE id = ?').run(energy, Date.now(), id);
+  const cit68 = (id) => db68.prepare('SELECT * FROM citizens WHERE id = ?').get(id);
+  const trigger68 = async (client) => { await sleep(700); await client.get('/api/me'); await sleep(1500); };
+  const drinkId68 = db68.prepare('SELECT id FROM commodities WHERE name = ?').get('Minuman Energi')?.id;
+  const gandumId68 = db68.prepare('SELECT id FROM commodities WHERE name = ?').get('Gandum Mentah')?.id;
+  const inv68 = (cid, comId, tier) => db68.prepare('SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?').get(cid, comId, tier)?.qty || 0;
+  const BR68 = new Client(); BR68.extraHeaders = { 'X-Forwarded-For': '127.0.0.26' };
+  const NP68 = new Client(); NP68.extraHeaders = { 'X-Forwarded-For': '127.0.0.27' };
+  const FO68 = new Client(); FO68.extraHeaders = { 'X-Forwarded-For': '127.0.0.28' };
+  r = await BR68.post('/api/auth/register', { email: 'brutal68@test.local', password: 'rahasia123', username: 'warga_brutal68' });
+  check('Daftar warga brutal berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await NP68.post('/api/auth/register', { email: 'nonprem68@test.local', password: 'rahasia123', username: 'warga_nonprem68' });
+  check('Daftar warga non-Premium berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await FO68.post('/api/auth/register', { email: 'pabrik68@test.local', password: 'rahasia123', username: 'warga_pabrik68' });
+  check('Daftar pemilik pabrik berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  let meBR = (await BR68.get('/api/me')).data;
+  const brId = meBR.citizen.id; const brUserId = meBR.user.id;
+  db68.prepare('UPDATE users SET premium_until = ? WHERE id = ?').run(Date.now() + 86400000, brUserId);
+  const jobsBR = (await BR68.get('/api/jobs')).data.jobs || [];
+  const jobBR = jobsBR.find((j) => j.region_id === meBR.citizen.region_id && j.is_admin === 1) || jobsBR.find((j) => j.region_id === meBR.citizen.region_id);
+  check('Ada lowongan di wilayah warga brutal', !!jobBR, `jobs=${jobsBR.length}`);
+  r = await BR68.post('/api/jobs/apply', { job_id: jobBR.id });
+  check('Warga brutal melamar pekerjaan', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  // --- (a) Brutal: energi 60 + 50 kaleng → minum 40 sampai 100 + shift.
+  r = await BR68.post('/api/shop/energy-drink', { qty: 50 });
+  check('Beli 50 kaleng dari ADMIN (0,10/kaleng = 5 emas)', r.status === 200 && r.data.qty === 50 && r.data.cost === 5, `status=${r.status} qty=${r.data.qty} cost=${r.data.cost}`);
+  meBR = (await BR68.get('/api/me')).data;
+  check('/api/me: stok kaleng 50 (energyDrinkQty)', meBR.citizen.energyDrinkQty === 50, `qty=${meBR.citizen.energyDrinkQty}`);
+  r = await BR68.post('/api/jobs/auto-work', { on: true, mode: 'brutal' });
+  check('Nyalakan auto-kerja mode brutal', r.status === 200 && r.data.autoWork?.active === true && r.data.autoWork?.mode === 'brutal', `status=${r.status} mode=${r.data.autoWork?.mode}`);
+  setEnergy68(brId, 100);
+  meBR = (await BR68.get('/api/me')).data;
+  check('/api/me: mode brutal + drinks 0 (runner no-op di energi 100)', meBR.autoWork?.mode === 'brutal' && meBR.autoWork?.drinks === 0, `mode=${meBR.autoWork?.mode} drinks=${meBR.autoWork?.drinks}`);
+  setEnergy68(brId, 60);
+  await trigger68(BR68);
+  let c64r = cit68(brId);
+  check('Brutal: 1 shift jalan (energi 60 → minum 40 → shift → 0)', c64r.energy === 0 && c64r.auto_work_shifts === 1, `energi=${c64r.energy} shifts=${c64r.auto_work_shifts}`);
+  check('Brutal: penghitung drinks = 40', c64r.auto_work_drinks === 40, `drinks=${c64r.auto_work_drinks}`);
+  check('Brutal: stok kaleng 50 → 10', inv68(brId, drinkId68, 1) === 10, `kaleng=${inv68(brId, drinkId68, 1)}`);
+  // --- (b) Stok 0 → menunggu regen + notifikasi SEKALI per aktivasi.
+  setEnergy68(brId, 100);
+  r = await BR68.post('/api/jobs/auto-work', { on: false });
+  check('Matikan auto-kerja', r.status === 200 && r.data.autoWork?.active === false);
+  // Jeda: POST di atas memicu runner trailing (fire-and-forget) yang
+  // masih bisa memegang tx tulis — tulis DB langsung setelahnya bisa
+  // menabrak SQLITE_BUSY ("database is locked").
+  await sleep(1500);
+  db68.prepare('DELETE FROM inventory WHERE citizen_id = ? AND commodity_id = ?').run(brId, drinkId68);
+  const notifBefore68 = ((await BR68.get('/api/notifications')).data.notifications || []).filter((n) => n.title === 'Mode Brutal kehabisan Minuman Energi').length;
+  r = await BR68.post('/api/jobs/auto-work', { on: true, mode: 'brutal' });
+  check('Nyalakan lagi mode brutal (stok 0, drinks reset)', r.status === 200 && r.data.autoWork?.active === true && r.data.autoWork?.drinks === 0, `drinks=${r.data.autoWork?.drinks}`);
+  setEnergy68(brId, 50);
+  await trigger68(BR68);
+  c64r = cit68(brId);
+  check('Stok 0: tidak ada shift, energi tetap 50', c64r.auto_work_shifts === 0 && c64r.energy === 50, `shifts=${c64r.auto_work_shifts} energi=${c64r.energy}`);
+  let notif68 = ((await BR68.get('/api/notifications')).data.notifications || []).filter((n) => n.title === 'Mode Brutal kehabisan Minuman Energi').length;
+  check('Stok 0: notifikasi kaleng habis SEKALI', notif68 === notifBefore68 + 1, `notif ${notifBefore68} → ${notif68}`);
+  await trigger68(BR68);
+  notif68 = ((await BR68.get('/api/notifications')).data.notifications || []).filter((n) => n.title === 'Mode Brutal kehabisan Minuman Energi').length;
+  check('Stok 0: trigger kedua tidak menambah notifikasi', notif68 === notifBefore68 + 1, `notif=${notif68}`);
+  // --- (c) Ganti mode saat aktif TIDAK mereset jendela 24 jam / shift / drinks.
+  setEnergy68(brId, 100);
+  r = await BR68.post('/api/jobs/auto-work', { on: false });
+  check('Matikan dulu sebelum isi ulang kaleng', r.status === 200 && r.data.autoWork?.active === false);
+  await sleep(1500); // runner trailing dari POST di atas (lihat (b)).
+  r = await BR68.post('/api/shop/energy-drink', { qty: 50 });
+  check('Beli lagi 50 kaleng', r.status === 200 && r.data.qty === 50, `status=${r.status}`);
+  r = await BR68.post('/api/jobs/auto-work', { on: true, mode: 'brutal' });
+  check('Nyalakan lagi mode brutal', r.status === 200 && r.data.autoWork?.active === true && r.data.autoWork?.drinks === 0, `drinks=${r.data.autoWork?.drinks}`);
+  setEnergy68(brId, 80);
+  await trigger68(BR68);
+  c64r = cit68(brId);
+  check('Brutal: minum 20 + shift jalan (shifts=1, drinks=20)', c64r.auto_work_shifts === 1 && c64r.auto_work_drinks === 20, `shifts=${c64r.auto_work_shifts} drinks=${c64r.auto_work_drinks}`);
+  const untilBefore68 = c64r.auto_work_until;
+  setEnergy68(brId, 100);
+  r = await BR68.post('/api/jobs/auto-work', { on: true, mode: 'normal' });
+  check('Ganti mode brutal → normal saat aktif: until + shifts tidak reset', r.status === 200 && r.data.autoWork?.mode === 'normal' && r.data.autoWork?.until === untilBefore68 && r.data.autoWork?.shifts === 1, `mode=${r.data.autoWork?.mode} until sama=${r.data.autoWork?.until === untilBefore68} shifts=${r.data.autoWork?.shifts}`);
+  meBR = (await BR68.get('/api/me')).data;
+  check('/api/me: mode normal + drinks 20 tetap tercatat', meBR.autoWork?.mode === 'normal' && meBR.autoWork?.drinks === 20, `mode=${meBR.autoWork?.mode} drinks=${meBR.autoWork?.drinks}`);
+  r = await BR68.post('/api/jobs/auto-work', { on: true, mode: 'aneh' });
+  check('Mode tidak dikenal → diperlakukan sebagai normal', r.status === 200 && r.data.autoWork?.mode === 'normal', `mode=${r.data.autoWork?.mode}`);
+  r = await BR68.post('/api/jobs/auto-work', { on: false });
+  check('Matikan auto-kerja brutal', r.status === 200 && r.data.autoWork?.active === false);
+  // --- (d) Non-Premium tetap 403 (mode apa pun).
+  r = await NP68.post('/api/jobs/auto-work', { on: true, mode: 'brutal' });
+  check('Non-Premium mode brutal → 403', r.status === 403, `status=${r.status}`);
+  // --- (e) Beli dari ADMIN: validasi + harga tetap 0,10/kaleng.
+  const goldBefore68 = (await BR68.get('/api/me')).data.citizen.gold;
+  r = await BR68.post('/api/shop/energy-drink', { qty: 0 });
+  check('Beli 0 kaleng → 400', r.status === 400, `status=${r.status}`);
+  r = await BR68.post('/api/shop/energy-drink', { qty: 101 });
+  check('Beli 101 kaleng → 400', r.status === 400, `status=${r.status}`);
+  r = await BR68.post('/api/shop/energy-drink', { qty: 10 });
+  check('Beli 10 kaleng = 1 emas', r.status === 200 && r.data.qty === 10 && r.data.cost === 1, `qty=${r.data.qty} cost=${r.data.cost}`);
+  const goldAfter68 = (await BR68.get('/api/me')).data.citizen.gold;
+  check('Emas berkurang tepat 1', Math.abs(goldAfter68 - (goldBefore68 - 1)) < 0.001, `emas ${goldBefore68} → ${goldAfter68}`);
+  // --- (f) Minum tier-terendah-dulu (T1 habis dulu, baru T3).
+  const meFO = (await FO68.get('/api/me')).data;
+  const foId = meFO.citizen.id;
+  db68.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = inventory.qty + excluded.qty').run(foId, drinkId68, 1, 3);
+  db68.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = inventory.qty + excluded.qty').run(foId, drinkId68, 3, 5);
+  setEnergy68(foId, 90);
+  r = await FO68.post('/api/inventory/drink', { qty: 4 });
+  check('Minum 4 kaleng dari T1+T3: gained 4, energi 94', r.status === 200 && r.data.gained === 4 && r.data.energy === 94, `status=${r.status} gained=${r.data.gained} energy=${r.data.energy}`);
+  check('Tier-terendah-dulu: T1 habis (3→0), T3 berkurang 1 (5→4)', inv68(foId, drinkId68, 1) === 0 && inv68(foId, drinkId68, 3) === 4, `T1=${inv68(foId, drinkId68, 1)} T3=${inv68(foId, drinkId68, 3)}`);
+  // --- (g) Pabrik Minuman Energi: produk baru + resep Gandum + produksi.
+  // v6.0.31 (master): pendirian butuh bahan konstruksi — siapkan dulu.
+  seedBuildMaterials(db68, foId, 100);
+  db68.prepare('UPDATE citizens SET gold = 5000 WHERE id = ?').run(foId);
+  r = await FO68.post('/api/companies', { type: 'factory', name: 'Pabrik Minum 68', resource: 'Bahan Bangunan' });
+  check('Pabrik 68 didirikan (Bahan Bangunan)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
+  const pabrik64Id = r.data.companyId;
+  r = await FO68.patch(`/api/companies/${pabrik64Id}`, { resource: 'Minuman Energi' });
+  check('Ganti produk Pabrik → Minuman Energi', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  let co68 = (await FO68.get('/api/companies')).data.companies.find((x) => x.id === pabrik64Id);
+  check('Pabrik 68: produk Minuman Energi T1, resep 2× Gandum (T1 tanpa akhiran)', co68?.product === 'Minuman Energi' && co68?.input_text === 'Butuh: 2× Gandum Mentah per unit.', `produk=${co68?.product} input=${co68?.input_text}`);
+  r = await FO68.patch(`/api/companies/${pabrik64Id}`, { resource: 'Besi Mentah' });
+  check('Ganti produk ke bukan-produk-pabrik → 400', r.status === 400, `status=${r.status}`);
+  db68.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = inventory.qty + excluded.qty').run(foId, gandumId68, 1, 100);
+  r = await FO68.post(`/api/companies/${pabrik64Id}/stock`, { commodity: 'Gandum Mentah', tier: 1, qty: 20 });
+  check('Stok Pabrik 64: 20× Gandum Mentah T1', r.status === 200 && r.data.stock?.some((s) => s.tier === 1 && s.qty === 20), `status=${r.status} ${r.data.error || ''}`);
+  const dayBefore68 = db68.prepare('SELECT day FROM world WHERE id = 1').get().day;
+  const minumBefore68 = inv68(foId, drinkId68, 1);
+  db68.prepare('UPDATE world SET last_tick_date = ? WHERE id = 1').run(new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+  let day68 = dayBefore68;
+  for (let i = 0; i < 35 && day68 === dayBefore68; i++) {
+    await sleep(2000);
+    await FO68.get('/api/me');
+    day68 = db68.prepare('SELECT day FROM world WHERE id = 1').get().day;
+  }
+  check('Tick [68] berjalan: hari dunia maju 1', day68 === dayBefore68 + 1, `day ${dayBefore68} → ${day68}`);
+  check('Tick: Pabrik 64 produksi 10× Minuman Energi T1 (20 Gandum ÷ 2)', inv68(foId, drinkId68, 1) === minumBefore68 + 10, `kaleng T1 ${minumBefore68} → ${inv68(foId, drinkId68, 1)}`);
+  const stockAfter68 = db68.prepare('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?').get(pabrik64Id, gandumId68, 1)?.qty || 0;
+  check('Tick: stok Gandum T1 habis (20 → 0)', stockAfter68 === 0, `stok=${stockAfter68}`);
+  // --- (h) Panduan baru ada (kerja-14 brutal + perusahaan-14 pabrik).
+  {
+    const gRes = await fetch(BASE + '/js/guide-data.js');
+    const gText = await gRes.text();
+    check('Panduan kerja-14 (mode brutal) ada', gText.includes("id: 'kerja-14'") && gText.includes('Mode Brutal'), 'kerja-14');
+    check('Panduan perusahaan-14 (pabrik minuman) ada', gText.includes("id: 'perusahaan-14'") && gText.includes('Minuman Energi'), 'perusahaan-14');
+  }
+  db68.close();
   dbS6.close();
 
   dbN.close();

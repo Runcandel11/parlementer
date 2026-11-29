@@ -21,8 +21,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3472;
 const DB_PATH = '/tmp/parlementer-offside-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.35';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let passed = 0;
+const EXPECTED_VERSION = '6.0.36';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
@@ -85,8 +84,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.35', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    // --- Warga Premium (P) + admin untuk grant premium.
+    check('API /api/world: versi 6.0.36', world.version === EXPECTED_VERSION, `version=${world.version}`);    // --- Warga Premium (P) + admin untuk grant premium.
     const jarP = makeJar();
     const rp = await api(jarP, '/api/auth/register', { email: 'domOffP@test.local', password: 'rahasia123', username: 'warga_offp' });
     check('Daftar warga_offp (Premium, API)', rp.status === 200 && rp.data.ok);

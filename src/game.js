@@ -95,8 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.35';// --- Gelar Pemain / name tag (v6.0.26) ---
-// Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
+export const VERSION = '6.0.36';// --- Gelar Pemain / name tag (v6.0.26) ---// Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
 // Preset cepat di panel admin; input bebas tetap dibatasi 30 karakter.
 export const TITLE_MAX_LEN = 30;
@@ -788,7 +787,7 @@ export const COMPANY_TYPES = [
 // selama ini kosong untuk factory); companyProduct mengembalikan
 // co.resource || 'Bahan Bangunan'. Senjata sebelumnya tidak diproduksi
 // perusahaan mana pun (hanya paket awal + hadiah admin + pasar).
-export const FACTORY_PRODUCTS = ['Bahan Bangunan', 'Senjata'];
+export const FACTORY_PRODUCTS = ['Bahan Bangunan', 'Senjata', 'Minuman Energi'];
 // --- Tingkat perusahaan (v6.0.24, perintah pemilik 29 Nov 2026) ---
 // Perusahaan tingkat L (1–5) menghasilkan barang tingkat L; tingkat 1 =
 // perilaku lama persis. Jumlah produksi harian TIDAK berubah — hanya
@@ -1003,6 +1002,8 @@ export const FACTORY_INPUT = { commodity: 'Besi Mentah', perUnit: 2 };
 // tidak pernah berbeda:
 //   resource (Pabrik Sumber Daya): menambang — tanpa input.
 //   factory (Pabrik): 2× Besi Mentah per 1× Bahan Bangunan.
+//   (v6.0.32: Pabrik yang memproduksi Minuman Energi memakai 2× Gandum
+//   Mentah per unit — lihat productionInputsForProduct.)
 //   light (Industri Ringan): 1× Gandum Mentah per 1× Makanan.
 //   heavy (Industri Berat): 1× Besi Mentah + 1× Minyak Mentah per 1× Drone.
 // FACTORY_INPUT di atas dipertahankan sebagai alias lama (dipakai tes lama).
@@ -1024,8 +1025,21 @@ export function productionInputsForLevel(type, level) {
   const lv = companyLevelOf({ level });
   return (PRODUCTION_INPUT[type] || []).map((i) => ({ ...i, tier: lv, perUnit: i.perUnit * lv }));
 }
-export function productionInputText(type, level = 1) {
-  const inputs = productionInputsForLevel(type, level);
+// Resep SETINGKAT per PRODUK (v6.0.32, mode brutal): Pabrik yang
+// memproduksi Minuman Energi memakai Gandum Mentah (2× per unit di T1,
+// × tingkat — cermin pola Besi pabrik: 2/4/6/8/10); produk lain memakai
+// resep jenis perusahaan (productionInputsForLevel). Satu sumber kebenaran
+// untuk tick harian, bonus shift, bagi hasil, dan isi stok — pemanggil
+// yang punya perusahaan HARUS memakai fungsi ini (bukan ForLevel).
+export function productionInputsForProduct(type, product, level) {
+  const lv = companyLevelOf({ level });
+  if (type === 'factory' && product === ENERGY_DRINK_NAME) {
+    return [{ commodity: 'Gandum Mentah', perUnit: 2 * lv, tier: lv }];
+  }
+  return productionInputsForLevel(type, level);
+}
+export function productionInputText(type, level = 1, product) {
+  const inputs = product !== undefined ? productionInputsForProduct(type, product, level) : productionInputsForLevel(type, level);
   if (!inputs.length) return 'Tanpa bahan baku — menambang langsung dari wilayah.';
   const lv = companyLevelOf({ level });
   return 'Butuh: ' + inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, lv)}`).join(' + ') + ' per unit.';

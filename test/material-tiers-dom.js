@@ -2,7 +2,7 @@
 // perintah pemilik 29 Nov 2026 — perusahaan tingkat 1–5 menghasilkan
 // barang setingkatnya).
 // Membuktikan (jsdom + server sungguhan + SQLite):
-//   (1) /api/world melaporkan versi 6.0.35; klien memuat tombol naik
+//   (1) /api/world melaporkan versi 6.0.36; klien memuat tombol naik
 //       tingkat, pilih tingkat stok, dan pilih produk Pabrik.
 //   (2) Perusahaan baru = tingkat 1; upgrade menaikkan tingkat dengan
 //       biaya 50 emas FLAT + 10× bahan konstruksi per tingkat (v6.0.31),
@@ -33,8 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3487;
 const DB_PATH = '/tmp/parlementer-material-tiers-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.35';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const EXPECTED_VERSION = '6.0.36';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -123,8 +122,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.35', world.version === EXPECTED_VERSION, `version=${world.version}`);
-
+    check('API /api/world: versi 6.0.36', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- (1) Klien memuat UI tingkat ---
     const appJs = await (await fetch(BASE + '/js/app.js')).text();
     check('Klien: tombol NAIK TINGKAT (data-upgradeco)', appJs.includes('data-upgradeco'));

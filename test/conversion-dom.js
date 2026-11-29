@@ -25,8 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3473;
 const DB_PATH = '/tmp/parlementer-conversion-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.35';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let passed = 0;
+const EXPECTED_VERSION = '6.0.36';const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
@@ -99,8 +98,7 @@ async function main() {
   try {
     await sleep(1200);
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.35', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    // (1) Tag Google di HTML statis.
+    check('API /api/world: versi 6.0.36', world.version === EXPECTED_VERSION, `version=${world.version}`);    // (1) Tag Google di HTML statis.
     const html = await (await fetch(BASE + '/')).text();
     check("gtag: script gtag.js AW-18546219743 ada di <head>", html.includes('https://www.googletagmanager.com/gtag/js?id=AW-18546219743'));
     check("gtag: gtag('config', 'AW-18546219743') ada", html.includes("gtag('config', 'AW-18546219743')"));
