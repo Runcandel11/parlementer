@@ -1456,7 +1456,7 @@ body {
 /* Hormat prefers-reduced-motion: denyut "sedang diputar" dimatikan. */
 @media (prefers-reduced-motion: reduce) { .music-playing { animation: none; } }
 
-/* ---------- Customer Service mengambang (v5.7.4) ----------
+/* ---------- Customer Service mengambang (v6.0.19) ----------
    Tombol di tepi kanan-tengah layar (fixed, right: 0, top: 50%) —
    terlihat di semua halaman setelah login. Panel chat menempel di
    kanannya, ringan (tanpa animasi berat) supaya nyaman di HP lemah. */

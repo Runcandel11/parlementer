@@ -1538,7 +1538,7 @@ async function showApp() {
   $('#drawer-overlay').onclick = closeDrawer;
   $('#btn-chat').onclick = () => { location.hash = '#/chat'; };
   $('#energy-chat').onclick = () => { location.hash = '#/chat'; };
-  // Customer Service mengambang (v5.7.4): tombol + panel di #app.
+  // Customer Service mengambang (v6.0.19): tombol + panel di #app.
   wireCsPanel();
   updateCsBadge();
   $('#btn-notif').onclick = () => { location.hash = '#/notifications'; };
@@ -3075,7 +3075,7 @@ ROUTES.admin = async (q) => {
   if (q === 'flags') return renderAdminFlags();
   if (q === 'vote-warnings') return renderAdminVoteWarnings();
   if (q === 'share') return renderAdminShare();
-  // Customer Service (v5.7.4): boleh dibuka admin DAN akun agen CS.
+  // Customer Service (v6.0.19): boleh dibuka admin DAN akun agen CS.
   if (q === 'cs') return renderAdminCs('');
   if (q && q.startsWith('cs-')) return renderAdminCsDetail(Number(q.slice(3)));
   if (q && q.startsWith('cs?')) {
@@ -3596,7 +3596,7 @@ window.addEventListener('scroll', () => {
   lastScrollY = y;
 }, { passive: true });
 
-// ---------- CUSTOMER SERVICE MENGAMBANG (v5.7.4) ----------
+// ---------- CUSTOMER SERVICE MENGAMBANG (v6.0.19) ----------
 // Tombol di tepi kanan-tengah layar (di dalam #app → hanya setelah login).
 // Panel chat 1 thread per pemain; balasan dijawab manusia (agen CS /
 // admin) — BUKAN bot. Polling 5 detik saat panel terbuka (pola chat);
@@ -3682,7 +3682,7 @@ function wireCsPanel() {
   if (input) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendCsMessage(); });
 }
 
-// ---------- PANEL ADMIN: CUSTOMER SERVICE (v5.7.4) ----------
+// ---------- PANEL ADMIN: CUSTOMER SERVICE (v6.0.19) ----------
 async function renderAdminCs(statusFilter) {
   const d = await api('/api/admin/cs' + (statusFilter ? '?status=' + statusFilter : ''));
   const isAdmin = ME?.user?.is_admin || ME?.citizen?.is_admin;

@@ -21,7 +21,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3478);
 const DB_PATH = testDbPath('/tmp/parlementer-issues-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.18';
+const EXPECTED_VERSION = '6.0.19';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -111,7 +111,7 @@ async function main() {
     let r = await api(jar, '/api/auth/register', { email: 'domIssues@test.local', password: 'rahasia123', username: 'warga_dilema_dom' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jar, '/api/world');
-    check('API /api/world: versi 6.0.18', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.19', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (1) Panel dashboard menampilkan isu hari ini ---
     dom = await bootDom(BASE + '/#/dashboard', jar);

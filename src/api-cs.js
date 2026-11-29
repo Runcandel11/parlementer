@@ -1,4 +1,4 @@
-// API Customer Service Parlementer (v5.7.4).
+// API Customer Service Parlementer (v6.0.19).
 // Satu thread per pemain (cs_threads.citizen_id UNIQUE), dijawab MANUSIA —
 // agen CS (Muse Angelica, akun dengan users.is_cs_agent = 1) atau admin.
 // BUKAN bot auto-reply: tidak ada balasan otomatis di mana pun; bila belum

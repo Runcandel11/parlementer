@@ -1058,7 +1058,7 @@ CREATE TABLE IF NOT EXISTS dms (
   is_read INTEGER NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL
 );
--- Customer Service (v5.7.4): satu thread per pemain (citizen_id UNIQUE),
+-- Customer Service (v6.0.19): satu thread per pemain (citizen_id UNIQUE),
 -- dijawab manusia (agen CS Muse Angelica / admin) — BUKAN bot auto-reply.
 -- Penanda baca ada di thread (pola chat_read, tapi dua sisi): player
 -- sudah membaca balasan terakhir? staf CS sudah membaca pesan pemain
