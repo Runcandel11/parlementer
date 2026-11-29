@@ -2060,7 +2060,7 @@ let appRouted = false;
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
   stopMonetagBannerWatch(); // v6.0.7: hentikan pengamat iklan banner #/ads
-  clearInterval(premiumClaimTimer); premiumClaimTimer = null; // v6.0.20: hentikan hitung mundur jeda klaim premium
+  clearInterval(premiumClaimTimer); premiumClaimTimer = null; // v6.0.21: hentikan hitung mundur jeda klaim premium
   clearChatRetry(); chatNewCount = 0;
   const hash = location.hash.replace(/^#\/?/, '') || 'dashboard';
   let [slug, arg] = hash.split('/');
@@ -7235,7 +7235,7 @@ async function viewMonetagBannerAd(banner) {
   if (alreadyThere) { startCountdown(alreadyThere); return; }
 }
 
-// ---------- KLAIM HADIAH IKLAN PREMIUM TANPA MENONTON (v6.0.20) ----------
+// ---------- KLAIM HADIAH IKLAN PREMIUM TANPA MENONTON (v6.0.21) ----------
 // Pemain bebas iklan (Premium sisa > 7 hari) mengklaim hadiah iklan
 // TANPA menonton — video +30 emas DAN banner +15 emas, masing-masing
 // maks 5×/hari + jeda 1 jam (perintah pemilik 29 Nov 2026, "dua-duanya").
@@ -7285,7 +7285,7 @@ function startPremiumClaimTimer() {
 
 ROUTES.ads = async () => {
   // Bebas iklan (v6.0.10): Premium sisa > 7 hari — tampilkan state
-  // bebas-iklan. Sejak v6.0.20 pemain bebas iklan bisa KLAIM hadiah
+  // bebas-iklan. Sejak v6.0.21 pemain bebas iklan bisa KLAIM hadiah
   // iklan tanpa menonton (video +30 / banner +15, masing-masing maks
   // 5×/hari + jeda 1 jam). Server juga menolak /api/ads/* yang lama
   // untuk pemain ini, jadi ini hanya tampilan.

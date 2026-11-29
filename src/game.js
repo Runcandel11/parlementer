@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.20';
+export const VERSION = '6.0.21';
 
 // --- Iklan berhadiah AdinPlay (v4.4.0) ---
 // Property ID AdinPlay (AIP ID) — SATU tempat. Kosong = iklan belum
@@ -155,7 +155,7 @@ export const BANNER_VIEW_MS = 10 * 1000;
 export const PREMIUM_GOLD_PER_DAY = 100;
 export const PREMIUM_MAX_TOTAL_DAYS = 365;
 export const ADS_FREE_MIN_DAYS = 7;
-// --- Klaim hadiah iklan Premium tanpa menonton (v6.0.20) ---
+// --- Klaim hadiah iklan Premium tanpa menonton (v6.0.21) ---
 // Pemain bebas iklan (Premium sisa > 7 hari) TIDAK bisa menonton iklan,
 // tapi boleh mengklaim hadiah iklan TANPA menonton — DUA-DUANYA: video
 // +30 emas DAN banner +15 emas (perintah pemilik 29 Nov 2026).

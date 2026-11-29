@@ -5049,7 +5049,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.20', r.data.version === '6.0.20', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.21', r.data.version === '6.0.21', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5529,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.20', r.version === '6.0.20', `version=${r.version}`);
+  check('Versi dunia 6.0.21', r.version === '6.0.21', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -5841,7 +5841,7 @@ async function main() {
   r = await ADM.get('/api/admin/cs/999999');
   check('Thread tak dikenal 404', r.status === 404, `status=${r.status}`);
 
-  console.log('\n[56] v6.0.20 — Klaim Hadiah Iklan Premium tanpa menonton (video +30, banner +15, 5×/hari + jeda 1 jam per jenis)');
+  console.log('\n[57] v6.0.21 — Klaim Hadiah Iklan Premium tanpa menonton (video +30, banner +15, 5×/hari + jeda 1 jam per jenis)');
   const PC1 = new Client(); const PC2 = new Client();
   for (const c of [PC1, PC2]) c.extraHeaders = { 'X-Forwarded-For': '203.0.113.56' };
   r = await PC1.post('/api/auth/register', { email: 'premiumclaim1@test.local', password: 'rahasia123', username: 'warga_pclaim1' });

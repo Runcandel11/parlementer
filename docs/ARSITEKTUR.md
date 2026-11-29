@@ -1218,7 +1218,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dicatat. Dicek e2e [53] + `test/premium-gold-dom.js` (baru) +
   pg-verify [39] + pg-test. Catatan: `grantKind()` default server =
   `'hadiah'` — PEMBELIAN harus dikirim eksplisit dari panel admin.
-  **Klaim hadiah iklan Premium v6.0.20 (29 Nov 2026, perintah bos
+  **Klaim hadiah iklan Premium v6.0.21 (29 Nov 2026, perintah bos
   08:17 + 08:20 WIB "dua-duanya"):** pemain bebas iklan (Premium sisa
   > 7 hari) bisa KLAIM hadiah iklan TANPA menonton — video +30 emas
   DAN banner +15 emas, masing-masing maks 5×/hari kalender UTC + jeda

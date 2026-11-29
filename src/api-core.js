@@ -506,7 +506,7 @@ export function registerCore(app) {
     // = sisa hari penuh (bulat ke bawah), 0 bila tidak premium.
     const premiumDaysLeft = isPremium ? Math.max(0, Math.floor((c.premium_until - Date.now()) / DAY_MS)) : 0;
     const adsFree = (c.premium_until - Date.now()) > ADS_FREE_MIN_DAYS * DAY_MS;
-    // Klaim hadiah iklan Premium tanpa menonton (v6.0.20): status per
+    // Klaim hadiah iklan Premium tanpa menonton (v6.0.21): status per
     // jenis (sisa hari ini + kapan bisa klaim lagi) — hanya dihitung
     // untuk pemain bebas iklan, supaya klien tidak menebak.
     const premiumClaim = adsFree ? await premiumClaimStatus(c.id, Date.now()) : null;
@@ -605,7 +605,7 @@ export function registerCore(app) {
       // Monetag + menampilkan state bebas-iklan di #/ads.
       adsFree,
       premiumDaysLeft,
-      // Klaim hadiah iklan Premium tanpa menonton (v6.0.20): null bila
+      // Klaim hadiah iklan Premium tanpa menonton (v6.0.21): null bila
       // bukan pemain bebas iklan.
       premiumClaim,
       party, job,
@@ -677,7 +677,7 @@ export function registerCore(app) {
     return res.status(403).json({ error: 'Kamu bebas iklan — Premiummu masih lebih dari 7 hari, jadi tidak ada hadiah iklan untukmu.' });
   }
 
-  // ---------- KLAIM HADIAH IKLAN PREMIUM TANPA MENONTON (v6.0.20) ----------
+  // ---------- KLAIM HADIAH IKLAN PREMIUM TANPA MENONTON (v6.0.21) ----------
   // Pemain bebas iklan (Premium sisa > 7 hari) tidak bisa menonton iklan,
   // tapi boleh mengklaim hadiah iklan TANPA menonton — video +30 emas DAN
   // banner +15 emas (perintah pemilik 29 Nov 2026, "dua-duanya").
@@ -806,7 +806,7 @@ export function registerCore(app) {
     res.json({ ok: true, reward: { gold: result.gold } });
   }));
 
-  // Klaim hadiah iklan Premium TANPA menonton (v6.0.20) — HANYA untuk
+  // Klaim hadiah iklan Premium TANPA menonton (v6.0.21) — HANYA untuk
   // pemain bebas iklan (Premium sisa > 7 hari). Tanpa token tontonan:
   // hadiah diberikan langsung, dibatasi 5×/hari + jeda 1 jam per jenis
   // (video/banner independen). Grant atomik: kunci baris warga supaya

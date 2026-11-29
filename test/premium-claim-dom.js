@@ -1,4 +1,4 @@
-// Parlementer — tes DOM Klaim Hadiah Iklan Premium (v6.0.20).
+// Parlementer — tes DOM Klaim Hadiah Iklan Premium (v6.0.21).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) API: /api/me — adsFree mengirim premiumClaim per jenis
 //       { usedToday, remaining, nextAvailableAt }; non-adsFree null;
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3485);
 const DB_PATH = testDbPath('/tmp/parlementer-premium-claim-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.20';
+const EXPECTED_VERSION = '6.0.21';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -114,7 +114,7 @@ async function main() {
     const cUserId = (await api(jarC, '/api/me')).data.citizen.user_id;
 
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 6.0.20', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.21', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (0) Siapkan A jadi adsFree: +5000 emas, beli Premium 30 hari ---
     r = await api(jarADM, '/api/admin/gold', { user_id: aUserId, amount: 5000 });
