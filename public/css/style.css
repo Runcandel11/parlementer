@@ -1582,11 +1582,13 @@ body {
 .landing-cta .btn-gold.big {
   box-shadow: 0 10px 30px rgba(217,164,65,.5), inset 0 1px 0 rgba(255,255,255,.65), inset 0 -2px 0 rgba(120,80,10,.35);
 }
-/* Tombol hantu ikut berkaca (lebih redup dari emas). */
+/* Tombol hantu ikut berkaca (lebih redup dari emas).
+   v7.0.1 (lag-kompresi): backdrop-filter DICABUT di sini — tombol hantu
+   muncul berulang di form/modal; tampilannya tetap kaca lewat gradasi +
+   border + shadow, tanpa biaya blur per tombol saat scroll. */
 .btn-ghost {
   background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
   border: 1px solid rgba(255,255,255,.18);
-  backdrop-filter: blur(10px) saturate(1.3);
 }
 
 /* --- Logo baru v7: emblem P emas-kaca, glow lembut --- */
@@ -1614,13 +1616,15 @@ body {
 }
 .modal-overlay { background: rgba(3,6,12,.66); backdrop-filter: blur(8px) saturate(1.2); }
 
-/* --- Ikon glass: HUD, nav bawah, drawer, aksi perusahaan, crate --- */
+/* --- Ikon glass: HUD, nav bawah, drawer, aksi perusahaan, crate ---
+   v7.0.1 (lag-kompresi): backdrop-filter DICABUT dari .hud-icon/.crate-btn
+   — ikon kecil berulang (HUD + daftar) tidak butuh blur sendiri; tampilan
+   kaca tetap lewat gradasi + border + shadow. */
 .hud-icon, .crate-btn {
   background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.04));
   border: 1px solid rgba(255,255,255,.18);
   border-radius: 12px;
   box-shadow: 0 4px 14px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.2);
-  backdrop-filter: blur(10px) saturate(1.3);
 }
 .hud-icon:hover, .crate-btn:hover {
   background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.07));
@@ -1648,7 +1652,13 @@ body {
   box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
 }
 
-/* --- Chat: kolom, gelembung, input, tombol aksi pesan --- */
+/* --- Chat: kolom, gelembung, input, tombol aksi pesan ---
+   v7.0.1 (lag-kompresi): backdrop-filter DICABUT dari .msg-bubble —
+   INI penyebab utama lag scroll di #/chat: tiap gelembung (sampai 200
+   pesan) adalah permukaan blur sendiri di dalam container yang di-scroll,
+   sehingga tiap frame scroll memaksa GPU me-blur ulang semuanya.
+   Gelembung tetap tampak kaca lewat gradasi + border + shadow. Kolom chat
+   (.chat-column) dan input tetap pakai blur — itu permukaan besar tunggal. */
 .chat-column {
   background: var(--glass-bg-strong);
   border: var(--glass-border);
@@ -1658,7 +1668,6 @@ body {
 .msg-bubble {
   background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
   border: 1px solid rgba(255,255,255,.1);
-  backdrop-filter: blur(8px);
   box-shadow: 0 2px 10px rgba(0,0,0,.25);
 }
 .chat-input {
@@ -1673,11 +1682,13 @@ body {
   border-radius: 8px; padding: 4px 6px;
 }
 
-/* --- Input / tab / chip --- */
+/* --- Input / tab / chip ---
+   v7.0.1 (lag-kompresi): backdrop-filter DICABUT dari input/select/textarea
+   dan .chip — elemen kecil berulang; tampilan kaca tetap lewat gradasi +
+   border (+ shadow di chip). */
 input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="search"], input[type="tel"], input[type="url"], select, textarea {
   background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
   border: 1px solid rgba(255,255,255,.16);
-  backdrop-filter: blur(8px);
 }
 input:focus, select:focus, textarea:focus {
   border-color: rgba(242,193,78,.6);
@@ -1690,7 +1701,6 @@ input:focus, select:focus, textarea:focus {
 .chip {
   background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.03));
   border: 1px solid rgba(255,255,255,.14);
-  backdrop-filter: blur(8px);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.14);
 }
 
@@ -1699,7 +1709,6 @@ input:focus, select:focus, textarea:focus {
 .hud-pill {
   background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,.04));
   border: 1px solid rgba(255,255,255,.16);
-  backdrop-filter: blur(10px) saturate(1.3);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.14);
 }
 .toast {
@@ -1761,4 +1770,13 @@ html { scroll-behavior: smooth; }
   html, .drawer, .modal-card, .tabs, .chat-tabs { scroll-behavior: auto; }
   #page { transition: none; }
   #page.page-enter { opacity: 1; transform: none; }
+}
+/* --- Lag-kompresi (v7.0.1): blur lebih murah di HP ---
+   Permukaan kaca besar (.chat-column, .cs-panel) memakai token
+   --glass-blur: di layar kecil radiusnya turun 16px -> 10px (tetap
+   saturate, tetap tampak glass, biaya blur per frame jauh lebih kecil).
+   Hanya token yang ditimpa — aturan tiap elemen tidak disentuh supaya
+   asersi desktop tetap berlaku. */
+@media (max-width: 560px) {
+  :root { --glass-blur: blur(10px) saturate(1.25); }
 }

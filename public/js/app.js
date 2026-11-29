@@ -1675,6 +1675,7 @@ const NAV = [
   { group: 'nav.group.politics', items: [
     ['parties', 'nav.parties', '🚩'], ['parliament', 'nav.parliament', '🏛'],
     ['elections', 'nav.elections', '🗳'], ['orgs', 'nav.orgs', '🤝'],
+    ['law', 'nav.law', '⚖️'],
   ]},
   { group: 'nav.group.war', items: [
     ['military', 'nav.military', '⚔️'], ['war', 'nav.war', '🛡️'], ['war-world', 'nav.warworld', '🔥'],
@@ -2144,6 +2145,7 @@ const PAGE_BG = {
   jobs: 'factory', companies: 'factory', map: 'map', regions: 'map',
   country: 'city', stats: 'city', census: 'city', contracts: 'convoy',
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
+  law: 'parliament',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
@@ -2191,14 +2193,18 @@ function applyPageBg(slug) {
 // 4g, bukan hemat-data) atau bila info koneksi tidak tersedia (desktop /
 // jsdom — perilaku lama, semua 12). Di koneksi lambat, latar lain tetap
 // dimuat saat dibutuhkan (crossfade applyPageBg sudah menanganinya).
-// TIDAK ada animasi yang diubah — hanya jumlah gambar yang diunduh di awal.
+// v7.0.1 (lag-kompresi): layar kecil (HP, innerWidth ≤ 560) juga hanya
+// memuat 3 inti — di HP 4g pun 12 latar sekaligus = ~1,77 MB unduh +
+// ~50 MB bitmap hasil decode yang menahan boot + scroll awal. Latar lain
+// tetap dimuat saat dibutuhkan.
 const PAGE_BG_CORE = ['city', 'night', 'market'];
 function preloadPageBgs() {
   try {
     const conn = (typeof navigator !== 'undefined' && navigator.connection) || null;
     const slow = !!conn && (conn.saveData === true || (conn.effectiveType && conn.effectiveType !== '4g'));
+    const smallScreen = (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 560);
     const names = [...new Set(Object.values(PAGE_BG))];
-    const wanted = slow ? names.filter((n) => PAGE_BG_CORE.includes(n)) : names;
+    const wanted = (slow || smallScreen) ? names.filter((n) => PAGE_BG_CORE.includes(n)) : names;
     window.__preloadedBgs = wanted.slice();
     wanted.forEach((n) => {
       const im = new Image();
@@ -5094,12 +5100,12 @@ ROUTES.jobs = async () => {
     const seatPct = j.is_admin || !g.seats ? 0 : Math.min(100, Math.round((g.workers / g.seats) * 100));
     return `
       <div class="card job-card" style="--i:${idx}" data-job-region="${j.region_id}" data-group-size="${g.rows.length}">
-        <h4>${esc(j.title)} ${j.is_admin ? '<span class="chip">ADMIN</span>' : ''}</h4>
+        <h4>${esc(j.title)} ${j.is_admin ? '<span class="chip">ADMIN</span>' : ''}${j.kind ? `<span class="chip">⚖️ ${j.kind === 'polisi' ? 'Polisi' : j.kind === 'kpk' ? 'KPK' : 'Petugas Pajak'}</span>` : ''}</h4>
         <p class="muted small">${esc(j.company_name || 'Pemerintah')} · ${esc(j.region_name)} · Level ${j.level_min}+ · ${j.is_admin ? 'Tanpa batas kursi' : `${g.workers}/${g.seats} kursi`}</p>
         ${j.is_admin ? '' : `<div class="seat-bar${seatPct >= 100 ? ' full' : ''}" role="img" aria-label="${g.workers} dari ${g.seats} kursi terisi"><div class="seat-fill" style="width:${seatPct}%"></div></div>`}
         ${g.rows.length > 1 ? `<p class="muted small">📋 ${g.rows.length} lowongan serupa digabung — kursi dijumlahkan.</p>` : ''}
         <p class="small">${esc(j.description || '')}</p>
-        <div class="kv"><span class="k">${j.salary_type === 'goods' ? 'Upah (bahan mentah)' : j.salary_type === 'share' ? 'Bagi hasil' : 'Gaji tetap'}</span><span class="v gold-text">${payLabel(j)}</span></div>
+        <div class="kv"><span class="k">${j.salary_type === 'goods' ? 'Upah (bahan mentah)' : j.salary_type === 'share' ? 'Bagi hasil' : j.salary_type === 'state' ? 'Gaji negara' : 'Gaji tetap'}</span><span class="v gold-text">${payLabel(j)}</span></div>
         ${j.salary_type === 'goods' ? `<p class="muted small">Setara ~${fmtRp(j.salary)} / shift · jual bahannya di pasar untuk uang.</p>` : ''}
         ${local
           ? inGroup
@@ -5424,6 +5430,115 @@ const MAP_LABEL_DY = { 'Jakarta': -16, 'Bali': 15, 'Kepulauan Riau': -15, 'Nusa 
 // supaya tetap mudah diketuk di HP.
 const MAP_SMALL = new Set(['Jakarta', 'Bali', 'Kepulauan Riau']);
 
+// ---------- PENEGAKAN HUKUM (v7.0.1) ----------
+// Halaman pusat: kendaraan + bahan bakar, korupsi (pejabat), KPK/Polisi/
+// Petugas Pajak (pengajuan), antrean admin. TIDAK ADA penangkapan atau
+// penyitaan yang berlaku dari halaman ini — semua pengajuan menunggu
+// keputusan admin (satu-satunya jalan: POST /api/admin/law/requests/:id/
+// decision, lihat src/api-law.js).
+ROUTES.law = async () => {
+  const d = await api('/api/law/status');
+  const isAdmin = !!ME.user?.is_admin;
+  const jailed = d.jailedUntil && d.jailedUntil > Date.now();
+  const jobLabel = d.jobKind === 'polisi' ? 'Polisi' : d.jobKind === 'kpk' ? 'Agen KPK' : d.jobKind === 'pajak' ? 'Petugas Pajak' : null;
+  let acts = [];
+  try { acts = (await api('/api/law/corruption')).acts || []; } catch { /* bukan KPK/polisi/pejabat: daftar kosong */ }
+  let adminQueue = [];
+  if (isAdmin) { try { adminQueue = (await api('/api/admin/law/requests')).requests || []; } catch { /* abaikan */ } }
+  const reqChip = (s) => s === 'menunggu' ? '⏳ MENUNGGU ADMIN' : s === 'disetujui' ? '✅ DISETUJUI' : '❌ DITOLAK';
+  const resolveTarget = async (username) => {
+    const p = await api('/api/profile/' + encodeURIComponent(username.trim()));
+    return p.profile.citizen_id;
+  };
+  $('#page').innerHTML = page('PENEGAKAN HUKUM', 'Korupsi, KPK, polisi, pajak, penjara, mobil & pesawat. Penangkapan dan penyitaan HANYA berlaku setelah admin menyetujui.', `
+  ${jailed ? `<div class="panel"><h3>🚔 ${t('law.jailed')}</h3><p>Bebas <b>${fmtDateTime(d.jailedUntil)}</b> — selama itu kamu tidak bisa kerja, chat, pasar, atau bepergian. Admin bisa membebaskan lebih awal.</p></div>` : ''}
+  ${d.pendingAgainstMe?.length ? `<div class="panel"><h3>⚠️ PENGAJUAN TERHADAPMU</h3>${d.pendingAgainstMe.map((q) => `<div class="kv"><span class="k">${q.kind === 'tangkap' ? 'Penangkapan' : `Penyitaan ${fmtRp(q.amount_usd || 0)}`} — oleh ${esc(q.requester_name)}</span><span class="v">${reqChip(q.status)}</span></div><p class="muted small">${esc(q.reason || '')} — keputusan ada di tangan admin.</p>`).join('')}</div>` : ''}
+  <div class="panel"><h3>🚗 ${t('law.vehicles')}</h3>
+    <div class="kv"><span class="k">🚗 Mobil</span><span class="v">${d.hasCar ? '✓ Punya — bepergian satu pulau tanpa tiket, pakai Bensin' : 'Belum punya'}</span></div>
+    ${d.hasCar ? '' : `<button class="btn-gold btn-sm" id="btn-buy-car">${t('law.buyCar')}</button>`}
+    <div class="kv"><span class="k">✈️ Pesawat</span><span class="v">${d.hasPlane ? '✓ Punya — bepergian antar-pulau tanpa tiket, pakai Avtur' : 'Belum punya'}</span></div>
+    ${d.hasPlane ? '' : `<button class="btn-gold btn-sm" id="btn-buy-plane">${t('law.buyPlane')}</button>`}
+    <p class="muted small">Kendaraan dibeli sekali, selamanya. Perjalanan memakai 1 unit bahan bakar per 5 menit (dibulatkan ke atas).</p>
+  </div>
+  <div class="panel"><h3>⛽ ${t('law.fuel')}</h3>
+    <div class="kv"><span class="k">Bensin (mobil)</span><span class="v">${fmt(d.bensin || 0)} unit · Rp3/unit</span></div>
+    <div class="kv"><span class="k">Avtur (pesawat)</span><span class="v">${fmt(d.avtur || 0)} unit · Rp8/unit</span></div>
+    <div class="row"><input id="fuel-qty-bensin" type="number" min="1" max="1000" value="10" style="width:90px" aria-label="Jumlah Bensin"><button class="btn-gold btn-sm" id="btn-fuel-bensin">Beli Bensin</button></div>
+    <div class="row"><input id="fuel-qty-avtur" type="number" min="1" max="1000" value="10" style="width:90px" aria-label="Jumlah Avtur"><button class="btn-gold btn-sm" id="btn-fuel-avtur">Beli Avtur</button></div>
+  </div>
+  <div class="panel"><h3>⚖️ PEKERJAAN PENEGAK HUKUM</h3>
+    ${jobLabel ? `<p>Kamu: <b>${jobLabel}</b> — shift seperti biasa di #/jobs, plus kekuasaan khusus di bawah.</p>` : `<p class="muted">Kamu bukan penegak hukum. Lamar Polisi / Agen KPK / Petugas Pajak di #/jobs (Level 5+, 20 kursi per wilayah).</p><button class="btn-gold btn-sm" data-goto="#/jobs">LIHAT LOWONGAN</button>`}
+    ${d.officialRole ? `<p>👑 Kamu pejabat negara (<b>${esc(d.officialRole)}</b>) — bisa korupsi di bawah.</p>` : ''}
+  </div>
+  ${d.officialRole ? `<div class="panel"><h3>🕳️ ${t('law.corruption')}</h3>
+    <p class="muted small">Ambil sebagian kas negara (${esc(d.country?.name || 'negara')}) — maks 5% kas ATAU Rp50.000 (mana yang lebih kecil), sekali per 24 jam. Peluang ketahuan langsung 30%; bila lolos, KPK bisa mengungkap lewat Audit Kas. Setiap aksi tercatat.</p>
+    <div class="row"><input id="corrupt-amount" type="number" min="0" placeholder="Jumlah Rupiah (0 = maksimal)" style="width:220px" aria-label="Jumlah korupsi"><button class="btn-gold btn-sm" id="btn-corrupt">KORUPSI</button></div>
+    ${acts.length ? `<h4>Riwayat korupsimu</h4>${acts.map((a) => `<div class="kv"><span class="k">${fmtRp(a.amount_usd)} · ${fmtDate(a.created_at)}</span><span class="v">${a.detected ? '🔍 TERUNGKAP' : '🕶️ Tersembunyi'}</span></div>`).join('')}` : ''}
+  </div>` : ''}
+  ${(d.jobKind === 'kpk' || d.jobKind === 'polisi') ? `<div class="panel"><h3>🔍 JEJAK KORUPSI (${esc(d.country?.name || 'negara')})</h3>
+    ${d.jobKind === 'kpk' ? `<p class="muted small">Audit Kas: biaya 20 energi, jeda 12 jam — mengungkap SATU jejak korupsi tersembunyi bila ada.</p><button class="btn-gold btn-sm" id="btn-audit">AUDIT KAS</button>` : ''}
+    ${acts.length ? acts.map((a) => `<div class="kv"><span class="k">${esc(a.official_name)} · ${fmtRp(a.amount_usd)} · ${fmtDate(a.created_at)}</span><span class="v">🔍 TERUNGKAP · jejak #${a.id}</span></div>`).join('') : '<p class="muted">Belum ada jejak korupsi terungkap.</p>'}
+  </div>` : ''}
+  ${(d.jobKind === 'polisi' || d.jobKind === 'kpk') ? `<div class="panel"><h3>🚔 AJUKAN PENANGKAPAN</h3>
+    <p class="muted small">Target harus warga negaramu. Alasan minimal 10 karakter. Berlaku HANYA setelah admin menyetujui — target dipenjara 24 jam.</p>
+    <div class="row"><input id="arrest-user" placeholder="Nama pemain target" aria-label="Nama pemain target"><input id="arrest-act" placeholder="Jejak korupsi # (opsional)" style="width:170px" aria-label="Jejak korupsi"></div>
+    <div class="row"><input id="arrest-reason" placeholder="Alasan penangkapan (min. 10 karakter)" style="flex:1" aria-label="Alasan penangkapan"><button class="btn-gold btn-sm" id="btn-arrest">AJUKAN</button></div>
+  </div>` : ''}
+  ${d.jobKind === 'pajak' ? `<div class="panel"><h3>💰 AJUKAN PENYITAAN</h3>
+    <p class="muted small">Target harus warga negaramu. Jumlah 1–Rp100.000. Uang yang disita (bila disetujui admin) masuk kas negara. Alasan minimal 10 karakter.</p>
+    <div class="row"><input id="seize-user" placeholder="Nama pemain target" aria-label="Nama pemain target"><input id="seize-amount" type="number" min="1" max="100000" placeholder="Jumlah Rupiah" style="width:150px" aria-label="Jumlah sitaan"></div>
+    <div class="row"><input id="seize-reason" placeholder="Alasan penyitaan (min. 10 karakter)" style="flex:1" aria-label="Alasan penyitaan"><button class="btn-gold btn-sm" id="btn-seize">AJUKAN</button></div>
+  </div>` : ''}
+  ${d.myRequests?.length ? `<div class="panel"><h3>📋 ${t('law.requests')} — PENGAJUANMU</h3>${d.myRequests.map((q) => `<div class="kv"><span class="k">${q.kind === 'tangkap' ? 'Penangkapan' : `Penyitaan ${fmtRp(q.amount_usd || 0)}`} → ${esc(q.target_name)}</span><span class="v">${reqChip(q.status)}</span></div><p class="muted small">${esc(q.reason || '')} · ${fmtDate(q.created_at)}</p>`).join('')}</div>` : ''}
+  ${isAdmin ? `<div class="panel"><h3>👑 ANTREAN ADMIN — PENANGKAPAN & PENYITAAN</h3>
+    <p class="muted small">Hanya admin yang memberlakukan penangkapan/penyitaan. Setujui tangkap → target dipenjara 24 jam. Setujui sita → uang (maks saldo target) masuk kas negara pemohon.</p>
+    ${adminQueue.length ? adminQueue.map((q) => `<div class="kv"><span class="k">${q.kind === 'tangkap' ? '🚔 Penangkapan' : `💰 Penyitaan ${fmtRp(q.amount_usd || 0)}`} → <b>${esc(q.target_name)}</b> · oleh ${esc(q.requester_name)} · ${esc(q.country_name || '')}</span><span class="v">${reqChip(q.status)}</span></div><p class="muted small">${esc(q.reason || '')} · ${fmtDate(q.created_at)}</p>${q.status === 'menunggu' ? `<div class="row"><button class="btn-gold btn-sm" data-law-decide="${q.id}:true">SETUJUI</button><button class="btn-ghost btn-sm" data-law-decide="${q.id}:false">TOLAK</button></div>` : ''}`).join('') : '<p class="muted">Antrean kosong.</p>'}
+    <h4>Bebaskan tahanan lebih awal</h4>
+    <div class="row"><input id="release-user" placeholder="Nama pemain tahanan" aria-label="Nama pemain tahanan"><button class="btn-gold btn-sm" id="btn-release">BEBASKAN</button></div>
+  </div>` : ''}
+  <div class="panel"><h3>📖 PANDUAN</h3><p class="muted small">Aturan lengkap ada di Buku Panduan — kategori Penegakan Hukum.</p><button class="btn-ghost btn-sm" data-goto="#/book">BUKA BUKU PANDUAN</button></div>`);
+  const reload = async () => { await refreshMe(); route(); };
+  $('#btn-buy-car')?.addEventListener('click', async () => { try { await post('/api/shop/car', {}); toast('Mobil dibeli! Bepergian satu pulau kini tanpa tiket (pakai Bensin).'); await reload(); } catch (e) { toast(e.message); } });
+  $('#btn-buy-plane')?.addEventListener('click', async () => { try { await post('/api/shop/plane', {}); toast('Pesawat dibeli! Bepergian antar-pulau kini tanpa tiket (pakai Avtur).'); await reload(); } catch (e) { toast(e.message); } });
+  const buyFuel = (kind, inputId) => async () => {
+    try { const qty = Number($(inputId)?.value || 0); const r = await post('/api/shop/fuel', { kind, qty }); toast(`Beli ${r.qty} unit ${kind === 'bensin' ? 'Bensin' : 'Avtur'} — ${fmtRp(r.cost)}.`); await reload(); }
+    catch (e) { toast(e.message); }
+  };
+  $('#btn-fuel-bensin')?.addEventListener('click', buyFuel('bensin', '#fuel-qty-bensin'));
+  $('#btn-fuel-avtur')?.addEventListener('click', buyFuel('avtur', '#fuel-qty-avtur'));
+  $('#btn-corrupt')?.addEventListener('click', async () => {
+    try { const r = await post('/api/law/corrupt', { amount_usd: Number($('#corrupt-amount')?.value || 0) }); toast(r.detected ? `Korupsi ${fmtRp(r.amount)} — KETAHUAN! KPK negara diberitahu.` : `Korupsi ${fmtRp(r.amount)} berhasil — untuk sekarang tersembunyi.`); await reload(); }
+    catch (e) { toast(e.message); }
+  });
+  $('#btn-audit')?.addEventListener('click', async () => {
+    try { const r = await post('/api/law/audit', {}); toast(r.revealed ? `Audit mengungkap korupsi ${esc(r.revealed.official_name)} sebesar ${fmtRp(r.revealed.amount_usd)}!` : (r.message || 'Audit selesai.')); await reload(); }
+    catch (e) { toast(e.message); }
+  });
+  $('#btn-arrest')?.addEventListener('click', async () => {
+    try {
+      const targetId = await resolveTarget($('#arrest-user')?.value || '');
+      const actRaw = ($('#arrest-act')?.value || '').trim();
+      const r = await post('/api/law/arrest', { target_id: targetId, reason: $('#arrest-reason')?.value || '', corruption_act_id: actRaw ? Number(actRaw) : null });
+      toast(r.message || 'Pengajuan penangkapan dikirim.'); await reload();
+    } catch (e) { toast(e.message); }
+  });
+  $('#btn-seize')?.addEventListener('click', async () => {
+    try {
+      const targetId = await resolveTarget($('#seize-user')?.value || '');
+      const r = await post('/api/law/seize', { target_id: targetId, amount_usd: Number($('#seize-amount')?.value || 0), reason: $('#seize-reason')?.value || '' });
+      toast(r.message || 'Pengajuan penyitaan dikirim.'); await reload();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-law-decide]').forEach((b) => b.addEventListener('click', async () => {
+    try { const [id, ok] = b.dataset.lawDecide.split(':'); const r = await post(`/api/admin/law/requests/${id}/decision`, { approve: ok === 'true' }); toast(r.detail || 'Keputusan dicatat.'); await reload(); }
+    catch (e) { toast(e.message); }
+  }));
+  $('#btn-release')?.addEventListener('click', async () => {
+    try { const targetId = await resolveTarget($('#release-user')?.value || ''); await post('/api/admin/law/release', { citizen_id: targetId }); toast('Tahanan dibebaskan.'); await reload(); }
+    catch (e) { toast(e.message); }
+  });
+};
+
 ROUTES.map = async () => {
   const data = await api('/api/regions');
   // Lapisan Perang (v5.7.5, ala World Dominion): wilayah dengan perang
@@ -5556,7 +5671,9 @@ ROUTES.map = async () => {
         ${r.id === data.home ? '<span class="chip gold">🏠 KEWARGANEGARAAN</span>' : ''}
         ${r.id === data.mine ? '<span class="chip teal">📍 KAMU DI SINI</span>'
           : ME.travel ? '<span class="chip">✈️ Dalam perjalanan</span>'
-          : `<button class="btn-ghost btn-sm" data-travel="${r.id}">Bepergian (~${r.travelMinutes} mnt · ${data.travelTickets || 1} 🎫)</button>`}
+          : `<button class="btn-ghost btn-sm" data-travel="${r.id}">Bepergian (~${r.travelMinutes} mnt · ${data.travelTickets || 1} 🎫)</button>
+             ${ME.vehicles?.car && r.island && r.island === (data.regions.find((x) => x.id === data.mine) || {}).island ? `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="mobil">🚗 Mobil (~${r.travelMinutes} mnt · ${Math.max(1, Math.ceil(r.travelMinutes / 5))} Bensin)</button>` : ''}
+             ${ME.vehicles?.plane ? `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="pesawat">✈️ Pesawat (~${r.travelMinutes} mnt · ${Math.max(1, Math.ceil(r.travelMinutes / 5))} Avtur)</button>` : ''}`}
       </div>`;
   const selectRegion = async (id) => {
     selectedId = id;
@@ -5598,8 +5715,8 @@ ROUTES.map = async () => {
     const b = e.target.closest('[data-travel]');
     if (!b) return;
     try {
-      const res = await post('/api/regions/travel', { region_id: Number(b.dataset.travel) });
-      toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.`);
+      const res = await post('/api/regions/travel', { region_id: Number(b.dataset.travel), mode: b.dataset.travelMode || 'tiket' });
+      toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.${res.fuelUsed ? ` ${res.fuelUsed.qty} ${res.fuelUsed.name} terpakai.` : ''}`);
       await refreshMe(); route();
     } catch (err) { toast(err.message); }
   });
@@ -5847,7 +5964,10 @@ ROUTES.regions = async (id) => {
           ? `<p class="teal-text">✈️ Dalam perjalanan ke sini — tiba dalam <span data-travel-countdown data-arrives-at="${ME.travel.arrivesAt}">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p>`
           : ME.travel
             ? `<p class="muted">✈️ Kamu sedang dalam perjalanan ke ${esc(ME.travel.toRegionName)} — tiba dalam <span data-travel-countdown data-arrives-at="${ME.travel.arrivesAt}">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p>`
-            : `<button class="btn-gold" id="btn-travel">BEPERGIAN KE SINI (~${d.travelMinutes} mnt · ${d.travelTickets || 1} 🎫)</button><p class="muted small">Bepergian hanya kunjungan — kewarganegaraanmu tetap di wilayah asal.</p>`}
+            : `<button class="btn-gold" id="btn-travel">BEPERGIAN KE SINI (~${d.travelMinutes} mnt · ${d.travelTickets || 1} 🎫)</button>
+               ${ME.vehicles?.car ? `<button class="btn-gold" id="btn-travel-car">🚗 MOBIL (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Bensin)</button>` : ''}
+               ${ME.vehicles?.plane ? `<button class="btn-gold" id="btn-travel-plane">✈️ PESAWAT (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Avtur)</button>` : ''}
+               <p class="muted small">Bepergian hanya kunjungan — kewarganegaraanmu tetap di wilayah asal. Mobil hanya dalam satu pulau; pesawat bisa antar-pulau. Beli kendaraan di Penegakan Hukum.</p>`}
     </div>
     <div class="panel"><h3>🔥 PEMBERONTAKAN</h3>
       <p class="muted small">Pemberontakan hanya bisa di wilayah yang dijajah negara lain. 5 warga berbeda harus mendukung untuk menyulut perang pembebasan di wilayah ini. Dukunganmu hangus (tidak kembali).</p>
@@ -5862,6 +5982,12 @@ ROUTES.regions = async (id) => {
       try { const res = await post('/api/regions/travel', { region_id: r.id }); toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.`); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
     });
+    const travelVehicle = async (mode, fuelName) => {
+      try { const res = await post('/api/regions/travel', { region_id: r.id, mode }); toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.${res.fuelUsed ? ` ${res.fuelUsed.qty} ${res.fuelUsed.name} terpakai.` : ''}`); await refreshMe(); route(); }
+      catch (e) { toast(e.message); }
+    };
+    $('#btn-travel-car')?.addEventListener('click', () => travelVehicle('mobil'));
+    $('#btn-travel-plane')?.addEventListener('click', () => travelVehicle('pesawat'));
     $('#btn-move')?.addEventListener('click', async () => {
       if (!confirm(`Pindah kewarganegaraan ke ${r.name}? Negara, pajak, dan hak memilihmu akan mengikuti wilayah ini. Bisa pindah lagi setelah 7 hari.`)) return;
       try { const res = await post('/api/regions/move', { region_id: r.id }); toast(`Kewarganegaraanmu kini ${res.region}.`); await refreshMe(); route(); }

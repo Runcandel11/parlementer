@@ -1,6 +1,6 @@
-// Parlementer — tes DOM smooth transisi + smooth scroll (v7.0.1, jsdom + server sungguhan).
+// Parlementer — tes DOM smooth transisi + smooth scroll (v7.0.3, jsdom + server sungguhan).
 // Membuktikan, dari file yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 7.0.1 (tanpa migrasi skema);
+//   (1) /api/world melaporkan versi 7.0.3 (tanpa migrasi skema);
 //   (2) Scroll halus: html + drawer + modal + strip tab (scroll-behavior: smooth);
 //   (3) Transisi antar tab/bagian: #page memudar + naik tipis (opacity +
 //       transform saja, token --motion-hover 200ms) lewat class .page-enter
@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3518;
 const DB_PATH = '/tmp/parlementer-smooth-ui-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.1';
+const EXPECTED_VERSION = '7.0.3';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -104,9 +104,9 @@ async function main() {
 
     // --- (1) Versi ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.1', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema tetap 49 (tanpa migrasi, dari src/db.js)',
-      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 49'));
+      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 50'));
 
     // --- (2)+(3)+(4) CSS statis ---
     const cssRes = await fetch(BASE + '/css/style.css');

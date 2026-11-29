@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.1';
+export const VERSION = '7.0.3';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -416,6 +416,22 @@ export const REGION_COORDS = {
   'Nusa Tenggara Timur': [-10.18, 123.58],
   'Papua': [-2.53, 140.72],
 };
+
+// --- Pengelompokan pulau (v7.0.1, Penegakan Hukum + Transportasi) ---
+// Satu sumber kebenaran untuk "antar-pulau": mobil hanya boleh bepergian
+// di DALAM satu pulau yang sama; keluar pulau butuh pesawat (atau tiket
+// seperti biasa). Kepulauan Riau + Bali + Papua masing-masing pulau sendiri.
+export const REGION_ISLAND = {
+  'Kepulauan Riau': 'Kepulauan Riau',
+  'Jakarta': 'Jawa', 'Jawa Barat': 'Jawa', 'Jawa Tengah': 'Jawa', 'Jawa Timur': 'Jawa',
+  'Sumatera Utara': 'Sumatera', 'Sumatera Barat': 'Sumatera', 'Sumatera Selatan': 'Sumatera',
+  'Kalimantan Barat': 'Kalimantan', 'Kalimantan Timur': 'Kalimantan', 'Kalimantan Selatan': 'Kalimantan',
+  'Sulawesi Selatan': 'Sulawesi', 'Sulawesi Utara': 'Sulawesi',
+  'Bali': 'Bali',
+  'Nusa Tenggara Barat': 'Nusa Tenggara', 'Nusa Tenggara Timur': 'Nusa Tenggara',
+  'Papua': 'Papua',
+};
+export function regionIslandOf(regionName) { return REGION_ISLAND[regionName] || null; }
 function haversineKm(a, b) {
   const R = 6371;
   const dLat = (b[0] - a[0]) * Math.PI / 180;
@@ -459,6 +475,59 @@ export function warDamage(strength, ammo, tier = 1, energy = WAR_ATTACK_ENERGY_M
   if (home) d = d * WAR_HOME_BONUS_MULT;
   return Math.round(d);
 }
+
+// --- PENEGAKAN HUKUM + TRANSPORTASI (v7.0.1, perintah pemilik 29 Nov 2026) ---
+// Angka-angka di bawah adalah SATU sumber kebenaran — UI, panduan, dan tes
+// WAJIB memakai konstanta ini, bukan literal. Alasan tiap angka ada di
+// docs/ARSITEKTUR.md (§ Penegakan Hukum + Transportasi).
+// Pekerjaan penegak hukum (lowongan negara, gaji dibayar negara/sistem —
+// seperti upah ADMIN yang dicetak sistem — pajaknya masuk kas negara):
+// Level minimal 5 supaya pemain baru tidak langsung memegang kekuasaan;
+// gaji per shift PENUH (dibayar negara, BUKAN pemilik perusahaan).
+export const LAW_JOB_MIN_LEVEL = 5;
+export const LAW_JOB_SEATS = 20; // kursi per lowongan (per wilayah × peran)
+export const LAW_JOBS = [
+  { kind: 'polisi', title: 'Polisi', salary: 55, desc: 'Jaga keamanan wilayah. Bisa mengajukan penangkapan (butuh persetujuan admin).' },
+  { kind: 'kpk', title: 'Agen KPK', salary: 70, desc: 'Berantas korupsi. Bisa menyelidiki jejak korupsi + mengajukan penangkapan.' },
+  { kind: 'pajak', title: 'Petugas Pajak', salary: 60, desc: 'Urus pajak negara. Bisa mengajukan penyitaan uang (butuh persetujuan admin).' },
+];
+// Korupsi (hanya pejabat negara: presiden, menteri, anggota parlemen):
+// per aksi maks 5% kas negara ATAU Rp50.000 (mana yang LEBIH KECIL) —
+// cukup terasa bagi pelaku, tidak bisa menguras kas dalam sekali jalan.
+// Jeda 24 jam antar aksi. Peluang ketahuan langsung 30%; bila lolos,
+// KPK bisa mengungkap lewat Audit Kas.
+export const CORRUPT_MAX_PCT = 0.05;
+export const CORRUPT_MAX_USD = 50000;
+export const CORRUPT_COOLDOWN_MS = DAY_MS;
+export const CORRUPT_DETECT_CHANCE = 0.30;
+// Audit Kas KPK: mengungkap SATU jejak korupsi tersembunyi. Biaya 20
+// energi + jeda 12 jam per agen — supaya KPK tidak membongkar semua
+// jejak sekaligus tanpa usaha.
+export const LAW_AUDIT_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+export const LAW_AUDIT_ENERGY_COST = 20;
+// Penjara: 24 jam. Selama itu pemain tidak bisa kerja, chat, pasar,
+// bepergian, atau melamar. Admin bisa membebaskan lebih awal.
+export const JAIL_DURATION_MS = DAY_MS;
+// Penyitaan: maks Rp100.000 per pengajuan; yang disita = min(jumlah yang
+// diminta, saldo target saat disetujui); masuk kas negara tempat KPK
+// (negara pemohon) berdiri.
+export const SEIZE_MAX_USD = 100000;
+// Kendaraan (dibeli sekali, selamanya, pakai emas):
+// Mobil 500 emas — setara ~5 hari Premium (100 emas/hari), barang mewah
+// yang masuk akal untuk pemain aktif. Pesawat 2000 emas (4× mobil) —
+// barang paling mahal di game, untuk pemain mapan.
+export const CAR_PRICE_GOLD = 500;
+export const PLANE_PRICE_GOLD = 2000;
+// Bahan bakar (dibeli pakai Rupiah di toko bahan bakar): Bensin Rp3/unit,
+// Avtur Rp8/unit. Konsumsi 1 unit per 5 menit perjalanan (dibulatkan ke
+// atas) — perjalanan 2–30 menit = 1–6 unit. Mobil (Rp3–18/trip) lebih
+// murah dari 1 Tiket (~Rp22+); pesawat (Rp8–48/trip) membayar kemudahan
+// antar-pulau tanpa tiket.
+export const FUEL_BENSIN_PRICE_USD = 3;
+export const FUEL_AVTUR_PRICE_USD = 8;
+export const FUEL_BENSIN_NAME = 'Bensin';
+export const FUEL_AVTUR_NAME = 'Avtur';
+export function fuelUnitsForMinutes(minutes) { return Math.max(1, Math.ceil(minutes / 5)); }
 
 // Pemberontakan (Tahap 7): biaya emas untuk memulai pemberontakan di satu
 // wilayah — 50 emas, 100 bila wilayahnya ibu kota (Jakarta). Dulu literal
