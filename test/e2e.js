@@ -3297,16 +3297,63 @@ async function main() {
   r = await NW.post('/api/chat/global', { content: 'Halo, aku warga baru! Senang bergabung.' });
   check('NW mengirim pesan chat global', r.status === 200 && !!r.data.messageId, `status=${r.status} ${r.data.error || ''}`);
 
-  console.log('\n[30] Iklan DIHAPUS (29 Nov 2026, perintah pemilik): keempat endpoint hadiah tontonan menolak 410');
-  // Video berhadiah dihapus dari game: /api/ads/start + /api/ads/reward
-  // menolak 410 untuk semua pemain. Klaim hadiah Premium tetap jalan
-  // (diuji di [57] + test/premium-claim-dom.js).
+  console.log('\n[30] Iklan berhadiah AdinPlay (v4.4.0) — token satu kali pakai, tanpa cap harian');
+  // Server e2e di-boot dengan ADINPLAY_PROPERTY_ID test (lihat startServer).
+  r = await A.get('/api/me');
+  const adsMe = r.data.ads || {};
+  check('Iklan aktif di /api/me (enabled + hadiah 30 emas)', adsMe.enabled === true && adsMe.rewardGold === 30, JSON.stringify(adsMe));
+  const adsId = r.data.citizen.id;
+  const gold0 = r.data.citizen.gold;
   r = await A.post('/api/ads/start');
-  check('POST /api/ads/start ditolak 410 (iklan dihapus)', r.status === 410, `status=${r.status} ${r.data.error || ''}`);
-  r = await A.post('/api/ads/reward', { token: 'token-apa-saja' });
-  check('POST /api/ads/reward ditolak 410 (iklan dihapus)', r.status === 410, `status=${r.status} ${r.data.error || ''}`);
+  check('POST /api/ads/start memberi token 64 hex + berlaku 5 menit', r.status === 200 && typeof r.data.token === 'string' && r.data.token.length === 64 && r.data.expiresAt > Date.now() && r.data.expiresAt - Date.now() <= 5 * 60 * 1000, `status=${r.status}`);
+  const tok1 = r.data.token;
+  r = await A.post('/api/ads/reward', { token: tok1 });
+  check('Reward pertama: +30 emas', r.status === 200 && r.data.reward?.gold === 30, `status=${r.status} ${r.data.error || ''}`);
+  r = await A.get('/api/me');
+  check('Saldo emas naik 30', r.data.citizen.gold === gold0 + 30, `${gold0}→${r.data.citizen.gold}`);
+  r = await A.post('/api/ads/reward', { token: tok1 });
+  check('Token yang sama dipakai 2× ditolak', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  r = await A.post('/api/ads/reward', { token: 'token-palsu' });
+  check('Token palsu ditolak', r.status === 400, `status=${r.status}`);
   r = await A.post('/api/ads/reward', {});
-  check('POST /api/ads/reward tanpa token tetap 410 (iklan dihapus)', r.status === 410, `status=${r.status}`);
+  check('Reward tanpa token ditolak', r.status === 400, `status=${r.status}`);
+  // Token milik pemain lain tidak bisa dipakai A.
+  r = await B.post('/api/ads/start');
+  const tokB = r.data.token;
+  r = await A.post('/api/ads/reward', { token: tokB });
+  check('Token milik pemain lain ditolak', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  // Jeda minimum 30 detik: grant kedua langsung setelah yang pertama ditolak.
+  r = await A.post('/api/ads/start');
+  const tok2 = r.data.token;
+  r = await A.post('/api/ads/reward', { token: tok2 });
+  check('Grant kedua dalam 30 detik ditolak (jeda minimum anti-skrip)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  // Token kedaluwarsa: mundurkan expires_at lewat DB, lalu coba reward.
+  r = await A.post('/api/ads/start');
+  const tok3 = r.data.token;
+  {
+    const dbAds = new DatabaseSync(DB_PATH);
+    dbAds.prepare('UPDATE ad_tokens SET expires_at = ? WHERE token = ?').run(Date.now() - 1000, tok3);
+    dbAds.close();
+  }
+  r = await A.post('/api/ads/reward', { token: tok3 });
+  check('Token kedaluwarsa ditolak', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  // Tanpa cap harian: grant ke-2..ke-7 tetap berhasil — jeda minimum
+  // dilewati dengan memundurkan granted_at di ad_rewards (simulasi waktu).
+  {
+    const dbAds = new DatabaseSync(DB_PATH);
+    let okCount = 0;
+    for (let i = 0; i < 6; i++) {
+      const st = await A.post('/api/ads/start');
+      dbAds.prepare('UPDATE ad_rewards SET granted_at = 0 WHERE citizen_id = ?').run(adsId);
+      const rw = await A.post('/api/ads/reward', { token: st.data.token });
+      if (rw.status === 200 && rw.data.reward?.gold === 30) okCount++;
+      else { check(`Grant tanpa cap #${i + 2} berhasil`, false, `status=${rw.status} ${rw.data.error || ''}`); break; }
+    }
+    check('Grant ke-2 sampai ke-7 (lebih dari 5/hari) tetap berhasil — tanpa cap harian', okCount === 6, `berhasil ${okCount}/6`);
+    const n = dbAds.prepare('SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ?').get(adsId);
+    check('Tabel audit ad_rewards mencatat semua grant (7 baris)', Number(n.n) === 7, `n=${n.n}`);
+    dbAds.close();
+  }
 
   console.log('\n[31] v4.5.0 — roti Premium (bug cap + jatah 25) + kerja otomatis 24 jam');
   const dbAW = new DatabaseSync(DB_PATH);
@@ -3875,14 +3922,68 @@ async function main() {
   r = await tutAnon.post('/api/tutorial/done', {});
   check('POST /api/tutorial/done tanpa login: 401', r.status === 401, `status=${r.status}`);
 
-  console.log('\n[37] Banner iklan DIHAPUS (29 Nov 2026, perintah pemilik): endpoint banner menolak 410');
-  // Banner berhadiah dihapus dari game (bocor ke semua halaman):
-  // /api/ads/banner/start + /api/ads/banner/reward menolak 410 untuk
-  // semua pemain. Klaim hadiah Premium banner tetap jalan (diuji [57]).
+  console.log('\n[37] v5.3.0 — Banner iklan berhadiah (+15, tanpa batas harian, lihat 10 detik)');
+  // Server e2e di-boot dengan ADSENSE_BANNER_SLOT test (lihat startServer).
+  r = await A.get('/api/me');
+  const bannerMe = r.data.ads?.banner || {};
+  check('Banner aktif di /api/me (enabled + slot + hadiah 15 + provider adsense + zona Monetag + view 10 dtk)',
+    bannerMe.enabled === true && bannerMe.slot === 'e2e-test-banner-slot' && bannerMe.rewardGold === 15 && bannerMe.provider === 'adsense' && bannerMe.monetagZone === '12375708' && bannerMe.viewMs === 10000 && bannerMe.dailyCap === undefined, JSON.stringify(bannerMe));
+  const goldB0 = r.data.citizen.gold;
   r = await A.post('/api/ads/banner/start');
-  check('POST /api/ads/banner/start ditolak 410 (iklan dihapus)', r.status === 410, `status=${r.status} ${r.data.error || ''}`);
-  r = await A.post('/api/ads/banner/reward', { token: 'token-apa-saja' });
-  check('POST /api/ads/banner/reward ditolak 410 (iklan dihapus)', r.status === 410, `status=${r.status} ${r.data.error || ''}`);
+  check('POST /api/ads/banner/start memberi token 64 hex (tanpa remainingToday — cap dihapus)',
+    r.status === 200 && typeof r.data.token === 'string' && r.data.token.length === 64 && r.data.remainingToday === undefined,
+    `status=${r.status} remaining=${r.data.remainingToday}`);
+  const btok1 = r.data.token;
+  // Klaim langsung (belum 10 detik terlihat) ditolak.
+  r = await A.post('/api/ads/banner/reward', { token: btok1 });
+  check('Klaim banner sebelum 10 detik ditolak', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  // Mundurkan expires_at 11 detik (simulasi banner terlihat 11 detik) +
+  // mundurkan granted_at (jeda 30 detik sejak grant terakhir di [30]).
+  {
+    const dbB = new DatabaseSync(DB_PATH);
+    dbB.prepare('UPDATE ad_tokens SET expires_at = expires_at - 11000 WHERE token = ?').run(btok1);
+    dbB.prepare('UPDATE ad_rewards SET granted_at = ? WHERE citizen_id = ?').run(Date.now() - 60000, adsId);
+    dbB.close();
+  }
+  r = await A.post('/api/ads/banner/reward', { token: btok1 });
+  check('Klaim banner setelah 10 detik: +15 emas, tanpa batas harian',
+    r.status === 200 && r.data.reward?.gold === 15 && r.data.remainingToday === undefined, `status=${r.status} ${r.data.error || ''}`);
+  r = await A.get('/api/me');
+  check('Saldo emas naik 15 (banner)', r.data.citizen.gold === goldB0 + 15, `${goldB0}→${r.data.citizen.gold}`);
+  // Token dipakai 2× ditolak.
+  r = await A.post('/api/ads/banner/reward', { token: btok1 });
+  check('Token banner dipakai 2× ditolak', r.status === 400, `status=${r.status}`);
+  // Token video tidak bisa ditukar hadiah banner, dan sebaliknya.
+  r = await A.post('/api/ads/start');
+  const vtok = r.data.token;
+  r = await A.post('/api/ads/banner/reward', { token: vtok });
+  check('Token video di endpoint banner ditolak', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  r = await A.post('/api/ads/banner/start');
+  const btok2 = r.data.token;
+  r = await A.post('/api/ads/reward', { token: btok2 });
+  check('Token banner di endpoint video ditolak', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  // TANPA batas harian (29 Nov 2026, perintah pemilik): grant ke-2..ke-11
+  // semuanya berhasil — yang dulu dibatasi 10×/hari kini tanpa batas
+  // (jeda 30 detik dilewati dengan memundurkan granted_at; waktu lihat
+  // dilewati dengan memundurkan expires_at token 11 detik).
+  {
+    const dbB = new DatabaseSync(DB_PATH);
+    let okCount = 0;
+    for (let i = 0; i < 10; i++) {
+      const st = await A.post('/api/ads/banner/start');
+      dbB.prepare('UPDATE ad_rewards SET granted_at = ? WHERE citizen_id = ?').run(Date.now() - 60000, adsId);
+      dbB.prepare('UPDATE ad_tokens SET expires_at = expires_at - 11000 WHERE token = ?').run(st.data.token);
+      const rw = await A.post('/api/ads/banner/reward', { token: st.data.token });
+      if (rw.status === 200 && rw.data.reward?.gold === 15) okCount++;
+      else { check(`Grant banner #${i + 2} berhasil`, false, `status=${rw.status} ${rw.data.error || ''}`); break; }
+    }
+    check('Grant banner ke-2 sampai ke-11 berhasil (tanpa batas harian)', okCount === 10, `berhasil ${okCount}/10`);
+    const nB = dbB.prepare("SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = 'banner'").get(adsId);
+    check('Tabel audit mencatat 11 grant banner (kind=banner)', Number(nB.n) === 11, `n=${nB.n}`);
+    const nV = dbB.prepare("SELECT COUNT(*) AS n FROM ad_rewards WHERE citizen_id = ? AND kind = 'video'").get(adsId);
+    check('Grant video tetap tercatat kind=video (7 baris dari [30])', Number(nV.n) === 7, `n=${nV.n}`);
+    dbB.close();
+  }
 
   console.log('\n[38] v5.5.0 — Lupa Password: minta → ACC admin → masuk sekali pakai → password baru');
   // Pemain baru WR (IP sendiri lewat X-Forwarded-For — registrasi dibatasi
@@ -5565,7 +5666,7 @@ async function main() {
 
   // [53] v6.0.10 — Premium Emas + Bebas Iklan: beli Premium pakai emas
   // (100 emas/hari flat, cap total 365 hari), adsFree = Premium sisa
-  // > 7 hari (iklan dihapus 29 Nov 2026 — /api/ads/* lama kini 410), statistik "Premium Laku Hari
+  // > 7 hari (server tolak /api/ads/*), statistik "Premium Laku Hari
   // Ini" di overview admin (pembelian emas + grant manual PEMBELIAN;
   // grant HADIAH tidak dihitung). Ditaruh PALING AKHIR (seperti [51]/[52])
   // supaya akun uji tidak menggeser hitungan populasi / ID publik seksi
@@ -5583,10 +5684,12 @@ async function main() {
   const pr2UserId = (await PR2.get('/api/me')).data.citizen.user_id;
   let mePr1 = (await PR1.get('/api/me')).data;
   check('/api/me: pemain baru adsFree false, premiumDaysLeft 0', mePr1.adsFree === false && mePr1.premiumDaysLeft === 0, `adsFree=${mePr1.adsFree} days=${mePr1.premiumDaysLeft}`);
-  // Iklan dihapus 29 Nov 2026: /api/ads/start menolak 410 untuk semua
-  // pemain (adsFree atau bukan) — bukan lagi 200 + token.
+  // Tanpa adsFree, /api/ads/start memberi token (server e2e di-boot
+  // dengan ADINPLAY_PROPERTY_ID test) — kontrol positif: endpoint
+  // berfungsi, jadi 403 di bawah memang penolakan adsFree, bukan
+  // endpoint rusak.
   r = await PR1.post('/api/ads/start', {});
-  check('Tanpa adsFree: /api/ads/start ditolak 410 (iklan dihapus)', r.status === 410, `status=${r.status}`);
+  check('Tanpa adsFree: /api/ads/start 200 + token 64 hex', r.status === 200 && typeof r.data.token === 'string' && r.data.token.length === 64, `status=${r.status}`);
   // Validasi pembelian.
   r = await PR1.post('/api/shop/premium-gold', { days: 0 });
   check('Beli Premium 0 hari ditolak 400', r.status === 400, `status=${r.status}`);
@@ -5616,16 +5719,15 @@ async function main() {
   mePr1 = (await PR1.get('/api/me')).data;
   check('Emas PR1: 41050 → 38050 setelah beli 30 hari', mePr1.citizen.gold === 38050, `emas=${mePr1.citizen.gold}`);
   check('/api/me: adsFree true + premiumDaysLeft ~29 setelah beli 30 hari', mePr1.adsFree === true && mePr1.premiumDaysLeft >= 29 && mePr1.premiumDaysLeft <= 30, `adsFree=${mePr1.adsFree} days=${mePr1.premiumDaysLeft}`);
-  // adsFree: keempat endpoint iklan lama ditolak 410 (iklan dihapus —
-  // bukan lagi 403 khusus adsFree; endpointnya sudah tidak ada).
+  // adsFree: keempat endpoint iklan ditolak 403.
   r = await PR1.post('/api/ads/start', {});
-  check('adsFree: /api/ads/start ditolak 410 (iklan dihapus)', r.status === 410, `status=${r.status}`);
+  check('adsFree: /api/ads/start ditolak 403', r.status === 403, `status=${r.status}`);
   r = await PR1.post('/api/ads/reward', { token: 'x' });
-  check('adsFree: /api/ads/reward ditolak 410 (iklan dihapus)', r.status === 410, `status=${r.status}`);
+  check('adsFree: /api/ads/reward ditolak 403', r.status === 403, `status=${r.status}`);
   r = await PR1.post('/api/ads/banner/start', {});
-  check('adsFree: /api/ads/banner/start ditolak 410 (iklan dihapus)', r.status === 410, `status=${r.status}`);
+  check('adsFree: /api/ads/banner/start ditolak 403', r.status === 403, `status=${r.status}`);
   r = await PR1.post('/api/ads/banner/reward', { token: 'x' });
-  check('adsFree: /api/ads/banner/reward ditolak 410 (iklan dihapus)', r.status === 410, `status=${r.status}`);
+  check('adsFree: /api/ads/banner/reward ditolak 403', r.status === 403, `status=${r.status}`);
   // Perpanjang dari sisa yang ada (bukan dari sekarang): beli 10 hari lagi.
   r = await PR1.post('/api/shop/premium-gold', { days: 10 });
   check('Perpanjang 10 hari sukses: -1000 emas', r.status === 200 && r.data.ok && r.data.goldPaid === 1000, `status=${r.status}`);
@@ -5788,11 +5890,11 @@ async function main() {
     JSON.stringify(mePc1.premiumClaim.banner));
   r = await PC1.post('/api/ads/premium-claim', { kind: 'banner' });
   check('PC1 klaim banner kedua langsung: 429 (jeda 1 jam)', r.status === 429, `status=${r.status}`);
-  // Endpoint lama kini 410 untuk semua (iklan dihapus) — dulu 403 untuk adsFree.
+  // Endpoint lama tetap 403 untuk adsFree.
   r = await PC1.post('/api/ads/start', {});
-  check('PC1: /api/ads/start tetap 410', r.status === 410, `status=${r.status}`);
+  check('PC1: /api/ads/start tetap 403', r.status === 403, `status=${r.status}`);
   r = await PC1.post('/api/ads/banner/start', {});
-  check('PC1: /api/ads/banner/start tetap 410', r.status === 410, `status=${r.status}`);
+  check('PC1: /api/ads/banner/start tetap 403', r.status === 403, `status=${r.status}`);
   // Geser waktu klaim -61 menit lewat DB: jeda habis, klaim lagi bisa.
   // Catatan tengah malam UTC: bila tes jalan 00:00–01:00 UTC, baris yang
   // digeser jatuh ke kemarin, jadi usedToday sesudah klaim ulang bisa 1

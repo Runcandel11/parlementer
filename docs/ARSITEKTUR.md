@@ -125,7 +125,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 | UU yang tersedia | `LAW_KINDS` (`game.js`) | usul UU, `lawEffectText`, tick |
 | Harga pasar acuan | `COMMODITIES` + `checkPriceBand` (`game.js`) | pasar lokal/global, chart |
 | Hadiah klik share link | `SHARE_GOLD_PER_CLICK` = 10, `SHARE_MAX_GOLD_PER_DAY` = 200, `SHARE_MAX_CLICKS_PER_DAY` = 20 (`game.js`) | klik `/s/:code`, GET `/api/share`, GET `/api/admin/share`, tes |
-| Hadiah banner | **DIHAPUS 29 Nov 2026 (perintah pemilik)** — banner bocor ke semua halaman; `POST /api/ads/banner/start` + `/reward` kini 410; klaim hadiah Premium banner (+15, 5×/hari) TETAP lewat `POST /api/ads/premium-claim` | halaman #/ads, tes e2e [37] + ads-dom |
+| Hadiah banner | `BANNER_REWARD_GOLD` = 15, TANPA batas harian (cap 10/hari dihapus 29 Nov 2026), `BANNER_VIEW_MS` = 10 detik, `ADSENSE_BANNER_SLOT` (env) ATAU `MONETAG_BANNER_ZONE` = '12375708' (In-Page Push "Excited tag", `game.js`) | POST `/api/ads/banner/start` + `/reward`, halaman #/ads, tes e2e [37] + ads-dom |
 | Upah perusahaan maks | TIDAK ADA batas tetap (v5.0.0) — gaji maksimal = USD yang sedang dipegang pemilik perusahaan; gaji dipotong dari pemilik saat shift; bila pemilik tak mampu bayar, shift gagal (`performShift`, `api-core.js`) | POST `/api/companies/:id/job`, PATCH `/api/jobs/:id`, POST `/api/jobs/shift`, UI edit upah + panel CARA KERJA |
 | Shift maks per tekan | `SHIFT_MAX_PER_CALL` = 10 (`game.js`) | POST `/api/jobs/shift` (multi-shift) |
 | Pesan error HEIC | `HEIC_ERROR_MESSAGE` (`util.js`) + `IMAGE_ERROR_HEIC` (`app.js`) — jaga selaras | endpoint foto profil/perusahaan, klien `isHeicFile` |
@@ -239,12 +239,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   pub-2013457230013617, DIRECT, f08c47fec0942fa0`) — dicek landing-glass-dom.
 - **Banner iklan berhadiah v5.3.0 (28 Nov 2026, perintah pemilik) — AdSense;
   v6.0.7 Monetag In-Page Push; TANPA batas harian sejak 29 Nov 2026
-  (perintah pemilik "max nya dihilangkan") — DIHAPUS 29 Nov 2026
-  (perintah pemilik, "hapus hapus cepat"): banner bocor ke semua halaman,
-  jadi seluruh sistem iklan (video + banner) dihapus — tag, meta, file SW,
-  host CSP, strip, dan keempat endpoint (kini 410) dihapus; klaim hadiah
-  Premium TETAP. Detail di bawah ini adalah RIWAYAT cara kerja lama,
-  bukan lagi kode yang berjalan:**
+  (perintah pemilik "max nya dihilangkan"):**
   opsi "Lihat Banner Iklan" di halaman #/ads, +15 emas per tampilan
   (setengah dari video), TANPA batas harian. Token flow
   meniru video (`POST /api/ads/banner/start` → `/reward`, token acak
@@ -265,14 +260,29 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   halaman menampilkan placeholder jujur dan `/start` menolak 503
   (pola yang sama dengan video saat property ID kosong).
   Monetag: HANYA In-Page Push zona '12375708' ("Excited tag") yang
-  tersisa — tag dimuat HANYA saat halaman #/ads dibuka (suntikan dari
-  `ROUTES.ads` via `maybeLoadMonetag`, route gate `slug !== 'ads'`) dan
-  dicabut saat pemain pindah halaman (`unloadMonetagInPage`, dipanggil
-  `route()`). Tiga format lain DIHAPUS 29 Nov 2026 atas perintah pemilik
-  ("hapus iklan selain di banner"): Push zona 12375573, Onclick zona
-  12375605, MultiTag zona 317348 — tidak lagi dimuat di halaman mana
-  pun. Klien mendeteksi elemen iklan In-Page Push yang tampil
-  (`viewMonetagBannerAd`, `public/js/app.js`). PENTING: CSP di
+  tersisa — tag dimuat HANYA di dalam IFRAME same-origin
+  `public/ads-frame.html` (`#ad-monetag-frame` di dalam
+  `#ad-banner-slot`, dibuat `ROUTES.ads` via `maybeLoadMonetag`, route
+  gate `slug !== 'ads'`) dan iframe MATI saat pemain pindah halaman
+  (`unloadMonetagInPage`, dipanggil `route()`) — teardown PENUH:
+  seluruh konteks JS tag (global, timer, observer) ikut mati, jadi
+  iklan tidak pernah bisa bocor ke route lain. Tiga format lain
+  DIHAPUS 29 Nov 2026 atas perintah pemilik ("hapus iklan selain di
+  banner"): Push zona 12375573, Onclick zona 12375605, MultiTag zona
+  317348 — tidak lagi dimuat di halaman mana pun. RIWAYAT: penghapusan
+  penuh iklan sempat merge + live 29 Nov 2026 12:08 WIB (master
+  6041a06) lalu DIKOREKSI pemilik 12:24 WIB ("oi iklan jangan dihapus,
+  hapus cuma dibagian selain menu iklan") — iklan dikembalikan HANYA
+  ke #/ads, DITAMBAH iframe anti-bocor ini (sebelumnya tag disuntik ke
+  dokumen utama dan tidak bisa di-unload dari memori — itulah sumber
+  bocornya; game ini SPA tanpa reload halaman). `src/app.js`
+  mengizinkan frame same-origin HANYA untuk `/ads-frame.html`
+  (X-Frame-Options SAMEORIGIN + CSP `frame-ancestors 'self'`; header
+  global tetap DENY + 'none') dan menyajikan stub TANPA tag di mode
+  tes (tanpa DATABASE_URL) supaya jsdom tidak mengeksekusi tag (crash).
+  Klien mendeteksi elemen iklan In-Page Push yang tampil DI DALAM
+  dokumen iframe (`viewMonetagBannerAd`, `public/js/app.js` — pengamat
+  + pemindaian memakai `frame.contentDocument`). PENTING: CSP di
   `src/app.js` HARUS memuat keempat host Monetag (nap5k.com, quge5.com,
   al5sm.com, 5gvci.com) di `script-src` + `connect-src` — sebelum v6.0.7
   CSP hanya mengizinkan 'self' + api.adinplay.com sehingga tag Monetag
@@ -285,11 +295,10 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   jsdom tidak menegakkan CSP — header dicek di ads-dom, verifikasi
   visual akhir WAJIB di browser sungguhan setelah live.
   Monetag (atribut/kelas/id `monetag`, iframe dari host tag) + cadangan
-  struktural (kartu `position:fixed` anak langsung `<body>` berisi tautan
-  eksternal + gambar/teks — UI game sendiri tidak pernah memenuhi semua
-  syarat ini). In-Page Push TIDAK BISA dipaksa masuk ke `<div>`
-  `#ad-banner-slot` — iklan melayang sebagai kartu notifikasi di pojok
-  layar; kotak slot hanya berisi penjelasan + status. Timer 10 detik
+  struktural (kartu `position:fixed` anak langsung `<body>` dokumen
+  iframe berisi tautan eksternal + gambar/teks). Di dalam iframe,
+  "viewport" kartu adalah kotak iframe itu sendiri, jadi iklan tampil
+  di dalam `#ad-banner-slot` (tidak lagi melayang di pojok layar). Timer 10 detik
   hanya jalan selama elemen iklan terlihat; bila iklan ditutup di tengah
   hitungan, timer batal dan pengamatan ulang dimulai (token lama tidak
   dipakai) — reset terjadi sinkron saat observer melihat iklan lama
@@ -1190,8 +1199,9 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (`premium_until - now > 7×DAY_MS`, tegas) → `adsFree` — tag Monetag
   TIDAK dimuat (`maybeLoadMonetag` di `public/js/app.js`: dimuat sekali
   setelah `/api/me`, dilewati bila `ME.adsFree`; pengunjung anonim
-  dimuat; localhost/127.0.0.1 tidak pernah — penjaga jsdom, karena tag
-  nap5k crash di jsdom), `#/ads` tampil state "💎 KAMU BEBAS IKLAN",
+  dimuat; penjaga localhost LAMA dihapus 29 Nov 2026 — tag kini hidup di
+  iframe dan server mode tes menyajikan stub tanpa tag, jadi jsdom aman),
+  `#/ads` tampil state "💎 KAMU BEBAS IKLAN",
   dan server menolak keempat `POST /api/ads/*` dengan 403
   (`adsFreeFor`/`rejectAdsFree` di `src/api-core.js` — penolakan server
   yang mengikat, klien bisa dipalsukan). `/api/me` mengirim `adsFree` +
@@ -1200,13 +1210,12 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   iklan selain di banner") HANYA In-Page Push 12375708 yang tersisa
   (dimuat hanya saat #/ads dibuka, dicabut saat pindah halaman);
   Push 12375573, Onclick 12375605, MultiTag 317348 DIHAPUS; meta
-  verifikasi tetap statis di `<head>`. Strip Monetag di `src/app.js`
-  (mode tes) dipertahankan sebagai lapis kedua. **DIHAPUS 29 Nov 2026
-  (perintah pemilik):** seluruh sistem iklan dihapus dari game (banner
-  bocor ke semua halaman) — tag, meta verifikasi, file SW, host CSP,
-  strip, dan keempat endpoint hadiah tontonan (kini 410) dihapus;
-  `adsFree` + klaim hadiah Premium TETAP; `/api/me` masih mengirim
-  `adsFree` + `premiumDaysLeft` + `premiumClaim`. (2) Beli Premium pakai
+  verifikasi tetap statis di `<head>`. Sejak koreksi pemilik 29 Nov
+  2026 12:24 WIB ("oi iklan jangan dihapus, hapus cuma dibagian selain
+  menu iklan") tag hidup di dalam iframe same-origin
+  `public/ads-frame.html` (anti-bocor — iframe mati saat pindah route,
+  konteks JS tag mati total). Strip Monetag di `src/app.js`
+  (mode tes) dipertahankan sebagai lapis kedua. (2) Beli Premium pakai
   emas: `POST /api/shop/premium-gold { days }` — FLAT 100 emas/hari
   (`PREMIUM_GOLD_PER_DAY`), min 1 hari, cap total 365 hari
   (`PREMIUM_MAX_TOTAL_DAYS`), potong emas + perpanjang
@@ -1247,8 +1256,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `#/ads` (`claimPremiumAd`, `#btn-claim-premium-video/banner`) +
   penghitung `x/5` + hitung mundur jeda (interval 30 dtk,
   dibersihkan `route()` saat pindah halaman); keempat endpoint
-  `/api/ads/*` lama kini menolak 410 untuk semua pemain (iklan dihapus
-  29 Nov 2026). Dicek e2e [56] +
+  `/api/ads/*` lama TETAP menolak adsFree. Dicek e2e [56] +
   `test/premium-claim-dom.js` (baru) + ads-dom + premium-gold-dom.
 - **Anti Macet + Error State v6.0.11 (29 Nov 2026, agen merge v5711 — branch
   lama sejak v5.7.5, merge tertunda 155 commit):** (1) `api()` di
