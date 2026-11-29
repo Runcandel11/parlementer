@@ -9,7 +9,7 @@
 import { sql, one, run, tx, forUpdate } from './db.js';
 import { authRequired, citizenRequired, publicId, fmtIDR } from './util.js';
 import { adminOnly, logAction, notifyCitizen } from './api-admin.js';
-import { BA_CLICK_RP, WA_TOPUP_URL } from './game.js';
+import { ambassadorClickRp, WA_TOPUP_URL } from './game.js';
 
 // Penjaga moderator: login + (is_moderator = 1 ATAU is_admin = 1) — admin
 // boleh memakai semua endpoint moderator (supaya admin bisa menguji +
@@ -131,8 +131,8 @@ export function registerMod(app) {
       balanceRp: Number(req.citizen.ambassador_rp || 0),
       clicksValid: Number(clicks?.v || 0),
       clicksInvalid: Number(clicks?.n || 0) - Number(clicks?.v || 0),
-      rpEarned: Number(clicks?.v || 0) * BA_CLICK_RP,
-      perClickRp: BA_CLICK_RP,
+      rpEarned: Number(clicks?.v || 0) * ambassadorClickRp(req.citizen),
+      perClickRp: ambassadorClickRp(req.citizen),
       withdrawals: wds,
     });
   }));

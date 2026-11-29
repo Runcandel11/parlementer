@@ -1896,7 +1896,9 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dikunjungi DAN pemilik kode adalah ambassador aktif, kunjungan
   dicatat ke `ambassador_clicks` di transaksi yang sama dengan
   hadiah emas share; klik VALID menambah `citizens.ambassador_rp`
-  sebesar `BA_CLICK_RP = 10` (src/game.js). Sistem referral emas
+  sebesar tarif per-ambassador (`ambassadorClickRp`, default
+  `BA_CLICK_RP = 10` — lihat "Komisi per klik per-ambassador" di
+  bawah). Sistem referral emas
   (referral_pending, bonus Level 3) TIDAK berubah — klik rupiah
   terpisah dan tidak menggandakan bonus. **Anti-bot (aturan parent,
   jangan ubah tanpa lapor):** klik TIDAK VALID bila (a) user-agent
@@ -1925,9 +1927,33 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   utuh; logAction + notifikasi ke ambassador. **Menu admin
   per-ambassador:** `GET /api/admin/ambassadors` (adminOnly) —
   satu baris per ambassador: nama + ID, link /s/<code>, klik valid,
-  klik tidak valid, total rupiah (valid × Rp10), saldo, status +
-  jumlah penarikan terakhir, klik terakhir (waktu, valid/tidak,
-  alasan) + 20 klik terakhir. **Format rupiah — JEBAKAN:** saldo
+  klik tidak valid, total rupiah (valid × tarif per-ambassador saat
+  ini), saldo, status + jumlah penarikan terakhir, klik terakhir
+  (waktu, valid/tidak, alasan) + 20 klik terakhir. **Komisi per klik
+  per-ambassador (v7.0.11, skema 52 → 53, perintah pemilik 29 Nov
+  2026 19:13 WIB):** kolom baru `citizens.ambassador_click_rp`
+  INTEGER NULL (migrasi `migrateAmbassadorClickRp`, idempotent,
+  tanpa backfill) — NULL = pakai tarif default global
+  `BA_CLICK_RP = 10`; 0 = ambassador itu tidak dapat komisi.
+  Helper `ambassadorClickRp(citizen)` (src/game.js) adalah
+  satu-satunya sumber tarif efektif — dipakai di (a) pencatatan klik
+  valid `/s/:code` (src/api-core.js), (b) `rpEarned` +
+  `clickRp`/`clickRpCustom` di GET /api/admin/ambassadors, (c)
+  `perClickRp` di GET /api/share (tampilan ambassador #/share).
+  Endpoint admin `POST /api/admin/ambassadors/:citizenId/click-rp`
+  {clickRp} (adminOnly): validasi harus bilangan bulat 0–
+  `BA_CLICK_RP_MAX = 10000` (bukan integer / negatif / > 10000 →
+  400); target harus warga berstatus Brand Ambassador aktif
+  (bukan ambassador → 400, tidak ditemukan → 404); dicatat via
+  logAction 'ambassador_click_rp'. Tarif baru berlaku untuk klik
+  BERIKUTNYA (klik lama tidak dihitung ulang — `rpEarned` dihitung
+  dari tarif saat ini × klik valid). UI: panel #/admin/roles,
+  kartu tiap ambassador — baris "Komisi per klik" + input angka +
+  tombol "Simpan Tarif" (validasi klien 0–10000, toast sukses/gagal,
+  refresh panel). **TABRAKAN SKEMA YANG DIKETAHUI:** skema 50 juga
+  diklaim branch chat-leaderboard + org-features — parent menomori
+  ulang saat merge. Panduan sosial-15 diperbarui di tempat (jumlah
+  panduan tetap 222). **Format rupiah — JEBAKAN:** saldo
   ambassador memang sudah Rupiah di database, JANGAN pakai `fmtRp`
   (itu mengalikan USD × 18.300 — Rp15 akan tampil Rp274.500);
   pakai `fmtIDR` (server, src/util.js — sudah ada) / `fmtIDR`

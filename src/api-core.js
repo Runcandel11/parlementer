@@ -34,7 +34,7 @@ import {
   PREMIUM_GOLD_PER_DAY, PREMIUM_MAX_TOTAL_DAYS, ADS_FREE_MIN_DAYS,
   PREMIUM_CLAIM_DAILY_CAP, PREMIUM_CLAIM_COOLDOWN_MS,
   SHARE_GOLD_PER_CLICK, SHARE_MAX_GOLD_PER_DAY, SHARE_MAX_CLICKS_PER_DAY, SHARE_CODE_CHARS,
-  BA_CLICK_RP, BA_MAX_CLICKS_PER_IP_HOUR, BA_MIN_CLICK_GAP_MS, BA_BOT_UA_PATTERNS,
+  BA_MAX_CLICKS_PER_IP_HOUR, BA_MIN_CLICK_GAP_MS, BA_BOT_UA_PATTERNS, ambassadorClickRp,
 } from './game.js';
 
 // Diekspos untuk modul kerja otomatis (src/auto-work.js): performShift
@@ -965,7 +965,7 @@ export function registerCore(app) {
         rp: Number(req.citizen.ambassador_rp || 0),
         clicksValid: Number(clicks?.v || 0),
         clicksInvalid: Number(clicks?.n || 0) - Number(clicks?.v || 0),
-        perClickRp: BA_CLICK_RP,
+        perClickRp: ambassadorClickRp(req.citizen),
         withdrawals: wds,
       };
     }
@@ -1017,7 +1017,7 @@ export function registerCore(app) {
       // rate-limit (≥10 klik/IP/jam kalender) → terlalu-cepat (< 5 detik
       // sejak klik sebelumnya dari IP yang sama) → duplikat-hari-ini
       // (sudah ada 1 klik VALID dari IP ini hari ini).
-      const amb = await t.one('SELECT u.is_brand_ambassador FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [owner.id]);
+      const amb = await t.one('SELECT c.ambassador_click_rp, u.is_brand_ambassador FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [owner.id]);
       if (amb?.is_brand_ambassador) {
         const ua = String(req.headers['user-agent'] || '');
         const ipHash = crypto.createHash('sha256').update(ip).digest('hex');
@@ -1039,7 +1039,7 @@ export function registerCore(app) {
         }
         const valid = invalidReason ? 0 : 1;
         await t.run('INSERT INTO ambassador_clicks (citizen_id, ip_hash, day, valid, reason, created_at) VALUES (?,?,?,?,?,?)', [owner.id, ipHash, day, valid, invalidReason, now]);
-        if (valid) await t.run('UPDATE citizens SET ambassador_rp = ambassador_rp + ? WHERE id = ?', [BA_CLICK_RP, owner.id]);
+        if (valid) await t.run('UPDATE citizens SET ambassador_rp = ambassador_rp + ? WHERE id = ?', [ambassadorClickRp(amb), owner.id]);
       }
     });
     return res.redirect('/');
