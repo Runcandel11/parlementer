@@ -14,7 +14,7 @@
 //   (6) DOM: #/freelance ambassador (link + 4 template + statistik);
 //       #/freelance non-ambassador (form apply → kirim → panel ditinjau);
 //       #/admin/roles (seksi pengajuan + blok bagikan link freelance).
-//   (7) Statis: panduan sosial-16 (total 236); i18n nav.freelance id+en;
+//   (7) Statis: panduan sosial-16 (total 237); i18n nav.freelance id+en;
 //       ROUTES.freelance + NAV freelance + FREELANCE_TEMPLATES.
 // Jalankan: node test/freelance-dom.js  (atau: npm run test:freelance-dom)
 import { spawn } from 'node:child_process';
@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3519);
 const DB_PATH = testDbPath('/tmp/parlementer-freelance-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.13';
+const EXPECTED_VERSION = '7.0.16';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -239,8 +239,8 @@ async function main() {
     // --- (7) Statis: panduan + i18n + route ---
     const guide = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
     const guideIds = guide.match(/id: '[a-z]+-\d+'/g) || [];
-    check("Panduan: entri sosial-16 'Freelance' ada (total 236)",
-      guide.includes("id: 'sosial-16'") && guideIds.length === 236, `total=${guideIds.length}`);
+    check("Panduan: entri sosial-16 'Freelance' ada (total 237)",
+      guide.includes("id: 'sosial-16'") && guideIds.length === 237, `total=${guideIds.length}`);
     const i18n = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check("i18n: 'nav.freelance' ada di id + en",
       (i18n.match(/'nav\.freelance'/g) || []).length >= 2);

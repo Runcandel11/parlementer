@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.13';
+export const VERSION = '7.0.16';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -1171,7 +1171,62 @@ export function productionInputText(type, level = 1, product) {
   const inputs = product !== undefined ? productionInputsForProduct(type, product, level) : productionInputsForLevel(type, level);
   if (!inputs.length) return 'Tanpa bahan baku — menambang langsung dari wilayah.';
   const lv = companyLevelOf({ level });
-  return 'Butuh: ' + inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, lv)}`).join(' + ') + ' per unit.';
+  // v7.0.16 (perintah pemilik 30 Nov 2026 06:16 WIB, dari pertanyaan
+  // Vincent "Besi mentah T2 buat apa? Kan udah ada T1"): bahan 1 tingkat
+  // di atas bisa menggantikan bahan setingkat di produksi (1× T+1 = 2×).
+  return 'Butuh: ' + inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, lv)}`).join(' + ') + ' per unit. Bahan 1 tingkat di atas bisa menggantikan (1× ' + tieredName(inputs[0].commodity, lv + 1) + ' = 2× ' + tieredName(inputs[0].commodity, lv) + ').';
+}
+
+// --- Substitusi bahan tingkat atas di produksi (v7.0.16) ---
+// Perintah pemilik 30 Nov 2026 06:16 WIB: "kalau pakai bahan lebih tinggi,
+// biaya lebih murah di perusahaan" — menjawab pertanyaan Vincent di chat
+// global ("Besi mentah T2 buat apa? Kan udah ada T1").
+// Aturan (angka boleh dikoreksi pemilik): 1 unit bahan 1 tingkat DI ATAS
+// tingkat yang dibutuhkan bernilai 2 unit bahan setingkat (T+2 = 4 unit,
+// T+3 = 8 unit, dst.). Hanya KOMODITAS YANG SAMA yang bisa menggantikan
+// (pemanggil memfilter per komoditas — fungsi di bawah menerima stok satu
+// komoditas saja). Berlaku di tick produksi harian + bonus shift + bagi
+// hasil (ketiganya memakai productionInputsForProduct sebagai satu sumber
+// kebenaran — lihat consumeProductionInputs di api-core.js); TIDAK berlaku
+// untuk biaya dirikan/naik tingkat perusahaan (tetap bahan tingkat 1).
+// Konsumsi unit utuh, setingkat dulu: kelebihan nilai hangus.
+export const TIER_SUBSTITUTION_RATE = 2;
+export function tierSubstitutionValue(tier, baseTier) {
+  const d = Math.max(0, (Number(tier) || 0) - (Number(baseTier) || 0));
+  return Math.pow(TIER_SUBSTITUTION_RATE, d);
+}
+// Nilai total stok satu komoditas, dinyatakan dalam satuan setingkat
+// (baseTier). Hanya tier >= baseTier yang dihitung; tier di bawah TIDAK
+// bisa menggantikan ke atas (v6.0.24: Besi T1 murah tidak boleh jadi
+// barang T5 — aturan itu tetap berlaku).
+export function substitutableValue(stocks, baseTier) {
+  return (stocks || []).reduce((s, st) => {
+    const tier = Number(st.tier) || 0;
+    if (tier < (Number(baseTier) || 0)) return s;
+    return s + (Number(st.qty) || 0) * tierSubstitutionValue(tier, baseTier);
+  }, 0);
+}
+// Rencana konsumsi unit utuh untuk `need` satuan setingkat: pakai stok
+// setingkat dulu, lalu tingkat di atasnya (tiap unit menutup
+// 2^(selisih) satuan; bila sisa kebutuhan < nilai 1 unit, 1 unit tetap
+// terpakai penuh — kelebihan hangus). Mengembalikan { plan, covered } —
+// plan = [{ tier, units, stockId }] urut dari tingkat terendah.
+export function planTierSubstitution(need, stocks, baseTier) {
+  let remaining = Math.max(0, Number(need) || 0);
+  const plan = [];
+  const sorted = [...(stocks || [])]
+    .filter((s) => (Number(s.qty) || 0) > 0 && (Number(s.tier) || 0) >= (Number(baseTier) || 0))
+    .sort((a, b) => (Number(a.tier) || 0) - (Number(b.tier) || 0));
+  for (const st of sorted) {
+    if (remaining <= 0) break;
+    const val = tierSubstitutionValue(st.tier, baseTier);
+    const units = Math.min(Number(st.qty) || 0, Math.ceil(remaining / val));
+    if (units > 0) {
+      plan.push({ tier: Number(st.tier) || 0, units, stockId: st.id ?? null });
+      remaining -= units * val;
+    }
+  }
+  return { plan, covered: remaining <= 0 };
 }
 
 // --- Militer (Tahap 6) ---

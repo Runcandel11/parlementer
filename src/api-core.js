@@ -20,7 +20,7 @@ import {
   energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, FIXED_DAILY_MISSIONS, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
-  FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct,
+  FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct, substitutableValue, planTierSubstitution,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
   FUEL_BENSIN_NAME, FUEL_AVTUR_NAME, fuelUnitsForMinutes, regionIslandOf,
   breadLimitFor, AUTO_WORK_DURATION_MS, AUTO_WORK_MIN_ENERGY,
@@ -1880,6 +1880,9 @@ export function registerCore(app) {
     // input) selalu mengembalikan unit yang diminta — menambang langsung.
     // Melempar bila stok berubah di tengah jalan (balapan) — pemanggil
     // berjalan di dalam tx, jadi semuanya rollback aman.
+    // v7.0.16: bahan 1 tingkat DI ATAS bisa menggantikan (1 unit T+1 =
+    // 2 unit setingkat, T+2 = 4×, dst., komoditas sama) — sama seperti tick
+    // harian (satu sumber kebenaran); konsumsi unit utuh, setingkat dulu.
     async function consumeProductionInputs(t, co, desiredUnits) {
       if (desiredUnits <= 0) return 0;
       // v6.0.24: resep SETINGKAT — jumlah per unit = dasar × tingkat.
@@ -1891,17 +1894,22 @@ export function registerCore(app) {
       const stocks = [];
       for (const input of inputs) {
         const inputRow = await t.one('SELECT id FROM commodities WHERE name = ?', [input.commodity]);
-        const stock = inputRow ? await t.one('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?', [co.id, inputRow.id, level]) : null;
-        stocks.push({ input, stock, have: stock?.qty || 0 });
-        affordable = Math.min(affordable, Math.floor((stock?.qty || 0) / input.perUnit));
+        const rows = inputRow ? await t.sql('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier >= ? ORDER BY tier', [co.id, inputRow.id, level]) : [];
+        stocks.push({ input, rows, value: substitutableValue(rows, level) });
+        affordable = Math.min(affordable, Math.floor(substitutableValue(rows, level) / input.perUnit));
       }
       if (affordable <= 0) return 0;
       for (const s of stocks) {
-        const used = affordable * s.input.perUnit;
-        if (used <= 0) continue;
-        if (!s.stock) throw Object.assign(new Error('Stok bahan perusahaan berubah di tengah shift — coba lagi.'), { status: 400 });
-        const took = await t.run('UPDATE company_stock SET qty = qty - ? WHERE id = ? AND qty >= ?', [used, s.stock.id, used]);
-        if (!took.changes) throw Object.assign(new Error('Stok bahan perusahaan berubah di tengah shift — coba lagi.'), { status: 400 });
+        const need = affordable * s.input.perUnit;
+        if (need <= 0) continue;
+        const { plan, covered } = planTierSubstitution(need, s.rows, level);
+        if (!covered) throw Object.assign(new Error('Stok bahan perusahaan berubah di tengah shift — coba lagi.'), { status: 400 });
+        for (const p of plan) {
+          const row = s.rows.find((r) => Number(r.tier) === p.tier);
+          if (!row) throw Object.assign(new Error('Stok bahan perusahaan berubah di tengah shift — coba lagi.'), { status: 400 });
+          const took = await t.run('UPDATE company_stock SET qty = qty - ? WHERE id = ? AND qty >= ?', [p.units, row.id, p.units]);
+          if (!took.changes) throw Object.assign(new Error('Stok bahan perusahaan berubah di tengah shift — coba lagi.'), { status: 400 });
+        }
       }
       return affordable;
     }
@@ -1952,8 +1960,10 @@ export function registerCore(app) {
             const stockTxt = [];
             for (const input of inputs) {
               const inputRow = await t.one('SELECT id FROM commodities WHERE name = ?', [input.commodity]);
-              const stock = inputRow ? await t.one('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?', [co.id, inputRow.id, level]) : null;
-              stockTxt.push(`${stock?.qty || 0}× ${tieredName(input.commodity, level)}`);
+              // v7.0.16: tampilkan stok semua tingkat (bahan tingkat atas
+              // bisa menggantikan — 1× T+1 = 2× setingkat).
+              const rows = inputRow ? await t.sql('SELECT qty, tier FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier >= ? ORDER BY tier', [co.id, inputRow.id, level]) : [];
+              stockTxt.push(rows.length ? rows.map((s) => `${s.qty}× ${tieredName(input.commodity, s.tier)}`).join(' + ') : `0× ${tieredName(input.commodity, level)}`);
             }
             await notify(co.owner_id, 'EKONOMI', 'Bonus shift tertunda',
               `${co.name} tidak mendapat bonus shift: stok bahan habis (butuh ${shortageNeed} per unit ${productLabel}; stok sekarang ${stockTxt.join(', ')}). Isi stok dari halaman Industri → PERUSAHAANKU → ISI BAHAN.`, t);
