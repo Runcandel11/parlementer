@@ -2,8 +2,8 @@
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) HTML: tag gtag.js (AW-18546219743) + gtag('config') + event
 //       conversion "Tayangan halaman" (send_to AW-18546219743/
-//       _HfVCK6Mg8EdEN-1w4tF) ada di <head>, SETELAH script AdSense
-//       (AdSense tidak rusak/tergeser);
+//       _HfVCK6Mg8EdEN-1w4tF) ada di <head>; script AdSense SUDAH
+//       dihapus dari <head> (penghapusan iklan 29 Nov 2026);
 //   (2) dataLayer di halaman yang di-boot berisi config + event conversion
 //       page-view (snippet inline jalan saat load);
 //   (3) event conversion 'Pendaftaran' (send_to AW-18546219743/
@@ -106,9 +106,7 @@ async function main() {
     check("gtag: script gtag.js AW-18546219743 ada di <head>", html.includes('https://www.googletagmanager.com/gtag/js?id=AW-18546219743'));
     check("gtag: gtag('config', 'AW-18546219743') ada", html.includes("gtag('config', 'AW-18546219743')"));
     check("gtag: event conversion 'Tayangan halaman' send_to benar", html.includes("gtag('event', 'conversion', {'send_to': 'AW-18546219743/_HfVCK6Mg8EdEN-1w4tF'})"));
-    check('gtag: tag Google SETELAH script AdSense (AdSense tidak rusak)',
-      html.indexOf('googletagmanager.com/gtag/js') > html.indexOf('pagead2.googlesyndication.com'));
-    check('AdSense: script verifikasi masih ada di <head>', html.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2013457230013617'));
+    check('Iklan dihapus: script AdSense TIDAK ada di <head>', !html.includes('pagead2.googlesyndication.com'));
 
     // (2) dataLayer setelah boot: config + conversion page-view.
     const jar = makeJar();
