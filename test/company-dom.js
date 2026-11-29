@@ -1,9 +1,10 @@
 // Parlementer — tes DOM batch perusahaan (v2.4.0).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) PENJELASAN CARA KERJA: panel "CARA KERJA PERUSAHAAN" tampil di
-//       halaman perusahaan — produksi harian, bonus shift karyawan (~1/10
-//       produksi harian per shift penuh), gaji dibayar sistem (bukan
-//       dipotong pemilik), kebutuhan Besi Mentah untuk Pabrik.
+//       halaman perusahaan — produksi harian, bonus shift karyawan (2,5×
+//       produksi harian per shift penuh; 1 energi = 0,5 barang), gaji
+//       dibayar sistem (bukan dipotong pemilik), kebutuhan Besi Mentah
+//       untuk Pabrik.
 //   (2) EDIT: tombol EDIT hanya ada di kartu perusahaan MILIK SENDIRI
 //       (pemain lain tidak melihatnya); edit lewat UI mengubah nama di
 //       server; form edit perusahaan resource memuat pilihan bahan.
@@ -11,8 +12,8 @@
 //       milik sendiri + thumbnail (img.company-photo-sm) di daftar semua
 //       perusahaan; upload lewat UI (processCoverFile) menyimpan foto ke
 //       server.
-//   (4) BONUS: teks bonus shift tampil di kartu ("2× Besi Mentah per shift
-//       penuh" untuk resource; "0,8× Makanan per shift penuh" untuk light).
+//   (4) BONUS: teks bonus shift tampil di kartu ("50× Besi Mentah per shift
+//       penuh" untuk resource; "20× Makanan per shift penuh" untuk light).
 // Stub: jsdom tidak bisa decode gambar sungguhan, jadi window.Image +
 // canvas di-stub di beforeParse (onload palsu 800×600). Berbeda dengan
 // photo-upload-dom, toDataURL di sini mengembalikan JPEG mungil yang
@@ -145,13 +146,13 @@ async function main() {
     const pageTxt = document.querySelector('#page')?.textContent || '';
     check('Penjelasan: panel CARA KERJA PERUSAHAAN tampil', pageTxt.includes('CARA KERJA PERUSAHAAN'));
     check('Penjelasan: sebut produksi harian', pageTxt.includes('Produksi harian'));
-    check('Penjelasan: sebut bonus shift ~1/10 produksi harian', pageTxt.includes('1/10 produksi harian'));
+    check('Penjelasan: sebut bonus shift 2,5× produksi harian', pageTxt.includes('2,5× produksi harian'));
     check('Penjelasan: gaji DIPOTONG dari uang pemilik, bukan dicetak sistem', pageTxt.includes('DIPOTONG dari uangmu') && pageTxt.includes('bukan dicetak sistem'));
     check('Penjelasan: Pabrik butuh 2× Besi Mentah', pageTxt.includes('2× Besi Mentah'));
     check('Pemilik: tombol EDIT ada di perusahaannya', !!document.querySelector('[data-editco]'));
     check('Pemilik: tombol PASANG FOTO ada di perusahaannya', !!document.querySelector('[data-photoco]'));
-    check('Bonus: kartu Tambang menampilkan 2× Besi Mentah per shift penuh', pageTxt.includes('2× Besi Mentah per shift penuh'));
-    check('Bonus: kartu Dapur menampilkan 0,8× Makanan per shift penuh', pageTxt.includes('0,8× Makanan per shift penuh'));
+    check('Bonus: kartu Tambang menampilkan 50× Besi Mentah per shift penuh', pageTxt.includes('50× Besi Mentah per shift penuh'));
+    check('Bonus: kartu Dapur menampilkan 20× Makanan per shift penuh', pageTxt.includes('20× Makanan per shift penuh'));
 
     // --- (2) Pemain lain: tidak ada tombol edit/foto; melihat perusahaan di daftar ---
     domB = await bootDom(BASE + '/#/companies', jarB);

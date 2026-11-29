@@ -1568,6 +1568,24 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (tombol mengambang + CSS fixed kanan-tengah, panel buka/tutup, kirim +
   status menunggu, dot belum-dibaca muncul/hilang, panel admin daftar +
   detail + balas, agen CS tidak bisa daftar pemain).
+- **Bonus shift 1 energi = 0,5 barang (v6.0.30, 29 Nov 2026, perintah
+  pemilik 11:33 WIB "benerin, 1 energi itu 0,5 barang, jadi 100 energi
+  50 barang" — keluhan Vincent di chat global: "masa 100 energi cuma
+  dapat 2 Besi mentah di perusahaan level 1"):** rumus lama bonus shift
+  pemilik = 1/10 hasil harian per shift penuh (Tambang T1: 20/10 = 2
+  Besi Mentah — angka keluhan itu persis). Rumus baru: bonus = 2,5×
+  hasil harian (`SHIFT_BONUS_DAILY_MULT = 2.5` di game.js, dipakai
+  `shiftBonusText` + `grantCompanyShiftBonus` di api-core.js) — Tambang
+  T1 50 bahan per shift penuh, T2 25, T3 17,5, T4 12,5, T5 10; Pabrik
+  25, Ringan 20, Berat 7,5. Skala relatif antar tingkat dipertahankan
+  (hasil mentah tetap turun ÷ tingkat). Kredit pecahan persepuluh unit
+  (`companies.bonus_credit`) tetap jalan — Drone 7,5/shift: shift 1
+  memberi 7, shift 2 memberi 8. Yang TIDAK berubah: produksi harian
+  (tick), resep input bertingkat, upah/gaji, bayaran ADMIN, biaya
+  dirikan/naik-tingkat. Tanpa migrasi skema (tetap 44). Dicek e2e
+  (seksi [22l] ditulis ulang: Tambang 50, Dapur 20, Pabrik 25, Berat
+  7+8 akumulasi; [34] bonus 50; [59] bonus T3 25 + tick 4) +
+  company-dom + guide-massive-dom.
 - **Buku Panduan masif — 214 panduan terverifikasi (v6.0.25, 29 Nov 2026,
   perintah pemilik 09:39 WIB "tambahkan ratusan atau bahkan ribuan
   panduan"):** database `public/js/guide-data.js` (`GUIDE_DATA` 214 entri
@@ -2063,9 +2081,15 @@ tingkat L; perusahaan tingkat 1 = perilaku lama persis.
     (`DAILY_PRODUCTION`: 10/8/3) — yang naik hanya biaya bahannya;
     efeknya tetap lebih kuat di tingkat tinggi (Makanan T5 = 50
     energi, amunisi +60% damage).
-  - Bonus shift memakai hasil harian SETINGKAT yang sama
-    (`companyDailyOutput`): Tambang T5 memberi 0,4× bahan per shift
-    penuh (bukan 2×) — teks bonus dihitung dari angka itu.
+  - Bonus shift = 2,5× hasil harian SETINGKAT (`companyDailyOutput` ×
+    `SHIFT_BONUS_DAILY_MULT`, v6.0.30 — perintah pemilik 29 Nov 2026
+    11:33 WIB "1 energi itu 0,5 barang, jadi 100 energi 50 barang";
+    dulu 1/10 hasil harian, Tambang T1 cuma 2× per shift penuh —
+    keluhan Vincent). Tabel per shift penuh (100 energi): Tambang T1 50,
+    T2 25, T3 17,5, T4 12,5, T5 10 bahan; Pabrik 25; Ringan 20; Berat
+    7,5. Teks bonus (`shiftBonusText`) dihitung dari angka itu; kredit
+    pecahan (persepuluh unit, `companies.bonus_credit`) terbawa ke
+    shift berikut. Produksi harian (tick) TIDAK berubah.
 - Senjata: sebelumnya TIDAK ADA perusahaan yang memproduksinya
   (hanya paket awal + hadiah admin + pasar). Pabrik (factory) kini
   bisa memilih produk: 'Bahan Bangunan' (default, perilaku lama) atau
