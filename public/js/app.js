@@ -2061,7 +2061,7 @@ function applyPageBg(slug) {
 // v6.0.1: muat semua gambar latar sekali di awal (setelah halaman
 // pertama tampil) supaya pindah tab tidak perlu unduh/decode gambar
 // baru — itu yang bikin latar berkedip gelap tiap ganti tab di HP.
-// v6.0.37 (lag): 12 latar = ~1,77 MB sekaligus — di HP berkoneksi lambat
+// v6.0.33 (lag): 12 latar = ~1,77 MB sekaligus — di HP berkoneksi lambat
 // itu yang membuat boot + pindah tab terasa berat (unduhan berebut
 // bandwidth dengan panggilan API). Inti yang paling sering dipakai
 // (dashboard=city, chat=night, pasar=market ≈ 433 KB) tetap di-preload
@@ -6878,7 +6878,7 @@ async function markChatRead(room, force) {
     document.querySelector(`.chat-tabs .tab[data-room="${key}"] .chat-count`)?.remove();
   } catch {}
 }
-// v6.0.37 (lag): batas pesan chat yang disimpan di DOM (lihat trim di
+// v6.0.33 (lag): batas pesan chat yang disimpan di DOM (lihat trim di
 // renderChatRoom). Server mengembalikan 100 terbaru saat muat awal;
 // polling menambahkan yang baru — tanpa batas, DOM tumbuh tanpa henti
 // selama sesi.
@@ -6942,7 +6942,7 @@ async function renderChatRoom(room) {
           </div>
         </div>
       </div>`;
-      // v6.0.37 (lag): ikat tombol HANYA pada pesan baru ini — sebelumnya
+      // v6.0.33 (lag): ikat tombol HANYA pada pesan baru ini — sebelumnya
       // tiap polling 5 detik memindai SELURUH dokumen 3× ($$('[data-...]'))
       // + mengikat ulang semua tombol pesan lama (O(n) per poll, makin
       // lambat seiring daftar memanjang). Perilaku tombol tidak berubah.
@@ -6963,7 +6963,7 @@ async function renderChatRoom(room) {
       list.appendChild(div);
       chatSince = Math.max(chatSince, m.created_at);
     }
-    // v6.0.37 (lag): batasi DOM chat — bila pengguna mengikuti obrolan
+    // v6.0.33 (lag): batasi DOM chat — bila pengguna mengikuti obrolan
     // (di bawah), buang pesan tertua di atas 200; bila sedang membaca ke
     // atas, jangan ganggu posisi bacanya (trim ditunda sampai ia kembali
     // ke bawah). Pesan tetap tersimpan di server; buka ulang ruangan
@@ -6973,7 +6973,7 @@ async function renderChatRoom(room) {
     }
     // Scroll: muat awal / sudah di bawah → lompat ke bawah; sedang baca ke
     // atas → tahan posisi dan tampilkan penanda pesan baru.
-    // v6.0.37 (lag): sentuh scroll HANYA bila ada pesan baru — sebelumnya
+    // v6.0.33 (lag): sentuh scroll HANYA bila ada pesan baru — sebelumnya
     // tiap polling 5 detik membaca scrollHeight (layout paksa) walau tidak
     // ada pesan baru sama sekali.
     if (wasNearBottom && data.messages.length) {

@@ -5068,7 +5068,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.37', r.data.version === '6.0.37', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
+  check('API /api/world: versi 6.0.33', r.data.version === '6.0.33', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
   check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
@@ -5547,7 +5547,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.37', r.version === '6.0.37', `version=${r.version}`);  // Daftar awal kosong.
+  check('Versi dunia 6.0.33', r.version === '6.0.33', `version=${r.version}`);  // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
   // Validasi permintaan.

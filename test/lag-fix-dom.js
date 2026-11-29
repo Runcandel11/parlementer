@@ -1,6 +1,6 @@
-// Parlementer — tes DOM perbaikan lag v6.0.37.
+// Parlementer — tes DOM perbaikan lag v6.0.33.
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 6.0.37;
+//   (1) /api/world melaporkan versi 6.0.33;
 //   (2) Preload latar DIKUNCI di koneksi lambat (navigator.connection
 //       effectiveType 3g): hanya 3 inti (city, night, market ≈ 433 KB)
 //       yang diminta, bukan 12 (≈ 1,77 MB);
@@ -13,7 +13,7 @@
 //   (6) #/perbaikan: 3 item antrean tampil sebagai .kv (regresi ringan
 //       halaman yang dilaporkan paling lag);
 //   (7) /api/me tetap 200 (sanity).
-// TIDAK ada animasi yang diubah di v6.0.37 — suite ini tidak menguji
+// TIDAK ada animasi yang diubah di v6.0.33 — suite ini tidak menguji
 // animasi apa pun (chat-anim-dom.js tetap yang menjaga msgIn).
 // Jalankan: node test/lag-fix-dom.js
 import { spawn } from 'node:child_process';
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3507;
 const DB_PATH = '/tmp/parlementer-lag-fix-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.37';
+const EXPECTED_VERSION = '6.0.33';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -125,7 +125,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.33', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar(BASE);
     const jarB = makeJar(BASE);
@@ -232,7 +232,7 @@ async function main() {
     const insFq = db2.prepare('INSERT INTO fix_queue (queue_no, kind, title, detail, status, version, source_thread_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)');
     const fqBase = Date.now();
     insFq.run(1, 'bug', 'Lag saat buka tab Yang Dibenarkan', 'Laporan Vincent', 'antrean', '', null, fqBase, fqBase);
-    insFq.run(2, 'fitur', 'Virtualisasi daftar chat', 'Rencana', 'antrean', '6.0.37', null, fqBase, fqBase);
+    insFq.run(2, 'fitur', 'Virtualisasi daftar chat', 'Rencana', 'antrean', '6.0.33', null, fqBase, fqBase);
     insFq.run(3, 'bug', 'Preload 12 latar sekaligus', 'Laporan LIO', 'antrean', '', null, fqBase, fqBase);
     db2.close();
     domFast.window.location.hash = '#/perbaikan';

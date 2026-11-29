@@ -1749,7 +1749,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   +11; RS kedaluwarsa kembali +20; cap; tick harian penuh; bangunan lain
   tidak mengubah regen) + rs-regen-dom (popover 2,2/2,0 + /api/me
   regenPerMin) + guide-massive-dom (216 entri).
-- **Perbaikan lag v6.0.37 (29 Nov 2026, perintah pemilik 14:55 WIB —
+- **Perbaikan lag v6.0.33 (29 Nov 2026, perintah pemilik 14:55 WIB —
   laporan Vincent "Masa game web lebih berat" + "apalagi buka tab 'Yang
   Dibenarkan'" dan LIO "hpnya kalau panas atau lagi di cas suka lag";
   koreksi pemilik 14:58 WIB: optimalisasi MENYELURUH semua halaman,

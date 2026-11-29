@@ -104,7 +104,7 @@ async function main() {
     // 4) Statis: satu-satunya pemanggil openReport adalah tombol laporkan di pesan chat.
     const js = fs.readFileSync(new URL('../public/js/app.js', import.meta.url), 'utf8');
     const callers = [...js.matchAll(/openReport\(/g)].length;
-    const viaFlag = /data-report.*openReport|openReport\(Number\(b\.dataset\.report\)\)/.test(js);
+    const viaFlag = /data-report.*openReport|openReport\(Number\(\w+\.dataset\.report\)\)/.test(js);
     check('openReport hanya dipanggil dari tombol laporkan chat', callers === 2 && viaFlag, `${callers} kemunculan openReport(`);
 
     // 5) Loading screen: ada di HTML (tampil saat cold start) dan disembunyikan
