@@ -1573,6 +1573,7 @@ const NAV = [
     ['help', 'Meja Bantuan', '🎧'], ['contact', 'Kontak', '📞'],
     ['book', 'Buku', '📖'], ['perbaikan', 'Yang Dibenarkan', '🔧'],
     ['shop', 'Toko', '💎'], ['donasi', 'Donasi', '💝'],
+    ['pendapatan-iklan', 'Pendapatan Iklan', '💰'], ['peringkat', 'Peringkat', '🏆'],
   ]},
 ];
 
@@ -1691,7 +1692,10 @@ async function showApp() {
   // ditunda 1,2 dtk supaya tidak berebut bandwidth dengan load pertama.
   setTimeout(() => { try { preloadPageBgs(); } catch {} }, 1200);
   maybeShowTutorial();
-  maybeShowAnnouncement();
+  // Pop-up donasi setelah pengumuman selesai diproses — supaya tidak
+  // menumpuk di atas modal pengumuman (bila ada yang belum dibaca, pop-up
+  // donasi diskip di boot ini dan dicoba lagi di boot berikutnya).
+  maybeShowAnnouncement().then(() => maybeShowDonationPopup());
   // Polling hemat (Tahap 5 — lag): saat tab tidak aktif, jangan membebani
   // server dengan polling /api/me tiap 30 detik + chat tiap 5 detik.
   // Saat tab kembali aktif, langsung refresh sekali (listener di bawah).
@@ -2025,7 +2029,7 @@ const PAGE_BG = {
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
-  shop: 'shop', ads: 'shop', donasi: 'shop', share: 'city', help: 'book', contact: 'book',
+  shop: 'shop', ads: 'shop', donasi: 'shop', 'pendapatan-iklan': 'shop', peringkat: 'city', share: 'city', help: 'book', contact: 'book',
   book: 'book', perbaikan: 'book', 'reset-password': 'city',
   // v6.0.8 (Squad F): halaman 404 + alias '#/dash' (dashboard) dan
   // '#/region/' (detail wilayah) — latar mengikuti halaman aslinya.
@@ -3285,6 +3289,8 @@ ROUTES.admin = async (q) => {
   if (q === 'flags') return renderAdminFlags();
   if (q === 'vote-warnings') return renderAdminVoteWarnings();
   if (q === 'share') return renderAdminShare();
+  if (q === 'ad-revenue') return renderAdminAdRevenue();
+  if (q === 'leaderboards') return renderAdminLeaderboards();
   // Customer Service (v6.0.19): boleh dibuka admin DAN akun agen CS.
   if (q === 'cs') return renderAdminCs('');
   if (q && q.startsWith('cs-')) return renderAdminCsDetail(Number(q.slice(3)));
@@ -3342,6 +3348,8 @@ ROUTES.admin = async (q) => {
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
+    <button class="tab" data-goto="#/admin/ad-revenue">💰 Pendapatan Iklan</button>
+    <button class="tab" data-goto="#/admin/leaderboards">🏆 Leaderboard</button>
   </div>
   <div class="panel" id="admin-overview"><h3>📊 RINGKASAN</h3>
     <p class="muted small">Data ${esc(ov.day)} — dihitung dari tabel yang sama dengan daftar pemain di bawah.</p>
@@ -3649,6 +3657,119 @@ async function renderAdminRoles() {
       } catch (e) { toast(e.message); }
     };
   });
+}
+
+// ---------- PANEL ADMIN: PENDAPATAN IKLAN (v6.0.34, transparansi donasi) ----------
+// Angka diisi manual oleh admin dari laporan provider iklan (bukan otomatis).
+// 30% didonasikan adalah kebijakan pemilik yang TETAP — bukan setelan.
+async function renderAdminAdRevenue() {
+  const data = await api('/api/admin/ad-revenue');
+  $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Angka pendapatan iklan website — diatur manual oleh admin; 30% didonasikan (kebijakan pemilik, tetap).', `
+  <div class="tabs">
+    <button class="tab" data-goto="#/admin">👥 Pemain</button>
+    <button class="tab" data-goto="#/admin/roles">👥 Moderator &amp; Ambassador</button>
+    <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
+    <button class="tab active">💰 Pendapatan Iklan</button>
+    <button class="tab" data-goto="#/admin/leaderboards">🏆 Leaderboard</button>
+  </div>
+  <div class="panel"><h3>💰 PENDAPATAN WEBSITE DARI IKLAN</h3>
+    <p class="muted small">Angka ini diisi manual dari laporan provider iklan (Monetag/AdSense) — BUKAN angka otomatis dari server. 30% dari total didonasikan (kebijakan pemilik, tidak bisa diubah).</p>
+    <div class="kv"><span class="k">Total saat ini</span><span class="v gold-text"><b>${fmtIDR(data.total_rp)}</b></span></div>
+    <div class="kv"><span class="k">30% didonasikan</span><span class="v"><b>${fmtIDR(data.donated_rp)}</b></span></div>
+    <div class="kv"><span class="k">Terakhir diubah</span><span class="v">${data.updated_at ? fmtDate(data.updated_at) : '— (belum pernah diisi)'}</span></div>
+    <div class="row" style="margin-top:10px"><input id="ad-rev-amount" type="number" min="0" step="1" value="${data.total_rp}" placeholder="Total pendapatan (Rp)" style="flex:2"><button class="btn-gold" id="btn-ad-rev-save" type="button">Simpan</button></div>
+    <p class="muted small">Halaman publik: <a href="#/pendapatan-iklan">#/pendapatan-iklan</a> — juga ditautkan dari halaman Donasi.</p>
+  </div>`);
+  $('#btn-ad-rev-save').onclick = async () => {
+    const amount = Number($('#ad-rev-amount').value);
+    try {
+      const r = await post('/api/admin/ad-revenue', { amount_rp: amount });
+      toast(`Pendapatan iklan disimpan: ${fmtIDR(r.total_rp)}.`);
+      route();
+    } catch (e) { toast(e.message); }
+  };
+}
+
+// ---------- PANEL ADMIN: LEADERBOARD DONASI & TOP UP (v6.0.34) ----------
+// Entri diisi manual oleh admin (donasi/top-up masuk via QRIS/WhatsApp;
+// nama disimpan sebagai teks bebas karena admin tidak selalu tahu PL-ID).
+async function renderAdminLeaderboards() {
+  const data = await api('/api/admin/leaderboards');
+  const section = (kind, title, icon) => {
+    const rows = data.entries.filter((e) => e.kind === kind);
+    return `<div class="panel"><h3>${icon} ${title} (${rows.length})</h3>
+    ${rows.length ? rows.map((e) => `
+      <div class="kv"><span class="k"><b>${esc(e.name)}</b> <small class="muted">${fmtDate(e.created_at)}${e.note ? ` · ${esc(e.note)}` : ''}</small></span>
+      <span class="v"><b class="gold-text">${fmtIDR(e.amount_rp)}</b> <button class="btn-ghost btn-sm" data-lb-edit="${e.id}" type="button">✏️ Ubah</button> <button class="btn-danger btn-sm" data-lb-del="${e.id}" type="button">Hapus</button></span></div>`).join('') : '<p class="muted">Belum ada data.</p>'}
+    <div class="row" style="margin-top:10px">
+      <input class="lb-name" data-lb-kind="${kind}" placeholder="Nama (1–50 karakter)" style="flex:2">
+      <input class="lb-amount" data-lb-kind="${kind}" type="number" min="0" step="1" placeholder="Jumlah (Rp)" style="flex:1">
+      <input class="lb-note" data-lb-kind="${kind}" placeholder="Catatan (opsional)" style="flex:1">
+      <button class="btn-gold btn-sm" data-lb-add="${kind}" type="button">+ Tambah</button>
+    </div></div>`;
+  };
+  $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Leaderboard Donasi & Top Up — entri manual admin (nama teks bebas, bukan pilih pemain).', `
+  <div class="tabs">
+    <button class="tab" data-goto="#/admin">👥 Pemain</button>
+    <button class="tab" data-goto="#/admin/roles">👥 Moderator &amp; Ambassador</button>
+    <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
+    <button class="tab" data-goto="#/admin/ad-revenue">💰 Pendapatan Iklan</button>
+    <button class="tab active">🏆 Leaderboard</button>
+  </div>
+  ${section('donasi', 'LEADERBOARD DONASI', '🏆')}
+  ${section('topup', 'LEADERBOARD TOP UP', '💎')}
+  <div class="panel" id="lb-edit-panel" hidden><h3>✏️ UBAH ENTRI</h3>
+    <div class="row"><input id="lb-edit-name" placeholder="Nama (1–50 karakter)" style="flex:2"><input id="lb-edit-amount" type="number" min="0" step="1" placeholder="Jumlah (Rp)" style="flex:1"><input id="lb-edit-note" placeholder="Catatan (opsional)" style="flex:1"></div>
+    <div class="row" style="margin-top:8px"><select id="lb-edit-kind" aria-label="Jenis leaderboard"><option value="donasi">Donasi</option><option value="topup">Top Up</option></select><button class="btn-gold" id="btn-lb-edit-save" type="button">Simpan Perubahan</button><button class="btn-ghost" id="btn-lb-edit-cancel" type="button">Batal</button></div>
+  </div>
+  <div class="panel"><p class="muted small">Halaman publik: <a href="#/peringkat">#/peringkat</a> — juga ditautkan dari halaman Donasi. Papan publik menampilkan 20 teratas per jenis (jumlah DESC, lalu tanggal ASC).</p></div>`);
+  let editingId = null;
+  $$('[data-lb-add]').forEach((b) => b.onclick = async () => {
+    const kind = b.dataset.lbAdd;
+    const name = document.querySelector(`.lb-name[data-lb-kind="${kind}"]`).value;
+    const amount = Number(document.querySelector(`.lb-amount[data-lb-kind="${kind}"]`).value);
+    const note = document.querySelector(`.lb-note[data-lb-kind="${kind}"]`).value;
+    try {
+      await post('/api/admin/leaderboard', { kind, name, amount_rp: amount, note });
+      toast('Entri leaderboard ditambahkan.');
+      route();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-lb-del]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Hapus entri leaderboard ini?')) return;
+    try {
+      await post(`/api/admin/leaderboard/${b.dataset.lbDel}/delete`);
+      toast('Entri leaderboard dihapus.');
+      route();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-lb-edit]').forEach((b) => b.onclick = () => {
+    const e = data.entries.find((x) => String(x.id) === b.dataset.lbEdit);
+    if (!e) return;
+    editingId = e.id;
+    $('#lb-edit-name').value = e.name;
+    $('#lb-edit-amount').value = e.amount_rp;
+    $('#lb-edit-note').value = e.note || '';
+    $('#lb-edit-kind').value = e.kind;
+    $('#lb-edit-panel').hidden = false;
+    $('#lb-edit-panel').scrollIntoView({ block: 'nearest' });
+  });
+  $('#btn-lb-edit-cancel').onclick = () => { editingId = null; $('#lb-edit-panel').hidden = true; };
+  $('#btn-lb-edit-save').onclick = async () => {
+    if (!editingId) return;
+    try {
+      await post(`/api/admin/leaderboard/${editingId}`, {
+        kind: $('#lb-edit-kind').value,
+        name: $('#lb-edit-name').value,
+        amount_rp: Number($('#lb-edit-amount').value),
+        note: $('#lb-edit-note').value,
+      });
+      toast('Entri leaderboard diubah.');
+      route();
+    } catch (e) { toast(e.message); }
+  };
 }
 
 // ---------- DRAF PENGUMUMAN MODERATOR (v6.0.28) ----------
@@ -7347,7 +7468,50 @@ ROUTES.donasi = async () => {
   <div class="panel">
     <h3>⚠️ PENTING — DONASI BUKAN PEMBELIAN</h3>
     <p class="muted small">Donasi murni dukungan untuk pengembangan game — <b>donasi TIDAK memberi emas, Premium, atau item apa pun</b> secara otomatis. Kalau kamu mau emas atau Premium, belilah paket di <a href="#/shop">Toko</a>. Terima kasih atas dukunganmu! 💕</p>
+    <div class="row"><a class="btn-ghost" href="#/pendapatan-iklan" style="flex:1;text-align:center;text-decoration:none">💰 Lihat Pendapatan Iklan Website</a><a class="btn-ghost" href="#/peringkat" style="flex:1;text-align:center;text-decoration:none">🏆 Leaderboard Donasi &amp; Top Up</a></div>
   </div>`);
+};
+
+// ---------- PENDAPATAN WEBSITE DARI IKLAN (v6.0.34, transparansi donasi) ----------
+// Total pendapatan iklan website (angka diatur manual admin — bukan dari
+// provider iklan) + keterangan 30% didonasikan. Publik tanpa login.
+ROUTES['pendapatan-iklan'] = async () => {
+  let data = null;
+  try { data = await api('/api/ad-revenue'); } catch { /* tampilkan keadaan kosong yang jujur */ }
+  const total = data?.total_rp ?? 0;
+  const donated = data?.donated_rp ?? Math.floor(total * 30 / 100);
+  $('#page').innerHTML = page('💰 PENDAPATAN IKLAN', 'Transparansi: dari mana game ini mendapat pemasukan iklan.', `
+  <div class="panel" style="text-align:center">
+    <h3>💰 PENDAPATAN WEBSITE DARI IKLAN</h3>
+    <p class="muted small">Total pendapatan iklan website Parlementer sejauh ini (angka diisi manual oleh admin dari laporan provider iklan).</p>
+    <div class="stat-num gold" style="font-size:32px">${fmtIDR(total)}</div>
+    <p style="margin-top:10px">💝 <b>30% dari pendapatan ini didonasikan</b> — ${fmtIDR(donated)}</p>
+    <p class="muted small">30% adalah kebijakan pemilik dan tidak bisa diubah. ${data?.updated_at ? `Terakhir diperbarui ${fmtDate(data.updated_at)}.` : 'Belum pernah diisi admin.'}</p>
+  </div>
+  <div class="panel">
+    <h3>💝 DONASI</h3>
+    <p class="muted small">Mau ikut mendukung langsung? Donasi berapapun via QRIS di halaman Donasi — tanpa batas minimum.</p>
+    <div class="row"><a class="btn-gold" href="#/donasi" style="flex:1;text-align:center;text-decoration:none">💝 Donasi Sekarang</a><a class="btn-ghost" href="#/peringkat" style="flex:1;text-align:center;text-decoration:none">🏆 Leaderboard Donasi &amp; Top Up</a></div>
+  </div>`);
+};
+
+// ---------- LEADERBOARD DONASI & TOP UP (v6.0.34, transparansi donasi) ----------
+// Papan peringkat diisi manual oleh admin; publik tanpa login; 20 teratas
+// per jenis, urut jumlah DESC lalu tanggal ASC.
+ROUTES.peringkat = async () => {
+  let data = null;
+  try { data = await api('/api/leaderboards'); } catch { /* tampilkan keadaan kosong yang jujur */ }
+  const table = (title, icon, rows) => `
+  <div class="panel"><h3>${icon} ${title}</h3>
+    ${rows?.length ? rows.map((r, i) => `
+      <div class="kv"><span class="k"><b>#${i + 1} ${esc(r.name)}</b> <small class="muted">${fmtDate(r.created_at)}${r.note ? ` · ${esc(r.note)}` : ''}</small></span>
+      <span class="v gold-text"><b>${fmtIDR(r.amount_rp)}</b></span></div>`).join('') : '<p class="muted">Belum ada data — admin akan mengisinya.</p>'}
+  </div>`;
+  $('#page').innerHTML = page('🏆 PERINGKAT', 'Donatur dan top-up terbesar — diisi manual oleh admin.', `
+  ${table('LEADERBOARD DONASI', '🏆', data?.donasi)}
+  ${table('LEADERBOARD TOP UP', '💎', data?.topup)}
+  <div class="panel"><p class="muted small">Donasi dan top-up masuk manual via QRIS/WhatsApp, lalu dicatat admin di papan ini. Nama yang tampil adalah nama yang ditulis admin saat mencatat.</p>
+  <div class="row"><a class="btn-gold" href="#/donasi" style="flex:1;text-align:center;text-decoration:none">💝 Donasi Sekarang</a><a class="btn-ghost" href="#/pendapatan-iklan" style="flex:1;text-align:center;text-decoration:none">💰 Pendapatan Iklan Website</a></div></div>`);
 };
 
 // ---------- KONVERSI GOOGLE ADS (v5.3.0) ----------
@@ -8243,6 +8407,45 @@ async function finishTutorial(via) {
   catch { try { await post('/api/tutorial/done', { via }); } catch { /* tutup tetap jalan walau server gagal */ } }
   if (ME?.citizen) ME.citizen.tutorial_done = 1;
   $('#tutorial-modal').hidden = true;
+}
+// ---------- POP-UP DONASI TIAP 3 JAM (v6.0.34, transparansi donasi) ----------
+// Sekali per boot (masuk game ATAU reload): bila sudah ≥3 jam sejak pop-up
+// terakhir kali DITAMPILKAN atau DITUTUP, tampilkan modal donasi — kecuali
+// pemain sedang di #/donasi, tutorial/pengumuman sedang tampil, atau mode
+// tes (jsdom: userAgent mengandung 'jsdom' — suite DOM mem-boot aplikasi
+// sungguhan dan modal yang muncul sendiri akan mengacaukan tes lain).
+// localStorage `parlementer_donasi_popup_last` (timestamp ms, per perangkat).
+// Timestamp dicatat saat DITAMPILKAN dan saat DITUTUP — keduanya me-reset
+// hitungan 3 jam. Modal selalu bisa ditutup; tidak pernah memblokir game.
+const DONASI_POPUP_KEY = 'parlementer_donasi_popup_last';
+const DONASI_POPUP_MS = 3 * 60 * 60 * 1000;
+let __donasiPopupShown = false;
+function donasiPopupTestMode() {
+  try { return /jsdom/i.test(navigator.userAgent || ''); } catch { return false; }
+}
+function maybeShowDonationPopup() {
+  if (__donasiPopupShown || donasiPopupTestMode()) return;
+  __donasiPopupShown = true;
+  try {
+    const slug = (location.hash || '').replace(/^#\/?/, '').split('/')[0] || 'dashboard';
+    if (slug === 'donasi') return;
+    if (!$('#tutorial-modal')?.hidden) return;
+    if (!$('#announce-modal')?.hidden) return;
+    const last = Number(localStorage.getItem(DONASI_POPUP_KEY) || 0);
+    if (last && Date.now() - last < DONASI_POPUP_MS) return;
+    const m = $('#donasi-modal');
+    if (!m) return;
+    const close = () => {
+      try { localStorage.setItem(DONASI_POPUP_KEY, String(Date.now())); } catch { /* abaikan */ }
+      m.hidden = true;
+    };
+    try { localStorage.setItem(DONASI_POPUP_KEY, String(Date.now())); } catch { /* abaikan */ }
+    m.hidden = false;
+    $('#donasi-modal-go').onclick = () => { close(); location.hash = '#/donasi'; };
+    $('#donasi-modal-later').onclick = close;
+    $('#donasi-modal-close').onclick = close;
+    m.addEventListener('click', (e) => { if (e.target.id === 'donasi-modal') close(); }, { once: true });
+  } catch { /* pop-up promo tidak boleh merusak boot */ }
 }
 function maybeShowTutorial() {
   if (__tutorialShown || ME?.user?.is_banned) return;

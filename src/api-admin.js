@@ -585,6 +585,86 @@ export function registerAdmin(app) {
     }
   }));
 
+  // ---------- TRANSPARANSI DONASI (v6.0.34) ----------
+  // Pendapatan website dari iklan (angka diatur manual admin) + leaderboard
+  // donasi/top up (entri manual admin). Semua tulis adminOnly + logAction.
+  // 30% didonasikan adalah kebijakan pemilik yang TETAP — bukan setelan.
+  // logAction butuh target_id NOT NULL: targetnya admin sendiri (pengaturan
+  // milik admin, bukan pemain).
+  const AD_REVENUE_DONATE_PCT = 30;
+  async function upsertMeta(t, key, value) {
+    const existing = await t.one('SELECT value FROM db_meta WHERE key = ?', [key]);
+    if (existing) await t.run('UPDATE db_meta SET value = ? WHERE key = ?', [String(value), key]);
+    else await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [key, String(value)]);
+  }
+  app.get('/api/admin/ad-revenue', authRequired, admin, r(async (req, res) => {
+    const totalRow = await one("SELECT value FROM db_meta WHERE key = 'ad_revenue_total_rp'");
+    const atRow = await one("SELECT value FROM db_meta WHERE key = 'ad_revenue_updated_at'");
+    const total = Math.max(0, Math.floor(Number(totalRow?.value || 0)) || 0);
+    res.json({ total_rp: total, donated_rp: Math.floor(total * AD_REVENUE_DONATE_PCT / 100), updated_at: atRow ? (Number(atRow.value) || null) : null });
+  }));
+  app.post('/api/admin/ad-revenue', authRequired, admin, r(async (req, res) => {
+    const amount = Number(req.body?.amount_rp);
+    if (!Number.isInteger(amount) || amount < 0) return res.status(400).json({ error: 'Jumlah pendapatan harus bilangan bulat ≥ 0 (Rupiah).' });
+    const now = Date.now();
+    await tx(async (t) => {
+      await upsertMeta(t, 'ad_revenue_total_rp', amount);
+      await upsertMeta(t, 'ad_revenue_updated_at', now);
+      await logAction(t, req.userId, req.userId, 'ad_revenue', `Pendapatan iklan diatur: ${fmtIDR(amount)} (30% didonasikan = ${fmtIDR(Math.floor(amount * AD_REVENUE_DONATE_PCT / 100))})`);
+    });
+    res.json({ ok: true, total_rp: amount, donated_rp: Math.floor(amount * AD_REVENUE_DONATE_PCT / 100), updated_at: now });
+  }));
+  app.get('/api/admin/leaderboards', authRequired, admin, r(async (req, res) => {
+    const rows = await sql(`SELECT id, kind, name, amount_rp, note, created_at, updated_at FROM leaderboards ORDER BY kind ASC, amount_rp DESC, created_at ASC, id ASC`);
+    res.json({ entries: rows.map((x) => ({ id: Number(x.id), kind: x.kind, name: x.name, amount_rp: Number(x.amount_rp), note: x.note || null, created_at: Number(x.created_at), updated_at: Number(x.updated_at) })) });
+  }));
+  function cleanLeaderboardEntry(body) {
+    const kind = body?.kind;
+    if (kind !== 'donasi' && kind !== 'topup') return { error: 'Jenis harus donasi atau topup.' };
+    const name = String(body?.name || '').trim();
+    if (name.length < 1 || name.length > 50) return { error: 'Nama harus 1–50 karakter.' };
+    const amount = Number(body?.amount_rp);
+    if (!Number.isInteger(amount) || amount < 0) return { error: 'Jumlah harus bilangan bulat ≥ 0 (Rupiah).' };
+    const note = String(body?.note || '').trim();
+    if (note.length > 200) return { error: 'Catatan maksimal 200 karakter.' };
+    return { kind, name, amount_rp: amount, note: note || null };
+  }
+  app.post('/api/admin/leaderboard', authRequired, admin, r(async (req, res) => {
+    const checked = cleanLeaderboardEntry(req.body);
+    if (checked.error) return res.status(400).json({ error: checked.error });
+    const now = Date.now();
+    const ins = await tx(async (t) => {
+      const r2 = await t.run('INSERT INTO leaderboards (kind, name, amount_rp, note, created_at, updated_at) VALUES (?,?,?,?,?,?) RETURNING id', [checked.kind, checked.name, checked.amount_rp, checked.note, now, now]);
+      await logAction(t, req.userId, req.userId, 'leaderboard_add', `Leaderboard ${checked.kind}: "${checked.name}" ${fmtIDR(checked.amount_rp)}`);
+      return r2;
+    });
+    res.json({ ok: true, id: Number(ins.id) });
+  }));
+  app.post('/api/admin/leaderboard/:id', authRequired, admin, r(async (req, res) => {
+    const id = Number(req.params.id);
+    const checked = cleanLeaderboardEntry(req.body);
+    if (checked.error) return res.status(400).json({ error: checked.error });
+    const now = Date.now();
+    const ok = await tx(async (t) => {
+      const r2 = await t.run('UPDATE leaderboards SET kind = ?, name = ?, amount_rp = ?, note = ?, updated_at = ? WHERE id = ?', [checked.kind, checked.name, checked.amount_rp, checked.note, now, id]);
+      if (!r2.changes) return false;
+      await logAction(t, req.userId, req.userId, 'leaderboard_edit', `Leaderboard ${checked.kind}: "${checked.name}" diubah jadi ${fmtIDR(checked.amount_rp)}`);
+      return true;
+    });
+    if (!ok) return res.status(404).json({ error: 'Entri leaderboard tidak ditemukan.' });
+    res.json({ ok: true, id });
+  }));
+  app.post('/api/admin/leaderboard/:id/delete', authRequired, admin, r(async (req, res) => {
+    const id = Number(req.params.id);
+    const row = await one('SELECT kind, name FROM leaderboards WHERE id = ?', [id]);
+    if (!row) return res.status(404).json({ error: 'Entri leaderboard tidak ditemukan.' });
+    await tx(async (t) => {
+      await t.run('DELETE FROM leaderboards WHERE id = ?', [id]);
+      await logAction(t, req.userId, req.userId, 'leaderboard_delete', `Leaderboard ${row.kind}: "${row.name}" dihapus`);
+    });
+    res.json({ ok: true });
+  }));
+
   // ---------- BERI EMAS / USD ----------
   app.post('/api/admin/gold', authRequired, admin, r(async (req, res) => {
     const { user_id, amount } = req.body || {};

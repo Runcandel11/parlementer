@@ -1422,6 +1422,27 @@ export function registerCore(app) {
     const rows = await sql(`SELECT id, queue_no, kind, title, detail, status, version, created_at, updated_at FROM fix_queue ORDER BY CASE status WHEN 'dikerjakan' THEN 0 WHEN 'antrean' THEN 1 ELSE 2 END, queue_no ASC, id ASC`);
     res.json({ items: rows });
   }));
+
+  // ---------- TRANSPARANSI DONASI (v6.0.34) ----------
+  // Pendapatan website dari iklan — angka diatur MANUAL oleh admin (bukan
+  // dari provider iklan); 30% dari total didonasikan (kebijakan pemilik,
+  // TETAP — bukan setelan admin). Publik tanpa login; jangan bocorkan
+  // data lain. Nilai awal 0 (jujur: belum diisi admin).
+  app.get('/api/ad-revenue', r(async (req, res) => {
+    const totalRow = await one("SELECT value FROM db_meta WHERE key = 'ad_revenue_total_rp'");
+    const atRow = await one("SELECT value FROM db_meta WHERE key = 'ad_revenue_updated_at'");
+    const total = Math.max(0, Math.floor(Number(totalRow?.value || 0)) || 0);
+    res.json({ total_rp: total, donated_rp: Math.floor(total * 30 / 100), updated_at: atRow ? (Number(atRow.value) || null) : null });
+  }));
+  // Leaderboard Donasi & Top Up — diisi MANUAL oleh admin; publik tanpa
+  // login; urut jumlah DESC lalu tanggal ASC; 20 teratas per jenis.
+  app.get('/api/leaderboards', r(async (req, res) => {
+    const rows = await sql(`SELECT id, kind, name, amount_rp, note, created_at, updated_at FROM leaderboards ORDER BY kind ASC, amount_rp DESC, created_at ASC, id ASC`);
+    const pick = (kind) => rows.filter((x) => x.kind === kind).slice(0, 20).map((x) => ({
+      id: Number(x.id), name: x.name, amount_rp: Number(x.amount_rp), note: x.note || null, created_at: Number(x.created_at),
+    }));
+    res.json({ donasi: pick('donasi'), topup: pick('topup') });
+  }));
   app.post('/api/announcements/read', authRequired, citizenRequired, r(async (req, res) => {
     const { id, all } = req.body || {};
     const now = Date.now();
