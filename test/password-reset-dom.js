@@ -20,7 +20,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3470;
 const DB_PATH = '/tmp/parlementer-password-reset-dom.db';
-const EXPECTED_VERSION = '6.0.24';
+const EXPECTED_VERSION = '6.0.25';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -104,7 +104,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.24', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.25', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarPlayer = makeJar();
     const jarAdmin = makeJar();

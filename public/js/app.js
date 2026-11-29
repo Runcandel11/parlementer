@@ -7541,26 +7541,37 @@ ROUTES.contact = async () => {
 ROUTES.book = async () => {
   let ann = { announcements: [] };
   try { ann = await api('/api/announcements'); } catch { /* panduan tetap tampil walau pengumuman gagal dimuat */ }
+  // Database panduan (public/js/guide-data.js, dimuat sebelum app.js).
+  // Bila file gagal dimuat (mis. cache lama), tampilkan pesan — jangan crash.
+  const GUIDE = (typeof GUIDE_DATA !== 'undefined' && Array.isArray(GUIDE_DATA)) ? GUIDE_DATA : [];
+  const CATS = (typeof GUIDE_CATEGORIES !== 'undefined' && Array.isArray(GUIDE_CATEGORIES)) ? GUIDE_CATEGORIES : [];
+  const catOf = (id) => CATS.find((c) => c.id === id) || { icon: '📄', label: id };
+  const guideEntryHtml = (e) => `<details class="panel guide-entry" data-cat="${esc(e.cat)}">
+    <summary style="cursor:pointer"><b>${esc(e.title)}</b> <span class="muted small">${esc(catOf(e.cat).icon)} ${esc(catOf(e.cat).label)}</span></summary>
+    <p>${esc(e.body)}</p>
+    ${e.route ? `<p><a href="${esc(e.route)}">Buka halaman terkait →</a></p>` : ''}
+  </details>`;
   $('#page').innerHTML = page('BUKU PANDUAN', 'Cara bermain Parlementer.', `
   <div class="panel"><h3>🎓 TUTORIAL AWAL</h3>
     <p class="muted small">Tur singkat pengenalan game untuk pemain baru. Bisa diputar ulang kapan saja — tidak mengubah progresmu.</p>
     <button class="btn-gold" type="button" data-replay-tutorial>▶ LIHAT TUTORIAL LAGI</button>
   </div>
-  <div class="panel"><h3>🎯 ALUR INTI</h3>
-    <p>1) Habiskan energi untuk bekerja (shift) atau berperang.<br>
-    2) Makan roti + ambil pasokan harian.<br>
-    3) Naik level lewat XP dari shift, perang, misi, dan pasokan.<br>
-    4) Gabung partai / perusahaan / negara — lalu kuasai dunia.</p></div>
-  <div class="panel"><h3>💰 EKONOMI</h3>
-    <p>Pasar lokal memakai Rupiah, Pasar Global memakai emas. Pajak penghasilan saat menjual sesuai UU yang berlaku (lihat halaman Parlemen). Valas: 1 emas dicetak jadi ${fmtRp(10)}. Mata uang tidak bisa ditukar langsung — harus lewat emas.</p></div>
-  <div class="panel"><h3>🏛️ POLITIK</h3>
-    <p>Dirikan partai (Level 10 + 50 emas). Menangkan pemilu parlemen untuk merebut 60 kursi (mayoritas 31). Presiden dipilih warga Level 5+ yang sudah 3 hari menjadi warga.</p></div>
-  <div class="panel"><h3>⚔️ PERANG</h3>
-    <p>Dukung pemberontakan di wilayah (50 emas; 100 emas untuk ibu kota). 5 pendukung menyulut perang. Serang dari garis depan: harus berada di wilayah perang, butuh 10–50 energi + 1 senjata.</p></div>
-  <div class="panel"><h3>📰 PERS</h3>
-    <p>Dirikan koran (5 emas), tulis artikel, kumpulkan pembaca dan reaksi. Skor liga = 3 × reaksi bersih + penonton unik.</p></div>
-  <div class="panel"><h3>🎓 PENDIDIKAN KOTA</h3>
-    <p>Pendidikan sebuah kota = rata-rata atribut Pendidikan warga yang berdomisili di sana. Makin pintar warganya, makin cepat latihan di kota itu: jeda latihan dibagi (1 + 0,05 × level Pendidikanmu + 0,02 × Pendidikan kota) — <b>tanpa batas</b>. Contoh: Pendidikan 10 di kota 5 → 1,6× lebih cepat; Pendidikan 80 → 5× lebih cepat. Latihan di kota pintar — atau pindah kewarganegaraan ke sana — untuk mempercepat semua latihanmu.</p></div>
+  <div class="panel"><h3>🔍 CARI PANDUAN</h3>
+    <p class="muted small" id="guide-count">${GUIDE.length ? `${GUIDE.length} panduan — ketik kata kunci atau pilih kategori.` : 'Database panduan belum termuat — muat ulang halaman.'}</p>
+    <input id="guide-search" type="search" placeholder="Cari panduan… (mis. pajak, perang, roti)" autocomplete="off" style="width:100%">
+    <div id="guide-chips" class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">
+      <button class="btn-ghost guide-chip" type="button" data-cat="">Semua</button>
+      ${CATS.map((c) => `<button class="btn-ghost guide-chip" type="button" data-cat="${esc(c.id)}">${esc(c.icon)} ${esc(c.label)}</button>`).join('')}
+    </div>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">
+      <span class="muted small">Cepat:</span>
+      <button class="btn-ghost guide-quick" type="button" data-q="pendidikan kota">PENDIDIKAN KOTA</button>
+      <button class="btn-ghost guide-quick" type="button" data-q="pajak">PAJAK</button>
+      <button class="btn-ghost guide-quick" type="button" data-q="perang">PERANG</button>
+      <button class="btn-ghost guide-quick" type="button" data-q="roti">ROTI</button>
+    </div>
+  </div>
+  <div id="guide-list">${GUIDE.map(guideEntryHtml).join('')}</div>
   <div class="panel"><h3>📜 RIWAYAT UPDATE</h3>
     <p class="muted small">Semua pengumuman update, dari yang terbaru ke yang terlama. Nomor urut mengikuti urutan terbit (Update #1 = pengumuman pertama).</p>
     ${ann.announcements.length ? ann.announcements.map((a) => `
@@ -7572,6 +7583,28 @@ ROUTES.book = async () => {
       : '<p class="muted">Belum ada pengumuman.</p>'}
   </div>`);
   $$('[data-replay-tutorial]').forEach((b) => { b.onclick = () => showTutorial(); });
+  // Filter live: pencarian (judul + isi) + chip kategori.
+  let guideActiveCat = '';
+  const applyGuideFilter = () => {
+    const q = ($('#guide-search')?.value || '').trim().toLowerCase();
+    let shown = 0;
+    $$('#guide-list .guide-entry').forEach((el) => {
+      const okCat = !guideActiveCat || el.dataset.cat === guideActiveCat;
+      const okQ = !q || (el.textContent || '').toLowerCase().includes(q);
+      el.style.display = (okCat && okQ) ? '' : 'none';
+      if (okCat && okQ) shown++;
+    });
+    const c = $('#guide-count');
+    if (c) c.textContent = (q || guideActiveCat) ? `Menampilkan ${shown} dari ${GUIDE.length} panduan.` : `${GUIDE.length} panduan — ketik kata kunci atau pilih kategori.`;
+  };
+  const guideSearchEl = $('#guide-search');
+  if (guideSearchEl) guideSearchEl.oninput = applyGuideFilter;
+  $$('#guide-chips .guide-chip').forEach((b) => {
+    b.onclick = () => { guideActiveCat = b.dataset.cat || ''; applyGuideFilter(); };
+  });
+  $$('.guide-quick').forEach((b) => {
+    b.onclick = () => { const s = $('#guide-search'); if (s) s.value = b.dataset.q || ''; applyGuideFilter(); };
+  });
 };
 
 // ---------- DAFTAR YANG AKAN DIBENARKAN (v6.0.20) ----------
