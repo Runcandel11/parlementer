@@ -2530,6 +2530,49 @@ export function registerCore(app) {
     res.json({ ok: true });
   }));
 
+  // Hapus perusahaan (v7.0.4, saran LIO — "hapus perusahaan", dibalas
+  // DIBACA 29 Nov, disetujui bos 30 Nov): HANYA pemilik. Sebelum ini TIDAK
+  // ADA cara menutup perusahaan sama sekali (jawaban CS "close + dirikan
+  // baru" tidak bisa dilakukan — tidak ada tombol/endpoin tutup).
+  // Atomik dalam satu tx: (1) stok bahan perusahaan DIKEMBALIKAN ke
+  // inventaris pemilik (bahan itu milik pemilik — diisi dari inventarisnya
+  // lewat ISI BAHAN); (2) karyawan (citizens.job_id -> lowongan perusahaan
+  // ini) dilepas bersih — job_id = NULL + kerja otomatis dimatikan — dan
+  // diberi notifikasi SISTEM; (3) lowongan + stok dihapus; (4) perusahaan
+  // dihapus. Biaya pendirian TIDAK dikembalikan. Setelah dihapus, pemilik
+  // bebas mendirikan perusahaan baru seperti biasa.
+  app.post('/api/companies/:id/delete', authRequired, citizenRequired, r(async (req, res) => {
+    const co = await one('SELECT * FROM companies WHERE id = ?', [req.params.id]);
+    if (!co) return res.status(404).json({ error: 'Perusahaan tidak ditemukan.' });
+    if (co.owner_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya pemilik yang bisa menghapus perusahaan ini.' });
+    const result = await tx(async (t) => {
+      const locked = await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [co.id]);
+      if (!locked) throw Object.assign(new Error('Perusahaan tidak ditemukan.'), { status: 404 });
+      // (1) Kembalikan stok bahan ke inventaris pemilik.
+      const stock = await t.sql('SELECT * FROM company_stock WHERE company_id = ? AND qty > 0', [co.id]);
+      const returned = [];
+      for (const s of stock) {
+        await addItem(co.owner_id, s.commodity_id, Number(s.tier) || 1, Number(s.qty), t);
+        const com = await t.one('SELECT name FROM commodities WHERE id = ?', [s.commodity_id]);
+        returned.push({ commodity: com?.name || '?', tier: Number(s.tier) || 1, qty: Number(s.qty) });
+      }
+      // (2) Lepas karyawan bersih-bersih + beri tahu mereka (kecuali pemilik
+      // sendiri — dia yang menghapus, dia dapat respons sukses).
+      const employees = await t.sql('SELECT DISTINCT c.id FROM citizens c JOIN jobs j ON j.id = c.job_id WHERE j.company_id = ?', [co.id]);
+      for (const e of employees) {
+        await t.run('UPDATE citizens SET job_id = NULL, auto_work_until = 0, auto_work_started_at = 0, auto_work_paused = 0 WHERE id = ?', [e.id]);
+        if (e.id !== co.owner_id) await notify(e.id, 'SISTEM', 'Perusahaan tempatmu bekerja ditutup', `Pemilik menutup perusahaan "${co.name}". Kamu tidak lagi bekerja di sana — lamar pekerjaan lain di Kantor Ketenagakerjaan.`, t);
+      }
+      // (3) Hapus lowongan + stok, (4) hapus perusahaan. Urutan penting:
+      // job_id karyawan sudah NULL dulu, jadi tidak ada yang menggantung.
+      await t.run('DELETE FROM jobs WHERE company_id = ?', [co.id]);
+      await t.run('DELETE FROM company_stock WHERE company_id = ?', [co.id]);
+      await t.run('DELETE FROM companies WHERE id = ?', [co.id]);
+      return { employees: employees.length, returned };
+    });
+    res.json({ ok: true, deleted: co.name, employees: result.employees, returnedStock: result.returned });
+  }));
+
   // ---------- PASAR ----------
   app.get('/api/market', authRequired, citizenRequired, r(async (req, res) => {
     const scope = req.query.scope === 'global' ? 'global' : 'local';
