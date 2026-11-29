@@ -1373,20 +1373,21 @@ export function registerCore(app) {
   // ---------- SENSUS DUNIA (peringkat publik) ----------
   // v6.0.27: akun ADMIN (users.is_admin = 1) DIKECUALIKAN dari semua daftar
   // peringkat — filter di server (SQL), bukan disembunyikan di client.
-  // Agen CS (is_cs_agent) tetap tampil normal seperti pemain biasa.
+  // v6.0.43: akun CUSTOMER SERVICE (users.is_cs_agent = 1) juga
+  // dikecualikan — pola filter yang sama persis seperti admin.
   app.get('/api/census', authRequired, citizenRequired, r(async (req, res) => {
     const top = async (q, limit = 5) => sql(q, [limit]);
-    const richest = await top(`SELECT u.username, c.title, c.gold, c.usd, c.level FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 ORDER BY c.gold + c.usd / 18300 DESC LIMIT ?`);
-    const strongest = await top(`SELECT u.username, c.title, c.attr_str, c.level, c.total_damage FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 ORDER BY c.attr_str DESC, c.total_damage DESC LIMIT ?`);
-    const press = await top(`SELECT u.username, c.title, COALESCE(SUM(a.views),0) AS views, COUNT(a.id) AS articles FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN articles a ON a.author_id = c.id WHERE u.is_banned = 0 AND u.is_admin = 0 GROUP BY c.id, u.username, c.title HAVING COUNT(a.id) > 0 ORDER BY views DESC LIMIT ?`);
+    const richest = await top(`SELECT u.username, c.title, c.gold, c.usd, c.level FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.gold + c.usd / 18300 DESC LIMIT ?`);
+    const strongest = await top(`SELECT u.username, c.title, c.attr_str, c.level, c.total_damage FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.attr_str DESC, c.total_damage DESC LIMIT ?`);
+    const press = await top(`SELECT u.username, c.title, COALESCE(SUM(a.views),0) AS views, COUNT(a.id) AS articles FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN articles a ON a.author_id = c.id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 GROUP BY c.id, u.username, c.title HAVING COUNT(a.id) > 0 ORDER BY views DESC LIMIT ?`);
     // "Paling banyak begadang": pesan chat jam 00:00–04:59 (waktu server).
     // Jam dihitung per dialek: SQLite strftime vs Postgres EXTRACT.
     const nightHour = isPg
       ? `EXTRACT(HOUR FROM to_timestamp(cm.created_at / 1000)) < 5`
       : `CAST(strftime('%H', datetime(cm.created_at / 1000, 'unixepoch')) AS INTEGER) < 5`;
-    const nightOwls = await top(`SELECT u.username, c.title, COUNT(*) AS n FROM chat_messages cm JOIN citizens c ON c.id = cm.citizen_id JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND ${nightHour} GROUP BY u.username, c.title ORDER BY n DESC LIMIT ?`);
-    const workers = await top(`SELECT u.username, c.title, c.shifts FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 ORDER BY c.shifts DESC LIMIT ?`);
-    const traders = await top(`SELECT u.username, c.title, c.trades_completed FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 ORDER BY c.trades_completed DESC LIMIT ?`);
+    const nightOwls = await top(`SELECT u.username, c.title, COUNT(*) AS n FROM chat_messages cm JOIN citizens c ON c.id = cm.citizen_id JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 AND ${nightHour} GROUP BY u.username, c.title ORDER BY n DESC LIMIT ?`);
+    const workers = await top(`SELECT u.username, c.title, c.shifts FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.shifts DESC LIMIT ?`);
+    const traders = await top(`SELECT u.username, c.title, c.trades_completed FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.trades_completed DESC LIMIT ?`);
     res.json({ richest, strongest, press, nightOwls, workers, traders });
   }));
 
@@ -3381,11 +3382,12 @@ export function registerCore(app) {
     // "PEMIMPIN TIAP DAFTAR" mengikuti KEWARGANEGARAAN (home_region_id):
     // Level Tertinggi menampilkan wilayah asal + negara asal pemain.
     // v6.0.27: akun ADMIN dikecualikan dari semua daftar warga (topLevel,
-    // topOnline, inactive, full=level) — filter di SQL. Daftar wilayah /
-    // partai + angka dunia adalah agregat, bukan peringkat warga.
+    // topOnline, inactive, full=level) — filter di SQL. v6.0.43: akun
+    // CUSTOMER SERVICE (is_cs_agent) juga dikecualikan, pola yang sama.
+    // Daftar wilayah / partai + angka dunia adalah agregat, bukan peringkat warga.
     const topLevel = (await sql(`SELECT u.username, c.title, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
       FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 3`))
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 3`))
       // Status online per warga (v4.3.0, saran LIO): tiap baris membawa
       // flag online + label siap tampil, seperti /api/profile.
       .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
@@ -3405,12 +3407,12 @@ export function registerCore(app) {
     // Definisi ini dicatat di docs/ARSITEKTUR.md.
     const topOnline = (await sql(`SELECT u.username, c.title, c.level, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
       FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND c.last_seen_at > 0
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 AND c.last_seen_at > 0
       ORDER BY c.last_seen_at DESC LIMIT 10`))
       .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     const inactive = (await sql(`SELECT u.username, c.title, c.level, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
       FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND (c.last_seen_at = 0 OR c.last_seen_at <= ?)
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 AND (c.last_seen_at = 0 OR c.last_seen_at <= ?)
       ORDER BY c.last_seen_at ASC LIMIT 10`, [Date.now() - INACTIVE_AFTER_MS]))
       .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     // Kartu wilayahku (dashboard): skor kota, peringkat, infrastruktur,
@@ -3432,7 +3434,7 @@ export function registerCore(app) {
     if (full === 'level') {
       fullList = (await sql(`SELECT u.username, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
         FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-        LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 50`))
+        LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 50`))
         .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     } else if (full === 'regions') {
       fullList = await sql(`SELECT r.id, r.name, r.type, COUNT(c.id) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name

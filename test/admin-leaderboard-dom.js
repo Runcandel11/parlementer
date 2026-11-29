@@ -1,18 +1,19 @@
-// Parlementer — tes DOM Admin tidak masuk peringkat v6.0.27 (jsdom + server sungguhan).
+// Parlementer — tes DOM Admin + agen CS tidak masuk peringkat v6.0.27/v6.0.43 (jsdom + server sungguhan).
 // Membuktikan di API + UI (bukan cuma salah satu):
-//   (1) /api/stats: topLevel, topOnline, inactive, ?full=level — admin TIDAK
-//       muncul walau nilainya paling tinggi; pemain biasa + agen CS tetap
-//       tampil berurutan.
+//   (1) /api/stats: topLevel, topOnline, inactive, ?full=level — admin DAN
+//       agen CS TIDAK muncul walau nilainya paling tinggi; pemain biasa
+//       tetap tampil berurutan.
 //   (2) /api/census: keenam daftar (terkaya, terkuat, pers, begadang,
-//       pekerja, pedagang) — admin TIDAK muncul; agen CS tetap tampil.
+//       pekerja, pedagang) — admin DAN agen CS TIDAK muncul.
 //   (3) /api/press/league: jurnalis + koran — artikel/koran milik admin
 //       TIDAK muncul.
 //   (4) /api/wars/:id: pejuang 20 teratas — admin TIDAK muncul walau
-//       damage-nya paling besar.
-//   (5) Yang SENGAJA tidak berubah: profil admin tetap bisa dibuka;
-//       panel admin /api/admin/players tetap menampilkan admin (analitik
-//       internal).
-//   (6) UI: halaman #/stats + #/census tidak menampilkan nama admin.
+//       damage-nya paling besar; agen CS juga TIDAK muncul.
+//   (5) Yang SENGAJA tidak berubah: profil admin + profil agen CS tetap
+//       bisa dibuka; panel admin /api/admin/players tetap menampilkan
+//       admin + agen CS (analitik internal).
+//   (6) UI: halaman #/stats + #/census tidak menampilkan nama admin maupun
+//       nama agen CS.
 // Dua admin dipakai: adm_satu (nilai tertinggi + terakhir online —
 // membuktikan topLevel/topOnline/full/census/league/fighters) dan adm_dua
 // (last_seen_at = 0 — membuktikan daftar "Lama Tidak Aktif").
@@ -27,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3489;
 const DB_PATH = '/tmp/parlementer-admin-leaderboard-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.42';
+const EXPECTED_VERSION = '6.0.43';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
 let failed = 0;
@@ -189,41 +190,42 @@ async function main() {
     // --- (1) /api/stats ---
     r = await api(jarW1, '/api/stats', undefined, 'GET');
     check('GET /api/stats: 200', r.status === 200, `status=${r.status}`);
-    check('stats topLevel: admin absen, urutan cs > w1 > w2',
-      JSON.stringify(names(r.data.topLevel)) === JSON.stringify(['cs_angel', 'warga_satu', 'warga_dua']),
+    check('stats topLevel: admin + CS absen, urutan w1 > w2',
+      JSON.stringify(names(r.data.topLevel)) === JSON.stringify(['warga_satu', 'warga_dua']),
       `topLevel=${names(r.data.topLevel).join(',')}`);
-    check('stats topOnline: admin absen, urutan cs > w1 > w2',
-      JSON.stringify(names(r.data.topOnline)) === JSON.stringify(['cs_angel', 'warga_satu', 'warga_dua']),
+    check('stats topOnline: admin + CS absen, urutan w1 > w2',
+      JSON.stringify(names(r.data.topOnline)) === JSON.stringify(['warga_satu', 'warga_dua']),
       `topOnline=${names(r.data.topOnline).join(',')}`);
     check('stats inactive: adm_dua absen, hanya warga_dua (8 hari)',
       JSON.stringify(names(r.data.inactive)) === JSON.stringify(['warga_dua']),
       `inactive=${names(r.data.inactive).join(',')}`);
     r = await api(jarW1, '/api/stats?full=level', undefined, 'GET');
-    check('stats ?full=level: kedua admin absen, urutan cs > w1 > w2',
-      JSON.stringify(names(r.data.fullList)) === JSON.stringify(['cs_angel', 'warga_satu', 'warga_dua']),
+    check('stats ?full=level: kedua admin + CS absen, urutan w1 > w2',
+      JSON.stringify(names(r.data.fullList)) === JSON.stringify(['warga_satu', 'warga_dua']),
       `full=${names(r.data.fullList).join(',')}`);
 
     // --- (2) /api/census (keenam daftar) ---
     r = await api(jarW1, '/api/census', undefined, 'GET');
     check('GET /api/census: 200', r.status === 200, `status=${r.status}`);
     const noAdmin = (rows) => !(rows || []).some((x) => x.username === 'adm_satu' || x.username === 'adm_dua');
-    check('census richest: admin absen, cs pertama',
-      noAdmin(r.data.richest) && r.data.richest[0]?.username === 'cs_angel',
+    const noHidden = (rows) => !(rows || []).some((x) => x.username === 'adm_satu' || x.username === 'adm_dua' || x.username === 'cs_angel');
+    check('census richest: admin + CS absen, warga_satu pertama',
+      noHidden(r.data.richest) && r.data.richest[0]?.username === 'warga_satu',
       `richest=${names(r.data.richest).join(',')}`);
-    check('census strongest: admin absen, cs pertama',
-      noAdmin(r.data.strongest) && r.data.strongest[0]?.username === 'cs_angel',
+    check('census strongest: admin + CS absen, warga_satu pertama',
+      noHidden(r.data.strongest) && r.data.strongest[0]?.username === 'warga_satu',
       `strongest=${names(r.data.strongest).join(',')}`);
     check('census press: admin absen, hanya warga_satu (punya artikel)',
       noAdmin(r.data.press) && JSON.stringify(names(r.data.press)) === JSON.stringify(['warga_satu']),
       `press=${names(r.data.press).join(',')}`);
-    check('census nightOwls: admin absen, urutan cs > w1',
-      noAdmin(r.data.nightOwls) && JSON.stringify(names(r.data.nightOwls)) === JSON.stringify(['cs_angel', 'warga_satu']),
+    check('census nightOwls: admin + CS absen, hanya warga_satu',
+      noHidden(r.data.nightOwls) && JSON.stringify(names(r.data.nightOwls)) === JSON.stringify(['warga_satu']),
       `nightOwls=${names(r.data.nightOwls).join(',')}`);
-    check('census workers: admin absen, cs pertama',
-      noAdmin(r.data.workers) && r.data.workers[0]?.username === 'cs_angel',
+    check('census workers: admin + CS absen, warga_satu pertama',
+      noHidden(r.data.workers) && r.data.workers[0]?.username === 'warga_satu',
       `workers=${names(r.data.workers).join(',')}`);
-    check('census traders: admin absen, cs pertama',
-      noAdmin(r.data.traders) && r.data.traders[0]?.username === 'cs_angel',
+    check('census traders: admin + CS absen, warga_satu pertama',
+      noHidden(r.data.traders) && r.data.traders[0]?.username === 'warga_satu',
       `traders=${names(r.data.traders).join(',')}`);
 
     // --- (3) /api/press/league ---
@@ -239,32 +241,34 @@ async function main() {
     // --- (4) /api/wars/:id (pejuang) ---
     r = await api(jarW1, '/api/wars/' + warId, undefined, 'GET');
     check('GET /api/wars/:id: 200', r.status === 200, `status=${r.status}`);
-    check('war fighters: admin absen, urutan cs > w1',
-      noAdmin(r.data.fighters) && JSON.stringify(names(r.data.fighters)) === JSON.stringify(['cs_angel', 'warga_satu']),
+    check('war fighters: admin + CS absen, hanya warga_satu',
+      noHidden(r.data.fighters) && JSON.stringify(names(r.data.fighters)) === JSON.stringify(['warga_satu']),
       `fighters=${names(r.data.fighters).join(',')}`);
 
     // --- (5) Yang sengaja TIDAK berubah ---
     r = await api(jarW1, '/api/profile/adm_satu', undefined, 'GET');
     check('Profil admin tetap bisa dibuka (bukan 404)', r.status === 200, `status=${r.status}`);
+    r = await api(jarW1, '/api/profile/cs_angel', undefined, 'GET');
+    check('Profil agen CS tetap bisa dibuka (bukan 404)', r.status === 200, `status=${r.status}`);
     r = await api(jarA1, '/api/admin/players', undefined, 'GET');
-    check('Panel admin /api/admin/players tetap menampilkan kedua admin',
-      r.status === 200 && (r.data.players || []).some((p) => p.username === 'adm_satu') && (r.data.players || []).some((p) => p.username === 'adm_dua'),
+    check('Panel admin /api/admin/players tetap menampilkan kedua admin + agen CS',
+      r.status === 200 && (r.data.players || []).some((p) => p.username === 'adm_satu') && (r.data.players || []).some((p) => p.username === 'adm_dua') && (r.data.players || []).some((p) => p.username === 'cs_angel'),
       `total=${r.data.total}`);
 
     // --- (6) UI: #/stats + #/census tanpa nama admin ---
     dom = await bootDom(BASE + '/#/stats', jarW1);
     let { document } = dom.window;
     let statsText = document.querySelector('#page')?.textContent || '';
-    check('#/stats: menampilkan warga_satu + cs_angel',
-      statsText.includes('warga_satu') && statsText.includes('cs_angel'));
-    check('#/stats: TIDAK menampilkan adm_satu / adm_dua',
-      !statsText.includes('adm_satu') && !statsText.includes('adm_dua'));
+    check('#/stats: menampilkan warga_satu',
+      statsText.includes('warga_satu'));
+    check('#/stats: TIDAK menampilkan adm_satu / adm_dua / cs_angel',
+      !statsText.includes('adm_satu') && !statsText.includes('adm_dua') && !statsText.includes('cs_angel'));
     await goto(dom, '#/census');
     const censusText = document.querySelector('#page')?.textContent || '';
-    check('#/census: menampilkan warga_satu + cs_angel',
-      censusText.includes('warga_satu') && censusText.includes('cs_angel'));
-    check('#/census: TIDAK menampilkan adm_satu / adm_dua',
-      !censusText.includes('adm_satu') && !censusText.includes('adm_dua'));
+    check('#/census: menampilkan warga_satu',
+      censusText.includes('warga_satu'));
+    check('#/census: TIDAK menampilkan adm_satu / adm_dua / cs_angel',
+      !censusText.includes('adm_satu') && !censusText.includes('adm_dua') && !censusText.includes('cs_angel'));
     dom.window.close(); dom = null;
   } finally {
     if (dom) dom.window.close();
