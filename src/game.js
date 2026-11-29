@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.27';
+export const VERSION = '6.0.28';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -922,6 +922,21 @@ export const SHARE_GOLD_PER_CLICK = 10;
 export const SHARE_MAX_GOLD_PER_DAY = 200;
 export const SHARE_MAX_CLICKS_PER_DAY = SHARE_MAX_GOLD_PER_DAY / SHARE_GOLD_PER_CLICK;
 export const SHARE_CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'; // tanpa 0/O/1/l (sulit dibaca)
+
+// --- Brand Ambassador: rupiah per klik link (v6.0.28, perintah pemilik 29 Nov 2026) ---
+// Link yang dipakai SAMA dengan link share (/s/<kode>): klik memberi emas
+// (+10, sistem share lama, TIDAK berubah) DAN — bila pemilik link adalah
+// ambassador aktif — rupiah ke saldo ambassador. Anti-bot (aturan 12:07 WIB):
+// UA kosong/bot → tidak valid; ≥10 klik/IP/jam kalender → tidak valid;
+// klik < 5 detik setelah klik sebelumnya dari IP yang sama → tidak valid;
+// maks 1 klik VALID/IP/hari — klik valid kedua di hari yang sama dicatat
+// sebagai tidak valid (bukan diabaikan diam-diam). Klik tidak valid TETAP
+// dicatat di ambassador_clicks beserta alasannya; hanya klik valid yang
+// menambah saldo (BA_CLICK_RP per klik).
+export const BA_CLICK_RP = 10;
+export const BA_MAX_CLICKS_PER_IP_HOUR = 10;
+export const BA_MIN_CLICK_GAP_MS = 5000;
+export const BA_BOT_UA_PATTERNS = ['bot', 'crawler', 'spider', 'headless', 'curl', 'wget', 'python-requests', 'python-urllib', 'go-http-client', 'axios', 'postman', 'phantomjs', 'selenium'];
 
 // --- Batas energi & regen (Tahap 4) ---
 // Batas dasar naik 5 per level: 100 + 5×(level−1). Bonus lama tetap

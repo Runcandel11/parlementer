@@ -1697,6 +1697,114 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   NULL default, set/hapus) + player-titles-dom (API admin + validasi
   + 403 + render tag di profil/leaderboard/chat/teman + XSS lolos
   sebagai teks biasa).
+- **Moderator & Brand Ambassador v6.0.28 (29 Nov 2026, perintah pemilik
+  12:00 WIB + tambahan anti-bot 12:07 WIB, PRIORITAS #1):** admin bisa
+  mengangkat pemain menjadi Moderator dan/atau Brand Ambassador.
+  **Data (skema 45→46, migrasi `migrateModeratorAmbassador`,
+  idempotent, pola addCol seperti is_cs_agent):** kolom
+  `users.is_moderator` + `users.is_brand_ambassador` (INTEGER DEFAULT
+  0); `citizens.ambassador_rp` (INTEGER DEFAULT 0, saldo rupiah yang
+  sudah didapat); tabel `mod_requests` (id, type 'ban' /
+  'announcement' / 'critic_reply', moderator_id, target_user_id NULL,
+  ticket_id NULL, title NULL, body TEXT, status 'pending' /
+  'approved' / 'rejected', created_at, decided_by NULL, decided_at
+  NULL, admin_note NULL); `ambassador_clicks` (id, citizen_id,
+  ip_hash SHA-256, day 'YYYY-MM-DD', created_at, valid INTEGER
+  DEFAULT 1, reason TEXT NULL); `ambassador_withdrawals` (id,
+  citizen_id, amount_rp, status 'pending' / 'paid' / 'rejected',
+  created_at, decided_by NULL). **Guard baru `moderatorOrAdmin`**
+  (login + is_moderator=1 ATAU is_admin=1) di src/api-mod.js; semua
+  route admin lama tetap `adminOnly` — moderator TIDAK bisa mengakses
+  grant, hadiah massal, overview KPI, atau ubah data pemain.
+  **Peran:** `POST /api/admin/roles` {user_id, role
+  'moderator'/'ambassador', grant} + `GET /api/admin/roles`
+  (adminOnly, logAction 'role_grant'/'role_revoke' + notifikasi ke
+  pemain). `/api/me` + `/api/auth/me` membawa is_moderator +
+  is_brand_ambassador (client memakai ini untuk redirect moderator).
+  **Moderator — antrean persetujuan:** moderator BOLEH (a) mengusulkan
+  ban, (b) mengajukan draf pengumuman, (c) mengajukan balasan kritik —
+  ketiganya HANYA masuk `mod_requests` (status pending), TIDAK
+  langsung jalan; (d) membalas SARAN langsung tanpa persetujuan
+  (`POST /api/mod/tickets/:id/reply`, hanya bila tiket bertipe
+  'Saran', else 400). Endpoint: `POST /api/mod/request` (validasi:
+  ban → target bukan admin + belum dibanned, logika sama seperti
+  `POST /api/admin/ban`; announcement → title+body wajib;
+  critic_reply → ticket_id + reply wajib + tiket harus bertipe
+  'Kritik'). Admin: `GET /api/admin/mod-requests` (pending) +
+  `POST /api/admin/mod-requests/:id/decision` {approve, note?} —
+  saat approve server MENGEKSEKUSI sendiri (ban via `banUserTx`
+  yang sama dengan /api/admin/ban — diekstrak dari api-admin.js
+  supaya satu logika; pengumuman INSERT seperti
+  POST /api/admin/announcements; balasan kritik dikirim ke tiket
+  sebagai balasan CS + status tiket 'dibaca') + logAction
+  ('mod_request_approve'/'mod_request_reject' + aksi yang dieksekusi)
+  + notifikasi ke moderator + (bila relevan) pemain target. Reject =
+  tanpa efek, moderator diberitahu. **Saran vs kritik — KEPUTUSAN
+  (kode memaksa):** `support_tickets.type` ternyata HANYA 'Laporan
+  bug' / 'Saran' — TIDAK ada kategori 'Kritik'. Maka 'Kritik'
+  DITAMBAHKAN sebagai jenis yang diterima `POST /api/support`
+  (src/api-civic.js) + opsi di form Meja Bantuan; tiket lama tetap
+  bertipe lama (default implisit 'Saran' tidak diperlukan karena
+  kolom sudah ada). Aturan balasan: 'Saran' langsung; 'Kritik' DAN
+  'Laporan bug' via antrean (konservatif — hanya 'Saran' eksplisit
+  yang langsung). **UI moderator:** guard di ROUTES.admin
+  (moderator non-admin → hanya #/admin/inbox +
+  #/admin/announcements, route lain redirect ke inbox); tab admin
+  "👥 Moderator & Ambassador" (#/admin/roles: cari pemain +
+  beri/cabut peran, daftar moderator + ambassador aktif, antrean
+  pending + setujui/tolak + catatan, tabel per-ambassador, penarikan
+  pending + bayar/tolak); inbox moderator (`renderModInbox`: form
+  "Usulkan Ban" + cari pemain, tiket saran dibalas langsung, tiket
+  kritik/bug tombol "Ajukan untuk Persetujuan", daftar usulanku);
+  form draf pengumuman moderator ("Ajukan Draf", bukan "Terbitkan").
+  Moderator TIDAK melihat tombol grant/ban langsung.
+  **Brand Ambassador — link, klik, rupiah:** memakai link berbagi
+  yang SUDAH ADA (`citizens.share_code`, route /s/:code) — link
+  ditampilkan di dashboard + #/share (tombol salin). Saat /s/:code
+  dikunjungi DAN pemilik kode adalah ambassador aktif, kunjungan
+  dicatat ke `ambassador_clicks` di transaksi yang sama dengan
+  hadiah emas share; klik VALID menambah `citizens.ambassador_rp`
+  sebesar `BA_CLICK_RP = 10` (src/game.js). Sistem referral emas
+  (referral_pending, bonus Level 3) TIDAK berubah — klik rupiah
+  terpisah dan tidak menggandakan bonus. **Anti-bot (aturan parent,
+  jangan ubah tanpa lapor):** klik TIDAK VALID bila (a) user-agent
+  kosong ATAU cocok pola bot/crawler/headless — `BA_BOT_UA_PATTERNS`
+  (bot, crawler, spider, headless, curl, wget, python-requests,
+  python-urllib, go-http-client, axios, postman, phantomjs,
+  selenium; substring, case-insensitive) → alasan 'bot-ua'; (b) IP
+  yang sama sudah tercatat ≥ `BA_MAX_CLICKS_PER_IP_HOUR = 10` klik
+  (valid+invalid) dalam 1 jam kalender yang sama → klik ke-11 dst
+  → 'rate-limit'; (c) IP yang sama klik lagi < `BA_MIN_CLICK_GAP_MS
+  = 5000` ms setelah klik sebelumnya → 'terlalu-cepat'; (d) maks 1
+  klik VALID per IP per hari kalender — klik valid kedua IP sama di
+  hari yang sama → 'duplikat-hari-ini'. Urutan cek: bot → rate-limit
+  → gap → duplikat (alasan pertama yang cocok yang menang). SEMUA
+  kunjungan ambassador TETAP DICATAT (valid + invalid beserta
+  alasan); hanya yang valid masuk saldo. **Penarikan:** kartu
+  ambassador (#/share: total klik valid, saldo, link, riwayat
+  penarikan) + tombol "Tarik Dana" → `POST /api/ambassador/withdraw`
+  {amount_rp} (TANPA batas minimum; amount > saldo → 400; membuat
+  baris 'pending', saldo BELUM terpotong) + mengembalikan `waUrl`
+  WhatsApp admin https://wa.me/6285220743283 dengan pesan terisi
+  (nama + ID pemain + jumlah) yang dibuka client. Admin di tab baru:
+  `GET /api/admin/withdrawals` + `POST
+  /api/admin/withdrawals/:id/decision` {approve} — bayar = potong
+  saldo atomik dalam transaksi (saldo kurang → 400), tolak = saldo
+  utuh; logAction + notifikasi ke ambassador. **Menu admin
+  per-ambassador:** `GET /api/admin/ambassadors` (adminOnly) —
+  satu baris per ambassador: nama + ID, link /s/<code>, klik valid,
+  klik tidak valid, total rupiah (valid × Rp10), saldo, status +
+  jumlah penarikan terakhir, klik terakhir (waktu, valid/tidak,
+  alasan) + 20 klik terakhir. **Format rupiah — JEBAKAN:** saldo
+  ambassador memang sudah Rupiah di database, JANGAN pakai `fmtRp`
+  (itu mengalikan USD × 18.300 — Rp15 akan tampil Rp274.500);
+  pakai `fmtIDR` (server, src/util.js — sudah ada) / `fmtIDR`
+  (client, app.js baris 14). **Panduan #/book:** sosial-14
+  (Moderator) + sosial-15 (Brand Ambassador) → total 216 entri.
+  Dicek mod-ambassador-dom 91/91 (port 3496; peran + antrean ban +
+  draf + saran/kritik + 11-klik rate-limit + bot/UA kosong + gap 5
+  detik + duplikat + penarikan + agregat + UI jsdom) + e2e [63]
+  (API + anti-bot ringkas) + guide-massive-dom (216 entri).
 - **Admin tidak masuk peringkat v6.0.27 (29 Nov 2026, perintah pemilik 10:24 WIB — "akun admin tolong disable dari leaderboard dll"; pemicu: Vincent di chat global 10:21 WIB "Admin kok bisa masuk leaderboard", LIO: "harusnya di kecuali yah akun nya"):** akun ADMIN (`users.is_admin = 1`) DIKECUALIKAN dari semua daftar peringkat publik — filter WAJIB di sisi server (SQL: `u.is_admin = 0`), bukan disembunyikan di client, jadi memanggil API langsung pun tidak mengembalikan admin. Agen CS (`users.is_cs_agent = 1`) TIDAK dikecualikan — mereka pemain biasa, tetap tampil normal. Tanpa migrasi skema (tetap 45). **Difilter:** `GET /api/stats` (topLevel LV3, topOnline 10, inactive 10, `?full=level` 50), `GET /api/census` (terkaya, terkuat, pers, begadang, pekerja, pedagang), `GET /api/press/league` (jurnalis 10 + koran 10 — koran milik admin dikecualikan via owner), `GET /api/wars/:id` (pejuang 20 teratas per damage). **Sengaja TIDAK difilter:** panel admin internal (`/api/admin/*` — RINGKASAN, DAU/WAU, daftar pemain; analitik internal tetap menghitung admin), profil tunggal (`/api/profile/:username` — profil admin tetap bisa dibuka), daftar anggota (partai/negara/teman — bukan peringkat), agregat hitungan (`/api/stats` world/topRegions/topParties, `/api/press/stats`, demografi wilayah — admin terhitung sebagai warga biasa di angka total), dan log kronologis (feed perang `/api/wars/:id` + feed `/api/world` + daftar artikel — urutan waktu, bukan peringkat). Efek yang diinginkan: peringkat pemain lain naik satu tingkat mengisi posisi admin. Dicek admin-leaderboard-dom (baru, port 3489) + e2e [62].
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift

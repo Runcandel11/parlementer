@@ -5049,7 +5049,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.27', r.data.version === '6.0.27', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.28', r.data.version === '6.0.28', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5529,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.27', r.version === '6.0.27', `version=${r.version}`);
+  check('Versi dunia 6.0.28', r.version === '6.0.28', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6256,6 +6256,158 @@ async function main() {
   check('Setelah hapus: /api/me title null', r.data.citizen.title === null, `title=${r.data.citizen.title}`);
   r = await ADM.post('/api/admin/title/remove', { user_id: 999999 });
   check('Hapus gelar pemain tak dikenal → 404', r.status === 404, `status=${r.status}`);
+
+  // [63] Moderator & Brand Ambassador (v6.0.28): peran, antrean persetujuan,
+  // balasan saran langsung vs kritik via antrean, klik ambassador + anti-bot,
+  // penarikan rupiah via WhatsApp admin. (Parent menomori ulang saat merge.)
+  console.log('\n[63] Moderator & Brand Ambassador');
+  async function shareClick63(code, ip, ua) {
+    const res = await fetch(BASE + '/s/' + code, {
+      method: 'GET', redirect: 'manual',
+      headers: { 'X-Forwarded-For': ip, 'User-Agent': ua || 'Mozilla/5.0 (Linux; Android 14) Chrome/126.0 Mobile Safari/537.36' },
+    });
+    return res.status;
+  }
+  const HUMAN_UA = 'Mozilla/5.0 (Linux; Android 14) Chrome/126.0 Mobile Safari/537.36';
+  const M63 = new Client(); M63.extraHeaders = { 'X-Forwarded-For': '127.0.0.22' };
+  const A63 = new Client(); A63.extraHeaders = { 'X-Forwarded-For': '127.0.0.23' };
+  const V63 = new Client(); V63.extraHeaders = { 'X-Forwarded-For': '127.0.0.24' };
+  r = await M63.post('/api/auth/register', { email: 'mod63@test.local', password: 'rahasia123', username: 'warga_mod63' });
+  check('Daftar calon moderator berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await A63.post('/api/auth/register', { email: 'amb63@test.local', password: 'rahasia123', username: 'warga_amb63' });
+  check('Daftar calon ambassador berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await V63.post('/api/auth/register', { email: 'korban63@test.local', password: 'rahasia123', username: 'warga_korban63' });
+  check('Daftar target ban berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meM63 = (await M63.get('/api/me')).data;
+  const meA63 = (await A63.get('/api/me')).data;
+  const meV63 = (await V63.get('/api/me')).data;
+  r = await B.post('/api/admin/roles', { user_id: meM63.user.id, role: 'moderator', grant: true });
+  check('Pemain biasa beri peran → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.post('/api/admin/roles', { user_id: meM63.user.id, role: 'moderator', grant: true });
+  check('Admin beri peran moderator', r.status === 200 && r.data.granted === true, `status=${r.status} granted=${r.data.granted}`);
+  r = await ADM.post('/api/admin/roles', { user_id: meA63.user.id, role: 'ambassador', grant: true });
+  check('Admin beri peran ambassador', r.status === 200 && r.data.granted === true, `status=${r.status} granted=${r.data.granted}`);
+  r = await M63.post('/api/admin/roles', { user_id: meV63.user.id, role: 'moderator', grant: true });
+  check('Moderator TIDAK bisa memberi peran → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.post('/api/admin/roles', { user_id: meM63.user.id, role: 'ketua', grant: true });
+  check('Peran tidak dikenal → 400', r.status === 400, `status=${r.status}`);
+  r = await M63.get('/api/me');
+  check('/api/me moderator: is_moderator true', r.data.user.is_moderator === true, `is_moderator=${r.data.user.is_moderator}`);
+  r = await A63.get('/api/me');
+  check('/api/me ambassador: is_brand_ambassador true', r.data.user.is_brand_ambassador === true, `is_brand_ambassador=${r.data.user.is_brand_ambassador}`);
+  // --- Antrean ban ---
+  r = await A63.post('/api/mod/request', { type: 'ban', target_user_id: meV63.user.id, reason: 'Spam' });
+  check('Ambassador (bukan moderator) usulkan ban → 403', r.status === 403, `status=${r.status}`);
+  r = await M63.post('/api/mod/request', { type: 'ban', target_user_id: meV63.user.id, body: 'Spam berulang' });
+  check('Moderator usulkan ban → 200', r.status === 200 && !!r.data.id, `status=${r.status} id=${r.data.id}`);
+  const banReqId = r.data.id;
+  let db63 = new DatabaseSync(DB_PATH);
+  let vBanned = db63.prepare('SELECT is_banned FROM users WHERE id = ?').get(meV63.user.id);
+  check('Target BELUM dibanned sebelum approve', Number(vBanned?.is_banned) === 0, `is_banned=${vBanned?.is_banned}`);
+  db63.close();
+  r = await ADM.post(`/api/admin/mod-requests/${banReqId}/decision`, { decision: 'approve' });
+  check('Admin setujui usulan ban', r.status === 200, `status=${r.status}`);
+  db63 = new DatabaseSync(DB_PATH);
+  vBanned = db63.prepare('SELECT is_banned FROM users WHERE id = ?').get(meV63.user.id);
+  check('Target SUDAH dibanned setelah approve', Number(vBanned?.is_banned) === 1, `is_banned=${vBanned?.is_banned}`);
+  db63.close();
+  r = await ADM.post(`/api/admin/mod-requests/${banReqId}/decision`, { decision: 'approve' });
+  check('Putuskan usulan yang sudah diputus → 400', r.status === 400, `status=${r.status}`);
+  // --- Draf pengumuman ---
+  const annBefore = (await ADM.get('/api/announcements')).data.announcements?.length || 0;
+  r = await M63.post('/api/mod/request', { type: 'announcement', title: 'Draf 62', body: 'Isi draf 62' });
+  check('Moderator ajukan draf pengumuman', r.status === 200 && !!r.data.id, `status=${r.status} id=${r.data.id}`);
+  const draftId = r.data.id;
+  let annNow = (await ADM.get('/api/announcements')).data.announcements?.length || 0;
+  check('Draf BELUM terbit sebelum approve', annNow === annBefore, `n=${annNow}`);
+  r = await ADM.post(`/api/admin/mod-requests/${draftId}/decision`, { decision: 'reject', note: 'Belum perlu' });
+  check('Admin tolak draf', r.status === 200, `status=${r.status}`);
+  r = await M63.post('/api/mod/request', { type: 'announcement', title: 'Draf 62b', body: 'Isi draf 62b' });
+  const draftId2 = r.data.id;
+  r = await ADM.post(`/api/admin/mod-requests/${draftId2}/decision`, { decision: 'approve' });
+  check('Admin setujui draf kedua', r.status === 200, `status=${r.status}`);
+  annNow = (await ADM.get('/api/announcements')).data.announcements?.length || 0;
+  check('Draf disetujui: pengumuman terbit', annNow === annBefore + 1, `n=${annNow}`);
+  // --- Tiket: saran langsung, kritik via antrean ---
+  r = await A63.post('/api/support', { type: 'Saran', topic: 'Hal lain', details: 'Saran 62: tambah warna baru' });
+  check('Ambassador kirim saran', r.status === 200, `status=${r.status}`);
+  r = await A63.post('/api/support', { type: 'Kritik', topic: 'Hal lain', details: 'Kritik 62: harga terlalu mahal' });
+  check('Ambassador kirim kritik (jenis baru)', r.status === 200, `status=${r.status}`);
+  let tickets63 = (await M63.get('/api/mod/tickets')).data.tickets || [];
+  const saran63 = tickets63.find((t) => t.type === 'Saran' && String(t.details || '').includes('Saran 62'));
+  const kritik63 = tickets63.find((t) => t.type === 'Kritik' && String(t.details || '').includes('Kritik 62'));
+  check('Tiket saran + kritik tercatat', !!saran63 && !!kritik63, `saran=${!!saran63} kritik=${!!kritik63}`);
+  r = await M63.post(`/api/mod/tickets/${kritik63.id}/reply`, { text: 'Langsung saja' });
+  check('Moderator balas kritik LANGSUNG → 400', r.status === 400, `status=${r.status}`);
+  r = await M63.post(`/api/mod/tickets/${saran63.id}/reply`, { text: 'Terima kasih, dicatat!' });
+  check('Moderator balas saran langsung → 200', r.status === 200, `status=${r.status}`);
+  tickets63 = (await M63.get('/api/mod/tickets')).data.tickets || [];
+  check('Tiket saran jadi dibaca setelah dibalas', tickets63.find((t) => t.id === saran63.id)?.status === 'dibaca');
+  r = await M63.post('/api/mod/request', { type: 'critic_reply', ticket_id: kritik63.id, body: 'Maaf, harga sedang dievaluasi.' });
+  check('Moderator ajukan balasan kritik', r.status === 200 && !!r.data.id, `status=${r.status} id=${r.data.id}`);
+  const critReqId = r.data.id;
+  tickets63 = (await M63.get('/api/mod/tickets')).data.tickets || [];
+  check('Tiket kritik MASIH baru sebelum approve', tickets63.find((t) => t.id === kritik63.id)?.status === 'baru');
+  r = await ADM.post(`/api/admin/mod-requests/${critReqId}/decision`, { decision: 'approve' });
+  check('Admin setujui balasan kritik', r.status === 200, `status=${r.status}`);
+  tickets63 = (await M63.get('/api/mod/tickets')).data.tickets || [];
+  check('Tiket kritik jadi dibaca setelah approve', tickets63.find((t) => t.id === kritik63.id)?.status === 'dibaca');
+  // --- Klik ambassador + anti-bot ---
+  const share63 = (await A63.get('/api/share')).data;
+  const code63 = share63.shareCode || share63.code;
+  check('Ambassador punya link share', !!code63, `code=${code63}`);
+  check('GET /api/share ambassador: saldo Rp0 awal', share63.ambassador?.rp === 0, `rp=${share63.ambassador?.rp}`);
+  let sc = await shareClick63(code63, '203.0.113.21', HUMAN_UA);
+  check('Klik 1 IP 203.0.113.21 → redirect', sc === 302, `status=${sc}`);
+  let rp63 = (await A63.get('/api/share')).data.ambassador;
+  check('Klik valid pertama: saldo Rp10', rp63.rp === 10 && rp63.clicksValid === 1, `rp=${rp63.rp} valid=${rp63.clicksValid}`);
+  sc = await shareClick63(code63, '203.0.113.21', HUMAN_UA);
+  rp63 = (await A63.get('/api/share')).data.ambassador;
+  check('Klik 2 IP sama < 5 detik: invalid terlalu-cepat, saldo tetap Rp10', sc === 302 && rp63.rp === 10 && rp63.clicksInvalid === 1, `rp=${rp63.rp} invalid=${rp63.clicksInvalid}`);
+  sc = await shareClick63(code63, '203.0.113.22', 'Googlebot/2.1 (+http://www.google.com/bot.html)');
+  rp63 = (await A63.get('/api/share')).data.ambassador;
+  check('Klik UA bot: invalid, saldo tetap Rp10', sc === 302 && rp63.rp === 10 && rp63.clicksInvalid === 2, `rp=${rp63.rp} invalid=${rp63.clicksInvalid}`);
+  sc = await shareClick63(code63, '203.0.113.23', HUMAN_UA);
+  rp63 = (await A63.get('/api/share')).data.ambassador;
+  check('Klik IP berbeda: valid, saldo Rp20', sc === 302 && rp63.rp === 20 && rp63.clicksValid === 2, `rp=${rp63.rp} valid=${rp63.clicksValid}`);
+  const shareM63 = (await M63.get('/api/share')).data;
+  sc = await shareClick63(shareM63.shareCode || shareM63.code, '203.0.113.24', HUMAN_UA);
+  const rpM63 = (await M63.get('/api/share')).data.ambassador;
+  check('Non-ambassador diklik: saldo rupiah tetap null', sc === 302 && rpM63 === null, `ambassador=${rpM63}`);
+  // --- Penarikan ---
+  r = await A63.post('/api/ambassador/withdraw', { amount_rp: 35 });
+  check('Tarik melebihi saldo (Rp35 > Rp20) → 400', r.status === 400, `status=${r.status}`);
+  r = await A63.post('/api/ambassador/withdraw', { amount_rp: 15 });
+  check('Tarik Rp15 → 200 + link WhatsApp admin', r.status === 200 && String(r.data.waUrl || '').includes('wa.me/6285220743283'), `status=${r.status}`);
+  rp63 = (await A63.get('/api/share')).data.ambassador;
+  check('Saldo BELUM terpotong saat meminta (masih Rp20)', rp63.rp === 20, `rp=${rp63.rp}`);
+  const wds63 = (await ADM.get('/api/admin/withdrawals')).data.withdrawals || [];
+  check('Admin lihat 1 penarikan pending', wds63.filter((w) => w.status === 'pending').length === 1, `n=${wds63.filter((w) => w.status === 'pending').length}`);
+  const wd63 = wds63.find((w) => w.status === 'pending');
+  r = await ADM.post(`/api/admin/withdrawals/${wd63.id}/decision`, { decision: 'pay' });
+  check('Admin bayar penarikan', r.status === 200, `status=${r.status}`);
+  rp63 = (await A63.get('/api/share')).data.ambassador;
+  check('Saldo terpotong setelah dibayar (Rp20 → Rp5)', rp63.rp === 5, `rp=${rp63.rp}`);
+  r = await ADM.post(`/api/admin/withdrawals/${wd63.id}/decision`, { decision: 'pay' });
+  check('Bayar penarikan yang sudah diputus → 400', r.status === 400, `status=${r.status}`);
+  r = await A63.post('/api/ambassador/withdraw', { amount_rp: 5 });
+  const wd63b = (await ADM.get('/api/admin/withdrawals')).data.withdrawals.find((w) => w.status === 'pending');
+  r = await ADM.post(`/api/admin/withdrawals/${wd63b.id}/decision`, { decision: 'reject' });
+  check('Admin tolak penarikan kedua', r.status === 200, `status=${r.status}`);
+  rp63 = (await A63.get('/api/share')).data.ambassador;
+  check('Saldo utuh setelah ditolak (Rp5)', rp63.rp === 5, `rp=${rp63.rp}`);
+  const amb63 = (await ADM.get('/api/admin/ambassadors')).data.ambassadors || [];
+  const row63 = amb63.find((a) => a.username === 'warga_amb63');
+  check('GET /api/admin/ambassadors: agregat valid 2, invalid 2, rupiah 20, saldo 5',
+    !!row63 && row63.clicksValid === 2 && row63.clicksInvalid === 2 && row63.rpEarned === 20 && row63.balanceRp === 5,
+    `valid=${row63?.clicksValid} invalid=${row63?.clicksInvalid} earned=${row63?.rpEarned} saldo=${row63?.balanceRp}`);
+  check('Agregat: penarikan terakhir rejected Rp5', !!row63 && row63.lastWithdrawalStatus === 'rejected' && row63.lastWithdrawalAmount === 5,
+    `status=${row63?.lastWithdrawalStatus} amount=${row63?.lastWithdrawalAmount}`);
+  // --- Cabut peran ---
+  r = await ADM.post('/api/admin/roles', { user_id: meM63.user.id, role: 'moderator', grant: false });
+  check('Admin cabut peran moderator', r.status === 200 && r.data.granted === false, `status=${r.status} granted=${r.data.granted}`);
+  r = await M63.get('/api/me');
+  check('/api/me: is_moderator false setelah dicabut', r.data.user.is_moderator === false, `is_moderator=${r.data.user.is_moderator}`);
 
   dbS6.close();
 

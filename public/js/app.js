@@ -3241,10 +3241,18 @@ ROUTES.settings = async () => {
 
 // ---------- PANEL ADMIN ----------
 ROUTES.admin = async (q) => {
+  // Moderator (bukan admin) hanya boleh membuka kotak masuk + draf
+  // pengumuman — rute admin lain dialihkan ke kotak masuk (server tetap
+  // menolaknya dengan 403 bila diakses langsung).
+  const isAdminTop = ME?.user?.is_admin || ME?.citizen?.is_admin;
+  const isModTop = ME?.user?.is_moderator || ME?.citizen?.is_moderator;
+  const modAllowed = q === 'inbox' || (q && q.startsWith('inbox?')) || q === 'announcements';
+  if (!isAdminTop && isModTop && !modAllowed) { location.hash = '#/admin/inbox'; return; }
   if (q === 'appeals') return renderAdminAppeals();
   if (q && q.startsWith('appeal-')) return renderAdminAppealDetail(Number(q.slice(7)));
   if (q === 'gift-all') return renderAdminGiftAll();
   if (q === 'announcements') return renderAdminAnnouncements();
+  if (q === 'roles') return renderAdminRoles();
   if (q === 'fix-queue') return renderAdminFixQueue();
   if (q === 'flags') return renderAdminFlags();
   if (q === 'vote-warnings') return renderAdminVoteWarnings();
@@ -3297,6 +3305,7 @@ ROUTES.admin = async (q) => {
   <div class="tabs">
     <button class="tab active">👥 Pemain</button>
     <button class="tab" data-goto="#/admin/appeals">📬 Banding${pendingAppeals ? ` <span class="chip">${pendingAppeals} menunggu</span>` : ''}</button>
+    <button class="tab" data-goto="#/admin/roles">👥 Moderator &amp; Ambassador</button>
     <button class="tab" data-goto="#/admin/gift-all">🎁 Hadiah Massal</button>
     <button class="tab" data-goto="#/admin/inbox">📥 Laporan &amp; Saran</button>
     <button class="tab" data-goto="#/admin/cs">💬 Customer Service</button>
@@ -3331,7 +3340,7 @@ ROUTES.admin = async (q) => {
   </div>
   ${list.players.map((p) => `
   <div class="panel" data-player="${p.id}">
-    <div class="panel-head"><h3>${avatarHtml(p.avatar, p.username, 48)} 👤 ${esc(p.username)} ${p.isPremium ? '◆' : ''}${titleTag(p.title)}</h3>
+    <div class="panel-head"><h3>${avatarHtml(p.avatar, p.username, 48)} 👤 ${esc(p.username)} ${p.isPremium ? '◆' : ''}${titleTag(p.title)}${p.is_moderator ? ' <span class="chip">🛡️ MOD</span>' : ''}${p.is_brand_ambassador ? ' <span class="chip">📣 AMBASSADOR</span>' : ''}</h3>
       <span class="chip">${p.is_banned ? '⛔ BANNED' : p.is_admin ? '🛡️ ADMIN' : 'WARGA'}</span></div>
     <div class="kv"><span class="k">ID Pemain</span><span class="v"><b>${esc(p.publicId)}</b></span></div>
     <div class="kv"><span class="k">Email</span><span class="v">${esc(p.email)}</span></div>
@@ -3473,13 +3482,192 @@ async function renderAdminShare() {
   </div>`);
 }
 
+// ---------- PANEL ADMIN: MODERATOR & BRAND AMBASSADOR (v6.0.28) ----------
+// Admin memberi/mencabut peran, memutuskan antrean usulan moderator,
+// melihat ringkasan per-ambassador + permintaan penarikan dana. Semua aksi
+// di sini adminOnly di server — moderator tidak pernah melihat halaman ini.
+async function renderAdminRoles() {
+  const [roles, requests, amb, wds] = await Promise.all([
+    api('/api/admin/roles'),
+    api('/api/admin/mod-requests?status=pending'),
+    api('/api/admin/ambassadors'),
+    api('/api/admin/withdrawals?status=pending'),
+  ]);
+  const pendingCount = requests.requests.length;
+  const reqLabel = (r) => r.type === 'ban' ? `🚫 Usulan Ban — ${esc(r.target_name || '?')}`
+    : r.type === 'announcement' ? `📣 Draf Pengumuman — ${esc(r.title || '')}`
+    : `💬 Balasan Kritik — tiket #${r.ticket_id} (${esc(r.ticket_topic || '')})`;
+  const wdChip = (s) => s === 'pending' ? '⏳ MENUNGGU' : s === 'paid' ? '✅ DIBAYAR' : s === 'rejected' ? '❌ DITOLAK' : '—';
+  $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Moderator membantu menjaga game (usulan mereka tetap harus disetujui admin — kecuali balas saran). Ambassador membagikan link dan mendapat rupiah per klik valid.', `
+  <div class="tabs">
+    <button class="tab" data-goto="#/admin">👥 Pemain</button>
+    <button class="tab" data-goto="#/admin/appeals">📬 Banding</button>
+    <button class="tab active">👥 Moderator &amp; Ambassador${pendingCount ? ` <span class="chip">${pendingCount} menunggu</span>` : ''}</button>
+    <button class="tab" data-goto="#/admin/inbox">📥 Laporan &amp; Saran</button>
+    <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
+  </div>
+  <div class="panel"><h3>🔍 CARI PEMAIN — BERI / CABUT PERAN</h3>
+    <p class="muted small">Cari nama / email / ID (cth: PL-000001), lalu beri atau cabut peran Moderator / Brand Ambassador. Pemain diberitahu lewat Notifikasi.</p>
+    <div class="row"><input id="roles-search" placeholder="Nama / email / ID pemain" style="flex:2"><button class="btn-gold" id="btn-roles-search" type="button">Cari</button></div>
+    <div id="roles-results" style="margin-top:10px"></div>
+  </div>
+  <div class="panel"><h3>🛡️ MODERATOR AKTIF (${roles.moderators.length})</h3>
+    <div id="roles-moderators">${roles.moderators.length ? roles.moderators.map((m) => `
+      <div class="kv"><span class="k"><b>${esc(m.username)}</b> <small class="muted">${esc(m.publicId)} · ${esc(m.email)}</small></span>
+      <span class="v"><button class="btn-danger btn-sm" data-role-act="revoke" data-role="moderator" data-user-id="${m.id}" type="button">Cabut Moderator</button></span></div>`).join('')
+      : '<p class="muted">Belum ada moderator.</p>'}</div>
+  </div>
+  <div class="panel"><h3>📣 BRAND AMBASSADOR AKTIF (${roles.ambassadors.length})</h3>
+    <div id="roles-ambassadors">${roles.ambassadors.length ? roles.ambassadors.map((m) => `
+      <div class="kv"><span class="k"><b>${esc(m.username)}</b> <small class="muted">${esc(m.publicId)} · ${esc(m.email)}</small></span>
+      <span class="v"><button class="btn-danger btn-sm" data-role-act="revoke" data-role="ambassador" data-user-id="${m.id}" type="button">Cabut Ambassador</button></span></div>`).join('')
+      : '<p class="muted">Belum ada ambassador.</p>'}</div>
+  </div>
+  <div class="panel"><h3>⏳ ANTREAN PERSETUJUAN MODERATOR (${pendingCount})</h3>
+    <p class="muted small">Usulan ban / draf pengumuman / balasan kritik TIDAK jalan sebelum admin menyetujui di sini. Saat disetujui, server yang mengeksekusinya.</p>
+    <div id="mod-requests-list">${requests.requests.length ? requests.requests.map((r) => `
+      <div class="panel" data-mod-req="${r.id}" style="margin-bottom:10px">
+        <div class="panel-head"><h3>${reqLabel(r)}</h3><span class="chip">oleh ${esc(r.moderator_name)}</span></div>
+        <p class="small">${esc(r.body || '')}</p>
+        <p class="muted small">Diajukan ${fmtDate(r.created_at)}</p>
+        <div class="row"><input class="mod-note" placeholder="Catatan admin (opsional, terlihat moderator bila ditolak)" style="flex:2">
+        <button class="btn-gold btn-sm" data-mod-decide="approve" type="button">✅ Setujui &amp; Jalankan</button>
+        <button class="btn-danger btn-sm" data-mod-decide="reject" type="button">❌ Tolak</button></div>
+      </div>`).join('') : '<p class="muted">Tidak ada usulan menunggu.</p>'}</div>
+  </div>
+  <div class="panel"><h3>📣 RINGKASAN PER AMBASSADOR (${amb.ambassadors.length})</h3>
+    <p class="muted small">Klik valid = klik manusia unik (1 IP = 1 klik valid/hari, lolos anti-bot). Klik tidak valid tetap tercatat beserta alasannya (bot-ua / rate-limit / terlalu-cepat / duplikat-hari-ini). Rupiah didapat = klik valid × Rp10.</p>
+    <div id="amb-table">${amb.ambassadors.length ? amb.ambassadors.map((a) => `
+      <div class="panel" data-amb="${a.userId}" style="margin-bottom:10px">
+        <div class="panel-head"><h3>📣 ${esc(a.username)} <small class="muted">${esc(a.publicId)}</small></h3><span class="chip">Saldo ${fmtIDR(a.balanceRp)}</span></div>
+        <div class="row"><input value="${a.shareCode ? esc(location.origin + '/s/' + a.shareCode) : ''}" readonly style="flex:1"><button class="btn-ghost btn-sm" data-amb-copy="${a.shareCode || ''}" type="button">📋 Salin Link</button></div>
+        <div class="kv"><span class="k">Klik valid</span><span class="v"><b>${fmt(a.clicksValid)}</b></span></div>
+        <div class="kv"><span class="k">Klik tidak valid</span><span class="v"><b>${fmt(a.clicksInvalid)}</b></span></div>
+        <div class="kv"><span class="k">Rupiah didapat (valid × Rp10)</span><span class="v gold-text"><b>${fmtIDR(a.rpEarned)}</b></span></div>
+        <div class="kv"><span class="k">Penarikan terakhir</span><span class="v">${a.lastWithdrawalStatus ? `${wdChip(a.lastWithdrawalStatus)} · ${fmtIDR(a.lastWithdrawalAmount || 0)}` : '—'}</span></div>
+        <div class="kv"><span class="k">Klik terakhir</span><span class="v">${a.lastClickAt ? `${fmtDate(a.lastClickAt)} · ${a.lastClickValid ? '✅ valid' : '❌ tidak valid' + (a.lastClickReason ? ` (${esc(a.lastClickReason)})` : '')}` : '—'}</span></div>
+      </div>`).join('') : '<p class="muted">Belum ada ambassador.</p>'}</div>
+  </div>
+  <div class="panel"><h3>🕒 KLIK TERAKHIR (20 TERBARU)</h3>
+    ${amb.recentClicks.length ? amb.recentClicks.map((k) => `
+      <div class="kv"><span class="k"><b>${esc(k.ambassadorName)}</b> <small class="muted">${fmtDate(k.createdAt)}</small></span>
+      <span class="v">${k.valid ? '✅ valid' : `❌ tidak valid${k.reason ? ` (${esc(k.reason)})` : ''}`}</span></div>`).join('')
+      : '<p class="muted">Belum ada klik ambassador.</p>'}
+  </div>
+  <div class="panel"><h3>💸 PERMINTAAN PENARIKAN (${wds.withdrawals.length})</h3>
+    <p class="muted small">Pembayaran dilakukan admin lewat WhatsApp (pemain sudah mengirim pesan dari halaman Bagikan Link). "Sudah Dibayar" memotong saldo ambassador secara atomik; "Tolak" membiarkan saldo utuh.</p>
+    <div id="withdrawals-list">${wds.withdrawals.length ? wds.withdrawals.map((w) => `
+      <div class="kv"><span class="k"><b>${esc(w.username)}</b> <small class="muted">${esc(w.publicId)} · ${fmtDate(w.created_at)}</small></span>
+      <span class="v"><b class="gold-text">${fmtIDR(w.amount_rp)}</b>
+      <button class="btn-gold btn-sm" data-wd-decide="pay" data-wd-id="${w.id}" type="button">✅ Sudah Dibayar</button>
+      <button class="btn-danger btn-sm" data-wd-decide="reject" data-wd-id="${w.id}" type="button">❌ Tolak</button></span></div>`).join('')
+      : '<p class="muted">Tidak ada permintaan penarikan menunggu.</p>'}</div>
+  </div>`);
+  $('#btn-roles-search').onclick = async () => {
+    const q = $('#roles-search').value.trim();
+    if (!q) { toast('Tulis nama / email / ID dulu.'); return; }
+    try {
+      const data = await api('/api/admin/players?q=' + encodeURIComponent(q));
+      $('#roles-results').innerHTML = data.players.length ? data.players.map((p) => `
+        <div class="kv"><span class="k"><b>${esc(p.username)}</b> <small class="muted">${esc(p.publicId)} · ${esc(p.email)}</small><br>
+        <small class="muted">${p.is_moderator ? '🛡️ Moderator' : ''}${p.is_moderator && p.is_brand_ambassador ? ' · ' : ''}${p.is_brand_ambassador ? '📣 Ambassador' : ''}${!p.is_moderator && !p.is_brand_ambassador ? 'Tanpa peran' : ''}</small></span>
+        <span class="v" style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+          ${p.is_moderator
+            ? `<button class="btn-danger btn-sm" data-role-act="revoke" data-role="moderator" data-user-id="${p.id}" type="button">Cabut Moderator</button>`
+            : `<button class="btn-gold btn-sm" data-role-act="grant" data-role="moderator" data-user-id="${p.id}" type="button">Jadikan Moderator</button>`}
+          ${p.is_brand_ambassador
+            ? `<button class="btn-danger btn-sm" data-role-act="revoke" data-role="ambassador" data-user-id="${p.id}" type="button">Cabut Ambassador</button>`
+            : `<button class="btn-gold btn-sm" data-role-act="grant" data-role="ambassador" data-user-id="${p.id}" type="button">Jadikan Ambassador</button>`}
+        </span></div>`).join('') : '<p class="muted">Pemain tidak ditemukan.</p>';
+      bindRoleButtons();
+    } catch (e) { toast(e.message); }
+  };
+  function bindRoleButtons() {
+    $$('#page [data-role-act]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await post('/api/admin/roles', { user_id: Number(b.dataset.userId), role: b.dataset.role, grant: b.dataset.roleAct === 'grant' });
+          toast(b.dataset.roleAct === 'grant' ? 'Peran diberikan.' : 'Peran dicabut.');
+          route();
+        } catch (e) { toast(e.message); }
+      };
+    });
+  }
+  bindRoleButtons();
+  $$('#page [data-mod-decide]').forEach((b) => {
+    b.onclick = async () => {
+      const panel = b.closest('[data-mod-req]');
+      const note = panel.querySelector('.mod-note').value.trim();
+      try {
+        await post('/api/admin/mod-requests/' + panel.dataset.modReq + '/decision', { decision: b.dataset.modDecide, note });
+        toast(b.dataset.modDecide === 'approve' ? 'Usulan disetujui dan dijalankan.' : 'Usulan ditolak.');
+        route();
+      } catch (e) { toast(e.message); }
+    };
+  });
+  $$('#page [data-amb-copy]').forEach((b) => {
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(location.origin + '/s/' + b.dataset.ambCopy); toast('Link disalin.'); }
+      catch { toast('Salin manual dari kolom link.'); }
+    };
+  });
+  $$('#page [data-wd-decide]').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        await post('/api/admin/withdrawals/' + b.dataset.wdId + '/decision', { decision: b.dataset.wdDecide });
+        toast(b.dataset.wdDecide === 'pay' ? 'Penarikan ditandai dibayar — saldo dipotong.' : 'Penarikan ditolak — saldo utuh.');
+        route();
+      } catch (e) { toast(e.message); }
+    };
+  });
+}
+
+// ---------- DRAF PENGUMUMAN MODERATOR (v6.0.28) ----------
+// Moderator mengajukan draf — TIDAK langsung terbit. Daftar pengumuman
+// terbit dibaca dari endpoint publik /api/announcements.
+async function renderModAnnouncements() {
+  const [pub, myReqs] = await Promise.all([api('/api/announcements'), api('/api/mod/requests')]);
+  const drafts = myReqs.requests.filter((r) => r.type === 'announcement');
+  $('#page').innerHTML = page('🛡️ PANEL MODERATOR', 'Draf pengumumanmu harus disetujui admin sebelum terbit.', `
+  <div class="tabs">
+    <button class="tab" data-goto="#/admin/inbox">📥 Laporan &amp; Saran</button>
+    <button class="tab active">📣 Pengumuman (Draf)</button>
+  </div>
+  <div class="panel"><h3>📣 AJUKAN DRAF PENGUMUMAN</h3>
+    <p class="muted small">Draf TIDAK langsung terbit — admin meninjau dan menyetujuinya di antrean Moderator &amp; Ambassador.</p>
+    <label>JUDUL<input id="ann-title" placeholder="cth: Update Pasar & Perbaikan Bug"></label>
+    <label>ISI<textarea id="ann-body" rows="6" placeholder="Tulis ringkasan update di sini..."></textarea></label>
+    <button class="btn-gold" id="btn-ann-draft">AJUKAN DRAF</button>
+  </div>
+  <div class="panel"><h3>📋 DRAFKU (${drafts.length})</h3>
+    ${drafts.length ? drafts.map((r) => `
+      <div class="kv"><span class="k"><b>${esc(r.title || '')}</b><br><small class="muted">${esc((r.body || '').slice(0, 120))} · ${fmtDate(r.created_at)}</small></span>
+      <span class="v">${r.status === 'pending' ? '⏳ MENUNGGU ADMIN' : r.status === 'approved' ? '✅ DISETUJUI & TERBIT' : '❌ DITOLAK'}</span></div>`).join('') : '<p class="muted">Belum ada draf.</p>'}
+  </div>
+  <div class="panel"><h3>📜 PENGUMUMAN TERBIT</h3>
+    ${pub.announcements.length ? pub.announcements.map((a) => `
+      <div class="kv"><span class="k"><b>${esc(a.title)}</b><br><small class="muted">${fmtDate(a.created_at)}</small></span></div>
+      <p class="announce-body muted small" style="margin-bottom:10px">${esc(a.body)}</p>`).join('') : '<p class="muted">Belum ada pengumuman.</p>'}
+  </div>`);
+  $('#btn-ann-draft').onclick = async () => {
+    try {
+      await post('/api/mod/request', { type: 'announcement', title: $('#ann-title').value.trim(), body: $('#ann-body').value.trim() });
+      toast('Draf diajukan — menunggu persetujuan admin.'); route();
+    } catch (e) { toast(e.message); }
+  };
+}
+
 // ---------- PANEL ADMIN: TAB BANDING ----------
 async function renderAdminAnnouncements() {
+  const isAdmin = ME?.user?.is_admin || ME?.citizen?.is_admin;
+  if (!isAdmin) return renderModAnnouncements();
   const data = await api('/api/admin/announcements');
   $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Pengumuman update untuk semua pemain.', `
   <div class="tabs">
     <button class="tab" data-goto="#/admin">👥 Pemain</button>
     <button class="tab active">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/roles">👥 Moderator &amp; Ambassador</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
   </div>
@@ -3736,7 +3924,89 @@ async function renderAdminGiftAll() {
 }
 
 // ---------- PANEL ADMIN: TAB LAPORAN & SARAN (INBOX) ----------
+// ---------- KOTAK MASUK MODERATOR (v6.0.28) ----------
+// Moderator hanya melihat tiket Meja Bantuan: balas SARAN langsung,
+// ajukan balasan kritik/laporan bug ke antrean admin, dan usulkan ban.
+async function renderModInbox(statusFilter) {
+  const [tickets, myReqs] = await Promise.all([
+    api('/api/mod/tickets' + (statusFilter ? '?status=' + statusFilter : '')),
+    api('/api/mod/requests'),
+  ]);
+  const statusChip = (s) => s === 'baru' ? '🆕 BARU' : s === 'dibaca' ? '👁 DIBACA' : '✅ SELESAI';
+  const reqChip = (s) => s === 'pending' ? '⏳ MENUNGGU ADMIN' : s === 'approved' ? '✅ DISETUJUI' : '❌ DITOLAK';
+  $('#page').innerHTML = page('🛡️ PANEL MODERATOR', 'Balas saran langsung. Balasan kritik, usulan ban, dan draf pengumuman harus disetujui admin dulu.', `
+  <div class="tabs">
+    <button class="tab active">📥 Laporan &amp; Saran</button>
+    <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman (Draf)</button>
+  </div>
+  <div class="panel"><h3>🚫 USULKAN BAN</h3>
+    <p class="muted small">Ban TIDAK langsung jalan — usulanmu masuk antrean dan baru dieksekusi bila admin menyetujui.</p>
+    <div class="row"><input id="mod-ban-q" placeholder="Nama / email / ID pemain" style="flex:2"><button class="btn-gold" id="btn-mod-ban-search" type="button">Cari</button></div>
+    <div id="mod-ban-results" style="margin-top:10px"></div>
+  </div>
+  <div class="panel"><h3>🎧 TIKET MEJA BANTUAN</h3>
+    <div class="tabs">
+      ${['', 'baru', 'dibaca', 'selesai'].map((s) => `<button class="tab ${statusFilter === s || (!statusFilter && s === '') ? 'active' : ''}" data-goto="#/admin/inbox${s ? '?status=' + s : ''}">${s === '' ? 'SEMUA' : s.toUpperCase()}</button>`).join('')}
+    </div>
+    ${tickets.tickets.length ? tickets.tickets.map((t) => `
+    <div class="panel" data-ticket="${t.id}">
+      <div class="panel-head"><h3>${t.type === 'Laporan bug' ? '🐛' : t.type === 'Kritik' ? '💬' : '💡'} ${esc(t.type)} · ${esc(t.topic)}</h3><span class="chip">${statusChip(t.status)}</span></div>
+      <div class="kv"><span class="k">Dari</span><span class="v">${esc(t.username)} · ${esc(t.publicId)}</span></div>
+      <p style="margin-top:8px">${esc(t.details)}</p>
+      <div class="chat-input" style="margin-top:10px"><input class="t-reply" placeholder="${t.type === 'Saran' ? 'Tulis balasan (langsung terkirim)...' : 'Tulis balasan (diajukan ke admin dulu)...'}" maxlength="1000" autocomplete="off">
+      ${t.type === 'Saran'
+        ? '<button class="btn-gold" data-tact="balas" type="button">KIRIM BALASAN</button>'
+        : '<button class="btn-gold" data-tact="ajukan" type="button">AJUKAN UNTUK PERSETUJUAN</button>'}</div>
+    </div>`).join('') : '<p class="muted">Belum ada tiket.</p>'}
+  </div>
+  <div class="panel"><h3>📋 USULANKU (${myReqs.requests.length})</h3>
+    ${myReqs.requests.length ? myReqs.requests.map((r) => `
+      <div class="kv"><span class="k"><b>${r.type === 'ban' ? '🚫 Ban ' + esc(r.target_name || '?') : r.type === 'announcement' ? '📣 ' + esc(r.title || '') : '💬 Balasan kritik #' + r.ticket_id}</b><br><small class="muted">${esc((r.body || '').slice(0, 120))}</small></span>
+      <span class="v">${reqChip(r.status)}</span></div>`).join('') : '<p class="muted">Belum ada usulan.</p>'}
+  </div>`);
+  $('#btn-mod-ban-search').onclick = async () => {
+    const q = $('#mod-ban-q').value.trim();
+    if (!q) { toast('Tulis nama / email / ID dulu.'); return; }
+    try {
+      const data = await api('/api/mod/players?q=' + encodeURIComponent(q));
+      $('#mod-ban-results').innerHTML = data.players.length ? data.players.map((p) => `
+        <div class="kv"><span class="k"><b>${esc(p.username)}</b> <small class="muted">${esc(p.publicId)}${p.is_banned ? ' · ⛔ SUDAH DIBANNED' : ''}</small></span></div>
+        <div class="row" style="margin-bottom:10px"><input class="mod-ban-reason" data-user-id="${p.id}" placeholder="Alasan ban (wajib)" style="flex:2">
+        <button class="btn-gold btn-sm" data-ban-propose="${p.id}" type="button" ${p.is_banned ? 'disabled' : ''}>Ajukan Usulan Ban</button></div>`).join('') : '<p class="muted">Pemain tidak ditemukan.</p>';
+      $$('#page [data-ban-propose]').forEach((b) => {
+        b.onclick = async () => {
+          const reason = b.closest('#mod-ban-results').querySelector(`.mod-ban-reason[data-user-id="${b.dataset.banPropose}"]`).value.trim();
+          if (!reason) { toast('Alasan ban wajib diisi.'); return; }
+          try { await post('/api/mod/request', { type: 'ban', target_user_id: Number(b.dataset.banPropose), body: reason }); toast('Usulan ban diajukan — menunggu persetujuan admin.'); route(); }
+          catch (e) { toast(e.message); }
+        };
+      });
+    } catch (e) { toast(e.message); }
+  };
+  $$('#page [data-ticket]').forEach((panel) => {
+    const tid = Number(panel.dataset.ticket);
+    panel.querySelectorAll('[data-tact]').forEach((btn) => {
+      btn.onclick = async () => {
+        const text = panel.querySelector('.t-reply').value.trim();
+        if (!text) { toast('Tulis balasan dulu.'); return; }
+        try {
+          if (btn.dataset.tact === 'balas') {
+            await post('/api/mod/tickets/' + tid + '/reply', { text });
+            toast('Balasan terkirim ke pemain.');
+          } else {
+            await post('/api/mod/request', { type: 'critic_reply', ticket_id: tid, body: text });
+            toast('Balasan diajukan ke admin untuk persetujuan.');
+          }
+          route();
+        } catch (e) { toast(e.message); }
+      };
+    });
+  });
+}
+
 async function renderAdminInbox(statusFilter) {
+  const isAdmin = ME?.user?.is_admin || ME?.citizen?.is_admin;
+  if (!isAdmin) return renderModInbox(statusFilter);
   const [tickets, reports, appeals] = await Promise.all([
     api('/api/admin/tickets' + (statusFilter ? '?status=' + statusFilter : '')),
     api('/api/admin/reports'),
@@ -3781,6 +4051,7 @@ async function renderAdminInbox(statusFilter) {
   <div class="tabs">
     <button class="tab" data-goto="#/admin">👥 Pemain</button>
     <button class="tab" data-goto="#/admin/appeals">📬 Banding${pending ? ` <span class="chip">${pending} menunggu</span>` : ''}</button>
+    <button class="tab" data-goto="#/admin/roles">👥 Moderator &amp; Ambassador</button>
     <button class="tab" data-goto="#/admin/gift-all">🎁 Hadiah Massal</button>
     <button class="tab active">📥 Laporan &amp; Saran</button>
     <button class="tab" data-goto="#/admin/cs">💬 Customer Service</button>
@@ -7553,6 +7824,19 @@ ROUTES.share = async () => {
     <div class="kv"><span class="k">Sisa kuota hari ini</span><span class="v"><b>${fmt(t.remaining)} emas</b> (maks ${fmt(t.cap || 200)}/hari)</span></div>
     <div class="kv"><span class="k">Total sepanjang waktu</span><span class="v">${fmt(tot.clicks)} klik · ${fmt(tot.gold)} emas</span></div>
   </div>
+  ${d.ambassador ? `
+  <div class="panel"><h3>📣 BRAND AMBASSADOR — RUPIAH PER KLIK</h3>
+    <p class="muted small">Link yang sama — tiap klik valid (manusia unik, lolos anti-bot) juga memberimu <b>Rp${fmt(d.ambassador.perClickRp || 10)}</b>. Klik bot / terlalu cepat / duplikat hari yang sama tidak dihitung. Penarikan tanpa batas minimum — dibayar admin lewat WhatsApp.</p>
+    <div class="kv"><span class="k">Saldo rupiah</span><span class="v gold-text"><b>${fmtIDR(d.ambassador.rp)}</b></span></div>
+    <div class="kv"><span class="k">Klik valid (total)</span><span class="v"><b>${fmt(d.ambassador.clicksValid)}</b></span></div>
+    <div class="kv"><span class="k">Klik tidak valid (total)</span><span class="v"><b>${fmt(d.ambassador.clicksInvalid)}</b></span></div>
+    <div class="row"><input id="amb-wd-amount" type="number" min="1" placeholder="Jumlah rupiah yang ditarik" style="flex:1">
+    <button class="btn-gold" id="btn-amb-withdraw" type="button">💸 TARIK DANA</button></div>
+    <p class="muted small">Setelah menekan TARIK DANA, WhatsApp admin terbuka dengan pesan terisi (nama + ID + jumlah) — kirim pesannya supaya admin membayar.</p>
+    ${d.ambassador.withdrawals.length ? `<h4 style="margin-top:10px">Riwayat penarikan</h4>` + d.ambassador.withdrawals.map((w) => `
+      <div class="kv"><span class="k">${fmtIDR(w.amount_rp)} <small class="muted">· ${fmtDate(w.created_at)}</small></span>
+      <span class="v">${w.status === 'pending' ? '⏳ MENUNGGU' : w.status === 'paid' ? '✅ DIBAYAR' : '❌ DITOLAK'}</span></div>`).join('') : ''}
+  </div>` : ''}
   <div class="panel"><h3>📖 ATURAN</h3>
     <p class="small">• Tiap klik unik = <b>+${fmt(d.perClick || 10)} emas</b> untukmu.</p>
     <p class="small">• <b>1 IP = 1 klik terhitung per hari</b> untuk link yang sama — klik kedua dari IP yang sama di hari yang sama tidak dihitung lagi.</p>
@@ -7569,13 +7853,26 @@ ROUTES.share = async () => {
       $('#share-copy-note').textContent = 'Salin manual: link sudah dipilih, tekan Ctrl+C.';
     }
   };
+  const wdBtn = $('#btn-amb-withdraw');
+  if (wdBtn) {
+    wdBtn.onclick = async () => {
+      const amount = Number($('#amb-wd-amount').value);
+      if (!amount || amount <= 0) { toast('Isi jumlah rupiah yang mau ditarik.'); return; }
+      try {
+        const r = await post('/api/ambassador/withdraw', { amount_rp: amount });
+        toast('Permintaan penarikan dibuat — WhatsApp admin dibuka, kirim pesannya.');
+        window.open(r.waUrl, '_blank', 'noopener');
+        route();
+      } catch (e) { toast(e.message); }
+    };
+  }
 };
 
 // ---------- MEJA BANTUAN / KONTAK / BUKU ----------
 ROUTES.help = async () => {
   $('#page').innerHTML = page('MEJA BANTUAN', 'Laporkan bug atau sampaikan ide langsung ke pengembang.', `
   <div class="panel"><h3>🎧 Kirim Laporan / Saran</h3>
-    <label>JENIS<select id="h-type"><option>Laporan bug</option><option>Saran</option></select></label>
+    <label>JENIS<select id="h-type"><option>Laporan bug</option><option>Saran</option><option>Kritik</option></select></label>
     <label>TOPIK<select id="h-topic"><option>Ekonomi &amp; Pasar</option><option>Perang &amp; Militer</option><option>Politik &amp; Undang-undang</option><option>Peta &amp; Perjalanan</option><option>Akun &amp; Profil</option><option>Banding hukuman</option><option>Antarmuka &amp; Desain</option><option>Hal lain</option></select></label>
     <label>JELASKAN<textarea id="h-details" rows="5" placeholder="Jelaskan bug atau idemu sedetail mungkin..."></textarea></label>
     <button class="btn-gold" id="btn-help">KIRIM</button>
