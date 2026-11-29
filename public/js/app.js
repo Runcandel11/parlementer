@@ -2017,7 +2017,7 @@ const PAGE_BG = {
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
-  shop: 'shop', ads: 'shop', share: 'city', help: 'book', contact: 'book',
+  shop: 'shop', ads: 'shop', donasi: 'shop', share: 'city', help: 'book', contact: 'book',
   book: 'book', perbaikan: 'book', 'reset-password': 'city',
   // v6.0.8 (Squad F): halaman 404 + alias '#/dash' (dashboard) dan
   // '#/region/' (detail wilayah) — latar mengikuti halaman aslinya.
