@@ -2970,7 +2970,7 @@ ROUTES.inventory = async () => {
     <div class="kv"><span class="k">Kaleng yang kamu punya</span><span class="v"><b>×${inv.items.filter((i) => i.name === 'Minuman Energi').reduce((s, i) => s + (i.qty || 0), 0)}</b></span></div>
     <div class="kv"><span class="k">Energi sekarang</span><span class="v">${ME.citizen.energy}/${ME.citizen.energyCap || 100} ⚡</span></div>
     <div class="row">
-      <label>JUMLAH BELI<input id="drink-buy-qty" type="number" value="10" min="1" max="100"></label>
+      <label>JUMLAH BELI<input id="drink-buy-qty" type="number" value="10" min="1"></label>
       <button class="btn-gold" id="btn-drink-buy" type="button">BELI DARI ADMIN · 0,10 emas/kaleng</button>
       <button class="btn-gold" id="btn-drink" type="button" ${inv.items.some((i) => i.name === 'Minuman Energi' && (i.qty || 0) > 0) ? '' : 'disabled'}>MINUM SAMPAI PENUH</button>
     </div>
