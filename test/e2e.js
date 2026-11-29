@@ -1648,6 +1648,7 @@ async function main() {
   check('Berat: stok tinggal 5 + 5 (13 − 8)', stockQtyL(beratId, besiId) === 5 && stockQtyL(beratId, minyakId) === 5, `stokBesi=${stockQtyL(beratId, besiId)} stokMinyak=${stockQtyL(beratId, minyakId)}`);
   // (c) Pabrik — bonus 25× Bahan Bangunan per shift penuh; butuh 2× Besi
   // Mentah per unit; bila habis, tertahan.
+  seedBuildMaterials(dbCo, gId, 100); // v6.0.41: bahan konstruksi pendirian ke-4 (setInvL di atas menimpa stok Besi ke 20 lalu masuk stok Berat)
   r = await GO.post('/api/companies', { type: 'factory', name: 'Pabrik Bonus' });
   check('Pabrik Bonus didirikan (100 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
   const pabrikId = r.data.companyId;
