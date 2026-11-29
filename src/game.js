@@ -658,6 +658,13 @@ export const CHAT_COOLDOWN_MS = 5000;
 export const CHAT_COUNT_WINDOW_MS = 30000;
 export const CHAT_COUNT_MIN_WORDS = 3;
 
+// --- Customer Service (v6.0.19) ---
+// Jeda antar pesan CS 5 detik (anti-spam, pola chat); panjang pesan maks
+// 1000 karakter (pola balasan tiket). CS TIDAK memakai requireCredit —
+// dukungan harus tetap bisa dihubungi pemain yang skor kreditnya rendah.
+export const CS_COOLDOWN_MS = 5000;
+export const CS_MESSAGE_MAX_LEN = 1000;
+
 // --- Kronik (tutorial) — 5 babak, 20 tugas ---
 export const CHRONICLE = [
   {
