@@ -248,8 +248,9 @@ export async function parliamentEverSeated(countryId) {
   if (closed) return true;
   return (await seatedMpCount(countryId)) > 0;
 }
-// Ambang petisi pembuka pemilu parlemen (v6.0.0): pemilu PERTAMA sebuah
-// negara hanya butuh 3 pendukung per wilayah; siklus berikutnya tetap 5.
+// Ambang petisi pembuka pemilu parlemen (v6.0.0; ambang pertama 3→1 per
+// perintah pemilik 29 Nov 2026 17:52 WIB): pemilu PERTAMA sebuah
+// negara hanya butuh 1 pendukung per wilayah; siklus berikutnya tetap 5.
 // "Pertama" = belum pernah ada pemilu parlemen 'closed' di negara itu.
 export async function parliamentPetitionNeeded(countryId) {
   if (!countryId) return PARLIAMENT_PETITION_PER_REGION;
@@ -1755,7 +1756,8 @@ export function registerCivic(app) {
   // ---------- PETISI PEMBUKA PEMILU PARLEMEN (v5.7.0, Tugas 6) ----------
   // Pemilu parlemen HANYA dibuka bila MASING-MASING wilayah di negara itu
   // punya minimal 5 warga pendukung (PARLIAMENT_PETITION_PER_REGION) —
-  // kecuali pemilu parlemen PERTAMA: cukup 3 (v6.0.0, lihat
+  // kecuali pemilu parlemen PERTAMA: cukup 1 (v6.0.0, ambang 3→1 per
+  // perintah pemilik 29 Nov 2026 17:52 WIB; lihat
   // parliamentPetitionNeeded). Syarat mendukung (v5.7.8) = semua warga,
   // termasuk Level 1, tanpa syarat umur akun — sama seperti hak pilih.
   // Anti-curang lewat deteksi IP.

@@ -2543,7 +2543,8 @@ const PARLIAMENT_FIRST_ELECTION_NOW_KEY = 'parliament_first_election_now_2026_11
 // "Belum Dinamai" (Kepulauan Riau) yang live-nya terjadwal buka 02 Des
 // 2026. Baris `scheduled` PERTAMA (negara itu belum pernah punya pemilu
 // parlemen berstatus closed) dimajukan ke max(parOpensAt, now) supaya bisa
-// dibuka begitu petisi ≥5/wilayah terpenuhi — gate petisi TIDAK dilonggarkan
+// dibuka begitu petisi terpenuhi (1/wilayah pemilu pertama, 5/wilayah
+// siklus berikut) — gate petisi TIDAK dilonggarkan
 // (tick tetap menegakkannya). Pemilu parlemen BERIKUTNYA (sudah pernah ada
 // yang closed — siklus 30 hari) TIDAK disentuh. Hanya UPDATE opens_at /
 // closes_at baris yang sudah ada — tidak membuat pemilu ganda
