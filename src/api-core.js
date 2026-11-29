@@ -18,7 +18,7 @@ import {
   energyCapFor, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
-  FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel,
+  FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
   breadLimitFor, AUTO_WORK_DURATION_MS,
   SHIFT_MAX_PER_CALL,
@@ -2049,17 +2049,37 @@ export function registerCore(app) {
         product: companyProduct(x), product_tier: level,
         product_label: tieredName(companyProduct(x), level),
         upgrade_cost: level >= COMPANY_MAX_LEVEL ? null : companyUpgradeCost(x.type, level + 1),
+        upgrade_materials: level >= COMPANY_MAX_LEVEL ? null : companyBuildMaterials(1),
         stock: stockByCompany[x.id] || [], jobs: myJobs.filter((j) => j.company_id === x.id),
       };
     });
     const mine = withBonus.filter((x) => x.owner_id === req.citizen.id);
-    res.json({ companies: withBonus, mine, types: COMPANY_TYPES.map((t) => ({ ...t, input_text: productionInputText(t.type), factory_products: t.type === 'factory' ? FACTORY_PRODUCTS : undefined })), resources: RESOURCE_PRODUCTS });
+    res.json({ companies: withBonus, mine, build_materials: COMPANY_BUILD_MATERIALS, build_material_per_level: COMPANY_BUILD_MATERIAL_PER_LEVEL, types: COMPANY_TYPES.map((t) => ({ ...t, founding_costs: [1, 2, 3, 4, 5].map((n) => companyFoundingCost(t.type, n)), input_text: productionInputText(t.type), factory_products: t.type === 'factory' ? FACTORY_PRODUCTS : undefined })), resources: RESOURCE_PRODUCTS });
   }));
 
   app.post('/api/companies', authRequired, citizenRequired, r(async (req, res) => {
-    const { type, name, about, resource } = req.body || {};
+    const { type, name, about, resource, level } = req.body || {};
     const def = COMPANY_TYPES.find((x) => x.type === type);
     if (!def) return res.status(400).json({ error: 'Jenis perusahaan tidak dikenal.' });
+    // v6.0.28: pilih tingkat awal 1–5 saat pendirian (default 1 bila
+    // tidak diisi). Harga = biaya pendirian + 50×(tingkat−1) emas
+    // (koreksi pemilik 29 Nov 2026 10:55 WIB — bukan lagi ×(1+2+…+L));
+    // sama dengan dirikan T1 lalu upgrade bertahap (tanpa exploit);
+    // harga dihitung server, jangan percaya angka dari client.
+    const startLevel = level === undefined || level === '' ? 1 : Number(level);
+    if (!Number.isInteger(startLevel) || startLevel < 1 || startLevel > COMPANY_MAX_LEVEL) return res.status(400).json({ error: `Tingkat awal perusahaan harus 1–${COMPANY_MAX_LEVEL}.` });
+    const cost = companyFoundingCost(type, startLevel);
+    // v6.0.28: mendirikan perusahaan butuh bahan konstruksi dari
+    // inventaris (tingkat 1): 10× tiap bahan per tingkat yang dipilih
+    // (T1 = 10, T5 = 50 tiap bahan). Dipotong atomik bersama emas di
+    // dalam tx yang sama — bila stok kurang, emas TIDAK ikut terpotong.
+    const buildMats = companyBuildMaterials(startLevel);
+    const buildComs = [];
+    for (const m of buildMats) {
+      const com = await one('SELECT * FROM commodities WHERE name = ?', [m.name]);
+      if (!com) return res.status(500).json({ error: `Bahan konstruksi tidak dikenal: ${m.name}.` });
+      buildComs.push({ ...m, id: com.id });
+    }
     const c = req.citizen;
     if (type === 'resource' && !RESOURCE_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Pilih bahan mentah yang diproduksi.' });
     // v6.0.24: Pabrik memilih produk — 'Bahan Bangunan' (default) atau
@@ -2072,12 +2092,16 @@ export function registerCore(app) {
     }
     const companyId = await tx(async (t) => {
       const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);
-      if (locked.gold < def.cost) throw Object.assign(new Error(`Mendirikan ${def.name} butuh ${def.cost} emas (kamu punya ${Math.floor(locked.gold)}).`), { status: 400 });
+      if (locked.gold < cost) throw Object.assign(new Error(`Mendirikan ${def.name} tingkat ${startLevel} butuh ${cost} emas (kamu punya ${Math.floor(locked.gold)}).`), { status: 400 });
+      for (const m of buildComs) {
+        const ok = await takeItem(c.id, m.id, 1, m.qty, t);
+        if (!ok) throw Object.assign(new Error(`Bahan kurang: butuh ${m.qty}× ${m.name} (tingkat 1) di inventaris untuk mendirikan tingkat ${startLevel}.`), { status: 400 });
+      }
       const res2 = await t.run(
-        `INSERT INTO companies (owner_id, name, about, type, region_id, resource, created_at) VALUES (?,?,?,?,?,?,?) RETURNING id`,
-        [c.id, (name || `${def.name} ${c.username}`).slice(0, 60), (about || '').slice(0, 200), type, c.region_id, product, Date.now()]);
-      const upd = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [def.cost, c.id, def.cost]);
-      if (!upd.changes) throw Object.assign(new Error(`Mendirikan ${def.name} butuh ${def.cost} emas.`), { status: 400 });
+        `INSERT INTO companies (owner_id, name, about, type, region_id, resource, level, created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id`,
+        [c.id, (name || `${def.name} ${c.username}`).slice(0, 60), (about || '').slice(0, 200), type, c.region_id, product, startLevel, Date.now()]);
+      const upd = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [cost, c.id, cost]);
+      if (!upd.changes) throw Object.assign(new Error(`Mendirikan ${def.name} tingkat ${startLevel} butuh ${cost} emas.`), { status: 400 });
       // Lowongan default perusahaan baru (1 kursi, gaji 40 USD).
       // Urutan nilai HARUS cocok dengan kolom: seats_taken=0, region_id
       // = wilayah pemilik (pernah tertukar: seats_taken terisi region_id
@@ -2089,7 +2113,7 @@ export function registerCore(app) {
       return res2.id;
     });
     await chronicleDone(c, 'company');
-    res.json({ ok: true, companyId });
+    res.json({ ok: true, companyId, level: startLevel, cost, materials: buildMats });
   }));
 
   // Isi stok bahan perusahaan (v4.6.0, saran LIO): HANYA pemilik.
@@ -2125,8 +2149,11 @@ export function registerCore(app) {
     res.json({ ok: true, stock: stock.map((s) => ({ commodity: s.commodity, tier: Number(s.tier) || 1, qty: Number(s.qty) })) });
   }));
 
-  // Naik tingkat perusahaan (v6.0.24): HANYA pemilik. Biaya naik ke
-  // tingkat L = biaya pendirian × L; emas dipotong atomik; maks tingkat 5.
+  // Naik tingkat perusahaan (v6.0.24; biaya DIUBAH v6.0.28, koreksi
+  // pemilik 29 Nov 2026 10:55 WIB): HANYA pemilik. Biaya naik satu
+  // tingkat = 50 emas FLAT (bukan lagi biaya pendirian × tingkat tujuan)
+  // + 10× Besi Mentah + 10× Kayu + 10× Batu Bara (tingkat 1) dari
+  // inventaris; emas + bahan dipotong atomik; maks tingkat 5.
   app.post('/api/companies/:id/upgrade', authRequired, citizenRequired, r(async (req, res) => {
     const co = await one('SELECT * FROM companies WHERE id = ?', [req.params.id]);
     if (!co) return res.status(404).json({ error: 'Perusahaan tidak ditemukan.' });
@@ -2134,9 +2161,20 @@ export function registerCore(app) {
     const level = companyLevelOf(co);
     if (level >= COMPANY_MAX_LEVEL) return res.status(400).json({ error: `Tingkat perusahaan sudah maksimal (${COMPANY_MAX_LEVEL}).` });
     const cost = companyUpgradeCost(co.type, level + 1);
+    const upMats = companyBuildMaterials(1);
+    const upComs = [];
+    for (const m of upMats) {
+      const com = await one('SELECT * FROM commodities WHERE name = ?', [m.name]);
+      if (!com) return res.status(500).json({ error: `Bahan konstruksi tidak dikenal: ${m.name}.` });
+      upComs.push({ ...m, id: com.id });
+    }
     const updated = await tx(async (t) => {
       const locked = await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [co.id]);
       if (companyLevelOf(locked) >= COMPANY_MAX_LEVEL) throw Object.assign(new Error(`Tingkat perusahaan sudah maksimal (${COMPANY_MAX_LEVEL}).`), { status: 400 });
+      for (const m of upComs) {
+        const ok = await takeItem(req.citizen.id, m.id, 1, m.qty, t);
+        if (!ok) throw Object.assign(new Error(`Bahan kurang: butuh ${m.qty}× ${m.name} (tingkat 1) di inventaris untuk naik ke tingkat ${level + 1}.`), { status: 400 });
+      }
       const paid = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [cost, req.citizen.id, cost]);
       if (!paid.changes) throw Object.assign(new Error(`Naik ke tingkat ${level + 1} butuh ${cost} emas.`), { status: 400 });
       await t.run('UPDATE companies SET level = ? WHERE id = ?', [level + 1, co.id]);
@@ -2144,7 +2182,7 @@ export function registerCore(app) {
     });
     const newLevel = companyLevelOf(updated);
     res.json({
-      ok: true, level: newLevel,
+      ok: true, level: newLevel, cost, materials: upMats,
       product: companyProduct(updated), product_label: tieredName(companyProduct(updated), newLevel),
       next_cost: newLevel >= COMPANY_MAX_LEVEL ? null : companyUpgradeCost(updated.type, newLevel + 1),
     });
