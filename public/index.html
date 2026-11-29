@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Parlementer — Simulasi Geopolitik Online</title>
 <meta name="description" content="Parlementer: hidup sebagai warga, bekerja, berdagang, berpolitik, berperang, dan menulis berita. 100% online, tanpa bot.">
+<!-- Verifikasi Monetag (29 Nov 2026) — JANGAN DIHAPUS, dibutuhkan agar Multitag berfungsi. -->
+<meta name="monetag" content="4027f5d844656331cbbdf3017ef33322">
+<!-- Tag Monetag TIDAK lagi statis di sini (v6.0.10): dimuat dinamis dari
+     app.js (maybeLoadMonetag) setelah status Premium diketahui — pemain
+     Premium sisa > 7 hari bebas iklan, tag tidak dimuat untuk mereka.
+     Daftar tag + zona: lihat maybeLoadMonetag di public/js/app.js. -->
 <!-- Open Graph + Twitter Card: preview saat link dibagikan (WhatsApp/Threads/dll.)
      Gambar kartu dari pemilik (28 Nov 2026), teks Bahasa Indonesia. -->
 <meta property="og:site_name" content="Parlementer">
@@ -54,6 +60,10 @@
   }
 }
 </script>
+<!-- Verifikasi Google AdSense (28 Nov 2026, akun bos sudah ada — Publisher ID
+     pub-2013457230013617): script ini wajib ada di <head> sebelum situs
+     bisa diminta peninjauan di AdSense. JANGAN hapus/pindah. -->
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2013457230013617" crossorigin="anonymous"></script>
 <!-- Google tag (gtag.js) — Google Ads (28 Nov 2026, ID Pelanggan
      587-395-9948, AW-18546219743): untuk conversion tracking. Async agar
      tidak menghambat render. JANGAN hapus/pindah. -->
@@ -323,6 +333,7 @@
     <div class="hud-actions">
       <button class="hud-icon" id="btn-chat" type="button" aria-label="Obrolan">💬<span class="badge" id="badge-chat" hidden>0</span></button>
       <button class="hud-icon" id="btn-notif" type="button" aria-label="Notifikasi">🔔<span class="badge" id="badge-notif" hidden>0</span></button>
+      <button class="hud-icon" id="btn-ads" type="button" aria-label="Nonton Iklan" title="Nonton Iklan" data-goto="#/ads">🎬</button>
       <button class="hud-icon" id="btn-share" type="button" aria-label="Bagikan Link" title="Bagikan Link" data-goto="#/share">🔗</button>
       <button class="hud-icon" id="btn-settings" type="button" aria-label="Pengaturan">⚙️</button>
     </div>

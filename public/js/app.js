@@ -1248,6 +1248,9 @@ async function boot() {
     if (me.citizen) { showApp(); return; }
   } catch { /* belum login */ }
   showAuth();
+  // Pengunjung anonim (tanpa sesi) bukan pemain Premium — tag iklan
+  // dimuat seperti dulu (v6.0.10: maybeLoadMonetag memutuskan sendiri).
+  maybeLoadMonetag();
 }
 
 // Versi game (dari konstanta VERSION di src/game.js, dikirim /api/world +
@@ -1550,7 +1553,7 @@ const NAV = [
   { group: 'EKONOMI', items: [
     ['market', 'Ekonomi', '🏪'], ['global', 'Pasar Global', '🌐'], ['fx', 'Valas', '⇄'],
     ['jobs', 'Pekerjaan', '💼'], ['companies', 'Perusahaan', '🏭'], ['contracts', 'Riwayat Dagang', '🧾'],
-    ['ads', 'Iklan', '🎬'], ['share', 'Bagikan Link', '🔗'],
+    ['ads', 'Nonton Iklan', '🎬'], ['share', 'Bagikan Link', '🔗'],
   ]},
   { group: 'KOMUNITAS', items: [
     ['press', 'Pers', '📰'], ['newspaper', 'Dirikan Koran', '✏️'],
@@ -1728,6 +1731,9 @@ async function showApp() {
 async function refreshMe() {
   try {
     ME = await api('/api/me');
+    // Tag iklan Monetag (v6.0.10): dimuat sekali setelah status Premium
+    // diketahui — pemain adsFree tidak pernah memuat tag.
+    maybeLoadMonetag();
     // Akun dibanned di tengah sesi: alihkan ke halaman banned.
     if (ME.user?.is_banned && location.hash !== '#/banned') location.hash = '#/banned';
     renderHUD();
@@ -2062,10 +2068,14 @@ const pubId = (id) => 'PL-' + String(id).padStart(6, '0');
 let appRouted = false;
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
+  stopMonetagBannerWatch(); // v6.0.7: hentikan pengamat iklan banner #/ads
   clearInterval(premiumClaimTimer); premiumClaimTimer = null; // v6.0.21: hentikan hitung mundur jeda klaim premium
   clearChatRetry(); chatNewCount = 0;
   const hash = location.hash.replace(/^#\/?/, '') || 'dashboard';
   let [slug, arg] = hash.split('/');
+  // Iklan HANYA di banner #/ads (29 Nov 2026): tinggalkan #/ads → cabut
+  // tag + elemen iklan In-Page Push supaya tidak tertinggal di halaman lain.
+  if (slug !== 'ads') unloadMonetagInPage();
   // Lupa Password (v5.5.0): akun yang wajib ganti password dipaksa ke
   // halaman #/reset-password — bahkan saat banned (ganti password tidak
   // membuka akses main; ban tetap berlaku sampai dicabut admin/banding).
@@ -2280,6 +2290,7 @@ ROUTES.dashboard = async () => {
   const c = ME.citizen;
   const cap = c.energyCap || 100;
   const fatigue = c.fatigue || 0;
+  const adsCfg = ME.ads || { enabled: false, propertyId: '', rewardGold: 30 };
   const fatigueMultNow = fatigue >= 15000 ? '0.5' : fatigue >= 10000 ? '0.75' : '1';
   // Negara di hero: warna/bendera negara HANYA ada kalau wilayah sudah
   // punya negara — tanpa negara, hero jadi kaca abu-abu + "?" (aturan
@@ -2446,8 +2457,13 @@ ROUTES.dashboard = async () => {
     <p class="muted small">Batasan: pers &lt;80 · partai &lt;60 · pasar &lt;40 · chat &lt;20 · skor 0 = banned.</p>
   </div>` : ''}
   <div class="panel" id="dash-ads">
-    <div class="panel-head"><h3>🎬 IKLAN</h3><button class="btn-text gold" type="button" data-goto="#/ads">BUKA ›</button></div>
-    <p class="muted small">Iklan sudah dihapus dari game — tidak ada lagi iklan video maupun banner di halaman mana pun.</p>
+    <div class="panel-head"><h3>🎬 NONTON IKLAN</h3><button class="btn-text gold" type="button" data-goto="#/ads">BUKA ›</button></div>
+    ${adsCfg.enabled
+      ? `<p class="muted small">Tonton iklan sampai selesai, dapat +${adsCfg.rewardGold} emas per iklan — tanpa batas harian.</p>
+    <button class="btn-gold" type="button" data-goto="#/ads">▶ TONTON IKLAN (+${adsCfg.rewardGold} EMAS)</button>`
+      : `<p class="muted small">Segera hadir — menu nonton iklan sedang disiapkan, menunggu aktivasi dari admin.</p>
+    <button class="btn-gold" type="button" data-goto="#/ads">LIHAT MENU ›</button>`}
+    ${adsCfg.banner?.enabled ? `<p class="muted small">📺 Atau lihat banner iklan: +${adsCfg.banner.rewardGold} emas per tampilan — tanpa batas harian.</p>` : ''}
   </div>
   <div class="panel" id="dash-share">
     <div class="panel-head"><h3>🔗 BAGIKAN LINK</h3><button class="btn-text gold" type="button" data-goto="#/share">BUKA ›</button></div>
@@ -6990,15 +7006,403 @@ function fireConversionEvent(name) {
   try { if (typeof window.gtag === 'function') window.gtag('event', name); } catch (e) { /* abaikan — konversi opsional, game tetap jalan */ }
 }
 
-// ---------- IKLAN DIHAPUS DARI GAME (29 Nov 2026, perintah pemilik) ----------
-// Video berhadiah, banner berhadiah, dan tag iklan pihak ketiga SEMUA
-// dihapus: banner In-Page Push bocor ke semua halaman — tag sekali
-// dimuat tidak bisa di-unload dari memori browser (pencabutan lama hanya
-// mencabut elemen, bukan skripnya), jadi iklan muncul di mana-mana,
-// bukan hanya saat pemain ingin mengambil hadiah. Fungsi pemuat dan
-// pengamat iklan dihapus bersama keempat endpoint hadiah tontonan
-// (kini 410) dan host iklan di CSP. Yang TETAP: klaim hadiah Premium
-// tanpa menonton (di bawah) untuk pemain bebas iklan.
+// ---------- TAG IKLAN MONETAG DI IFRAME (anti-bocor, 29 Nov 2026) ----------
+// Tag Monetag TIDAK statis di <head> lagi (dulu statis di index.html) dan
+// TIDAK lagi disuntik ke dokumen utama (dulu maybeLoadMonetag, v6.0.10):
+// pemain Premium sisa > 7 hari bebas iklan — tag tidak boleh dimuat
+// untuk mereka. Penjaga localhost LAMA dihapus: tag tidak lagi dieksekusi
+// di dokumen utama (jsdom aman karena server mode tes menyajikan stub
+// bingkai TANPA tag — lihat src/app.js), jadi tidak ada lagi yang perlu
+// dijaga dari hostname.
+// KOREKSI PEMILIK 29 Nov 2026 ("oi iklan jangan dihapus, hapus cuma
+// dibagian selain menu iklan"): iklan TETAP ADA di menu Iklan (#/ads),
+// dan HANYA di sana. Masalah lama: tag yang disuntik ke dokumen utama
+// tidak bisa "di-unload" dari memori — game ini SPA (tidak ada reload
+// halaman), jadi skrip yang sudah dieksekusi tetap hidup dan bisa
+// menampilkan iklan di route lain (bocor). Perbaikan: tag dimuat di
+// dalam <iframe> same-origin (/ads-frame.html) yang hidup HANYA di
+// dalam #ad-banner-slot di #/ads. Saat pemain pindah route, #page
+// diganti isinya → iframe ikut mati → SELURUH konteks JS tag (global,
+// timer, observer) mati bersamanya. Itu teardown PENUH, bukan sekadar
+// mencabut elemen. HANYA In-Page Push zona 12375708 yang tersisa;
+// Push/Onclick/MultiTag DIHAPUS dari kode sejak 29 Nov 2026.
+// Meta verifikasi Monetag tetap statis di <head> index.html.
+// CSP (src/app.js) harus mengizinkan host Monetag di script-src +
+// connect-src, dan mengizinkan frame same-origin untuk /ads-frame.html.
+let monetagFrame = null;
+function maybeLoadMonetag() {
+  if (monetagFrame?.isConnected) return;
+  if (ME && ME.adsFree) return;
+  // Iklan HANYA di banner #/ads: jangan muat tag di halaman lain.
+  let slug = 'dashboard';
+  try { slug = (location.hash || '').replace(/^#\/?/, '').split('/')[0] || 'dashboard'; } catch { slug = 'dashboard'; }
+  if (slug !== 'ads') return;
+  const slot = document.getElementById('ad-banner-slot');
+  if (!slot) return;
+  const f = document.createElement('iframe');
+  f.id = 'ad-monetag-frame';
+  f.title = 'Iklan';
+  f.src = '/ads-frame.html';
+  f.setAttribute('style', 'width:100%;height:320px;border:0;display:block;');
+  slot.appendChild(f);
+  monetagFrame = f;
+}
+
+// Cabut tag In-Page Push saat pemain meninggalkan #/ads. Iframe yang
+// dihapus = konteks JS tag mati total (global, timer, MutationObserver
+// ikut hilang) — iklan tidak pernah bisa muncul di route lain.
+// Dipanggil route() untuk setiap slug selain 'ads'. Sabuk pengaman:
+// bila ada sisa penanda Monetag di dokumen utama (seharusnya tidak ada
+// lagi sejak tag pindah ke iframe), cabut juga.
+function unloadMonetagInPage() {
+  if (monetagFrame) {
+    try { monetagFrame.remove(); } catch { /* abaikan */ }
+    monetagFrame = null;
+  }
+  try {
+    document.querySelectorAll(MONETAG_MARKER_SELECTOR).forEach((n) => {
+      if (!isGameOwnUi(n)) n.remove();
+    });
+    [...(document.body?.children || [])].forEach((n) => {
+      if (looksLikeInPagePushCard(n, document)) n.remove();
+    });
+  } catch { /* abaikan */ }
+}
+
+// ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
+// Library aiptag dimuat dinamis HANYA bila property ID terisi — dengan ID
+// kosong tidak ada skrip pihak ketiga yang dimuat sama sekali, dan menu
+// menampilkan "segera hadir" tanpa iklan atau hadiah palsu. Callback
+// AIP_REWARDEDGRANTED = iklan selesai → hadiah diminta ke server dengan
+// token tontonan; callback itu sendiri TIDAK memberi hadiah (server yang
+// memvalidasi token satu kali pakai).
+let adinplayLoad = null;
+function loadAdinPlay(propertyId) {
+  if (adinplayLoad) return adinplayLoad;
+  adinplayLoad = new Promise((resolve) => {
+    window.aiptag = window.aiptag || {};
+    window.aiptag.cmd = window.aiptag.cmd || [];
+    window.aiptag.cmd.display = window.aiptag.cmd.display || [];
+    window.aiptag.cmd.player = window.aiptag.cmd.player || [];
+    const s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://api.adinplay.com/libs/aiptag/pub/' + encodeURIComponent(propertyId) + '/tag.min.js';
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.head.appendChild(s);
+  });
+  return adinplayLoad;
+}
+
+async function watchRewardedAd(ads) {
+  const btn = $('#btn-watch-ad');
+  const status = $('#ad-status');
+  if (btn) btn.disabled = true;
+  if (status) status.textContent = 'Meminta token tontonan…';
+  let start;
+  try { start = await post('/api/ads/start'); }
+  catch (e) { toast(e.message); if (btn) btn.disabled = false; if (status) status.textContent = ''; return; }
+  if (status) status.textContent = 'Memuat pemutar iklan…';
+  const ok = await loadAdinPlay(ads.propertyId);
+  if (!ok) {
+    toast('Pemutar iklan gagal dimuat. Periksa koneksimu lalu coba lagi.');
+    if (btn) btn.disabled = false; if (status) status.textContent = '';
+    return;
+  }
+  if (status) status.textContent = 'Iklan diputar — tonton sampai selesai untuk mendapat hadiah.';
+  // Player dibuat sekali per pemuatan halaman; pemutaran berikutnya memakai
+  // player yang sama (token baru tetap diminta tiap kali menonton).
+  window.aiptag.cmd.player.push(function() {
+    if (!window.aiptag.adplayer) {
+      window.aiptag.adplayer = new window.aipPlayer({
+        AD_WIDTH: 960,
+        AD_HEIGHT: 540,
+        AD_DISPLAY: 'center',
+        PREROLL_ELEM: function() { return document.getElementById('ad-player-slot'); },
+        AIP_REWARDEDGRANTED: async function() {
+          try {
+            const r = await post('/api/ads/reward', { token: start.token });
+            toast(`Hadiah diterima: +${r.reward.gold} emas!`);
+            await refreshMe(); route();
+          } catch (e) { toast(e.message); if (btn) btn.disabled = false; }
+        },
+        AIP_REWARDEDNOTGRANTED: function() {
+          toast('Iklan tidak selesai ditonton — tidak ada hadiah.');
+          if (btn) btn.disabled = false;
+          if (status) status.textContent = '';
+        },
+      });
+    }
+    // startRewardedAd memakai placement berhadiah default milik properti
+    // ini (diatur di dashboard AdinPlay) — tanpa argumen.
+    window.aiptag.adplayer.startRewardedAd();
+  });
+}
+
+// ---------- BANNER IKLAN ADSENSE BERHADIAH (v5.3.0) ----------
+// Slot banner AdSense: <ins class="adsbygoogle" data-ad-client="ca-pub-..."
+// data-ad-slot="..."> — slot ID dari /api/me (env ADSENSE_BANNER_SLOT),
+// client ID dibaca dari tag <script> adsbygoogle yang sudah ada di
+// <head> (satu sumber kebenaran — jangan hardcode di sini).
+// Hadiah HANYA untuk MELIHAT banner: klaim aktif bila banner TERISI iklan
+// (data-ad-status="filled") DAN sudah terlihat 10 detik. Banner kosong
+// (situs belum disetujui Google) = tidak ada token, tidak ada hadiah.
+// Klik iklan TIDAK PERNAH dilacak atau diberi hadiah.
+function adsenseClientId() {
+  const s = document.querySelector('script[src*="adsbygoogle.js?client="]');
+  if (!s) return '';
+  try { return new URL(s.src).searchParams.get('client') || ''; } catch { return ''; }
+}
+
+async function viewBannerAd(banner) {
+  const status = $('#banner-status');
+  const btn = $('#btn-claim-banner');
+  const slot = document.querySelector('#ad-banner-slot ins.adsbygoogle');
+  if (!slot) return;
+  if (status) status.textContent = 'Memuat banner iklan…';
+  // Minta AdSense mengisi slot (pustaka sudah dimuat dari <head>, v5.2.0).
+  try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { /* pustaka gagal dimuat — poll tetap jalan, lalu tampil pesan belum ada iklan */ }
+  // Poll status pengisian: 'filled' = ada iklan, 'unfilled' = kosong.
+  const t0 = Date.now();
+  let filled = false;
+  while (Date.now() - t0 < 20000) {
+    const st = slot.getAttribute('data-ad-status');
+    if (st === 'filled') { filled = true; break; }
+    if (st === 'unfilled') break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  if (!filled) {
+    if (status) status.textContent = 'Banner belum menampilkan iklan — situs masih menunggu persetujuan Google AdSense. Coba lagi nanti.';
+    return;
+  }
+  // Banner terisi: minta token, lalu hitung mundur 10 detik terlihat.
+  let start;
+  try { start = await post('/api/ads/banner/start'); }
+  catch (e) { toast(e.message); if (status) status.textContent = ''; return; }
+  const viewMs = start.viewMs || banner.viewMs || 10000;
+  let left = Math.ceil(viewMs / 1000);
+  if (status) status.textContent = `Banner terlihat — hadiah bisa diklaim dalam ${left} detik…`;
+  const timer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) {
+      clearInterval(timer);
+      if (status) status.textContent = `Banner sudah terlihat 10 detik — klaim +${banner.rewardGold} emas!`;
+      if (btn) btn.disabled = false;
+    } else if (status) status.textContent = `Banner terlihat — hadiah bisa diklaim dalam ${left} detik…`;
+  }, 1000);
+  if (btn) btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      const r = await post('/api/ads/banner/reward', { token: start.token });
+      toast(`Hadiah banner diterima: +${r.reward.gold} emas!`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); if (status) status.textContent = ''; btn.disabled = false; }
+  };
+}
+
+// ---------- BANNER IKLAN MONETAG IN-PAGE PUSH BERHADIAH (v6.0.7; iframe anti-bocor 29 Nov 2026) ----------
+// Zona In-Page Push (ID 12375708) — tag-nya dimuat HANYA di dalam iframe
+// #ad-monetag-frame (/ads-frame.html) saat halaman #/ads dibuka
+// (maybeLoadMonetag, dipanggil ROUTES.ads); iframe mati saat pemain
+// pindah halaman (unloadMonetagInPage) sehingga tag tidak pernah bisa
+// bocor ke route lain. Kode ini MENDETEKSI elemen iklan In-Page Push
+// yang tampil DI DALAM dokumen iframe, lalu menjalankan alur hadiah
+// yang SAMA dengan AdSense (token → terlihat 10 detik → klaim +15 emas,
+// tanpa batas harian).
+// Kenapa deteksi, bukan slot: In-Page Push dirender tag Monetag sebagai
+// kartu notifikasi mengambang (position:fixed, pojok viewport) — di dalam
+// iframe, "viewport"-nya adalah kotak iframe itu sendiri, jadi iklan
+// tampil di dalam #ad-banner-slot. Hadiah TIDAK PERNAH diberikan bila
+// tidak ada iklan yang benar-benar tampil: timer 10 detik hanya jalan
+// selama elemen iklan terlihat, dan berhenti + mengulang bila iklan
+// ditutup sebelum hitungan selesai.
+// Deteksi berlapis: (a) penanda eksplisit Monetag (atribut/kelas/id atau
+// iframe dari host tag Monetag) — dipakai untuk pemindaian awal maupun
+// simpul baru; (b) cadangan struktural — kartu fixed anak langsung
+// <body> dokumen iframe berisi tautan eksternal + gambar/teks — HANYA
+// untuk simpul yang baru ditambahkan setelah pengamatan dimulai (di
+// dalam dokumen iframe tidak ada UI game yang bisa salah deteksi).
+// Sisa risiko (jujur): bila Monetag mengubah markup-nya, jalur (a) bisa
+// luput dan hanya jalur (b) yang menangkap; parent WAJIB memverifikasi
+// di browser sungguhan setelah live (lihat docs/ARSITEKTUR.md).
+const MONETAG_MARKER_SELECTOR = '[data-monetag], [class*="monetag" i], [id*="monetag" i], iframe[src*="monetag"], iframe[src*="nap5k.com"]';
+const MONETAG_BANNER_WATCH_MS = 30000; // maks menunggu iklan tampil
+
+function isGameOwnUi(el) {
+  return !!el.closest?.('#app, #toast, #page-bg, #page-bg-next, #drawer-nav, #bottom-nav, .modal, .toast');
+}
+
+function isElementVisible(el) {
+  if (!el || !el.isConnected) return false;
+  if (el.hidden) return false;
+  // Elemen iklan hidup di dokumen iframe — gaya dihitung lewat view
+  // dokumen pemiliknya (bukan window utama), supaya hasilnya benar di
+  // browser sungguhan maupun jsdom.
+  const vw = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+  const cs = vw.getComputedStyle ? vw.getComputedStyle(el) : null;
+  if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0')) return false;
+  return true;
+}
+
+function findMarkedMonetagAd(root) {
+  const scope = root || document;
+  let found = [];
+  try { found = scope.querySelectorAll?.(MONETAG_MARKER_SELECTOR) || []; } catch { found = []; }
+  for (const el of found) {
+    if (isGameOwnUi(el)) continue;
+    if (isElementVisible(el)) return el;
+  }
+  return null;
+}
+
+function findMarkedInNodes(nodes) {
+  for (const n of nodes) {
+    if (!n || n.nodeType !== 1) continue;
+    if (n.matches?.(MONETAG_MARKER_SELECTOR) && !isGameOwnUi(n) && isElementVisible(n)) return n;
+    let inner = null;
+    try { inner = n.querySelector?.(MONETAG_MARKER_SELECTOR); } catch { inner = null; }
+    if (inner && !isGameOwnUi(inner) && isElementVisible(inner)) return inner;
+  }
+  return null;
+}
+
+function looksLikeInPagePushCard(el, doc) {
+  if (!el || el.nodeType !== 1) return false;
+  const body = (doc && doc.body) || document.body;
+  if (el.parentElement !== body) return false;
+  if (isGameOwnUi(el)) return false;
+  const vw = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+  const cs = vw.getComputedStyle ? vw.getComputedStyle(el) : null;
+  if (!cs || cs.position !== 'fixed') return false;
+  if (!el.querySelector?.('a[href^="http"]')) return false;
+  if (!el.querySelector?.('img') && !(el.textContent || '').trim()) return false;
+  return true;
+}
+
+let monetagBannerWatch = null;
+function stopMonetagBannerWatch() {
+  if (!monetagBannerWatch) return;
+  try { monetagBannerWatch.observer?.disconnect(); } catch {}
+  clearInterval(monetagBannerWatch.timer);
+  clearTimeout(monetagBannerWatch.timeout);
+  monetagBannerWatch = null;
+}
+
+async function viewMonetagBannerAd(banner) {
+  stopMonetagBannerWatch();
+  const status = $('#banner-status');
+  const btn = $('#btn-claim-banner');
+  const retry = $('#btn-retry-banner');
+  if (retry) { retry.hidden = true; retry.onclick = () => viewMonetagBannerAd(banner); }
+  if (status) status.textContent = 'Menunggu iklan Monetag tampil…';
+  const watch = { observer: null, timer: null, timeout: null, token: null, counting: false, adEl: null };
+  monetagBannerWatch = watch;
+
+  const resetCountdown = () => {
+    clearInterval(watch.timer); watch.timer = null;
+    watch.counting = false; watch.token = null; watch.adEl = null;
+    if (status) status.textContent = 'Iklan ditutup — menunggu iklan Monetag tampil lagi…';
+  };
+
+  const startCountdown = async (adEl) => {
+    if (watch.counting) return;
+    watch.counting = true;
+    watch.adEl = adEl;
+    clearTimeout(watch.timeout);
+    let start;
+    try { start = await post('/api/ads/banner/start'); }
+    catch (e) { toast(e.message); watch.counting = false; watch.adEl = null; if (status) status.textContent = ''; return; }
+    watch.token = start.token;
+    const viewMs = start.viewMs || banner.viewMs || 10000;
+    let left = Math.ceil(viewMs / 1000);
+    if (status) status.textContent = `Iklan Monetag terlihat — hadiah bisa diklaim dalam ${left} detik…`;
+    if (btn) btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        const r = await post('/api/ads/banner/reward', { token: watch.token });
+        toast(`Hadiah banner diterima: +${r.reward.gold} emas!`);
+        await refreshMe(); route();
+      } catch (e) { toast(e.message); if (status) status.textContent = ''; btn.disabled = false; }
+    };
+    watch.timer = setInterval(() => {
+      // Iklan ditutup di tengah hitungan → batalkan token ini, ulang dari awal.
+      if (!watch.adEl || !watch.adEl.isConnected || !isElementVisible(watch.adEl)) {
+        resetCountdown();
+        return;
+      }
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(watch.timer); watch.timer = null;
+        if (status) status.textContent = `Iklan sudah terlihat 10 detik — klaim +${banner.rewardGold} emas!`;
+        if (btn) btn.disabled = false;
+      } else if (status) status.textContent = `Iklan Monetag terlihat — hadiah bisa diklaim dalam ${left} detik…`;
+    }, 1000);
+  };
+
+  // Pengamat + pemindaian berjalan DI DALAM dokumen iframe (bukan dokumen
+  // utama): tag Monetag hidup di sana, jadi iklannya pun tampil di sana.
+  // Bingkai dimuat asinkron — tunggu dokumennya siap sebelum memasang
+  // pengamat (tanpa ini, iklan yang tampil cepat bisa terlewat).
+  const frame = document.getElementById('ad-monetag-frame');
+  if (!frame) {
+    if (status) status.textContent = 'Bingkai iklan tidak tersedia — coba lagi nanti.';
+    if (retry) retry.hidden = false;
+    return;
+  }
+  const frameDoc = await new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return; done = true;
+      try { resolve(frame.contentDocument || null); } catch { resolve(null); }
+    };
+    try {
+      const d = frame.contentDocument;
+      if (d && d.readyState === 'complete') { finish(); return; }
+    } catch { /* abaikan — tunggu event load */ }
+    frame.addEventListener('load', finish, { once: true });
+    setTimeout(finish, 5000);
+  });
+  if (!frameDoc || !frameDoc.body) {
+    if (status) status.textContent = 'Bingkai iklan tidak bisa dimuat — coba lagi nanti.';
+    if (retry) retry.hidden = false;
+    return;
+  }
+
+  // Observer SELALU dipasang dulu (sebelum scan awal): bila iklan yang
+  // sudah tampil ditutup, iklan pengganti tetap terdeteksi. Sebelum
+  // perbaikan ini, scan awal yang menemukan iklan langsung return tanpa
+  // observer — begitu iklan pertama ditutup, tidak ada yang mengawasi
+  // lagi (bug ketahuan di ads-dom (10), kartu struktural).
+  watch.observer = new MutationObserver((mutations) => {
+    if (watch.counting) {
+      // Iklan yang sedang dihitung hilang sebelum tick 1 detik berikutnya
+      // sempat mereset — reset SEKARANG supaya iklan baru yang muncul
+      // bersamaan tidak terlewat (tanpa ini observer diam sampai ada
+      // mutasi berikutnya, padahal iklan sudah tampil).
+      if (!watch.adEl || !watch.adEl.isConnected || !isElementVisible(watch.adEl)) resetCountdown();
+      else return;
+    }
+    for (const m of mutations) {
+      const ad = findMarkedInNodes(m.addedNodes)
+        || [...m.addedNodes].find((n) => n.nodeType === 1 && looksLikeInPagePushCard(n, frameDoc) && isElementVisible(n));
+      if (ad) { startCountdown(ad); return; }
+    }
+  });
+  watch.observer.observe(frameDoc.body, { childList: true, subtree: true });
+  watch.timeout = setTimeout(() => {
+    if (watch.counting) return;
+    try { watch.observer?.disconnect(); } catch {}
+    if (status) status.textContent = 'Belum ada iklan Monetag yang tampil — coba lagi nanti.';
+    if (retry) retry.hidden = false;
+  }, MONETAG_BANNER_WATCH_MS);
+
+  // Iklan mungkin SUDAH tampil sebelum pengamat dipasang (tag dimuat
+  // saat #/ads dibuka — iklan bisa tampil lebih cepat dari pengamat) —
+  // cek penanda dulu, lalu cadangan struktural (kartu tanpa penanda).
+  const alreadyThere = findMarkedMonetagAd(frameDoc)
+    || [...frameDoc.body.children].find((n) => looksLikeInPagePushCard(n, frameDoc) && isElementVisible(n));
+  if (alreadyThere) { startCountdown(alreadyThere); return; }
+}
 
 // ---------- KLAIM HADIAH IKLAN PREMIUM TANPA MENONTON (v6.0.21) ----------
 // Pemain bebas iklan (Premium sisa > 7 hari) mengklaim hadiah iklan
@@ -7021,7 +7425,8 @@ async function claimPremiumAd(kind) {
 // Hitung mundur jeda klaim premium: perbarui teks "bisa klaim lagi
 // dalam X mnt" tiap 30 detik selama di #/ads; begitu jeda berakhir,
 // muat ulang ME + render ulang halaman supaya tombol aktif lagi.
-// Timer dibersihkan route() saat pindah halaman.
+// Timer dibersihkan route() saat pindah halaman (seperti pengamat
+// banner Monetag).
 let premiumClaimTimer = null;
 function startPremiumClaimTimer() {
   try { clearInterval(premiumClaimTimer); } catch {}
@@ -7081,13 +7486,50 @@ ROUTES.ads = async () => {
     startPremiumClaimTimer();
     return;
   }
-  // Iklan DIHAPUS dari game (29 Nov 2026, perintah pemilik) — lihat
-  // catatan di atas. Cabang adsFree di atas (klaim hadiah Premium)
-  // tetap jalan; pemain lain hanya melihat pemberitahuan ini.
-  $('#page').innerHTML = page('🎬 IKLAN', 'Iklan sudah dihapus dari Parlementer.', `
-  <div class="panel"><h3>🚫 IKLAN DIHAPUS</h3>
-  <p>Iklan sudah dihapus dari game atas perintah pemilik — tidak ada lagi iklan video maupun banner di halaman mana pun.</p>
-  <p class="muted small">Pemain Premium (sisa &gt; 7 hari) tetap bisa klaim hadiah Premium tanpa menonton — perpanjang Premium di <a href="#/shop">Toko</a>.</p></div>`);
+  const ads = ME.ads || { enabled: false, propertyId: '', rewardGold: 30 };
+  const banner = ads.banner || { enabled: false, slot: '', provider: 'monetag', monetagZone: '', rewardGold: 15, viewMs: 10000 };
+  const clientId = adsenseClientId();
+  const videoPanel = ads.enabled
+    ? `<h3>🎬 TONTON IKLAN, DAPAT EMAS</h3>
+  <p class="muted small">Iklan diputar oleh AdinPlay. Hadiah masuk begitu iklan selesai ditonton. Menutup iklan sebelum selesai = tidak ada hadiah.</p>
+  <div id="ad-player-slot"><p class="muted small">Pemutar iklan siap. Tekan tombol di bawah untuk memutar iklan.</p></div>
+  <div class="row"><button class="btn-gold" id="btn-watch-ad" type="button">▶ TONTON IKLAN (+${ads.rewardGold} EMAS)</button></div>
+  <p class="muted small" id="ad-status"></p>`
+    : `<h3>🎬 TONTON IKLAN, DAPAT EMAS</h3>
+  <p class="muted small">Segera hadir — menunggu aktivasi dari admin. Begitu aktif, tiap iklan yang kamu tonton sampai selesai memberi +${ads.rewardGold} emas, tanpa batas harian.</p>`;
+  // Banner (v5.3.0 AdSense; v6.0.7 Monetag): panel selalu tampil — bila
+  // tidak ada provider yang aktif, tampilkan placeholder yang jujur
+  // (bukan slot kosong yang membingungkan). AdSense didahulukan bila
+  // slot-nya terisi; kalau tidak, Monetag In-Page Push.
+  const bannerPanel = !banner.enabled
+    ? `<h3>📺 LIHAT BANNER IKLAN</h3>
+  <p class="muted small">Lihat banner iklan, dapat +${banner.rewardGold} emas per tampilan — tanpa batas harian.</p>
+  <div class="ad-banner-slot"><p class="muted small">Banner iklan belum tersedia — belum ada slot AdSense maupun zona Monetag yang dikonfigurasi.</p></div>`
+    : banner.provider === 'adsense'
+    ? `<h3>📺 LIHAT BANNER IKLAN</h3>
+  <p class="muted small">Lihat banner iklan, dapat +${banner.rewardGold} emas per tampilan — tanpa batas harian. Hadiah hanya untuk MELIHAT banner (bukan untuk klik iklan). Banner harus terlihat minimal 10 detik sebelum hadiah bisa diklaim.</p>
+  <div class="ad-banner-slot" id="ad-banner-slot"><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(clientId)}" data-ad-slot="${esc(banner.slot)}" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
+  <div class="row"><button class="btn-gold" id="btn-claim-banner" type="button" disabled>KLAIM +${banner.rewardGold} EMAS</button></div>
+  <p class="muted small" id="banner-status"></p>`
+    : `<h3>📺 LIHAT BANNER IKLAN</h3>
+  <p class="muted small">Lihat banner iklan Monetag, dapat +${banner.rewardGold} emas per tampilan — tanpa batas harian. Hadiah hanya untuk MELIHAT iklan (bukan untuk klik iklan). Iklan tampil sebagai kartu notifikasi di halaman ini dan harus terlihat minimal 10 detik sebelum hadiah bisa diklaim.</p>
+  <div class="ad-banner-slot" id="ad-banner-slot"><p class="muted small">Menunggu iklan Monetag tampil… Bila tidak muncul, tekan COBA LAGI di bawah.</p></div>
+  <div class="row"><button class="btn-gold" id="btn-claim-banner" type="button" disabled>KLAIM +${banner.rewardGold} EMAS</button><button class="btn-text" id="btn-retry-banner" type="button" hidden>🔄 COBA LAGI</button></div>
+  <p class="muted small" id="banner-status"></p>`;
+  $('#page').innerHTML = page('🎬 NONTON IKLAN', `Tonton video dapat +${ads.rewardGold} emas · Lihat banner dapat +${banner.rewardGold} emas.`, `
+  <div class="panel">${videoPanel}</div>
+  <div class="panel">${bannerPanel}</div>`);
+  if (ads.enabled) $('#btn-watch-ad').onclick = () => watchRewardedAd(ads);
+  if (banner.enabled && banner.provider === 'adsense' && clientId) viewBannerAd(banner);
+  else if (banner.enabled && banner.provider === 'adsense' && !clientId) {
+    const st = $('#banner-status');
+    if (st) st.textContent = 'Pustaka AdSense tidak ditemukan di halaman — banner tidak bisa dimuat.';
+  } else if (banner.enabled && banner.provider === 'monetag') {
+    // Tag In-Page Push HANYA dimuat di #/ads (29 Nov 2026): suntik di
+    // sini, lalu pengamat mendeteksi iklan begitu tampil.
+    maybeLoadMonetag();
+    viewMonetagBannerAd(banner);
+  }
 };
 
 // ---------- BAGIKAN LINK (v4.6.0) ----------

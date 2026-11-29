@@ -2,8 +2,8 @@
 // di top bar + halaman #/share + pusat notifikasi di atas + chip SISTEM +
 // deteksi HEIC di klien.
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) #btn-share ada di .hud-actions TEPAT setelah #btn-notif (urutan:
-//       chat, lonceng, share, gear — tombol iklan sudah dihapus 29 Nov 2026),
+//   (1) #btn-share ada di .hud-actions TEPAT setelah #btn-ads (urutan:
+//       chat, lonceng, iklan, share, gear), data-goto="#/share",
 //       aria-label "Bagikan Link", berisi glyph 🔗;
 //   (2) Dashboard punya panel #dash-share ("BAGIKAN LINK");
 //   (3) Klik #btn-share → #/share menampilkan link pribadi (/s/<kode
@@ -114,7 +114,7 @@ async function main() {
     const hud = doc.querySelector('header.hud');
     check('Header HUD ada', !!hud);
 
-    // --- (1) Tombol Bagikan Link di top bar (tepat setelah tombol notifikasi).
+    // --- (1) Tombol Bagikan Link di top bar, di samping tombol iklan.
     const btnShare = hud?.querySelector('#btn-share');
     check('Top bar: tombol #btn-share ada', !!btnShare);
     check('Top bar: #btn-share di dalam .hud-actions',
@@ -127,8 +127,8 @@ async function main() {
     check('Top bar: #btn-share memakai gaya .hud-icon (sejajar tombol lain)',
       btnShare?.classList.contains('hud-icon') === true);
     const actionsOrder = [...(hud?.querySelectorAll('.hud-actions .hud-icon') || [])].map((el) => el.id);
-    check('Top bar: urutan aksi chat, lonceng, share, gear (tanpa iklan)',
-      actionsOrder.join(',') === 'btn-chat,btn-notif,btn-share,btn-settings', `aksi=${actionsOrder.join(',')}`);
+    check('Top bar: urutan aksi chat, lonceng, iklan, share, gear',
+      actionsOrder.join(',') === 'btn-chat,btn-notif,btn-ads,btn-share,btn-settings', `aksi=${actionsOrder.join(',')}`);
 
     // --- (2) Panel Bagikan Link di dashboard.
     check('Dashboard: panel #dash-share ada',

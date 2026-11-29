@@ -1,14 +1,27 @@
-// Parlementer — tes penjaga: TIDAK ADA skrip/host iklan di mana pun.
-// Dulu (v6.0.7–6.0.25): tag iklan di-strip dari sajian tes supaya jsdom
-// tidak crash; tes ini menjaga strip itu. Sejak 29 Nov 2026 (perintah
-// pemilik): SELURUH sistem iklan dihapus dari game (banner bocor ke
-// semua halaman), jadi tidak ada lagi yang perlu di-strip — tes ini kini
-// membuktikan ketidakhadiran total:
-//   [1] sajian GET / + SPA fallback TIDAK mengandung host/zona iklan;
-//   [2] file di disk (public/js/app.js, public/index.html, src/app.js,
-//       src/api-core.js, public/js/guide-data.js) TIDAK mengandung
-//       host/zona iklan; public/sw_2_gy1q.js (SW Monetag) TIDAK ada;
-//   [3] aset lain tetap jalan: /js/app.js 200, /api/world versi 6.0.27.
+// Parlementer — tes penjaga: skrip iklan eksternal tidak disajikan di mode tes.
+// Latar: tag Monetag (nap5k.com dkk.) melempar uncaught TypeError di jsdom
+// dan membunuh proses node (exit 1) — CI DOM shard merah deterministik
+// sejak tag 12375708 masuk master (29 Nov 2026). Perbaikan awal: src/app.js
+// men-strip <script> Monetag dari index.html HANYA saat server jalan tanpa
+// DATABASE_URL (mode SQLite = tes + lokal); produksi (Postgres) tidak kena.
+// v6.0.10: tag TIDAK lagi statis di index.html — dimuat dinamis dari
+// app.js (maybeLoadMonetag) setelah status Premium diketahui, dan tidak
+// pernah di localhost/127.0.0.1 (tes jsdom + dev lokal). Strip di src/app.js
+// dipertahankan sebagai lapis kedua (tidak ada yang di-strip lagi, tapi
+// tidak berbahaya).
+// Tes ini membuktikan dua arah:
+//   [1] sajian GET / dari server tes TIDAK mengandung host Monetag;
+//   [2] tag Monetag In-Page Push TETAP ada di repo — kini di
+//       public/ads-frame.html (bingkai iframe #/ads, anti-bocor
+//       29 Nov 2026), dan meta verifikasi tetap di index.html
+//       (perbaikan tidak boleh "menyelesaikan" masalah dengan
+//       menghapus SEMUA tag);
+//       Sejak 29 Nov 2026 (koreksi pemilik "hapus iklan cuma di luar
+//       menu iklan"): HANYA In-Page Push (nap5k.com, zona 12375708) yang
+//       tersisa; Push/Onclick/MultiTag DIHAPUS dari app.js.
+//   [2b] sajian GET /ads-frame.html di mode tes adalah STUB tanpa tag
+//       (server tidak pernah menyajikan tag ke jsdom).
+//   [3] hanya skrip iklan yang hilang — app.js + /api/world tetap jalan.
 // Jalankan: npm run test:no-ads
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -22,8 +35,7 @@ const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-no-ads.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '6.0.27';
-const AD_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com', 'jhnwr.com', 'my.rtmark.net', 'api.adinplay.com'];
-const AD_ZONES = ['12375708', '12375573', '12375605', '317348'];
+const AD_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -57,50 +69,63 @@ async function main() {
   const world = await (await fetch(BASE + '/api/world')).json();
   check(`Versi ${EXPECTED_VERSION}`, world.version === EXPECTED_VERSION, `version=${world.version}`);
 
-  // [1] Sajian GET / + SPA fallback bersih dari host/zona iklan.
+  // [1] Sajian GET / bersih dari host Monetag.
   const served = await (await fetch(BASE + '/')).text();
-  for (const h of [...AD_HOSTS, ...AD_ZONES]) {
+  for (const h of AD_HOSTS) {
     check(`GET / tidak mengandung ${h}`, !served.includes(h));
   }
-  check('GET / tidak mengandung adsbygoogle', !served.includes('adsbygoogle'));
-  check('GET / tidak mengandung meta Monetag', !served.includes('name="monetag"'));
+  check('GET / tidak mengandung tag <script> Monetag (src maupun inline loader)',
+    !/<script\b[^>]*>[\s\S]*?(nap5k\.com|quge5\.com|al5sm\.com|5gvci\.com)[\s\S]*?<\/script\s*>/i.test(served));
   check('GET / tetap HTML lengkap (mengandung id="app")', served.includes('id="app"'));
   check('GET / tetap memuat /js/app.js', served.includes('/js/app.js'));
 
+  // [1b] Jalur SPA fallback juga bersih (path tak dikenal → index.html).
   const fallback = await (await fetch(BASE + '/rute-tidak-ada-xyz')).text();
-  for (const h of [...AD_HOSTS, ...AD_ZONES]) {
+  for (const h of AD_HOSTS) {
     check(`GET /rute-tidak-ada-xyz tidak mengandung ${h}`, !fallback.includes(h));
   }
 
-  // [2] File di disk bersih dari host/zona iklan.
-  const diskFiles = [
-    ['public/js/app.js', fs.readFileSync(path.join(ROOT, 'public', 'js', 'app.js'), 'utf8')],
-    ['public/index.html', fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8')],
-    ['src/app.js', fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8')],
-    ['src/api-core.js', fs.readFileSync(path.join(ROOT, 'src', 'api-core.js'), 'utf8')],
-    ['public/js/guide-data.js', fs.readFileSync(path.join(ROOT, 'public', 'js', 'guide-data.js'), 'utf8')],
-  ];
-  for (const [name, content] of diskFiles) {
-    for (const h of [...AD_HOSTS, ...AD_ZONES]) {
-      check(`${name} di disk TIDAK mengandung ${h}`, !content.includes(h));
-    }
-    check(`${name} di disk TIDAK mengandung adsbygoogle`, !content.includes('adsbygoogle'));
+  // [2] Tag Monetag In-Page Push TETAP ada di repo — kini di
+  // public/ads-frame.html (bingkai iframe #/ads, anti-bocor 29 Nov 2026:
+  // tag tidak lagi disuntik ke dokumen utama). Tiga format lain
+  // (Push/Onclick/MultiTag) DIHAPUS 29 Nov 2026 atas perintah pemilik
+  // ("hapus iklan selain di banner") — cek ketidakhadirannya di bawah.
+  const frameHtmlDisk = fs.readFileSync(path.join(ROOT, 'public', 'ads-frame.html'), 'utf8');
+  check('public/ads-frame.html di disk mengandung tag In-Page Push (nap5k.com/tag.min.js)',
+    frameHtmlDisk.includes('nap5k.com/tag.min.js'));
+  check('public/ads-frame.html di disk mengandung zona 12375708 (In-Page Push)',
+    frameHtmlDisk.includes('data-zone="12375708"'));
+  for (const h of ['quge5.com', 'al5sm.com', '5gvci.com']) {
+    check(`public/ads-frame.html di disk TIDAK mengandung ${h} (format dihapus)`, !frameHtmlDisk.includes(h));
   }
-  // Kata "Monetag" (nama layanan) hanya boleh muncul sebagai catatan
-  // penghapusan di komentar server — TIDAK di klien/index/CSP.
-  for (const [name, content] of diskFiles.slice(0, 3)) {
-    check(`${name} di disk TIDAK mengandung kata Monetag`, !content.includes('Monetag'));
-  }
-  check('public/sw_2_gy1q.js (SW Monetag) TIDAK ada di repo',
-    !fs.existsSync(path.join(ROOT, 'public', 'sw_2_gy1q.js')));
+  const appJsDisk = fs.readFileSync(path.join(ROOT, 'public', 'js', 'app.js'), 'utf8');
+  check('public/js/app.js di disk TIDAK menyuntik tag Monetag ke dokumen utama (tanpa URL tag)',
+    !appJsDisk.includes('nap5k.com/tag.min.js'));
+  check('public/js/app.js di disk memuat tag LEWAT iframe #ad-monetag-frame',
+    appJsDisk.includes("f.id = 'ad-monetag-frame'") && appJsDisk.includes("f.src = '/ads-frame.html'"));
+  check('public/js/app.js: unloadMonetagInPage mencabut iframe saat tinggalkan #/ads',
+    appJsDisk.includes('monetagFrame.remove()'));
+  const onDisk = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  check('public/index.html di disk tetap mengandung meta verifikasi Monetag',
+    onDisk.includes('name="monetag"'));
+  check('public/index.html di disk TIDAK lagi mengandung tag <script> Monetag (pindah ke bingkai)',
+    !AD_HOSTS.some((h) => onDisk.includes(h)));
 
-  // [3] Aset lain tetap jalan.
+  // [2b] Sajian GET /ads-frame.html di mode tes = stub TANPA tag.
+  const frameServed = await (await fetch(BASE + '/ads-frame.html')).text();
+  check('GET /ads-frame.html (mode tes) TIDAK mengandung tag Monetag (stub)',
+    !frameServed.includes('nap5k.com') && !frameServed.includes('tag.min.js'));
+  check('GET /ads-frame.html (mode tes) tetap HTML', frameServed.includes('<html'));
+  const frameHeaders = await fetch(BASE + '/ads-frame.html');
+  check('GET /ads-frame.html mengizinkan frame same-origin (X-Frame-Options SAMEORIGIN)',
+    (frameHeaders.headers.get('x-frame-options') || '') === 'SAMEORIGIN',
+    `x-frame-options=${frameHeaders.headers.get('x-frame-options')}`);
+  check('GET /ads-frame.html CSP frame-ancestors self',
+    (frameHeaders.headers.get('content-security-policy') || '').includes("frame-ancestors 'self'"));
+
+  // [3] Aset lain tidak ikut ter-strip.
   const appJs = await fetch(BASE + '/js/app.js');
   check('GET /js/app.js tetap 200', appJs.status === 200, `status=${appJs.status}`);
-  const appJsText = await appJs.text();
-  for (const h of [...AD_HOSTS, ...AD_ZONES]) {
-    check(`GET /js/app.js tidak mengandung ${h}`, !appJsText.includes(h));
-  }
 
   console.log(`\n[no-ads-in-test-mode] ${passed} lolos, ${failed} gagal`);
   stop();

@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Bingkai iklan #/ads (anti-bocor, 29 Nov 2026) — HANYA halaman ini yang
+     memuat tag Monetag In-Page Push (zona 12375708). Halaman ini dimuat di
+     dalam <iframe> same-origin #ad-monetag-frame yang hidup HANYA di dalam
+     #ad-banner-slot di #/ads; saat pemain pindah route, iframe ikut mati
+     sehingga SELURUH konteks JS tag (global, timer, observer) mati
+     bersamanya — iklan tidak pernah bisa bocor ke halaman lain (game ini
+     SPA: tidak ada reload halaman, jadi tag yang disuntik ke dokumen utama
+     tidak bisa di-unload dari memori — itulah kebocoran lama).
+     Parameter tag dipulihkan dari maybeLoadMonetag lama (v6.0.10):
+     src tag + data-zone 12375708 + data-cfasync=false.
+     Header untuk halaman ini di-override di src/app.js (X-Frame-Options
+     SAMEORIGIN + CSP frame-ancestors 'self'); di mode tes server menyajikan
+     stub TANPA tag supaya jsdom tidak mengeksekusi tag (crash). -->
+<html lang="id"><head><meta charset="utf-8"><title>Iklan</title>
+<style>html,body{margin:0;padding:0;background:transparent}</style>
+</head><body>
+<script async src="https://nap5k.com/tag.min.js" data-zone="12375708" data-cfasync="false"></script>
+</body></html>

@@ -3,8 +3,7 @@
 //   (1) API: POST /api/shop/premium-gold — validasi (0/-5 hari, emas
 //       kurang), cap total 365 hari, pembelian 30 hari (-3000 emas,
 //       premium_until +30 hari), perpanjangan 10 hari; /api/me adsFree +
-//       premiumDaysLeft; /api/ads/* kini 410 untuk semua (iklan dihapus
-//       29 Nov 2026 — dulu 403 untuk adsFree);
+//       premiumDaysLeft; adsFree → /api/ads/* 403;
 //   (2) API ADMIN: GET /api/admin/overview — premiumSoldToday /
 //       premiumDaysSoldToday / premiumGoldToday (delta pembelian emas +
 //       grant manual PEMBELIAN; grant HADIAH tidak dihitung);
@@ -128,9 +127,9 @@ async function main() {
     check('Emas A: 5050 → 2050 setelah beli 30 hari', meA.citizen.gold === 2050, `emas=${meA.citizen.gold}`);
     check('/api/me A: adsFree true, premiumDaysLeft ~29', meA.adsFree === true && meA.premiumDaysLeft >= 29 && meA.premiumDaysLeft <= 30, `adsFree=${meA.adsFree} days=${meA.premiumDaysLeft}`);
     r = await api(jarA, '/api/ads/start', {});
-    check('Iklan dihapus: /api/ads/start ditolak 410 (dulu 403 untuk adsFree)', r.status === 410, `status=${r.status}`);
+    check('adsFree: /api/ads/start ditolak 403', r.status === 403, `status=${r.status}`);
     r = await api(jarA, '/api/ads/banner/start', {});
-    check('Iklan dihapus: /api/ads/banner/start ditolak 410 (dulu 403 untuk adsFree)', r.status === 410, `status=${r.status}`);
+    check('adsFree: /api/ads/banner/start ditolak 403', r.status === 403, `status=${r.status}`);
     r = await api(jarA, '/api/shop/premium-gold', { days: 10 });
     check('Perpanjang 10 hari sukses: -1000 emas', r.status === 200 && r.data.ok && r.data.goldPaid === 1000, `status=${r.status}`);
     meA = (await api(jarA, '/api/me')).data;
