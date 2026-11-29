@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.28';
+export const VERSION = '6.0.30';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -948,8 +948,22 @@ export function energyCapFor(level, isPremium, hasHealth) {
 }
 // Regen energi: +2 tiap 1 menit, dihitung malas (lazy) dari waktu berlalu
 // saat data warga dibaca — pemain offline pun pulih saat kembali.
+// Rumah Sakit Lapangan (v6.0.30, perintah pemilik 29 Nov 2026) menaikkan
+// laju regen +10% → 2,2/menit. Pecahan 0,2/menit TIDAK dibulatkan per-baca:
+// util.js menyimpannya dalam citizens.energy_frac_milli (mili-energi,
+// bilangan bulat 0–999) sampai genap 1 energi — 5× baca 1 menit dengan RS
+// memberi total +11, bukan +10. Tanpa RS: tetap 2,0/menit. Premium TIDAK
+// memengaruhi laju regen (hanya batas +20 + perk lain).
 export const ENERGY_REGEN_PER_MIN = 2;
 export const ENERGY_REGEN_MS = 60 * 1000;
+// Laju regen dalam mili-energi per menit (bilangan bulat — tanpa float):
+// 2000 = 2,0/mnt (tanpa RS), 2200 = 2,2/mnt (RS aktif, +10%).
+export const ENERGY_REGEN_MILLI_PER_MIN = 2000;
+export const ENERGY_REGEN_HEALTH_MILLI_PER_MIN = 2200;
+export function energyRegenPerMin(hasHealth) { return hasHealth ? 2.2 : 2; }
+export function energyRegenMilliPerMin(hasHealth) {
+  return hasHealth ? ENERGY_REGEN_HEALTH_MILLI_PER_MIN : ENERGY_REGEN_MILLI_PER_MIN;
+}
 
 // --- Rantai produksi tahap 1 (Tahap 4) ---
 // Pabrik tidak lagi mencetak Bahan Bangunan gratis: tiap 1 unit Bahan
@@ -1089,8 +1103,12 @@ export const RETENTION = { chatDays: 90, notifReadDays: 30, txDays: 180 };
 // --- Bonus bangunan konvoi (Tahap 3 — BUG-7: janji kini DITERAPKAN) ---
 // Sebelum Tahap 3, CONVOY_BUILDINGS hanya teks di toko/konvoi tanpa efek
 // mekanik. Sekarang tiap bangunan aktif memberi bonus nyata (lihat tick.js,
-// api-core.js latih/makan, api-civic.js serang):
-export const ENERGY_DAILY = 100;        // pemulihan energi harian dasar (level 1, tanpa bonus)
+// api-core.js latih/makan, api-civic.js serang; regen RS di util.js):
+// (v6.0.30) ENERGY_DAILY DIHAPUS — konstanta itu didefinisikan tapi tidak
+// pernah dipakai: tick harian memulihkan energi sampai PENUH ke batas,
+// bukan +100, jadi "+10% pemulihan harian" tidak punya arti mekanik.
+// Yang benar-benar diberikan RS Lapangan: batas energi +10 DAN regen
+// per-menit +10% (2,2/mnt, lihat energyRegenPerMin di atas).
 // Sekolah Keliling: latihan 10% lebih murah (minimal 1 emas).
 export function trainCostDiscounted(cost) { return Math.max(1, Math.floor(cost * 0.9)); }
 // Gudang Industri: produksi perusahaan +10% (dibulatkan).
@@ -1104,7 +1122,7 @@ export function warDamageWithBonus(damage) { return Math.round(damage * 1.1); }
 // pemain (RS Lapangan: 20 Gandum + 30 Besi) dan seimbang dengan upah
 // ADMIN (1 shift ≈ 38–44 bahan): 1–2 shift cukup untuk 1 bangunan.
 export const CONVOY_BUILDINGS = [
-  { type: 'health', name: 'Rumah Sakit Lapangan', desc: '+10% pemulihan energi harian', cost: [{ name: 'Gandum Mentah', qty: 20 }, { name: 'Besi Mentah', qty: 30 }] },
+  { type: 'health', name: 'Rumah Sakit Lapangan', desc: '+10% regen energi/menit (2,2/mnt) + batas energi +10', cost: [{ name: 'Gandum Mentah', qty: 20 }, { name: 'Besi Mentah', qty: 30 }] },
   { type: 'education', name: 'Sekolah Keliling', desc: 'Latihan 10% lebih murah', cost: [{ name: 'Kayu', qty: 20 }, { name: 'Kapas Mentah', qty: 20 }] },
   { type: 'industry', name: 'Gudang Industri', desc: '+10% produksi perusahaan', cost: [{ name: 'Besi Mentah', qty: 30 }, { name: 'Batu Bara', qty: 20 }] },
   { type: 'military', name: 'Pos Militer', desc: '+10% kerusakan perang', cost: [{ name: 'Besi Mentah', qty: 30 }, { name: 'Minyak Mentah', qty: 10 }] },

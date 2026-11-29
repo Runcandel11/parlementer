@@ -267,7 +267,7 @@ async function main() {
       if (path.startsWith('/api/chat/')) return { room: 'war_1', title: 'PERTEMPURAN', messages: [] };
       if (path === '/api/convoy') return {
         used: 1, slots: 2,
-        buildings: [{ type: 'health', name: 'Rumah Sakit Lapangan', desc: '+10% pemulihan energi harian' }],
+        buildings: [{ type: 'health', name: 'Rumah Sakit Lapangan', desc: '+10% regen energi/menit (2,2/mnt) + batas energi +10' }],
         convoys: [{ id: 7, building: 'health', expires_at: Date.now() + 86400000 }],
       };
       if (opts?.method === 'POST') { apiCalls.push(path); return { ok: true }; }

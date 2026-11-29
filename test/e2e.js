@@ -5049,7 +5049,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.28', r.data.version === '6.0.28', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.28', r.data.version === '6.0.30', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5529,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.28', r.version === '6.0.28', `version=${r.version}`);
+  check('Versi dunia 6.0.28', r.version === '6.0.30', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6408,6 +6408,86 @@ async function main() {
   check('Admin cabut peran moderator', r.status === 200 && r.data.granted === false, `status=${r.status} granted=${r.data.granted}`);
   r = await M63.get('/api/me');
   check('/api/me: is_moderator false setelah dicabut', r.data.user.is_moderator === false, `is_moderator=${r.data.user.is_moderator}`);
+
+  // [64] RS Lapangan menaikkan regen +10% (v6.0.30): 2,2/menit dengan RS
+  // aktif, 2,0 tanpa RS; pecahan 0,2/menit terakumulasi (5× baca 1 menit
+  // = +11, bukan +10); RS kedaluwarsa kembali 2,0; cap + tick harian
+  // tidak berubah; bangunan konvoi lain tidak memengaruhi regen.
+  console.log('\n[64] RS Lapangan: regen 2,2/menit');
+  // IP sendiri: batas daftar 20/IP/hari dari 127.0.0.1 sudah penuh
+  // (pola yang sama seperti [63]: 127.0.0.22–24).
+  const R64 = new Client(); R64.extraHeaders = { 'X-Forwarded-For': '127.0.0.25' };
+  r = await R64.post('/api/auth/register', { email: 'rs64@test.local', password: 'rahasia123', username: 'warga_rs64' });
+  check('Daftar pemain regen berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meR64 = (await R64.get('/api/me')).data;
+  const r64Id = meR64.citizen.id;
+  const db64 = new DatabaseSync(DB_PATH);
+  const setEnergy64 = (energy, updatedAt) => db64.prepare('UPDATE citizens SET energy = ?, energy_updated_at = ? WHERE id = ?').run(energy, updatedAt, r64Id);
+  const addConvoy64 = (building, expiresAt) => db64.prepare('INSERT INTO convoys (citizen_id, slot, building, region_id, expires_at, created_at) VALUES (?,?,?,?,?,?)').run(r64Id, 1, building, 1, expiresAt, Date.now());
+  const delConvoy64 = (building) => db64.prepare('DELETE FROM convoys WHERE citizen_id = ? AND building = ?').run(r64Id, building);
+  const frac64 = () => Number(db64.prepare('SELECT energy_frac_milli FROM citizens WHERE id = ?').get(r64Id)?.energy_frac_milli || 0);
+  const me64 = async () => (await R64.get('/api/me')).data.citizen;
+  // (a) Tanpa RS: 10 menit → +20, laju 2,0.
+  setEnergy64(50, Date.now() - 10 * 60000);
+  let c64 = await me64();
+  check('Tanpa RS: 50 + 10 mnt × 2,0 = 70', c64.energy === 70, `energi=${c64.energy}`);
+  check('/api/me tanpa RS: regenPerMin 2', c64.regenPerMin === 2, `regenPerMin=${c64.regenPerMin}`);
+  // (b) Dengan RS aktif: 10 menit → +22, laju 2,2.
+  addConvoy64('health', Date.now() + 7 * 86400000);
+  setEnergy64(50, Date.now() - 10 * 60000);
+  c64 = await me64();
+  check('Dengan RS: 50 + 10 mnt × 2,2 = 72', c64.energy === 72, `energi=${c64.energy}`);
+  check('/api/me dengan RS: regenPerMin 2,2', c64.regenPerMin === 2.2, `regenPerMin=${c64.regenPerMin}`);
+  // (c) Fraksi: 5× baca 1 menit dengan RS → total +11 (bukan +10).
+  setEnergy64(50, Date.now() - 60000);
+  db64.prepare('UPDATE citizens SET energy_frac_milli = 0 WHERE id = ?').run(r64Id);
+  const seq64 = [];
+  for (let i = 0; i < 5; i++) {
+    if (i > 0) setEnergy64(seq64[i - 1], Date.now() - 60000);
+    c64 = await me64();
+    seq64.push(c64.energy);
+  }
+  check('Fraksi RS: 5× baca 1 mnt = 52,54,56,58,61 (total +11)', seq64.join(',') === '52,54,56,58,61', `seq=${seq64.join(',')}`);
+  check('Fraksi RS: energy_frac_milli kembali 0 setelah genap', frac64() === 0, `frac=${frac64()}`);
+  // (d) RS kedaluwarsa → kembali 2,0.
+  db64.prepare("UPDATE convoys SET expires_at = ? WHERE citizen_id = ? AND building = 'health'").run(Date.now() - 1000, r64Id);
+  setEnergy64(50, Date.now() - 10 * 60000);
+  c64 = await me64();
+  check('RS kedaluwarsa: 50 + 10 mnt × 2,0 = 70', c64.energy === 70, `energi=${c64.energy}`);
+  check('/api/me RS kedaluwarsa: regenPerMin 2', c64.regenPerMin === 2, `regenPerMin=${c64.regenPerMin}`);
+  delConvoy64('health');
+  // (e) Cap tidak berubah: tanpa RS cap 100, dengan RS cap 110.
+  setEnergy64(99, Date.now() - 10 * 60000);
+  c64 = await me64();
+  check('Tanpa RS: regen berhenti di cap 100', c64.energy === 100, `energi=${c64.energy}`);
+  addConvoy64('health', Date.now() + 7 * 86400000);
+  setEnergy64(108, Date.now() - 10 * 60000);
+  c64 = await me64();
+  check('Dengan RS: regen berhenti di cap 110', c64.energy === 110, `energi=${c64.energy}`);
+  // (g) Regresi tick harian: tetap pulih sampai penuh (dengan RS: 110).
+  setEnergy64(50, Date.now());
+  await forceTick(R64);
+  c64 = await me64();
+  check('Tick harian dengan RS: energi penuh 110', c64.energy === 110, `energi=${c64.energy}`);
+  delConvoy64('health');
+  setEnergy64(50, Date.now());
+  await forceTick(R64);
+  c64 = await me64();
+  check('Tick harian tanpa RS: energi penuh 100', c64.energy === 100, `energi=${c64.energy}`);
+  // (h) Bangunan konvoi lain tidak mengubah regen.
+  for (const [b64, name64] of [['education', 'Sekolah Keliling'], ['industry', 'Gudang Industri'], ['military', 'Pos Militer']]) {
+    addConvoy64(b64, Date.now() + 7 * 86400000);
+    setEnergy64(50, Date.now() - 10 * 60000);
+    c64 = await me64();
+    check(`${name64}: regen tetap 2,0 (50 + 10 mnt = 70)`, c64.energy === 70 && c64.regenPerMin === 2, `energi=${c64.energy} regenPerMin=${c64.regenPerMin}`);
+    delConvoy64(b64);
+  }
+  // Migrasi: kolom energy_frac_milli ada + skema 47.
+  const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
+  check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
+  const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
+  check('Skema 47 setelah migrasi', Number(ver64?.value) === 47, `schema=${ver64?.value}`);
+  db64.close();
 
   dbS6.close();
 

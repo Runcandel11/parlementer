@@ -113,6 +113,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 | Pajak penghasilan | `getIncomeTaxRate(t, country)` (`api-civic.js`) | shift, pasar, region, country summary |
 | Pajak impor | `getImportTaxRate(t, country)` (`api-civic.js`) | beli pasar global, kas negara |
 | Batas energi | `energyCapFor(level, premium, convoy)` (`util.js`) | regen, dashboard, `/api/me` |
+| Laju regen energi | `energyRegenPerMin(hasHealth)` / `energyRegenMilliPerMin` (`game.js`, 2000/2200 mili-energi/menit — 2,0 tanpa RS, 2,2 dengan RS Lapangan aktif) | `applyEnergyRegen` (`util.js`), `/api/me` `regenPerMin`, popover energi klien |
 | Hari dunia | `getWorldDay(t?)` (`db.js`) | semua handler yang butuh event dunia |
 | Jeda latihan | `trainCooldownMs(newLevel, eduLevel, regionEdu)` + `trainSpeedMult(eduLevel, regionEdu)` (`game.js`) | handler latih, `/api/me` |
 | Jendela voting pemilu | `ELECTION_VOTE_MS` (`game.js`) | pemilu, tick |
@@ -1697,6 +1698,40 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   NULL default, set/hapus) + player-titles-dom (API admin + validasi
   + 403 + render tag di profil/leaderboard/chat/teman + XSS lolos
   sebagai teks biasa).
+- **RS Lapangan menaikkan regen +10% v6.0.30 (29 Nov 2026, perintah pemilik
+  13:26 WIB, opsi B — keluhan pemain: "pakai konvoi kok regen masih 2,
+  harusnya 2,1/mnt"):** Rumah Sakit Lapangan AKTIF (konvoi `building =
+  'health'`, `expires_at` > sekarang) menaikkan regen energi per-menit
+  +10%: **2,2/menit**; tanpa RS tetap **2,0/menit**. Premium TIDAK
+  memengaruhi laju regen (hanya batas +20 + perk lain); Sekolah/Gudang/
+  Pos Militer tidak memengaruhi regen. **Invarian fraksi (paling
+  penting):** pecahan 0,2/menit TIDAK dibulatkan per-baca — disimpan
+  sebagai bilangan bulat mili-energi di `citizens.energy_frac_milli`
+  (0–999, skema 46→47, migrasi `migrateRsRegenFrac`, idempotent, pola
+  addCol seperti is_cs_agent): `applyEnergyRegen` (`util.js`) menghitung
+  `total = fraksi + menit_penuh × laju_mili` (2000/2200 mili/menit,
+  aritmetika bilangan bulat — tanpa float), memberi `floor(total/1000)`
+  energi dan menyimpan sisanya. Hasilnya: 5× baca 1 menit dengan RS =
+  total **+11 energi, bukan +10**. Time-banking menit tetap dipertahankan
+  (`energy_updated_at` hanya dimajukan sebesar menit penuh). Batas energi
+  TIDAK berubah (`energyCapFor`, cap +10 RS tetap); regen tidak melewati
+  cap; tick harian TIDAK berubah (pulih sampai PENUH ke batas). **Teks
+  yang diperbaiki (teks lama "pemulihan energi harian" TIDAK ADA efeknya
+  di kode — konstanta `ENERGY_DAILY = 100` didefinisikan tapi tidak pernah
+  dipakai, karena tick harian memulihkan sampai penuh, bukan +100 —
+  konstanta itu DIHAPUS di v6.0.30):** deskripsi RS di `CONVOY_BUILDINGS`
+  → "+10% regen energi/menit (2,2/mnt) + batas energi +10"; popover
+  'REGENERASI ENERGI' di klien DINAMIS (laju aktual dari `/api/me`
+  `regenPerMin` — 2,2/mnt + baris "RS Lapangan (+10%) +0,2/mnt" bila
+  aktif, 2/mnt bila tidak); tutorial energi menyebut RS 2,2; panduan
+  kerja-10 (RS → 2,2/menit), kerja-11 (ditulis ulang: tick harian pulih
+  PENUH; RS TIDAK menambah pemulihan harian — yang ditambah RS adalah
+  regen per-menit +10% dan batas +10), travel-10 (RS: +10 batas &
+  +10% regen per-menit 2,2/mnt) — jumlah entri panduan tetap 216. Dicek
+  e2e [64] (tanpa RS 10 mnt +20; dengan RS 10 mnt +22; fraksi 5×1 mnt
+  +11; RS kedaluwarsa kembali +20; cap; tick harian penuh; bangunan lain
+  tidak mengubah regen) + rs-regen-dom (popover 2,2/2,0 + /api/me
+  regenPerMin) + guide-massive-dom (216 entri).
 - **Moderator & Brand Ambassador v6.0.28 (29 Nov 2026, perintah pemilik
   12:00 WIB + tambahan anti-bot 12:07 WIB, PRIORITAS #1):** admin bisa
   mengangkat pemain menjadi Moderator dan/atau Brand Ambassador.

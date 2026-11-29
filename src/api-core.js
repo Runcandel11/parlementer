@@ -15,7 +15,7 @@ import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getT
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
   xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
-  energyCapFor, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
+  energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
   FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel,
@@ -520,6 +520,9 @@ export function registerCore(app) {
     // ini supaya yang ditampilkan sama dengan yang dibebankan server.
     const buildings = await convoyBuildings(c.id);
     const energyCap = energyCapFor(c.level, isPremium, buildings.has('health'));
+    // Laju regen per menit yang berlaku SAAT INI (v6.0.30): 2,0 tanpa RS,
+    // 2,2 dengan Rumah Sakit Lapangan aktif — dipakai popover energi klien.
+    const regenPerMin = energyRegenPerMin(buildings.has('health'));
     // Anggaran latihan (Tahap 5): bila anggaran 'train' sedang berlaku,
     // biaya latihan 10% lebih murah lagi (setelah diskon Sekolah Keliling).
     const budgetTrain = budgetActive(country) === 'train';
@@ -591,7 +594,7 @@ export function registerCore(app) {
         // #/reset-password sampai password baru diatur.
         pw_reset_required: !!c.pw_reset_required,
       },
-      citizen: { ...c, isPremium, energyCap, trainCosts, trainCooldowns, breadLimit: breadLimitFor(isPremium) },
+      citizen: { ...c, isPremium, energyCap, regenPerMin, trainCosts, trainCooldowns, breadLimit: breadLimitFor(isPremium) },
       // Kredit skor (v3.0.0): skor + tier + batasan yang berlaku — dipakai
       // dashboard untuk panel skor (satu sumber angka dari game.js).
       credit: creditInfo(c.credit_score),

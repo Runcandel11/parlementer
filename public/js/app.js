@@ -1957,7 +1957,8 @@ function openReferralModal(code) {
 // ---------- POPOVER PENJELASAN (rombak UI) ----------
 // Kartu penjelasan tengah layar (energi / kelelahan) — menutup lewat tombol
 // ✕, klik backdrop, atau Escape. Isinya angka game yang sebenarnya
-// (regen +2/mnt, ambang kelelahan 10.000/15.000), bukan angka referensi.
+// (regen dinamis dari /api/me: 2/mnt, 2,2/mnt bila RS Lapangan aktif;
+// ambang kelelahan 10.000/15.000), bukan angka referensi.
 function showPopover(title, big, bodyHtml) {
   const root = $('#popover-root');
   root.innerHTML = `<div class="popover-backdrop" id="popover-backdrop">
@@ -1976,14 +1977,21 @@ function showEnergyPopover() {
   const cap = c.energyCap || 100;
   const base = 100 + 5 * (Math.max(1, c.level) - 1);
   const bonus = cap - base;
-  showPopover('REGENERASI ENERGI', '+2 / mnt', `
+  // Laju regen aktual dari server (/api/me regenPerMin): 2 tanpa RS,
+  // 2,2 dengan Rumah Sakit Lapangan aktif (v6.0.30). Pecahan 0,2/menit
+  // terakumulasi di server sampai genap 1 energi — tidak hilang.
+  const rate = c.regenPerMin || 2;
+  const rateTxt = String(rate).replace('.', ',');
+  const hasRs = rate > 2;
+  showPopover('REGENERASI ENERGI', `+${rateTxt} / mnt`, `
     <div class="pop-rows">
       <div class="pop-row"><span>Dasar</span><span class="v">+2 / mnt</span></div>
+      ${hasRs ? `<div class="pop-row"><span>RS Lapangan (+10%)</span><span class="v teal">+0,2 / mnt</span></div>` : ''}
       <div class="pop-row"><span>Energi maksimum</span><span class="v">${cap}</span></div>
       ${bonus > 0 ? `<div class="pop-row"><span>Bonus batas (Premium / RS Lapangan)</span><span class="v teal">+${bonus}</span></div>` : ''}
       <div class="pop-row"><span>Energi sekarang</span><span class="v">${c.energy} / ${cap}</span></div>
     </div>
-    <p class="pop-note">${c.energy >= cap ? 'Penuh — gunakan untuk bekerja.' : 'Pulih otomatis +2/menit sampai batas maksimum, termasuk saat kamu offline.'} Energi maksimum ${cap}, ditambah 5 per level.</p>`);
+    <p class="pop-note">${c.energy >= cap ? 'Penuh — gunakan untuk bekerja.' : `Pulih otomatis +${rateTxt}/menit sampai batas maksimum, termasuk saat kamu offline.`} Energi maksimum ${cap}, ditambah 5 per level.</p>`);
 }
 function showFatiguePopover() {
   const c = ME.citizen;
@@ -8107,7 +8115,7 @@ async function maybeShowAnnouncement() {
 // sekali bila gagal, supaya flag server tidak ketinggalan 0.
 const TUTORIAL_STEPS = [
   { title: 'Selamat datang di Parlementer!', text: 'Kamu warga baru di dunia yang dijalankan para pemain — bukan bot. Tur singkat ini mengenalkan alur inti game. Bisa dilewati kapan saja dengan tombol Lewati.', route: '#/dashboard' },
-  { title: 'Energi adalah bahan bakarmu', text: 'Bar energi di bawah pulih +2 per menit. Bekerja, berlatih, dan berperang memakai energi. Habis? Makan roti atau ambil pasokan harian.', route: '#/dashboard' },
+  { title: 'Energi adalah bahan bakarmu', text: 'Bar energi di bawah pulih +2 per menit (2,2 bila ada Rumah Sakit Lapangan aktif di konvoimu). Bekerja, berlatih, dan berperang memakai energi. Habis? Makan roti atau ambil pasokan harian.', route: '#/dashboard' },
   { title: 'Ambil pasokan harianmu', text: 'Ketuk 📦 di atas setiap hari: +5 emas, +Rp915.000, +40 XP. Roti mengisi energi — jatah harianmu ada di dashboard.', route: '#/dashboard' },
   { title: 'Cari pekerjaan, kerjakan shift', text: 'Di halaman Pekerjaan ada lowongan ADMIN (dibayar bahan mentah) dan perusahaan pemain (dibayar Rupiah dari uang pemilik). Satu shift = gaji + XP.', route: '#/jobs' },
   { title: 'Jual beli di pasar', text: 'Pasar Lokal memakai Rupiah, Pasar Global memakai emas. Jual hasil kerjamu, beli bahan, pantau harga — semua harga ditentukan pemain.', route: '#/market' },
