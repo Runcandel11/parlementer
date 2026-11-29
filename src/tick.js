@@ -258,6 +258,14 @@ export async function runDailyTick() {
       if (top.length && top[0].votes > 0) {
         await run('UPDATE elections SET status = ?, winner_id = ? WHERE id = ?', ['closed', top[0].citizen_id, e.id]);
         await run('UPDATE country SET president_id = ? WHERE id = ?', [top[0].citizen_id, country.id]);
+        // v6.0.31 — "1 warga cuma boleh 1 parlemen": presiden baru melepas
+        // semua jabatan menterinya (di negara mana pun) saat terpilih.
+        let released = 0;
+        for (const col of ['minister_economy', 'minister_foreign', 'minister_home', 'minister_defense']) {
+          const rr = await run(`UPDATE country SET ${col} = NULL WHERE ${col} = ?`, [top[0].citizen_id]);
+          released += Number(rr?.changes) || 0;
+        }
+        if (released > 0) await notify(top[0].citizen_id, 'POLITIK', 'Jabatan menteri dilepas', `Kamu kini menjadi ${systemDef(country.system).presidentTitle} — jabatan menterimu dilepas otomatis karena satu warga hanya boleh memegang satu jabatan.`);
         await notify(top[0].citizen_id, 'POLITIK', `Kamu terpilih jadi ${systemDef(country.system).presidentTitle}!`, `Selamat! Kamu memenangkan pemilu ${systemDef(country.system).presidentTitle.toLowerCase()} ${country.name || COUNTRY_NAME_PLACEHOLDER}.`);
       } else {
         await run("UPDATE elections SET status = 'closed' WHERE id = ?", [e.id]);

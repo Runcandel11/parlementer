@@ -571,13 +571,52 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   Postgres, dan SQLite. **Client:** daftar partai + PARTAIMU +
   judul detail memakai `display_name`; detail menampilkan baris
   "Wilayah asal" + label member "· Markas" / "· cabang {wilayah}";
-  toast gabung memakai `display_name`. Dicek e2e [44] (wilayah asal
+  toast gabung memakai `display_name`. **v6.0.31 (perintah pemilik
+  29 Nov 2026 11:40 WIB): label cabang anggota/pelamar HANYA dirender
+  bila penonton berada di wilayah LAIN — di wilayah asal partai tidak
+  ada tulisan "cabang" sama sekali** (`memberBranchLabel` di app.js:
+  penonton = `ME.citizen.region_id` lalu `home_region_id`, sama seperti
+  server; "· Markas" bukan label cabang jadi tetap tampil; data API
+  `region_name`/`is_home` tidak berubah, murni tampilan, tanpa migrasi).
+  Dicek e2e [44] (wilayah asal
   saat dirikan, gabung dari Riau → cabang Riau di DB + API + notifikasi,
   daftar/detail dilihat dari 2 wilayah, kartu chat per pembaca, lamaran
   → approve cabang tetap, pindah wilayah cabang tetap, backfill +
   idempotent 2× restart server), pg-verify [36] (migrasi 34→35, 2 kolom,
   backfill + penanda + idempotent), party-branch-dom.js (kartu + PARTAIMU
   + detail dari Riau vs Jakarta).
+  **v6.0.31 (lanjutan, perintah pemilik 29 Nov 2026 11:44 + 11:45 +
+  11:48 WIB):** (a) **Cabang baru HANYA ke wilayah belum bernegara** —
+  `POST /api/parties/:id/join` menolak 400 bila gabung dari wilayah yang
+  sudah punya negara dan partai berasal dari wilayah lain (pesan menyebut
+  nama wilayah + negara); gabung ke markas selalu boleh; cabang yang
+  sudah ada DIBIARKAN bila wilayahnya kemudian bernegara (tanpa hapus
+  retroaktif). Klien: tombol GABUNG/KIRIM LAMARAN nonaktif + alasan di
+  daftar partai, detail partai, dan kartu undangan chat
+  (`branchJoinBlocked`/`joinPartyButton` — penonton = wilayah saat ini).
+  Cabang di wilayah belum bernegara tetap bisa ikut pemilu parlemen
+  wilayah itu (petisi dihitung dari `home_region_id`, tidak berubah).
+  (b) **Satu warga satu parlemen/pejabat** — "pejabat" = Anggota Parlemen
+  (kursi partai di parlemen negara kewarganegaraan, `isMpCitizen`) +
+  menteri + presiden; ketua partai BUKAN jabatan parlemen. Server:
+  `POST /api/country/appoint` menolak target yang sudah presiden di mana
+  pun / menteri di negara lain atau jabatan lain di negara yang sama /
+  MP di negara lain (angkat ulang jabatan yang sama di negara yang sama
+  = idempotent, boleh); `POST /api/elections/:id/nominate` menolak calon
+  yang sudah pejabat di negara lain; tick pemilu presiden membersihkan
+  keempat kolom menteri pemenang di SEMUA negara. **Mutasi** oleh ketua
+  partai saja: `POST /api/parties/:id/mutate` memindah cabang anggota
+  (yang pejabat) ke wilayah lain yang belum bernegara / markas, dengan
+  aturan buka cabang yang sama; mutasi memindah cabang keanggotaan SAJA,
+  bukan jabatan menteri/presiden (MP mengikuti kewarganegaraan).
+  Klien: dropdown menteri/calon menampilkan jabatan (`offices` di
+  `GET /api/country` members + `GET /api/parties` mine.members) dan
+  tombol ANGKAT/NOMINASIKAN nonaktif + alasan (`appointBlocked`/
+  `nominateBlocked`); detail partai menampilkan tombol "🔀 Mutasi" pada
+  baris anggota pejabat, hanya untuk ketua. **Lubang terpisah yang
+  DITEMUKAN tapi tidak diperbaiki di batch ini:** `POST /api/parties`
+  tidak memeriksa pendiri sudah memimpin partai lain (satu warga bisa
+  mendirikan partai ke-2) — dilaporkan ke parent, perbaikan terpisah.
 
 
 - **Batch V3 v5.7.24 (29 Nov 2026, agen merge #19 — batching pertama, perintah bos optimalisasi):** lane3-frontend-ui (Menu Ekonomi + grup Sosial/Politik) + lane10-social (Chat Partai) digabung dalam satu versi + satu run Actions; tanpa migrasi skema (skema master kini 34 dari vote-IP v5.7.20; batch ini tidak menambah migrasi). Lokal hijau 238 cek (economy-tabs 20, party-chat 26, chat 95, party 32, bottom-nav 29, market 15, remember-login 21). Perbaikan ikut: remember-login-dom.js EXPECTED_VERSION 5.7.17 → 5.7.24 (penyebab CI master merah shard 6); party-chat-dom.js 5.7.16 → 5.7.24. Re-sync #1: master bergerak ke v5.7.20 (vote-IP) saat antre — merge ulang + re-bump 5.7.19 → 5.7.21; cherry-pick fix Festival flake e2e [44] dari v5711 (f43324f). Re-sync #2: master bergerak ke v5.7.22 (UI fluid) — merge ulang + re-bump 5.7.21 → 5.7.24 (5.7.23 diambil v577 atas perintah bos 00:33 WIB); fix Festival diganti versi master b52f422 (otoritatif); economy-tabs-dom.js tunggu server siap (loop retry 10 dtk, bukan sleep 1200 ms — ECONNREFUSED saat VM sibuk). Flake chat-dom (94/1 sekali, re-run 95/95): interval refreshMe 30 dtk bisa mendarat di jeda 6 dtk antara dirikan partai dan render kartu — ME.party terisi, tombol GABUNG disembunyikan dengan benar (guard v5.7.1); perilaku produk benar, tesnya racy sejak v5.7.1.

@@ -231,6 +231,79 @@ export async function isMpCitizen(citizen) {
     [citizen.party_id, citizen.home_region_id]);
   return !!row;
 }
+// v6.0.31 — "1 warga cuma boleh 1 parlemen": daftar jabatan seorang warga.
+// "Pejabat" di kode = anggota parlemen (MP, diturunkan dari kursi partainya
+// di negara kewarganegaraannya — satu warga satu kewarganegaraan, jadi MP
+// di paling banyak satu parlemen DENGAN SENDIRINYA) + menteri (kolom di
+// baris country) + presiden (president_id). Ketua partai BUKAN jabatan
+// parlemen (dan pendirian partai di kode TIDAK membatasi satu warga satu
+// partai — temuan terpisah, bukan bagian aturan ini).
+// Dipakai guard pengangkatan/pencalonan + info jabatan di API.
+const MINISTER_COLS = [['economy', 'Menteri Ekonomi'], ['foreign', 'Menteri Luar Negeri'], ['home', 'Menteri Dalam Negeri'], ['defense', 'Menteri Pertahanan']];
+export async function citizenOffices(citizenId) {
+  const offices = [];
+  if (citizenId == null) return offices;
+  const c = await one('SELECT id, party_id, home_region_id FROM citizens WHERE id = ?', [citizenId]);
+  if (!c) return offices;
+  // MP: partainya punya kursi di parlemen negara kewarganegaraannya.
+  if (c.party_id && c.home_region_id) {
+    const mp = await one(
+      `SELECT r.country_id AS country_id, r.name AS region_name, COALESCE(ct.name, 'Belum Dinamai') AS country_name
+       FROM party_seats ps JOIN regions r ON r.country_id = ps.country_id LEFT JOIN country ct ON ct.id = ps.country_id
+       WHERE ps.party_id = ? AND r.id = ? AND ps.seats > 0`,
+      [c.party_id, c.home_region_id]);
+    if (mp) offices.push({ kind: 'mp', label: 'Anggota Parlemen', country_id: Number(mp.country_id), country_name: mp.country_name, region_name: mp.region_name });
+  }
+  // Menteri + presiden: kolom di baris country. Satu warga BISA tercatat
+  // di beberapa negara (itulah tabrakan yang dicegah aturan ini — mis.
+  // pindah kewarganegaraan lalu diangkat lagi tanpa melepas jabatan lama).
+  const rows = await sql('SELECT id, name, minister_economy, minister_foreign, minister_home, minister_defense, president_id FROM country');
+  for (const row of rows) {
+    const cname = row.name || 'Belum Dinamai';
+    if (row.president_id === citizenId) offices.push({ kind: 'president', label: 'Presiden', country_id: Number(row.id), country_name: cname });
+    for (const [key, label] of MINISTER_COLS) {
+      if (row['minister_' + key] === citizenId) offices.push({ kind: 'minister', role: key, label, country_id: Number(row.id), country_name: cname });
+    }
+  }
+  return offices;
+}
+// Tempat jabatan untuk pesan error: MP disebut wilayahnya, menteri/
+// presiden disebut negaranya (pemilik: "sudah jadi pejabat di [wilayah]").
+export function officePlace(o) {
+  return o.kind === 'mp' ? `${o.region_name} (${o.country_name})` : o.country_name;
+}
+// Info jabatan untuk BANYAK warga sekaligus (satu query massal, dipakai
+// API agar UI bisa menonaktifkan pengangkatan/pencalonan yang melanggar
+// "1 warga cuma boleh 1 parlemen"). Mengembalikan Map id → offices[].
+export async function officesByCitizenMap(ids) {
+  const map = new Map((ids || []).map((id) => [Number(id), []]));
+  if (!map.size) return map;
+  const rows = await sql('SELECT id, name, minister_economy, minister_foreign, minister_home, minister_defense, president_id FROM country');
+  for (const row of rows) {
+    const cname = row.name || 'Belum Dinamai';
+    const push = (cid, office) => { const arr = map.get(Number(cid)); if (arr) arr.push(office); };
+    if (row.president_id != null) push(row.president_id, { kind: 'president', label: 'Presiden', country_id: Number(row.id), country_name: cname });
+    for (const [key, label] of MINISTER_COLS) {
+      const cid = row['minister_' + key];
+      if (cid != null) push(cid, { kind: 'minister', role: key, label, country_id: Number(row.id), country_name: cname });
+    }
+  }
+  // MP: anggota yang partainya punya kursi di parlemen negara
+  // kewarganegaraannya (satu query untuk semua id).
+  const placeholders = [...map.keys()].map(() => '?').join(',');
+  const mps = await sql(
+    `SELECT DISTINCT pm.citizen_id AS cid, r.country_id AS country_id, r.name AS region_name, COALESCE(ct.name, 'Belum Dinamai') AS country_name
+     FROM party_members pm JOIN citizens c ON c.id = pm.citizen_id JOIN regions r ON r.id = c.home_region_id
+     JOIN party_seats ps ON ps.party_id = pm.party_id AND ps.country_id = r.country_id
+     LEFT JOIN country ct ON ct.id = ps.country_id
+     WHERE pm.citizen_id IN (${placeholders}) AND ps.seats > 0 AND pm.role IN ('leader','secretary','member')`,
+    [...map.keys()]);
+  for (const m of mps) {
+    const arr = map.get(Number(m.cid));
+    if (arr) arr.push({ kind: 'mp', label: 'Anggota Parlemen', country_id: Number(m.country_id), country_name: m.country_name, region_name: m.region_name });
+  }
+  return map;
+}
 // Jumlah kursi parlemen yang sedang terisi di sebuah negara (0 = belum
 // ada MP yang duduk — keadaan bootstrap v6.0.0 "Buka Politik").
 export async function seatedMpCount(countryId) {
@@ -447,6 +520,14 @@ export function registerCivic(app) {
        LEFT JOIN country b ON b.id = a.country_b_id
        WHERE a.country_a_id = ? OR a.country_b_id = ? ORDER BY a.created_at DESC`,
       [country.id, country.id, country.id, country.id]) : [];
+    // v6.0.31 — info jabatan tiap warga negara (untuk UI pengangkatan
+    // menteri: pilihan yang sudah jadi pejabat di tempat lain ditandai +
+    // tombol ANGKAT dinonaktifkan).
+    const countryMembers = country ? await sql(
+      `SELECT c.id, u.username FROM citizens c JOIN users u ON u.id = c.user_id
+       JOIN regions r ON r.id = c.home_region_id WHERE r.country_id = ? ORDER BY u.username ASC`,
+      [country.id]) : [];
+    const countryOffices = await officesByCitizenMap(countryMembers.map((m) => m.id));
     res.json({
       country: countrySummary(country),
       countryFull: country ? { ...country, name: countryDisplayName(country), nameUnset: !country.name } : null,
@@ -458,16 +539,13 @@ export function registerCivic(app) {
       alliances: alliances.map((a) => ({ id: a.id, otherId: a.other_id, otherName: a.other_name || COUNTRY_NAME_PLACEHOLDER, status: a.status, outgoing: a.proposer_id === req.citizen.id })),
       myDonateItems: myDonateItems.map((i) => ({ name: i.name, qty: Number(i.qty) })),
       myJoinVotes: Object.fromEntries(myJoinVotes.map((v) => [v.join_id, v.vote])),
-      // (v6.0.0 "Buka Politik") Daftar warga negara (id + nama) — dipakai
-      // dropdown pengangkatan menteri oleh presiden. + dua flag bootstrap:
-      // directNameAllowed = presiden/pendiri boleh menetapkan nama negara
-      // langsung (nama masih kosong + parlemen belum pernah duduk, sekali
-      // saja); directWarAllowed = presiden boleh deklarasi perang langsung
-      // selagi 0 kursi parlemen terisi.
-      members: country ? (await sql(
-        `SELECT c.id, u.username FROM citizens c JOIN users u ON u.id = c.user_id
-         JOIN regions r ON r.id = c.home_region_id WHERE r.country_id = ? ORDER BY u.username ASC`,
-        [country.id])).map((m) => ({ id: m.id, username: m.username })) : [],
+      // (v6.0.0 "Buka Politik") Daftar warga negara (id + nama + jabatan)
+      // — dipakai dropdown pengangkatan menteri oleh presiden. + dua flag
+      // bootstrap: directNameAllowed = presiden/pendiri boleh menetapkan
+      // nama negara langsung (nama masih kosong + parlemen belum pernah
+      // duduk, sekali saja); directWarAllowed = presiden boleh deklarasi
+      // perang langsung selagi 0 kursi parlemen terisi.
+      members: countryMembers.map((m) => ({ id: m.id, username: m.username, offices: countryOffices.get(m.id) || [] })),
       directNameAllowed: !!country && !country.name && (country.president_id === req.citizen.id || country.founder_id === req.citizen.id) && !(await parliamentEverSeated(country.id)),
       directWarAllowed: !!country && country.president_id === req.citizen.id && (await seatedMpCount(country.id)) === 0,
       // Tahap 5: jabatan pemanggil + status wewenang menteri (untuk UI).
@@ -731,8 +809,22 @@ export function registerCivic(app) {
     if (country.president_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya Presiden yang bisa mengangkat menteri.' });
     const col = { economy: 'minister_economy', foreign: 'minister_foreign', home: 'minister_home', defense: 'minister_defense' }[role];
     if (!col) return res.status(400).json({ error: 'Jabatan tidak dikenal.' });
-    const target = await one('SELECT id FROM citizens WHERE id = ?', [citizen_id]);
+    const target = await one('SELECT c.id, u.username FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [citizen_id]);
     if (!target) return res.status(404).json({ error: 'Warga tidak ditemukan.' });
+    // v6.0.31 — "1 warga cuma boleh 1 parlemen": target tidak boleh sudah
+    // jadi pejabat di negara lain, tidak boleh sudah memegang jabatan
+    // menteri lain, dan presiden tidak bisa dirangkap jadi menteri.
+    // Pengangkatan ulang ke jabatan yang SAMA di negara yang SAMA boleh
+    // (idempotent — presiden "bisa mengganti menteri kapan saja"). MP di
+    // negara yang sama BOLEH diangkat (normal: menteri juga anggota
+    // parlemen); MP di negara lain ditolak.
+    const targetOffices = await citizenOffices(target.id);
+    const presOffice = targetOffices.find((o) => o.kind === 'president');
+    if (presOffice) return res.status(400).json({ error: `${target.username} sudah jadi Presiden di ${presOffice.country_name} — presiden tidak bisa diangkat jadi menteri.` });
+    const minOffice = targetOffices.find((o) => o.kind === 'minister');
+    if (minOffice && !(minOffice.country_id === country.id && minOffice.role === role)) return res.status(400).json({ error: `${target.username} sudah jadi ${minOffice.label} di ${minOffice.country_name} — satu warga hanya boleh memegang satu jabatan menteri.` });
+    const mpElsewhere = targetOffices.find((o) => o.kind === 'mp' && o.country_id !== country.id);
+    if (mpElsewhere) return res.status(400).json({ error: `${target.username} sudah jadi Anggota Parlemen di ${officePlace(mpElsewhere)} — satu warga hanya boleh memegang jabatan di satu negara.` });
     await run(`UPDATE country SET ${col} = ? WHERE id = ?`, [citizen_id, country.id]);
     await notify(citizen_id, 'POLITIK', 'Kamu diangkat jadi menteri', `Presiden ${countryDisplayName(country)} mengangkatmu sebagai menteri (${role}).`);
     res.json({ ok: true });
@@ -1005,6 +1097,10 @@ export function registerCivic(app) {
     const members = mine ? await sql(
       `SELECT pm.citizen_id, pm.role, pm.region_id, u.username FROM party_members pm JOIN citizens c ON c.id = pm.citizen_id JOIN users u ON u.id = c.user_id
        WHERE pm.party_id = ? AND pm.role IN ('leader','secretary','member') ORDER BY u.username`, [mine.id]) : [];
+    // v6.0.31 — info jabatan tiap anggota (untuk UI pencalonan presiden:
+    // calon yang sudah jadi pejabat di negara lain ditandai + tombol
+    // NOMINASIKAN dinonaktifkan).
+    const memberOffices = await officesByCitizenMap(members.map((m) => m.citizen_id));
     // v5.7.25 — nama tampil bercabang + cabang tiap anggota/lamaran.
     const regionsById = await regionNameMap();
     const viewerRegion = viewerRegionIdOf(req.citizen);
@@ -1014,7 +1110,7 @@ export function registerCivic(app) {
       parties: rows.map(withDisplay),
       mine: mine ? withDisplay(mine) : null,
       pending: pending.map((x) => withMemberBranch(x, mine?.region_id)),
-      members: members.map((m) => withMemberBranch(m, mine?.region_id)),
+      members: members.map((m) => ({ ...withMemberBranch(m, mine?.region_id), offices: memberOffices.get(m.citizen_id) || [] })),
     });
   }));
 
@@ -1135,6 +1231,20 @@ export function registerCivic(app) {
     // kewarganegaraan); cabang tercatat saat gabung/melamar dan tidak
     // berubah bila pelamar pindah wilayah atau lamarannya disetujui.
     const branchRegion = c.region_id || c.home_region_id || null;
+    // v6.0.31 — cabang BARU hanya bisa dibuka di wilayah yang BELUM
+    // bernegara (perintah pemilik 29 Nov 2026 11:44 WIB, contoh: Jakarta
+    // sudah merdeka → partai dari Riau tidak bisa buka cabang di Jakarta;
+    // Jakarta belum merdeka → bisa). Gabung ke markas (wilayah asal
+    // partai) tetap boleh; cabang yang SUDAH ADA dibiarkan walau wilayahnya
+    // kemudian mendapat negara — cek ini hanya saat gabung baru.
+    if (branchRegion != null && p.region_id != null && Number(branchRegion) !== Number(p.region_id)) {
+      const target = await one(
+        `SELECT r.name AS region_name, r.country_id, COALESCE(ct.name, 'Belum Dinamai') AS country_name
+         FROM regions r LEFT JOIN country ct ON ct.id = r.country_id WHERE r.id = ?`, [branchRegion]);
+      if (target?.country_id != null) {
+        return res.status(400).json({ error: `Cabang partai hanya bisa dibuka di wilayah yang belum bernegara. ${target.region_name} sudah menjadi bagian dari negara ${target.country_name}.` });
+      }
+    }
     // Atomik: kunci baris warga + cek ulang party_id di dalam tx, lalu
     // INSERT ... ON CONFLICT DO NOTHING — dua join paralel (ke partai yang
     // sama atau berbeda) hanya satu yang berhasil.
@@ -1224,6 +1334,34 @@ export function registerCivic(app) {
     // sudah masuk tetap sah — lihat docs/ARSITEKTUR.md.
     await notify(citizen_id, 'PARTAI', 'Kamu dikeluarkan dari partai', `Ketua mengeluarkanmu dari partai ${p.name}. Kamu kini tidak berpartai.`);
     res.json({ ok: true });
+  }));
+
+  // Mutasi cabang (v6.0.31) — pengecualian aturan "1 warga cuma boleh 1
+  // parlemen": HANYA KETUA PARTAI yang boleh memutasi anggota (termasuk
+  // pejabat) dari satu cabang ke cabang lain — cabang lama dilepas,
+  // cabang baru diisi. Mutasi tunduk pada aturan buka cabang: wilayah
+  // tujuan harus BELUM bernegara, kecuali wilayah asal partai (markas).
+  // Jabatan menteri/presiden TIDAK dipindah oleh mutasi (itu wewenang
+  // presiden/pemilu); mutasi hanya memindah keanggotaan cabang. Jabatan
+  // parlemen (MP) sendiri mengikuti kewarganegaraan, bukan cabang.
+  app.post('/api/parties/:id/mutate', authRequired, citizenRequired, r(async (req, res) => {
+    const p = await one('SELECT * FROM parties WHERE id = ?', [req.params.id]);
+    if (!p) return res.status(404).json({ error: 'Partai tidak ditemukan.' });
+    if (p.leader_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya ketua partai yang bisa memutasi anggota.' });
+    const { citizen_id, to_region_id } = req.body || {};
+    const m = await one("SELECT * FROM party_members WHERE party_id = ? AND citizen_id = ? AND role IN ('leader','secretary','member')", [p.id, citizen_id]);
+    if (!m) return res.status(404).json({ error: 'Warga itu bukan anggota partai ini.' });
+    const toRegion = await one('SELECT id, name, country_id FROM regions WHERE id = ?', [to_region_id]);
+    if (!toRegion) return res.status(404).json({ error: 'Wilayah tujuan tidak ditemukan.' });
+    if (Number(m.region_id) === Number(toRegion.id)) return res.status(400).json({ error: `Anggota sudah berada di cabang ${toRegion.name}.` });
+    if (p.region_id != null && Number(toRegion.id) !== Number(p.region_id) && toRegion.country_id != null) {
+      const cname = (await one("SELECT COALESCE(name, 'Belum Dinamai') AS n FROM country WHERE id = ?", [toRegion.country_id]))?.n || 'Belum Dinamai';
+      return res.status(400).json({ error: `Cabang partai hanya bisa dibuka di wilayah yang belum bernegara. ${toRegion.name} sudah menjadi bagian dari negara ${cname}.` });
+    }
+    const fromName = (await one('SELECT name FROM regions WHERE id = ?', [m.region_id]))?.name || '—';
+    await run('UPDATE party_members SET region_id = ? WHERE party_id = ? AND citizen_id = ?', [toRegion.id, p.id, citizen_id]);
+    await notify(citizen_id, 'PARTAI', 'Kamu dimutasi ke cabang lain', `Ketua partai memutasimu dari cabang ${fromName} ke cabang ${toRegion.name}.`);
+    res.json({ ok: true, region_id: Number(toRegion.id), region_name: toRegion.name, from_region_name: fromName });
   }));
 
   // Membubarkan partai (v5.7.2) — HANYA ketua (server-enforced).
@@ -1675,6 +1813,12 @@ export function registerCivic(app) {
     const myCountry = await getMyCountry({ one }, c);
     if (!myCountry || !nomineeCountry || nomineeCountry.id !== myCountry.id) return res.status(400).json({ error: 'Calon harus warga negara yang sama.' });
     if (e.country_id !== myCountry.id) return res.status(400).json({ error: 'Pemilu ini bukan dari negaramu.' });
+    // v6.0.31 — "1 warga cuma boleh 1 parlemen": calon tidak boleh sudah
+    // jadi pejabat di negara LAIN. Menteri di negara yang SAMA boleh
+    // dicalonkan — bila menang, tick melepas jabatan menterinya.
+    const nomineeOffices = await citizenOffices(nominee.id);
+    const officeElsewhere = nomineeOffices.find((o) => o.country_id !== myCountry.id);
+    if (officeElsewhere) return res.status(400).json({ error: `Calon sudah jadi ${officeElsewhere.label} di ${officePlace(officeElsewhere)} — satu warga hanya boleh memegang jabatan di satu negara.` });
     const existingParty = await one('SELECT * FROM election_candidates WHERE election_id = ? AND party_id = ?', [e.id, party.id]);
     if (existingParty) return res.status(400).json({ error: 'Partaimu sudah mencalonkan seseorang di pemilu ini.' });
     const existing = await one('SELECT * FROM election_candidates WHERE election_id = ? AND citizen_id = ?', [e.id, nominee.id]);

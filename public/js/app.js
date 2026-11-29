@@ -5220,8 +5220,9 @@ ROUTES.country = async () => {
     ${[['economy', 'Menteri Ekonomi'], ['foreign', 'Menteri Luar Negeri'], ['home', 'Menteri Dalam Negeri'], ['defense', 'Menteri Pertahanan']].map(([role, label]) => `
     <div class="row"><select id="appoint-${role}" style="flex:1">
       <option value="">— Pilih ${label} —</option>
-      ${d.members.map((m) => `<option value="${m.id}">${esc(m.username)}</option>`).join('')}
-    </select><button class="btn-gold btn-sm" data-appoint-minister="${role}">ANGKAT</button></div>`).join('')}` : ''}
+      ${d.members.map((m) => `<option value="${m.id}">${esc(m.username)}${m.offices?.length ? ' — ' + esc(officeSummary(m.offices)) : ''}</option>`).join('')}
+    </select><button class="btn-gold btn-sm" data-appoint-minister="${role}">ANGKAT</button></div>
+    <p class="muted small" id="appoint-note-${role}"></p>`).join('')}` : ''}
     ${d.directNameAllowed ? `
     <h3 style="margin-top:12px">📛 TETAPKAN NAMA NEGARA</h3>
     <p class="muted small">Parlemen belum duduk — sebagai Presiden/pendiri kamu bisa menetapkan nama negara langsung, SEKALI saja. Setelah itu nama hanya bisa diubah lewat mosi parlemen.</p>
@@ -5413,6 +5414,20 @@ ROUTES.country = async () => {
     try { await post('/api/country/appoint', { role, citizen_id: Number(sel.value) }); toast('Menteri diangkat!'); route(); }
     catch (e) { toast(e.message); }
   });
+  // v6.0.31 — nonaktifkan ANGKAT bila pilihan sudah jadi pejabat di tempat
+  // lain (cermin guard server; server tetap otoritas terakhir).
+  $$('[data-appoint-minister]').forEach((b) => {
+    const role = b.dataset.appointMinister;
+    const sel = $('#appoint-' + role);
+    const note = $('#appoint-note-' + role);
+    const refresh = () => {
+      const m = (d.members || []).find((x) => String(x.id) === String(sel?.value));
+      const reason = m ? appointBlocked(m, role, c?.id ?? null) : null;
+      b.disabled = !!reason;
+      if (note) note.textContent = reason || '';
+    };
+    sel?.addEventListener('change', refresh);
+  });
   // (v6.0.0) Tetapkan nama negara langsung (sekali, sebelum parlemen duduk).
   $('#btn-set-name-direct')?.addEventListener('click', async () => {
     const name = $('#country-name-direct').value.trim();
@@ -5553,6 +5568,66 @@ ROUTES.contracts = async () => {
 
 // ---------- PARTAI ----------
 const PARTY_ROLE_LABEL = { leader: '👑 Ketua', secretary: '📋 Sekretaris', member: 'Anggota', pending: '⏳ Menunggu' };
+// v6.0.31 — label cabang anggota HANYA tampil bila penonton berada di
+// wilayah LAIN (bukan wilayah asal partai); di wilayah asal partai, tidak
+// ada tulisan "cabang" sama sekali (perintah pemilik 29 Nov 2026).
+// "· Markas" bukan label cabang, jadi tetap tampil untuk anggota cabang
+// wilayah asal. Bukan disembunyikan pakai CSS — memang tidak dirender.
+// Wilayah penonton mengikuti server (region_id lalu home_region_id).
+function memberBranchLabel(m, homeRegionId) {
+  if (m.is_home) return ' <span class="muted small">· Markas</span>';
+  const viewer = ME?.citizen?.region_id || ME?.citizen?.home_region_id || null;
+  if (viewer == null || homeRegionId == null || Number(viewer) === Number(homeRegionId)) return '';
+  return m.region_name ? ` <span class="muted small">· cabang ${esc(m.region_name)}</span>` : '';
+}
+// v6.0.31 — ringkasan jabatan warga (dropdown pengangkatan/calon).
+// Tempat jabatan: MP disebut wilayahnya, menteri/presiden negaranya.
+function officePlaceText(o) {
+  return o.kind === 'mp' ? `${o.region_name} (${o.country_name})` : o.country_name;
+}
+function officeSummary(offices) {
+  return (offices || []).map((o) => `${o.label} — ${officePlaceText(o)}`).join(', ');
+}
+// Apakah warga ini terlarang diangkat jadi menteri `role` di negara
+// `myCountryId`? Cermin guard server POST /api/country/appoint.
+function appointBlocked(m, role, myCountryId) {
+  const offs = m.offices || [];
+  const pres = offs.find((o) => o.kind === 'president');
+  if (pres) return `${m.username} sudah jadi Presiden di ${pres.country_name} — presiden tidak bisa diangkat jadi menteri.`;
+  const min = offs.find((o) => o.kind === 'minister');
+  if (min && !(min.country_id === myCountryId && min.role === role)) return `${m.username} sudah jadi ${min.label} di ${min.country_name} — satu warga hanya boleh memegang satu jabatan menteri.`;
+  const mpElsewhere = offs.find((o) => o.kind === 'mp' && o.country_id !== myCountryId);
+  if (mpElsewhere) return `${m.username} sudah jadi Anggota Parlemen di ${officePlaceText(mpElsewhere)} — satu warga hanya boleh memegang jabatan di satu negara.`;
+  return null;
+}
+// Apakah warga ini terlarang dicalonkan presiden di pemilu negara
+// `electionCountryId`? Cermin guard server POST /api/elections/:id/nominate.
+function nominateBlocked(m, electionCountryId) {
+  const offs = m.offices || [];
+  const elsewhere = offs.find((o) => o.country_id !== electionCountryId);
+  if (elsewhere) return `${m.username} sudah jadi ${elsewhere.label} di ${officePlaceText(elsewhere)} — satu warga hanya boleh memegang jabatan di satu negara.`;
+  return null;
+}
+// v6.0.31 — cabang baru HANYA bisa dibuka di wilayah yang belum bernegara.
+// Bila pemain berada di wilayah bernegara dan partai itu berasal dari
+// wilayah lain, gabung dari sini akan ditolak server (400) — kembalikan
+// alasan penolakan agar tombol gabung bisa dinonaktifkan + dijelaskan.
+// Mengembalikan null bila gabung boleh (markas, atau wilayah belum bernegara).
+function branchJoinBlocked(party) {
+  const myRegionId = ME?.citizen?.region_id || ME?.citizen?.home_region_id || null;
+  if (myRegionId == null || party.home_region_id == null) return null;
+  if (Number(myRegionId) === Number(party.home_region_id)) return null; // markas, bukan cabang
+  const myRegion = ME?.region;
+  if (!myRegion || myRegion.country_id == null) return null; // belum bernegara → boleh buka cabang
+  return `Kamu berada di ${myRegion.name} (bagian dari negara ${myRegion.country_name || 'Belum Dinamai'}) — cabang partai hanya bisa dibuka di wilayah yang belum bernegara.`;
+}
+// Tombol gabung partai: bila gabung dari sini akan ditolak (cabang di
+// wilayah bernegara), tombol nonaktif + alasan ditampilkan.
+function joinPartyButton(party, label, joinAttr) {
+  const blocked = branchJoinBlocked(party);
+  if (blocked) return `<button class="btn-gold btn-sm" type="button" disabled>${label}</button><p class="muted small">${esc(blocked)}</p>`;
+  return `<button class="btn-gold btn-sm" type="button" ${joinAttr || `data-join="${party.id}"`}>${label}</button>`;
+}
 ROUTES.parties = async (arg) => {
   // Detail partai: #/parties/<id> — isi + daftar member + urus lamaran.
   if (arg && /^\d+$/.test(arg)) { await partyDetail(Number(arg)); return; }
@@ -5565,7 +5640,7 @@ ROUTES.parties = async (arg) => {
       <button class="btn-ghost btn-sm" data-goto="#/parties/${data.mine.id}" style="margin-top:6px">Lihat Detail & Member Partai</button>
       <button class="btn-gold btn-sm" data-goto="#/chat/partai" style="margin-top:6px">💬 CHAT PARTAI</button>
       ${data.pending.length ? `<h3 style="margin-top:12px">📥 LAMARAN MASUK</h3>
-        ${data.pending.map((p) => `<div class="kv"><span class="k">${esc(p.username)}${p.is_home ? ' <span class="muted small">· Markas</span>' : p.region_name ? ` <span class="muted small">· cabang ${esc(p.region_name)}</span>` : ''}</span><span class="v"><button class="btn-gold btn-sm" data-approve="${p.citizen_id}">Setujui</button> <button class="btn-ghost btn-sm" data-reject="${p.citizen_id}">Tolak</button></span></div>`).join('')}` : ''}
+        ${data.pending.map((p) => `<div class="kv"><span class="k">${esc(p.username)}${memberBranchLabel(p, data.mine.home_region_id)}</span><span class="v"><button class="btn-gold btn-sm" data-approve="${p.citizen_id}">Setujui</button> <button class="btn-ghost btn-sm" data-reject="${p.citizen_id}">Tolak</button></span></div>`).join('')}` : ''}
       <button class="btn-ghost btn-sm" data-leave="${data.mine.id}" style="margin-top:10px">Keluar dari Partai</button>`
     : `<div class="empty"><div class="big-ico">🚩</div><h3>BELUM PUNYA PARTAI</h3>
       <p class="muted">Bergabunglah dengan salah satu partai di sini — atau dirikan partaimu sendiri dan bawa ke parlemen.</p></div>
@@ -5581,7 +5656,7 @@ ROUTES.parties = async (arg) => {
       <div class="card"><div class="panel-head"><h4>${esc(p.display_name || p.name)} [${esc(p.tag)}]</h4><span class="chip">${p.seats} kursi</span></div>
       <p class="muted small">Ketua: ${esc(p.leader_name)} · ${esc(p.ideology)} · ${p.members} anggota · ${p.type === 'open' ? 'Terbuka' : p.type === 'application' ? 'Lewat Lamaran' : 'Tertutup'}</p>
       <button class="btn-ghost btn-sm" data-goto="#/parties/${p.id}">LIHAT DETAIL</button>
-      ${!data.mine ? `<button class="btn-gold btn-sm" data-join="${p.id}">${p.type === 'application' ? 'KIRIM LAMARAN' : 'GABUNG'}</button>` : ''}</div>`).join('')
+      ${!data.mine ? joinPartyButton(p, p.type === 'application' ? 'KIRIM LAMARAN' : 'GABUNG') : ''}</div>`).join('')
       : '<p class="muted">Belum ada partai. Jadilah pendiri pertama!</p>'}
   </div>
   <div class="panel"><h3>🏛️ POLITIK NEGARA</h3>
@@ -5649,7 +5724,7 @@ async function partyDetail(id) {
     <div class="kv"><span class="k">Anggota</span><span class="v">${p.members} warga · ${p.seats} kursi di parlemen negaramu</span></div>
     ${d.myRole ? `<p class="muted small">Jabatanmu: ${PARTY_ROLE_LABEL[d.myRole] || d.myRole}</p>` : ''}
     ${(d.myRole === 'leader' || d.myRole === 'secretary' || d.myRole === 'member') ? `<button class="btn-gold btn-sm" data-goto="#/chat/partai" style="margin-top:6px">💬 CHAT PARTAI</button>` : ''}
-    ${!d.myRole ? `<button class="btn-gold btn-sm" data-join="${p.id}">${p.type === 'application' ? 'KIRIM LAMARAN' : 'GABUNG'}</button>` : ''}
+    ${!d.myRole ? joinPartyButton(p, p.type === 'application' ? 'KIRIM LAMARAN' : 'GABUNG') : ''}
     ${d.myRole === 'pending' ? `<p class="muted small">Lamaranmu sedang menunggu persetujuan ketua/sekretaris.</p>` : ''}
     <button class="btn-ghost btn-sm" id="btn-share-party" style="margin-top:6px">🔗 Bagikan ke Obrolan</button>
     <p class="muted small">Bagikan partaimu ke Obrolan Global — kartunya menampilkan nama partai + tombol gabung langsung.</p>
@@ -5663,14 +5738,15 @@ async function partyDetail(id) {
   </div>
   <div class="panel"><h3>👥 DAFTAR MEMBER (${d.members.length})</h3>
     ${p.seats > 0 ? `<p class="muted small">🏛️ Partai ini memegang ${p.seats} kursi di parlemen negaramu — anggota bertanda 🏛️ duduk di parlemen.</p>` : ''}
-    ${d.members.length ? d.members.map((m) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(m.username)}" style="cursor:pointer" title="Lihat profil ${esc(m.username)}">${esc(m.username)}</span>${m.is_mp ? ' 🏛️' : ''}${m.is_home ? ' <span class="muted small">· Markas</span>' : m.region_name ? ` <span class="muted small">· cabang ${esc(m.region_name)}</span>` : ''}</span><span class="v">${PARTY_ROLE_LABEL[m.role] || m.role}${m.is_mp ? ' · Anggota Parlemen' : ''}
+    ${d.members.length ? d.members.map((m) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(m.username)}" style="cursor:pointer" title="Lihat profil ${esc(m.username)}">${esc(m.username)}</span>${m.is_mp ? ' 🏛️' : ''}${memberBranchLabel(m, p.home_region_id)}</span><span class="v">${PARTY_ROLE_LABEL[m.role] || m.role}${m.is_mp ? ' · Anggota Parlemen' : ''}
       ${d.myRole === 'leader' && m.role === 'member' ? `<button class="btn-gold btn-sm" data-appoint="${m.citizen_id}">Angkat jadi Sekretaris</button>` : ''}
       ${d.myRole === 'leader' && m.role === 'secretary' ? `<button class="btn-ghost btn-sm" data-remove-sec="${m.citizen_id}">Copot Sekretaris</button>` : ''}
       ${d.myRole === 'leader' && m.role !== 'leader' ? `<button class="btn-danger btn-sm" data-kick="${m.citizen_id}" data-kick-name="${esc(m.username)}">Keluarkan</button>` : ''}
+      ${d.myRole === 'leader' && m.is_mp ? `<button class="btn-ghost btn-sm" data-mutate="${m.citizen_id}" data-mutate-name="${esc(m.username)}">🔀 Mutasi</button><span id="mutate-form-${m.citizen_id}"></span>` : ''}
     </span></div>`).join('') : '<p class="muted">Belum ada member.</p>'}
   </div>
   ${canManage ? `<div class="panel"><h3>📥 LAMARAN MASUK</h3>
-    ${d.pending.length ? d.pending.map((x) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}</span>${x.is_home ? ' <span class="muted small">· Markas</span>' : x.region_name ? ` <span class="muted small">· cabang ${esc(x.region_name)}</span>` : ''}</span><span class="v"><button class="btn-gold btn-sm" data-approve="${x.citizen_id}">Setujui</button> <button class="btn-ghost btn-sm" data-reject="${x.citizen_id}">Tolak</button></span></div>`).join('') : '<p class="muted">Tidak ada lamaran menunggu.</p>'}
+    ${d.pending.length ? d.pending.map((x) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}</span>${memberBranchLabel(x, p.home_region_id)}</span><span class="v"><button class="btn-gold btn-sm" data-approve="${x.citizen_id}">Setujui</button> <button class="btn-ghost btn-sm" data-reject="${x.citizen_id}">Tolak</button></span></div>`).join('') : '<p class="muted">Tidak ada lamaran menunggu.</p>'}
   </div>` : ''}
   <button class="btn-ghost" data-goto="#/parties">← Kembali ke Daftar Partai</button>`);
   $$('[data-join]').forEach((b) => b.onclick = async () => {
@@ -5715,6 +5791,31 @@ async function partyDetail(id) {
     if (!confirm(`Keluarkan ${b.dataset.kickName} dari partai ${p.name}? Ia kehilangan keanggotaan (dan jabatan bila ada).`)) return;
     try { await post(`/api/parties/${id}/kick`, { citizen_id: Number(b.dataset.kick) }); toast('Anggota dikeluarkan dari partai.'); route(); }
     catch (e) { toast(e.message); }
+  });
+  // v6.0.31 — Mutasi cabang oleh ketua partai (anggota yang pejabat saja):
+  // pindah anggota dari satu cabang ke cabang lain. Wilayah tujuan harus
+  // belum bernegara, kecuali markas (aturan buka cabang yang sama).
+  $$('[data-mutate]').forEach((b) => b.onclick = async () => {
+    const cid = Number(b.dataset.mutate);
+    const span = $('#mutate-form-' + cid);
+    if (!span) return;
+    if (span.innerHTML) { span.innerHTML = ''; return; } // toggle tutup
+    let regions = [];
+    try { regions = (await api('/api/regions')).regions || []; } catch (e) { toast('Gagal memuat daftar wilayah.'); return; }
+    const current = (d.members || []).find((x) => x.citizen_id === cid);
+    span.innerHTML = `<select id="mutate-region-${cid}">
+      ${regions.map((r) => {
+        const isCurrent = Number(r.id) === Number(current?.region_id);
+        const isHome = Number(r.id) === Number(p.home_region_id);
+        const blocked = !isHome && r.country_id != null;
+        return `<option value="${r.id}" ${isCurrent ? 'selected' : ''} ${blocked ? 'disabled' : ''}>${esc(r.name)}${isCurrent ? ' (saat ini)' : ''}${isHome ? ' (markas)' : ''}${blocked ? ' — sudah bernegara' : ''}</option>`;
+      }).join('')}
+    </select> <button class="btn-gold btn-sm" data-mutate-go="${cid}">Pindah</button>`;
+    span.querySelector('[data-mutate-go]').onclick = async () => {
+      const toRegion = Number($('#mutate-region-' + cid)?.value);
+      try { const r = await post(`/api/parties/${p.id}/mutate`, { citizen_id: cid, to_region_id: toRegion }); toast(`Mutasi berhasil — ${esc(b.dataset.mutateName)} kini di cabang ${esc(r.region_name)}.`); route(); }
+      catch (e) { toast(e.message); }
+    };
   });
   $('#btn-dissolve-party')?.addEventListener('click', async () => {
     if (!confirm(`Bubarkan partai ${p.name}? Semua anggota jadi tidak berpartai, lamaran pending dihapus, dan kursi parlemen partai ini hilang. Tindakan ini TIDAK bisa dibatalkan.`)) return;
@@ -6050,9 +6151,10 @@ ROUTES.elections = async () => {
       ${e.myVote && e.type === 'parliament' && e.myVote.party_id ? `<p class="teal-text small">✓ Kamu memilih partai: ${esc((e.parties || []).find((pt) => pt.id === e.myVote.party_id)?.name || '')}.</p>` : ''}
       ${e.status === 'open' && e.type === 'president' ? (isLeader ? `
         <label style="margin-top:10px">NOMINASIKAN CALON PRESIDEN (KEPALA PARTAI)<select id="nominate-${e.id}">
-          ${(parties.members || []).map((m) => `<option value="${m.citizen_id}">${esc(m.username)}${m.role === 'leader' ? ' (ketua)' : m.role === 'secretary' ? ' (sekretaris)' : ''}</option>`).join('')}
+          ${(parties.members || []).map((m) => `<option value="${m.citizen_id}">${esc(m.username)}${m.role === 'leader' ? ' (ketua)' : m.role === 'secretary' ? ' (sekretaris)' : ''}${m.offices?.length ? ' — ' + esc(officeSummary(m.offices)) : ''}</option>`).join('')}
         </select></label>
         <button class="btn-gold btn-sm" data-nominate="${e.id}">NOMINASIKAN</button>
+        <p class="muted small" id="nominate-note-${e.id}"></p>
         <p class="muted small">Calon presiden harus lewat partai — kepala partai yang menominasikan (satu kandidat per partai).</p>`
         : '<p class="muted small">Calon presiden dicalonkan oleh kepala partai — bukan daftar sendiri.</p>') : ''}
       ${e.status === 'open' && e.type === 'parliament' ? (isLeader ? `
@@ -6080,6 +6182,21 @@ ROUTES.elections = async () => {
     const sel = $('#nominate-' + eid);
     try { await post(`/api/elections/${eid}/nominate`, { citizen_id: Number(sel.value) }); toast('Calon dinominasikan!'); route(); }
     catch (e) { toast(e.message); }
+  });
+  // v6.0.31 — nonaktifkan NOMINASIKAN bila calon sudah jadi pejabat di
+  // negara lain (cermin guard server; server tetap otoritas terakhir).
+  $$('[data-nominate]').forEach((b) => {
+    const eid = b.dataset.nominate;
+    const sel = $('#nominate-' + eid);
+    const note = $('#nominate-note-' + eid);
+    const election = (d.elections || []).find((x) => String(x.id) === String(eid));
+    const refresh = () => {
+      const m = (parties.members || []).find((x) => String(x.citizen_id) === String(sel?.value));
+      const reason = m ? nominateBlocked(m, election?.country_id ?? null) : null;
+      b.disabled = !!reason;
+      if (note) note.textContent = reason || '';
+    };
+    sel?.addEventListener('change', refresh);
   });
   $$('[data-register-party]').forEach((b) => b.onclick = async () => {
     try { await post(`/api/elections/${b.dataset.registerParty}/register-party`); toast('Partaimu terdaftar di pemilu parlemen!'); route(); }
@@ -6586,7 +6703,7 @@ async function renderChatRoom(room) {
             ${m.party_id ? `<a class="article-preview" href="#/parties/${m.party_id}">
               <div class="ap-tag">🚩 PARTAI</div><div class="ap-title">${esc(m.party_name || 'Partai')}</div>
               <div class="ap-meta">${m.party_tag_shared ? '[' + esc(m.party_tag_shared) + '] · ' : ''}${m.party_type === 'open' ? 'Terbuka — gabung langsung' : m.party_type === 'application' ? 'Lewat lamaran' : 'Tertutup'} · ${m.party_members || 0} anggota</div></a>
-              ${!(ME.party && ME.party.id === m.party_id) ? `<button class="btn-gold btn-sm" type="button" data-join-party="${m.party_id}" style="margin-top:6px">GABUNG PARTAI</button>` : ''}` : ''}
+              ${!(ME.party && ME.party.id === m.party_id) ? joinPartyButton({ home_region_id: m.party_home_region_id }, 'GABUNG PARTAI', `data-join-party="${m.party_id}" style="margin-top:6px"`) : ''}` : ''}
           </div>
           <div class="msg-actions">
             <button data-report="${m.id}" type="button" title="Laporkan pesan" aria-label="Laporkan pesan">🚩</button>

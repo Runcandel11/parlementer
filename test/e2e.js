@@ -514,6 +514,16 @@ async function main() {
   check('B (belum anggota) TIDAK bisa membaca chat partai (404)', r.status === 404, `status=${r.status}`);
   r = await B.post('/api/chat/party_' + partyChatId, { content: 'Mau ikut rapat' });
   check('B (belum anggota) TIDAK bisa mengirim ke chat partai (404)', r.status === 404, `status=${r.status}`);
+  // v6.0.31 — gabung lintas wilayah ke wilayah bernegara ditolak (cabang
+  // baru hanya ke wilayah belum bernegara): B "berkunjung" ke wilayah A
+  // dulu supaya gabungnya ke markas partai, bukan membuka cabang baru.
+  {
+    const dbB = new DatabaseSync(DB_PATH);
+    const aRegion = dbB.prepare('SELECT region_id FROM citizens WHERE id = ?').get(meBeforeParty.id).region_id;
+    const bId = (await B.get('/api/me')).data.citizen.id;
+    dbB.prepare('UPDATE citizens SET region_id = ? WHERE id = ?').run(aRegion, bId);
+    dbB.close();
+  }
   r = await B.post(`/api/parties/${partyChatId}/join`, {});
   check('B gabung partai terbuka (langsung member)', r.status === 200 && r.data.role === 'member', `status=${r.status} ${r.data.error || ''}`);
   await sleep(6000); // jeda anti-spam chat 5 detik (A terakhir chat di [10])
@@ -4121,6 +4131,11 @@ async function main() {
   {
     const dbP = new DatabaseSync(DB_PATH);
     dbP.prepare('UPDATE citizens SET level = 10, gold = 200 WHERE id = ?').run(partyIds.ketua_partai);
+    // v6.0.31 — gabung lintas wilayah ke wilayah bernegara ditolak: semua
+    // penguji partai tinggal di wilayah ketua (markas), supaya lamaran /
+    // gabungnya bukan pembukaan cabang baru (bukan yang diuji di sini).
+    const plRegion = dbP.prepare('SELECT region_id FROM citizens WHERE id = ?').get(partyIds.ketua_partai).region_id;
+    dbP.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id IN (?,?,?,?,?)').run(plRegion, plRegion, partyIds.anggota_partai, partyIds.sekretaris_partai, partyIds.pelamar_partai, partyIds.luar_partai, partyIds.pelamar2_partai);
     dbP.close();
   }
   r = await PL.post('/api/parties', { name: 'Partai Manajemen', tag: 'MNJ', ideology: 'Progresif', type: 'application' });
@@ -4450,6 +4465,10 @@ async function main() {
   check('Bagikan party_id tidak dikenal ditolak (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
   // Gabung langsung dari kartu: W42 join lewat endpoint yang sama dengan
   // tombol GABUNG di kartu (partai 'application' -> lamaran pending).
+  // v6.0.31 — W42 "berkunjung" ke wilayah partai (markas) dulu supaya
+  // gabungnya bukan pembukaan cabang di wilayah bernegara.
+  db42.prepare('UPDATE citizens SET region_id = ? WHERE id = ?').run(
+    db42.prepare('SELECT region_id FROM citizens WHERE id = ?').get(m6Id).region_id, w42Id);
   r = await W42.post(`/api/parties/${partyY}/join`);
   check('W42 gabung partai dari kartu ajakan (200, lamaran pending)', r.status === 200 && r.data.role === 'pending', `status=${r.status} role=${r.data.role}`);
   db42.close();
@@ -4472,6 +4491,10 @@ async function main() {
   {
     const dbP = new DatabaseSync(DB_PATH);
     dbP.prepare('UPDATE citizens SET level = 10, gold = 200 WHERE id = ?').run(kickIds.ketua_kick);
+    // v6.0.31 — seperti [39]: para pelamar/anggota tinggal di wilayah
+    // ketua (markas) supaya lamarannya bukan pembukaan cabang baru.
+    const kxRegion = dbP.prepare('SELECT region_id FROM citizens WHERE id = ?').get(kickIds.ketua_kick).region_id;
+    dbP.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id IN (?,?,?)').run(kxRegion, kxRegion, kickIds.anggota_kick, kickIds.anggota2_kick, kickIds.pelamar_kick);
     dbP.close();
   }
   r = await KX.post('/api/parties', { name: 'Partai Kick', tag: 'KCK', ideology: 'Progresif', type: 'application' });
@@ -4652,6 +4675,10 @@ async function main() {
   {
     const dbL = new DatabaseSync(DB_PATH);
     dbL.prepare('UPDATE citizens SET level = 10, gold = 200 WHERE id = ?').run(lv2Id);
+    // v6.0.31 — LV "berkunjung" ke wilayah pendiri supaya gabungnya ke
+    // markas, bukan cabang di wilayah bernegara.
+    const lv2Region = dbL.prepare('SELECT region_id FROM citizens WHERE id = ?').get(lv2Id).region_id;
+    dbL.prepare('UPDATE citizens SET region_id = ? WHERE id = ?').run(lv2Region, lvId);
     dbL.close();
   }
   r = await LV2.post('/api/parties', { name: 'Partai Kronik', tag: 'KRN', ideology: 'Progresif', type: 'open' });
@@ -4866,6 +4893,10 @@ async function main() {
   r = await R1.post('/api/parties', { name: 'Partai Rename', tag: 'RNM', ideology: 'Progresif', type: 'open' });
   check('R1 dirikan Partai Rename (open)', r.status === 200 && r.data.ok && r.data.partyId, `status=${r.status}`);
   const party47 = r.data.partyId;
+  // v6.0.31 — R2 pindah ke wilayah partai (markas) dulu supaya gabungnya
+  // bukan pembukaan cabang di wilayah bernegara (pemindahan ke Negara 44
+  // untuk is_mp di bawah jadi no-op).
+  db47.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(free47.id, free47.id, rIds.r2_anggota);
   r = await R2.post(`/api/parties/${party47}/join`, {});
   check('R2 gabung langsung (partai open)', r.status === 200 && r.data.role === 'member', `status=${r.status} role=${r.data.role}`);
   // Kursi partai di Negara 44 (buatan, 5 kursi) — untuk is_mp (f).
@@ -5049,7 +5080,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.25', r.data.version === '6.0.25', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.31', r.data.version === '6.0.31', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5560,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.25', r.version === '6.0.25', `version=${r.version}`);
+  check('Versi dunia 6.0.31', r.version === '6.0.31', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6121,6 +6152,209 @@ async function main() {
     const appText = await appRes.text();
     check('ROUTES.book memakai GUIDE_DATA + pencarian + chip', appText.includes('GUIDE_DATA') && appText.includes('guide-search') && appText.includes('guide-chip'), 'book baru');
   }
+
+  // [61] v6.0.31 — Cabang baru HANYA ke wilayah belum bernegara
+  // (contoh pemilik: partai Riau → Jakarta merdeka ditolak, Jakarta
+  // belum merdeka boleh + bisa ikut pemilu parlemen di sana).
+  console.log('\n[61] v6.0.31 — Cabang baru hanya ke wilayah belum bernegara (Jakarta/Riau)');
+  const db61 = new DatabaseSync(DB_PATH);
+  const PA61 = new Client(); const JB61 = new Client(); const JC61 = new Client();
+  [PA61, JB61, JC61].forEach((c, i) => { c.extraHeaders = { 'X-Forwarded-For': '127.0.0.' + (71 + i) }; });
+  r = await PA61.post('/api/auth/register', { email: 'ketua-riau-e2e@test.local', password: 'rahasia123', username: 'ketua_riau_e2e' });
+  check('Daftar ketua_riau_e2e', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await JB61.post('/api/auth/register', { email: 'pendatang-jakarta-e2e@test.local', password: 'rahasia123', username: 'pendatang_jakarta_e2e' });
+  check('Daftar pendatang_jakarta_e2e', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await JC61.post('/api/auth/register', { email: 'warga-jakarta-e2e@test.local', password: 'rahasia123', username: 'warga_jakarta_e2e' });
+  check('Daftar warga_jakarta_e2e', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const pa61Id = (await PA61.get('/api/me')).data.citizen.id;
+  const jb61Id = (await JB61.get('/api/me')).data.citizen.id;
+  const jc61Id = (await JC61.get('/api/me')).data.citizen.id;
+  const jakarta61 = db61.prepare("SELECT id FROM regions WHERE name = 'Jakarta'").get().id;
+  const riau61 = db61.prepare("SELECT id FROM regions WHERE name = 'Kepulauan Riau'").get().id;
+  db61.prepare('UPDATE citizens SET level = 10, gold = 200, region_id = ?, home_region_id = ? WHERE id = ?').run(riau61, riau61, pa61Id);
+  db61.prepare('UPDATE citizens SET level = 10, gold = 200, region_id = ?, home_region_id = ? WHERE id = ?').run(jakarta61, jakarta61, jb61Id);
+  db61.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(jakarta61, jakarta61, jc61Id);
+  r = await PA61.post('/api/parties', { name: 'Partai Riau E2E', tag: 'RIE', ideology: 'Progresif', type: 'open' });
+  check('Ketua di Riau dirikan Partai Riau E2E', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const riauParty61 = r.data.partyId;
+  // (a) Jakarta SUDAH merdeka → gabung ditolak 400.
+  const c61a = db61.prepare("INSERT INTO country (name, ideology, system, founder_id, capital, founded, treasury, treasury_usd, tax_income, tax_production, tax_import, tax_export) VALUES ('Nusantara E2E','Konservatisme','presidensial',?,?,?,100,0,2,1,2,2)").run(jb61Id, jakarta61, Date.now());
+  const country61a = Number(c61a.lastInsertRowid);
+  db61.prepare('UPDATE regions SET country_id = ? WHERE id = ?').run(country61a, jakarta61);
+  r = await JB61.post(`/api/parties/${riauParty61}/join`, {});
+  check('Jakarta merdeka: gabung Partai Riau → 400 (menyebut Jakarta + negara)',
+    r.status === 400 && /Jakarta/.test(r.data.error || '') && /Nusantara E2E/.test(r.data.error || ''),
+    `status=${r.status} error=${r.data.error}`);
+  check('Gabung ditolak: tidak ada baris party_members',
+    db61.prepare('SELECT COUNT(*) AS n FROM party_members WHERE party_id = ? AND citizen_id = ?').get(riauParty61, jb61Id).n === 0);
+  // (b) Jakarta BELUM merdeka → gabung berhasil, cabang Jakarta.
+  db61.prepare('UPDATE regions SET country_id = NULL WHERE id = ?').run(jakarta61);
+  db61.prepare('DELETE FROM country WHERE id = ?').run(country61a);
+  r = await JB61.post(`/api/parties/${riauParty61}/join`, {});
+  check('Jakarta belum merdeka: gabung Partai Riau → 200 (cabang Jakarta)',
+    r.status === 200 && r.data.role === 'member' && r.data.display_name === 'Partai Riau E2E cabang Jakarta',
+    `status=${r.status} display=${r.data.display_name}`);
+  check('Cabang Jakarta tercatat di DB',
+    db61.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(riauParty61, jb61Id)?.region_id === jakarta61);
+  // (c) Cabang di wilayah belum bernegara bisa ikut pemilu parlemen
+  // wilayah itu: Jakarta kini bernegara (cabang DIBIARKAN) → anggota
+  // cabang (warga Jakarta) bisa petisi + vote di pemilu parlemennya.
+  const c61b = db61.prepare("INSERT INTO country (name, ideology, system, founder_id, capital, founded, treasury, treasury_usd, tax_income, tax_production, tax_import, tax_export) VALUES ('Negeri Jakarta E2E','Konservatisme','presidensial',?,?,?,100,0,2,1,2,2)").run(jb61Id, jakarta61, Date.now());
+  const country61b = Number(c61b.lastInsertRowid);
+  db61.prepare('UPDATE regions SET country_id = ? WHERE id = ?').run(country61b, jakarta61);
+  const elParl61 = db61.prepare("INSERT INTO elections (type, status, opens_at, closes_at, country_id, created_at) VALUES ('parliament','scheduled',?,?,?,?)").run(Date.now() + 86400000, Date.now() + 7 * 86400000, country61b, Date.now());
+  const elParl61Id = Number(elParl61.lastInsertRowid);
+  r = await JB61.post(`/api/elections/${elParl61Id}/petition`, {});
+  check('Anggota cabang (warga Jakarta) bisa petisi pemilu parlemen (200, 1/3)',
+    r.status === 200 && r.data.count === 1, `status=${r.status} ${JSON.stringify(r.data)}`);
+  // 2 pendukung lagi via DB → petisi lengkap → pemilu dibuka.
+  const two61 = db61.prepare('SELECT id FROM citizens WHERE id NOT IN (?,?,?,?,?) LIMIT 2').all(jb61Id, jc61Id, pa61Id, m6Id, cId).map((x) => x.id);
+  for (const vid of two61) {
+    db61.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 10, created_at = ? WHERE id = ?').run(jakarta61, jakarta61, Date.now() - 4 * 86400000, vid);
+    db61.prepare('INSERT INTO election_petitions (election_id, region_id, citizen_id, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(elParl61Id, jakarta61, vid, Date.now());
+  }
+  db61.prepare('UPDATE elections SET opens_at = ? WHERE id = ?').run(Date.now() - 1000, elParl61Id);
+  await forceTick(JB61);
+  check('Petisi lengkap: pemilu parlemen Jakarta DIBUKA',
+    db61.prepare("SELECT status FROM elections WHERE id = ?").get(elParl61Id).status === 'open');
+  // Partai warga Jakarta mendaftar + anggota cabang memilihnya.
+  db61.prepare('UPDATE citizens SET level = 10, gold = 200 WHERE id = ?').run(jc61Id);
+  r = await JC61.post('/api/parties', { name: 'Partai Jakarta E2E', tag: 'JKE', ideology: 'Progresif', type: 'open' });
+  check('Warga Jakarta dirikan Partai Jakarta E2E', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const jktParty61 = r.data.partyId;
+  r = await JC61.post(`/api/elections/${elParl61Id}/register-party`, {});
+  check('Partai Jakarta terdaftar ke pemilu parlemen', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await JB61.post(`/api/elections/${elParl61Id}/vote`, { party_id: jktParty61 });
+  check('Anggota cabang memilih di pemilu parlemen Jakarta (200)',
+    r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  // (d) Cabang DIBIARKAN setelah wilayahnya bernegara.
+  const branch61 = db61.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(riauParty61, jb61Id);
+  check('Cabang tetap tercatat setelah Jakarta bernegara',
+    branch61?.region_id === jakarta61, `region_id=${branch61?.region_id}`);
+  r = await JB61.get('/api/parties');
+  check('Cabang tetap tampil "Partai Riau E2E cabang Jakarta"',
+    (r.data.parties || []).some((x) => x.id === riauParty61 && x.display_name === 'Partai Riau E2E cabang Jakarta'));
+  db61.close();
+
+  // [62] v6.0.31 — Satu warga satu parlemen: guard pengangkatan +
+  // pencalonan, tick melepas menteri presiden baru, mutasi ketua partai.
+  console.log('\n[62] v6.0.31 — Satu warga satu parlemen (pejabat A ≠ pejabat B)');
+  const db62 = new DatabaseSync(DB_PATH);
+  const PA62 = new Client(); const PB62 = new Client();
+  const MA62 = new Client(); const MB62 = new Client(); const MX62 = new Client();
+  [PA62, PB62, MA62, MB62, MX62].forEach((c, i) => { c.extraHeaders = { 'X-Forwarded-For': '127.0.0.' + (81 + i) }; });
+  const users62 = [
+    [PA62, 'pres-a-e2e@test.local', 'pres_a_e2e'], [PB62, 'pres-b-e2e@test.local', 'pres_b_e2e'],
+    [MA62, 'warga-a-e2e@test.local', 'warga_a_e2e'], [MB62, 'warga-b-e2e@test.local', 'warga_b_e2e'],
+    [MX62, 'mp-a-e2e@test.local', 'mp_a_e2e'],
+  ];
+  const ids62 = {};
+  for (const [c, email, username] of users62) {
+    r = await c.post('/api/auth/register', { email, password: 'rahasia123', username });
+    check(`Daftar ${username}`, r.status === 200 && r.data.ok, `status=${r.status}`);
+    ids62[username] = (await c.get('/api/me')).data.citizen.id;
+  }
+  // Negara A/B diturunkan dari NEGARA PEMILIK WILAYAH (regions.country_id
+  // — definisi yang sama dipakai getMyCountry), BUKAN dari kolom capital:
+  // capital di seed berupa nama wilayah sementara penugasan region→negara
+  // diacak per run, jadi lookup via capital bisa menemukan negara yang
+  // salah (PB bukan presidennya — flake run e2e ke-5).
+  let regA62 = db62.prepare("SELECT id, name, country_id FROM regions WHERE name = 'Jawa Barat'").get();
+  let regB62 = db62.prepare("SELECT id, name, country_id FROM regions WHERE name = 'Jawa Timur'").get();
+  if (!regA62?.country_id || !regB62?.country_id || regA62.country_id === regB62.country_id) {
+    const alt62 = db62.prepare('SELECT id, name, country_id FROM regions WHERE country_id IS NOT NULL GROUP BY country_id ORDER BY id LIMIT 2').all();
+    regA62 = alt62[0]; regB62 = alt62[1];
+  }
+  check('Dua negara berbeda tersedia (A + B)', !!regA62?.country_id && !!regB62?.country_id && regA62.country_id !== regB62.country_id, `A=${regA62?.name}/${regA62?.country_id} B=${regB62?.name}/${regB62?.country_id}`);
+  const countryA62 = regA62.country_id;
+  const countryB62 = regB62.country_id;
+  db62.prepare('UPDATE citizens SET level = 10, gold = 200, region_id = ?, home_region_id = ? WHERE id IN (?,?,?)').run(regA62.id, regA62.id, ids62.pres_a_e2e, ids62.warga_a_e2e, ids62.mp_a_e2e);
+  db62.prepare('UPDATE citizens SET level = 10, gold = 200, region_id = ?, home_region_id = ? WHERE id IN (?,?)').run(regB62.id, regB62.id, ids62.pres_b_e2e, ids62.warga_b_e2e);
+  db62.prepare('UPDATE country SET president_id = ?, minister_economy = NULL, minister_foreign = NULL, minister_home = NULL, minister_defense = NULL WHERE id = ?').run(ids62.pres_a_e2e, countryA62);
+  db62.prepare('UPDATE country SET president_id = ?, minister_economy = NULL, minister_foreign = NULL, minister_home = NULL, minister_defense = NULL WHERE id = ?').run(ids62.pres_b_e2e, countryB62);
+  // Partai A62 (markas regA) + 5 kursi di negara A → MX jadi MP.
+  r = await PA62.post('/api/parties', { name: 'Partai A62', tag: 'PTA', ideology: 'Progresif', type: 'open' });
+  check('PA dirikan Partai A62', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const partyA62 = r.data.partyId;
+  db62.prepare('INSERT INTO party_seats (party_id, country_id, seats) VALUES (?,?,5)').run(partyA62, countryA62);
+  r = await MX62.post(`/api/parties/${partyA62}/join`, {});
+  check('MX gabung Partai A62 (jadi MP negara A)', r.status === 200 && r.data.role === 'member', `status=${r.status}`);
+  r = await MA62.post(`/api/parties/${partyA62}/join`, {});
+  check('MA gabung Partai A62 (warga negara A, markas)', r.status === 200 && r.data.role === 'member', `status=${r.status}`);
+  // Partai B62 (markas regB) untuk MB.
+  r = await PB62.post('/api/parties', { name: 'Partai B62', tag: 'PTB', ideology: 'Progresif', type: 'open' });
+  check('PB dirikan Partai B62', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const partyB62 = r.data.partyId;
+  r = await MB62.post(`/api/parties/${partyB62}/join`, {});
+  check('MB gabung Partai B62', r.status === 200 && r.data.role === 'member', `status=${r.status}`);
+  // (a) Guard pengangkatan menteri.
+  r = await PA62.post('/api/country/appoint', { role: 'economy', citizen_id: ids62.warga_a_e2e });
+  check('(a) PA angkat MA jadi Menteri Ekonomi A (200)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await PB62.post('/api/country/appoint', { role: 'economy', citizen_id: ids62.warga_a_e2e });
+  check('(a) PB angkat MA jadi menteri B → 400 (sudah menteri di A)', r.status === 400 && /Menteri Ekonomi/.test(r.data.error || ''), `status=${r.status} error=${r.data.error}`);
+  r = await PA62.post('/api/country/appoint', { role: 'defense', citizen_id: ids62.warga_a_e2e });
+  check('(a) PA angkat MA jadi Menteri Pertahanan A → 400 (sudah pegang jabatan lain)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  r = await PA62.post('/api/country/appoint', { role: 'economy', citizen_id: ids62.warga_a_e2e });
+  check('(a) PA angkat ulang MA jadi Menteri Ekonomi A → 200 (idempotent)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  // (b) MP negara lain tidak bisa diangkat.
+  r = await PB62.post('/api/country/appoint', { role: 'economy', citizen_id: ids62.mp_a_e2e });
+  check('(b) PB angkat MX (MP negara A) jadi menteri B → 400', r.status === 400 && /Anggota Parlemen/.test(r.data.error || ''), `status=${r.status} error=${r.data.error}`);
+  // (c) Guard pencalonan presiden: MB (warga B) jadi menteri di A dulu.
+  r = await PA62.post('/api/country/appoint', { role: 'defense', citizen_id: ids62.warga_b_e2e });
+  check('(c) PA angkat MB (warga B, tanpa jabatan) jadi Menteri Pertahanan A (200)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  // Pemilu presiden: seed SUDAH membuat satu baris terjadwal per negara
+  // (UNIQUE country_id+type) — pakai ulang baris itu (reset tanggal +
+  // bersihkan kandidat/suara lama), jangan INSERT baru.
+  const reusePresElection62 = (countryId) => {
+    const e = db62.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'president' ORDER BY id DESC LIMIT 1").get(countryId);
+    if (!e) {
+      const ins = db62.prepare("INSERT INTO elections (type, status, opens_at, closes_at, country_id, created_at) VALUES ('president','scheduled',?,?,?,?)").run(Date.now() - 1000, Date.now() + 7 * 86400000, countryId, Date.now());
+      return Number(ins.lastInsertRowid);
+    }
+    db62.prepare('DELETE FROM election_candidates WHERE election_id = ?').run(e.id);
+    db62.prepare('DELETE FROM election_votes WHERE election_id = ?').run(e.id);
+    db62.prepare("UPDATE elections SET status = 'scheduled', opens_at = ?, closes_at = ?, winner_id = NULL WHERE id = ?").run(Date.now() - 1000, Date.now() + 7 * 86400000, e.id);
+    return e.id;
+  };
+  const elPresB62Id = reusePresElection62(countryB62);
+  await forceTick(PB62);
+  check('Pemilu presiden B DIBUKA', db62.prepare("SELECT status FROM elections WHERE id = ?").get(elPresB62Id).status === 'open');
+  r = await PB62.post(`/api/elections/${elPresB62Id}/nominate`, { citizen_id: ids62.warga_b_e2e });
+  check('(c) PB nominasikan MB (menteri A) jadi capres B → 400', r.status === 400 && /Menteri Pertahanan/.test(r.data.error || ''), `status=${r.status} error=${r.data.error}`);
+  // (d) Menteri negara yang SAMA boleh dicalonkan; bila menang, tick
+  // melepas jabatan menterinya (di semua negara).
+  const elPresA62Id = reusePresElection62(countryA62);
+  await forceTick(PA62);
+  check('Pemilu presiden A DIBUKA', db62.prepare("SELECT status FROM elections WHERE id = ?").get(elPresA62Id).status === 'open');
+  r = await PA62.post(`/api/elections/${elPresA62Id}/nominate`, { citizen_id: ids62.warga_a_e2e });
+  check('(d) PA nominasikan MA (menteri A) jadi capres A → 200 (negara sama boleh)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await PA62.post(`/api/elections/${elPresA62Id}/vote`, { candidate_id: ids62.warga_a_e2e });
+  check('(d) PA memilih MA (200)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  const votesA62 = db62.prepare('SELECT votes FROM election_candidates WHERE election_id = ? AND citizen_id = ?').get(elPresA62Id, ids62.warga_a_e2e);
+  check('(d) Suara MA tercatat (>0)', (votesA62?.votes || 0) > 0, `votes=${votesA62?.votes}`);
+  db62.prepare('UPDATE elections SET closes_at = ? WHERE id = ?').run(Date.now() - 1000, elPresA62Id);
+  await forceTick(PA62);
+  const countryAfter62 = db62.prepare('SELECT president_id, minister_economy, minister_defense FROM country WHERE id = ?').get(countryA62);
+  check('(d) MA menang: president_id = MA + jabatan menteri dilepas',
+    countryAfter62.president_id === ids62.warga_a_e2e && countryAfter62.minister_economy === null,
+    JSON.stringify(countryAfter62));
+  check('(d) Menteri lain (MB, Pertahanan A) TIDAK ikut dilepas',
+    countryAfter62.minister_defense === ids62.warga_b_e2e, `defense=${countryAfter62.minister_defense}`);
+  // (e) Mutasi cabang oleh ketua partai.
+  const freeTarget62 = db62.prepare('SELECT id, name FROM regions WHERE country_id IS NULL AND id != ? LIMIT 1').get(regA62.id);
+  check('(e) Wilayah tujuan mutasi tersedia (tanpa negara)', !!freeTarget62, `target=${freeTarget62?.name}`);
+  if (freeTarget62) {
+  r = await PA62.post(`/api/parties/${partyA62}/mutate`, { citizen_id: ids62.mp_a_e2e, to_region_id: freeTarget62.id });
+  check('(e) Ketua mutasi MX ke wilayah tanpa negara → 200',
+    r.status === 200 && r.data.region_id === freeTarget62.id, `status=${r.status} ${JSON.stringify(r.data)}`);
+  check('(e) Cabang MX berubah di DB',
+    db62.prepare('SELECT region_id FROM party_members WHERE party_id = ? AND citizen_id = ?').get(partyA62, ids62.mp_a_e2e)?.region_id === freeTarget62.id);
+  r = await MB62.post(`/api/parties/${partyA62}/mutate`, { citizen_id: ids62.mp_a_e2e, to_region_id: regA62.id });
+  check('(e) Bukan ketua mutasi → 403', r.status === 403, `status=${r.status}`);
+  r = await PA62.post(`/api/parties/${partyA62}/mutate`, { citizen_id: ids62.mp_a_e2e, to_region_id: regB62.id });
+  check('(e) Mutasi ke wilayah bernegara → 400', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  }
+  db62.close();
 
   dbS6.close();
 
