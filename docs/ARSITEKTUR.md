@@ -2652,3 +2652,123 @@ ada pilihan bahasa Inggris.
   kerja-13 menyebut beli dari ADMIN. Total panduan 219 → 221.
 - Tes: `test/mode-brutal-dom.js` (port 3502), e2e [68],
   pg-verify [49] (+ kaskade asersi skema 48 → 49).
+
+## Penegakan Hukum + Transportasi (v7.0.1, skema 50)
+- Perintah pemilik 29 Nov 2026 22:39 WIB: BIG UPDATE 7.0.0 — korupsi,
+  KPK, polisi, Dirjen Pajak, pajak atas SEMUA pendapatan, mobil,
+  pesawat. Branch ini berisi SISTEMNYA; UI overhaul visual ada di
+  branch `ui-overhaul-7` (parent yang menggabungkan + menomori akhir).
+- ATURAN MUTLAK: TIDAK ADA penangkapan atau penyitaan tanpa persetujuan
+  admin. Pengajuan (tangkap/sita) hanya masuk antrean `menunggu` di
+  `law_requests`; yang memberlakukan hanyalah
+  `POST /api/admin/law/requests/:id/decision` (`adminOnly` + `logAction`).
+  Pelanggaran aturan ini = gagal total. Semua aksi penegakan tercatat
+  (`corruption_acts`, `treasury_tx`, `admin_actions` via `logAction`).
+- Pekerjaan penegak hukum (`LAW_JOBS`, `src/game.js`): Polisi (gaji
+  Rp55/shift), Agen KPK (Rp70), Petugas Pajak (Rp60). Syarat Level ≥5
+  (`LAW_JOB_MIN_LEVEL`), 20 kursi per lowongan per wilayah
+  (`LAW_JOB_SEATS`), satu lowongan per wilayah × peran (51 lowongan,
+  `ensureLawJobs` di `src/db.js`, idempotent tiap boot). Gaji dibayar
+  NEGARA/sistem (`salary_type: 'state'`, `company_id` NULL — cabang
+  `'state'` di `performShift`, pola upah ADMIN; pajaknya masuk kas
+  negara). Peran dibaca dari `jobs.kind` (`lawJobKindOf`), bukan judul.
+- Korupsi (`POST /api/law/corrupt`, hanya pejabat negara — presiden,
+  menteri, anggota parlemen, `officialRole`): mengambil kas negara
+  (`treasury_usd`) ke Rupiah pribadi. Cap per aksi = min(5% kas negara,
+  Rp50.000) — `CORRUPT_MAX_PCT = 0.05`, `CORRUPT_MAX_USD = 50000`;
+  jeda 24 jam (`CORRUPT_COOLDOWN_MS`); peluang ketahuan langsung 30%
+  (`CORRUPT_DETECT_CHANCE`) — bila ketahuan, semua Agen KPK negara itu
+  diberi notifikasi. Setiap aksi tercatat di `corruption_acts` +
+  `treasury_tx` (kind `korupsi`); jejak tidak bisa dihapus pemain.
+  Alasan angka: 5%/Rp50.000 cukup terasa bagi pelaku tapi tidak bisa
+  menguras kas dalam sekali jalan; 30% membuat korupsi berisiko tanpa
+  membuatnya mustahil.
+- KPK (`GET /api/law/corruption`, `POST /api/law/audit`): KPK + Polisi
+  melihat jejak TERUNGKAP negaranya; pejabat melihat aksinya sendiri.
+  Audit Kas (hanya Agen KPK): biaya 20 energi + jeda 12 jam per agen
+  (`LAW_AUDIT_ENERGY_COST`, `LAW_AUDIT_COOLDOWN_MS`) — mengungkap SATU
+  jejak tersembunyi (acak) bila ada. Alasan: audit tidak gratis supaya
+  KPK tidak membongkar semua jejak sekaligus tanpa usaha.
+- Penangkapan (`POST /api/law/arrest`, Polisi/KPK; target HARUS satu
+  negara dengan pemohon; alasan min 10 karakter; `corruption_act_id`
+  opsional harus milik target + negara yang sama; satu pengajuan
+  'menunggu' per target per jenis): HANYA pengajuan. Admin menyetujui →
+  target dipenjara 24 jam (`JAIL_DURATION_MS`); menolak → tidak terjadi
+  apa-apa. Penjara (`citizens.jailed_until`): tidak bisa kerja/shift,
+  melamar, chat, pasar (beli/jual/order), atau bepergian — gate
+  `requireNotJailed` (diekspor `src/api-law.js`, satu sumber) di
+  shift/apply/market/travel (`api-core.js`) + chat (`api-civic.js`).
+  Admin membebaskan lebih awal via `POST /api/admin/law/release`.
+- Penyitaan (`POST /api/law/seize`, hanya Petugas Pajak; target satu
+  negara; jumlah 1–Rp100.000, `SEIZE_MAX_USD`; alasan min 10 karakter):
+  HANYA pengajuan. Admin menyetujui → yang disita = min(jumlah yang
+  diminta, saldo Rupiah target saat disetujui) → masuk KAS NEGARA tempat
+  pemohon berdiri (`country_id` pengajuan). KPK bersifat per-negara.
+- Dirjen Pajak — pajak atas SEMUA pemasukan (`applyIncomeTax` di
+  `src/api-civic.js`, dipakai DI DALAM tx yang sama dengan pemberian
+  pemasukan; tarif = tarif pajak penghasilan NEGARA penerima
+  `getIncomeTaxRate` — sama seperti gaji shift & penjualan pasar,
+  termasuk diskon ideologi + event Pasar Bergairah; tanpa negara = 0%):
+  gaji shift Rupiah (fixed/state — jalur lama `recordTreasury`), upah
+  natura ADMIN + bagi hasil (senilai Rupiah-nya), penjualan pasar
+  (sudah ada — `paySellerTax`), keuntungan perusahaan (terealisasi
+  sebagai barang → terjual di pasar → kena pajak di sana; TIDAK ada
+  penarikan profit tunai terpisah), hadiah misi harian, hadiah Kronik,
+  pasokan harian, komisi share, bonus referral. Pajak TIDAK PERNAH
+  membuat saldo negatif: potongan = min(pajak terutang, saldo yang ada).
+  TIDAK kena pajak (dengan alasan): penukaran valas FX (tukar aset,
+  bukan penghasilan), hadiah iklan/banner + emas harian Premium
+  (micro-reward promosi ≤ beberapa emas/hari). Tarif dasar 0–5% dan
+  ideologi TIDAK diubah.
+- Mobil (`POST /api/shop/car`, 500 emas — `CAR_PRICE_GOLD`): beli sekali,
+  selamanya. Bepergian antar wilayah DALAM SATU PULAU tanpa tiket, hanya
+  Bensin (Rp3/unit, `FUEL_BENSIN_PRICE_USD`). Pesawat
+  (`POST /api/shop/plane`, 2000 emas — `PLANE_PRICE_GOLD`, 4× mobil):
+  bepergian KELUAR PULAU tanpa tiket, hanya Avtur (Rp8/unit,
+  `FUEL_AVTUR_PRICE_USD`). Bahan bakar dibeli pakai Rupiah via
+  `POST /api/shop/fuel {kind, qty}` (1–1000 unit), masuk inventaris
+  tier 1. Konsumsi 1 unit per 5 menit perjalanan, dibulatkan ke atas
+  (`fuelUnitsForMinutes`) — perjalanan 2–30 menit = 1–6 unit.
+  Waktu tempuh mengikuti aturan travel yang sudah ada
+  (`travelMinutesFor` + 5 menit bila Badai Besar). Bensin habis = tidak
+  bisa jalan sampai isi lagi. Alasan harga: mobil ≈ 5 hari Premium
+  (barang mewah yang masuk akal untuk pemain aktif); pesawat barang
+  termahal di game; Bensin Rp3–18/trip lebih murah dari 1 Tiket,
+  Avtur Rp8–48/trip membayar kemudahan antar-pulau.
+- Pengelompokan pulau (`REGION_ISLAND`, `regionIslandOf` di `src/game.js`
+  — satu sumber kebenaran): Jawa (Jakarta, Jabar, Jateng, Jatim),
+  Sumatera (Sumut, Sumbar, Sumsel), Kalimantan (Kalbar, Kaltim, Kalsel),
+  Sulawesi (Sulsel, Sulut), Nusa Tenggara (NTB, NTT); Kepulauan Riau,
+  Bali, Papua masing-masing pulau sendiri. Dikirim ke klien di
+  `GET /api/regions` + `GET /api/regions/:id` (field `island`).
+- Skema 50 (`migrateLawEnforcement`, idempotent): tabel
+  `corruption_acts` (official_id, country_id, amount_usd > 0, detected,
+  created_at) + `law_requests` (kind tangkap/sita, target_id,
+  requester_id, country_id, corruption_act_id, amount_usd, reason,
+  status menunggu/disetujui/ditolak, decided_at/by); kolom citizens
+  `has_car`, `has_plane`, `jailed_until`; kolom jobs `kind`;
+  komoditas Bensin (Rp3) + Avtur (Rp8) kategori Perjalanan
+  (seed + `runDataFixups` tiap boot untuk DB lama). CHECK constraints
+  law_requests kind/status + corruption_acts amount di
+  `CHECK_CONSTRAINTS`.
+- API ringkas (`src/api-law.js`, didaftar di `src/app.js` via
+  `registerLaw`): `GET /api/law/status`, `POST /api/law/corrupt`,
+  `GET /api/law/corruption`, `POST /api/law/audit`,
+  `POST /api/law/arrest`, `POST /api/law/seize`,
+  `GET /api/law/requests`, `POST /api/shop/car|plane|fuel`,
+  `GET /api/admin/law/requests`,
+  `POST /api/admin/law/requests/:id/decision`,
+  `POST /api/admin/law/release`. `/api/me` + `vehicles`/`jailedUntil`;
+  travel `POST /api/regions/travel {mode: tiket|mobil|pesawat}`.
+- UI: halaman `#/law` (menu POLITIK → Penegakan Hukum) — kendaraan,
+  bahan bakar, korupsi (pejabat), jejak korupsi + audit (KPK),
+  pengajuan tangkap/sita, antrean admin + bebaskan tahanan; tombol
+  travel 🚗/✈️ di panel peta + detail wilayah (mode dikirim ke travel);
+  lowongan hukum di `#/jobs` (chip ⚖️ + label 'Gaji negara'). i18n:
+  `nav.law` + `law.*` (id + en). Panduan: kategori baru `hukum`
+  (hukum-01..09); ekonomi-02 (18 komoditas), ekonomi-09 (daftar
+  pemasukan kena pajak), ekonomi-19 (alternatif kendaraan).
+  Total panduan 223 → 232.
+- Tes: `test/law-dom.js` (port 3516), e2e [72]. Catatan penomoran:
+  seksi e2e [73] sudah dipakai branch xp-boost-1-9 — [72] di sini
+  bebas, tidak tabrakan.

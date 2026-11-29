@@ -11,7 +11,8 @@ import {
   requireCredit, creditScoreSettled,
 } from './util.js';
 import { dbRateLimit } from './rate-limit.js';
-import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf } from './api-civic.js';
+import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax } from './api-civic.js';
+import { requireNotJailed } from './api-law.js';
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
   xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
@@ -20,6 +21,7 @@ import {
   PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
   FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
+  FUEL_BENSIN_NAME, FUEL_AVTUR_NAME, fuelUnitsForMinutes, regionIslandOf,
   breadLimitFor, AUTO_WORK_DURATION_MS, AUTO_WORK_MIN_ENERGY,
   SHIFT_MAX_PER_CALL,
   PRICE_BAND, WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
@@ -102,8 +104,8 @@ export function registerCore(app) {
         const paid = await t.one(
           'SELECT COUNT(*) AS n FROM referral_pending WHERE referrer_id = ? AND status = ? AND paid_day = ?',
           [pending.referrer_id, 'paid', today]);
-        const refCitizen = await t.one('SELECT id FROM citizens WHERE user_id = ?', [pending.referrer_id]);
-        const newCitizen = await t.one('SELECT id FROM citizens WHERE user_id = ?', [newcomerUserId]);
+        const refCitizen = await t.one('SELECT * FROM citizens WHERE user_id = ?', [pending.referrer_id]);
+        const newCitizen = await t.one('SELECT * FROM citizens WHERE user_id = ?', [newcomerUserId]);
         const newUserRow = await t.one('SELECT username FROM users WHERE id = ?', [newcomerUserId]);
         const newName = newUserRow?.username || 'pendaftar baru';
         if (Number(paid.n) >= REFERRAL_DAILY_CAP) {
@@ -122,6 +124,8 @@ export function registerCore(app) {
         await t.run('UPDATE users SET premium_until = ? WHERE id = ?', [refUntil, pending.referrer_id]);
         if (refCitizen) {
           await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [REFERRER_GOLD, refCitizen.id]);
+          // v7.0.1 (Dirjen Pajak): bonus referral kena pajak penghasilan (emas).
+          await applyIncomeTax(t, refCitizen, { gold: REFERRER_GOLD }, 'Pajak bonus referral');
           await t.run('INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id',
             [refCitizen.id, 'SOSIAL', 'Bonus referral!',
               `${newName} mencapai Level 3 memakai kode referralmu. Kamu mendapat +${REFERRER_GOLD} emas + 2 hari Premium.`,
@@ -133,6 +137,8 @@ export function registerCore(app) {
         await t.run('UPDATE users SET premium_until = ? WHERE id = ?', [newUntil, newcomerUserId]);
         if (newCitizen) {
           await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [NEWCOMER_GOLD, newCitizen.id]);
+          // v7.0.1 (Dirjen Pajak): bonus referral kena pajak penghasilan (emas).
+          await applyIncomeTax(t, newCitizen, { gold: NEWCOMER_GOLD }, 'Pajak bonus referral');
           await t.run('INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id',
             [newCitizen.id, 'SOSIAL', 'Bonus referral!',
               `Kamu mencapai Level 3! Bonus referral cair: +${NEWCOMER_GOLD} emas + 1 hari Premium.`,
@@ -586,6 +592,12 @@ export function registerCore(app) {
     // (semua tier) — dipakai panel kerja otomatis untuk stok Brutal.
     const drinkQtyRow = await one('SELECT COALESCE(SUM(qty), 0) AS n FROM inventory WHERE citizen_id = ? AND commodity_id = (SELECT id FROM commodities WHERE name = ?)', [c.id, ENERGY_DRINK_NAME]);
     const energyDrinkQty = Number(drinkQtyRow?.n || 0);
+    // Penegakan Hukum (v7.0.1): kendaraan + stok bahan bakar + status
+    // penjara — dipakai halaman Penegakan Hukum + tombol travel.
+    const fuelRows = await sql(`SELECT co.name AS name, COALESCE(SUM(i.qty), 0) AS n FROM inventory i JOIN commodities co ON co.id = i.commodity_id WHERE i.citizen_id = ? AND co.name IN (?, ?) GROUP BY co.name`, [c.id, FUEL_BENSIN_NAME, FUEL_AVTUR_NAME]);
+    const fuelMap = Object.fromEntries(fuelRows.map((r) => [r.name, Number(r.n || 0)]));
+    const vehicles = { car: !!c.has_car, plane: !!c.has_plane, bensin: fuelMap[FUEL_BENSIN_NAME] || 0, avtur: fuelMap[FUEL_AVTUR_NAME] || 0 };
+    const jailedUntil = Number(c.jailed_until || 0) > Date.now() ? Number(c.jailed_until) : null;
     res.json({
       version: VERSION,
       user: {
@@ -598,7 +610,9 @@ export function registerCore(app) {
         // #/reset-password sampai password baru diatur.
         pw_reset_required: !!c.pw_reset_required,
       },
-      citizen: { ...c, isPremium, energyCap, regenPerMin, trainCosts, trainCooldowns, breadLimit: breadLimitFor(isPremium), energyDrinkQty },      // Kredit skor (v3.0.0): skor + tier + batasan yang berlaku — dipakai
+      citizen: { ...c, isPremium, energyCap, regenPerMin, trainCosts, trainCooldowns, breadLimit: breadLimitFor(isPremium), energyDrinkQty },
+      // Penegakan Hukum (v7.0.1): kendaraan + bahan bakar + status penjara.
+      vehicles, jailedUntil,      // Kredit skor (v3.0.0): skor + tier + batasan yang berlaku — dipakai
       // dashboard untuk panel skor (satu sumber angka dari game.js).
       credit: creditInfo(c.credit_score),
       military,
@@ -672,11 +686,14 @@ export function registerCore(app) {
       const streakGold = claimStreakGold(streak);
       const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ?, claim_streak = ? WHERE id = ? AND last_claim_date <> ?', [streakGold + bonus, DAILY_CLAIM.usd, today, streak, req.citizen.id, today]);
       if (!upd.changes) throw Object.assign(new Error('Pasokan hari ini sudah diambil. Kembali besok.'), { status: 400 });
-      return { row, bonus, streak, streakGold };
+      // v7.0.1 (Dirjen Pajak): hadiah pasokan kena pajak penghasilan
+      // (emas + Rupiah) — dipotong dari hadiahnya sendiri, masuk kas negara.
+      const tax = await applyIncomeTax(t, row, { usd: DAILY_CLAIM.usd, gold: streakGold + bonus }, 'Pajak pasokan harian');
+      return { row, bonus, streak, streakGold, tax };
     });
     await addXp(locked.row, DAILY_CLAIM.xp);
     await chronicleDone(locked.row, 'claim');
-    res.json({ ok: true, reward: { gold: locked.streakGold + locked.bonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0, claimStreak: locked.streak, streakDay: Math.min(7, locked.streak) });
+    res.json({ ok: true, reward: { gold: locked.streakGold + locked.bonus - locked.tax.goldTax, usd: DAILY_CLAIM.usd - locked.tax.usdTax, xp: DAILY_CLAIM.xp }, tax: locked.tax, budgetBonus: locked.bonus > 0, claimStreak: locked.streak, streakDay: Math.min(7, locked.streak) });
   }));
 
   // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
@@ -957,7 +974,7 @@ export function registerCore(app) {
     const ip = (req.ip || 'unknown').slice(0, 45);
     const day = todayStr();
     await tx(async (t) => {
-      await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [owner.id]);
+      const ownerRow = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [owner.id]);
       const counted = await t.one(
         'SELECT COUNT(*) AS n FROM share_clicks WHERE owner_id = ? AND day = ? AND gold_given > 0',
         [owner.id, day]);
@@ -968,6 +985,8 @@ export function registerCore(app) {
       const ins = await t.run(insertSql, [owner.id, ip, day, gold, Date.now()]);
       if (ins.changes && gold > 0) {
         await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [gold, owner.id]);
+        // v7.0.1 (Dirjen Pajak): komisi share kena pajak penghasilan (emas).
+        await applyIncomeTax(t, ownerRow, { gold }, 'Pajak komisi share');
       }
       // Brand Ambassador (v6.0.28): bila pemilik link adalah ambassador
       // aktif, catat kunjungan ini ke ambassador_clicks (valid ATAU tidak —
@@ -1199,7 +1218,7 @@ export function registerCore(app) {
     const todays = dailyMissionsFor(await getWorldDay());
     if (!todays.some((x) => x.key === key)) return res.status(400).json({ error: 'Misi ini bukan misi hari ini.' });
     // Atomik: kunci baris warga, baca progres segar, klaim sekali saja.
-    await tx(async (t) => {
+    const claimTax = await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
       const progress = await missionProgressFor(t, c, key);
       if (progress < d.target) throw Object.assign(new Error('Misi belum selesai.'), { status: 400 });
@@ -1207,8 +1226,10 @@ export function registerCore(app) {
       if (claimed.includes(key)) throw Object.assign(new Error('Hadiah misi ini sudah diklaim.'), { status: 400 });
       await insertMissionClaim(t, c.id, key);
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [d.reward, c.id]);
+      // v7.0.1 (Dirjen Pajak): hadiah misi kena pajak penghasilan (emas).
+      return applyIncomeTax(t, c, { gold: d.reward }, 'Pajak hadiah misi harian');
     });
-    res.json({ ok: true, reward: d.reward });
+    res.json({ ok: true, reward: d.reward - claimTax.goldTax, tax: claimTax.goldTax });
   }));
 
   // ---------- KRONIK ----------
@@ -1232,7 +1253,7 @@ export function registerCore(app) {
     const ch = CHRONICLE.find((x) => x.chapter === Number(chapter));
     if (!ch) return res.status(400).json({ error: 'Babak tidak dikenal.' });
     // Atomik: kunci baris warga, baca done/claimed segar, klaim sekali saja.
-    await tx(async (t) => {
+    const chronicleTax = await tx(async (t) => {
       const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
       const done = await chronicleDoneKeys(t, c.id);
       const claimed = await chronicleClaimedChapters(t, c.id);
@@ -1240,8 +1261,10 @@ export function registerCore(app) {
       if (claimed.includes(ch.chapter)) throw Object.assign(new Error('Hadiah babak ini sudah diklaim.'), { status: 400 });
       await insertChronicleClaim(t, c.id, ch.chapter);
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [ch.reward, c.id]);
+      // v7.0.1 (Dirjen Pajak): hadiah Kronik kena pajak penghasilan (emas).
+      return applyIncomeTax(t, c, { gold: ch.reward }, 'Pajak hadiah Kronik');
     });
-    res.json({ ok: true, reward: ch.reward });
+    res.json({ ok: true, reward: ch.reward - chronicleTax.goldTax, tax: chronicleTax.goldTax });
   }));
 
   // Kunjungan halaman (v2.5.0 'map', v5.7.3 'market'): menandai tugas
@@ -1652,7 +1675,7 @@ export function registerCore(app) {
     res.json({ jobs, stats, adminPayMult, worldEvent });
   }));
 
-  app.post('/api/jobs/apply', authRequired, citizenRequired, r(async (req, res) => {
+  app.post('/api/jobs/apply', authRequired, citizenRequired, requireNotJailed, r(async (req, res) => {
     const { job_id } = req.body || {};
     const wasAutoWork = (req.citizen.auto_work_until || 0) > Date.now();
     const oldJobId = req.citizen.job_id;
@@ -1927,12 +1950,36 @@ export function registerCore(app) {
         // Rp0" padahal ia sudah bekerja berkali-kali (kasus RudraSyailendra).
         const usdValue = Math.round(qty * com.ref_usd * 100) / 100;
         if (usdValue > 0) await t.run('UPDATE citizens SET total_goods_usd = total_goods_usd + ? WHERE id = ?', [usdValue, c.id]);
-        return { ...s, qty, usdValue };
+        // v7.0.1 (Dirjen Pajak): upah natura KENA pajak penghasilan senilai
+        // Rupiah-nya — dipotong dari saldo Rupiah pekerja (tidak pernah
+        // negatif, lihat applyIncomeTax), masuk kas negara.
+        const tax = await applyIncomeTax(t, c, { usd: usdValue }, `Pajak penghasilan upah ${job.resource}`);
+        return { ...s, qty, usdValue, taxUsd: tax.usdTax };
       });
       const usdValue = spent.usdValue;
-      const note = `${shiftPrefix(spent)}Dibayar ${spent.qty}× ${job.resource} (setara ~${fmtRp(usdValue)}).`;
+      const note = `${shiftPrefix(spent)}Dibayar ${spent.qty}× ${job.resource} (setara ~${fmtRp(usdValue)}).${spent.taxUsd ? ` Pajak ${fmtRp(spent.taxUsd)} masuk kas negara.` : ''}`;
       const xp = await rewardShift(spent);
-      return { ok: true, gross: usdValue, net: 0, tax: 0, goods: `${spent.qty}× ${job.resource}`, goodsQty: spent.qty, goodsName: job.resource, note: note + xpNoteSuffix(xp), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100), companyShortage: false };
+      return { ok: true, gross: usdValue, net: 0, tax: spent.taxUsd || 0, goods: `${spent.qty}× ${job.resource}`, goodsQty: spent.qty, goodsName: job.resource, note: note + xpNoteSuffix(xp), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100), companyShortage: false };
+    }
+    if (job.salary_type === 'state') {
+      // Lowongan NEGARA (v7.0.1): Polisi / Agen KPK / Petugas Pajak.
+      // Gaji dibayar NEGARA (sistem) — seperti upah ADMIN yang dicetak
+      // sistem — bukan pemilik perusahaan (company_id NULL, jadi cabang
+      // 'fixed' yang menuntut perusahaan tidak berlaku). Pajak penghasilan
+      // dipotong dari gaji kotor dan masuk kas negara pekerja (bila
+      // bernegara — tanpa negara pajaknya 0% seperti semula).
+      const spent = await tx(async (t) => {
+        const s = await spendEnergy(t);
+        const { gross, net } = shiftSalary(job.salary, s.eco, s.fatigue, taxRate);
+        const scaledGross = Math.round(gross * s.fraction * 100) / 100;
+        const scaledNet = Math.round(net * s.fraction * 100) / 100;
+        const scaledTax = Math.round(scaledGross * taxRate * 100) / 100;
+        if (scaledTax > 0) await recordTreasury(t, 'usd', scaledTax, `Pajak penghasilan shift ${c.username} (penegak hukum)`, myCountry?.id, 'pajak_gaji');
+        await t.run('UPDATE citizens SET usd = usd + ?, total_salary = total_salary + ? WHERE id = ?', [scaledNet, scaledNet, c.id]);
+        return { ...s, gross: scaledGross, net: scaledNet, tax: scaledTax };
+      });
+      const xp = await rewardShift(spent);
+      return { ok: true, gross: spent.gross, net: spent.net, tax: spent.tax, goods: '', goodsQty: 0, goodsName: '', note: `${shiftPrefix(spent)}Gaji negara ${fmtRp(spent.net)} (pajak ${fmtRp(spent.tax)} masuk kas negara).` + xpNoteSuffix(xp), companyBonus: null, companyShortage: false, xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
     }
     if (job.salary_type === 'share') {
       // Bagi hasil (v5.0.0): 80–98% nilai gaji dibayar dalam bentuk barang
@@ -1981,12 +2028,16 @@ export function registerCore(app) {
         // — nilainya dicatat ke total_goods_usd, bukan total_salary.
         const goodsUsd = Math.round(units * refUsd * 100) / 100;
         if (goodsUsd > 0) await t.run('UPDATE citizens SET total_goods_usd = total_goods_usd + ? WHERE id = ?', [goodsUsd, c.id]);
+        // v7.0.1 (Dirjen Pajak): bagi hasil dibayar BARANG — pajaknya
+        // senilai Rupiah barang itu, dipotong dari saldo Rupiah pekerja
+        // (tidak pernah negatif), masuk kas negara.
+        const tax = await applyIncomeTax(t, c, { usd: goodsUsd }, `Pajak penghasilan bagi hasil (${co.name})`);
         const bonus = await grantCompanyShiftBonus(t, job, s, c);
-        return { ...s, gross, units, cost, bonus, ownJob: co.owner_id === c.id };
+        return { ...s, gross, units, cost, bonus, ownJob: co.owner_id === c.id, taxUsd: tax.usdTax };
       });
-      goodsNote = `${shiftPrefix(spent)}Dibayar ${spent.units}× ${resourceLabel} (bagi hasil ${pct}%).${spent.ownJob ? ' Kerja di perusahaan sendiri — nilai barang tidak dipotong.' : ' Nilai barang dibayar dari uang pemilik perusahaan.'}${bonusNote(spent.bonus)}`;
+      goodsNote = `${shiftPrefix(spent)}Dibayar ${spent.units}× ${resourceLabel} (bagi hasil ${pct}%).${spent.ownJob ? ' Kerja di perusahaan sendiri — nilai barang tidak dipotong.' : ' Nilai barang dibayar dari uang pemilik perusahaan.'}${spent.taxUsd ? ` Pajak ${fmtRp(spent.taxUsd)} masuk kas negara.` : ''}${bonusNote(spent.bonus)}`;
       const xp = await rewardShift(spent);
-      return { ok: true, gross: spent.gross, net: 0, tax: 0, goods: `${spent.units}× ${resourceLabel}`, goodsQty: spent.units, goodsName: resourceLabel, note: goodsNote + xpNoteSuffix(xp), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
+      return { ok: true, gross: spent.gross, net: 0, tax: spent.taxUsd || 0, goods: `${spent.units}× ${resourceLabel}`, goodsQty: spent.units, goodsName: resourceLabel, note: goodsNote + xpNoteSuffix(xp), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
     }
     const spent = await tx(async (t) => {
       const s = await spendEnergy(t);
@@ -2080,7 +2131,7 @@ export function registerCore(app) {
   // energyPct mengikuti arti LAMA (fraksi satu shift penuh 100 energi,
   // dirata-rata per shift) supaya klien/tes lama tidak berubah arti:
   // 50 energi 1 shift → 50; 140 energi 2 shift → 70.
-  app.post('/api/jobs/shift', authRequired, citizenRequired, r(async (req, res) => {
+  app.post('/api/jobs/shift', authRequired, citizenRequired, requireNotJailed, r(async (req, res) => {
     const results = [];
     let stoppedBy = '';
     for (let i = 0; i < SHIFT_MAX_PER_CALL; i++) {
@@ -2567,7 +2618,7 @@ export function registerCore(app) {
     });
   }));
 
-  app.post('/api/market/buy', authRequired, citizenRequired, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
+  app.post('/api/market/buy', authRequired, citizenRequired, requireNotJailed, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
     const { offer_id, qty } = req.body || {};
     const q = Math.max(1, Math.floor(Number(qty) || 1));
     // Atomik: kunci baris penawaran + kedua warga (urut id menaik agar tidak
@@ -2649,7 +2700,7 @@ export function registerCore(app) {
     res.json({ ok: true, ...result });
   }));
 
-  app.post('/api/market/sell', authRequired, citizenRequired, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
+  app.post('/api/market/sell', authRequired, citizenRequired, requireNotJailed, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
     const { scope, commodity_id, tier, qty, price } = req.body || {};
     const q = Math.floor(Number(qty) || 0);
     const p = Number(price);
@@ -2733,7 +2784,7 @@ export function registerCore(app) {
   // transaksi atomik. Tanpa mesin pencocokan otomatis — penjual memilih
   // order yang mau dipenuhi. Semua langkah atomik (pola Tahap 2:
   // FOR UPDATE + UPDATE bersyarat + cek changes).
-  app.post('/api/market/buy-order', authRequired, citizenRequired, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
+  app.post('/api/market/buy-order', authRequired, citizenRequired, requireNotJailed, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
     const { scope, commodity_id, tier, qty, price } = req.body || {};
     const q = Math.floor(Number(qty) || 0);
     const p = Number(price);
@@ -2750,7 +2801,7 @@ export function registerCore(app) {
     res.json({ ok: true, orderId: o.id });
   }));
 
-  app.post('/api/market/sell-to-order', authRequired, citizenRequired, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
+  app.post('/api/market/sell-to-order', authRequired, citizenRequired, requireNotJailed, requireCredit(CREDIT_MIN_FOR.market, 'bertransaksi di pasar'), r(async (req, res) => {
     const { order_id, qty } = req.body || {};
     const q = Math.max(1, Math.floor(Number(qty) || 1));
     const result = await tx(async (t) => {
@@ -2999,7 +3050,7 @@ export function registerCore(app) {
     const wday = await getWorldDay();
     const worldEvent = worldEventFor(wday);
     const extra = worldEvent.key === 'badai' ? 5 : 0;
-    const regions = rows.map((r) => ({ ...r, coords: REGION_COORDS[r.name] || null, travelMinutes: r.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, r.name) + extra }));
+    const regions = rows.map((r) => ({ ...r, coords: REGION_COORDS[r.name] || null, island: regionIslandOf(r.name), travelMinutes: r.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, r.name) + extra }));
     res.json({ regions, mine: req.citizen.region_id, home: req.citizen.home_region_id, travelTickets: getTravelTickets({ one }, myCountry), worldEvent });
   }));
 
@@ -3038,11 +3089,12 @@ export function registerCore(app) {
     const wday = await getWorldDay();
     const worldEvent = worldEventFor(wday);
     const travelExtra = worldEvent.key === 'badai' ? 5 : 0;
-    res.json({ region: reg, war, mySupport: !!mySupport, mine: req.citizen.region_id === reg.id, home: req.citizen.home_region_id === reg.id, travelTickets: getTravelTickets({ one }, myCountry), travelMinutes: reg.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, reg.name) + travelExtra, taxIncome: Math.round(getIncomeTaxRate({ one }, regionCountry, wday) * 100 * 100) / 100, country: countrySummary(regionCountry), demographics: { total: Number(demo.total), pemula: Number(demo.pemula), aktif: Number(demo.aktif), veteran: Number(demo.veteran), avgLevel: Number(demo.avgLevel) }, regionPower, worldEvent });
+    res.json({ region: { ...reg, island: regionIslandOf(reg.name) }, war, mySupport: !!mySupport, mine: req.citizen.region_id === reg.id, home: req.citizen.home_region_id === reg.id, travelTickets: getTravelTickets({ one }, myCountry), travelMinutes: reg.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, reg.name) + travelExtra, taxIncome: Math.round(getIncomeTaxRate({ one }, regionCountry, wday) * 100 * 100) / 100, country: countrySummary(regionCountry), demographics: { total: Number(demo.total), pemula: Number(demo.pemula), aktif: Number(demo.aktif), veteran: Number(demo.veteran), avgLevel: Number(demo.avgLevel) }, regionPower, worldEvent });
   }));
 
-  app.post('/api/regions/travel', authRequired, citizenRequired, r(async (req, res) => {
-    const { region_id } = req.body || {};
+  app.post('/api/regions/travel', authRequired, citizenRequired, requireNotJailed, r(async (req, res) => {
+    const { region_id, mode } = req.body || {};
+    const travelMode = (mode === 'mobil' || mode === 'pesawat') ? mode : 'tiket';
     const c = req.citizen;
     const target = await one('SELECT * FROM regions WHERE id = ?', [region_id]);
     if (!target) return res.status(404).json({ error: 'Wilayah tidak ditemukan.' });
@@ -3053,35 +3105,59 @@ export function registerCore(app) {
     // malas oleh loadCitizen (settleTravel) saat data warga dibaca.
     // Biaya perjalanan dari UU negara PEMANGGIL yang berlaku (Tahap 5):
     // 1 atau 2 Tiket — TIDAK BERUBAH. Tanpa negara = 1 Tiket.
+    // v7.0.1 (Transportasi): mode 'mobil' = tanpa tiket, hanya Bensin
+    // (1 unit/5 menit, wajib punya mobil + SATU PULAU dengan tujuan);
+    // mode 'pesawat' = tanpa tiket, hanya Avtur (1 unit/5 menit, wajib
+    // punya pesawat — satu-satunya cara kendaraan keluar pulau).
     const ticketsNeeded = getTravelTickets({ one }, await getMyCountry({ one }, c));
     const from = await one('SELECT name FROM regions WHERE id = ?', [c.region_id]);
     // Event dunia (Tahap 6): Badai Besar -> perjalanan +5 menit.
     const wday = await getWorldDay();
     const minutes = travelMinutesFor(from?.name, target.name) + (worldEventFor(wday).key === 'badai' ? 5 : 0);
     const arrivesAt = Date.now() + minutes * 60 * 1000;
-    // Atomik: kunci baris warga, pakai tiket + catat perjalanan di dalam tx.
+    let fuelUsed = null;
+    if (travelMode === 'mobil') {
+      if (!Number(c.has_car || 0)) return res.status(400).json({ error: 'Kamu belum punya mobil. Beli dulu di Penegakan Hukum (500 emas).' });
+      if (regionIslandOf(from?.name) !== regionIslandOf(target.name)) {
+        return res.status(400).json({ error: `Mobil tidak bisa keluar pulau (${regionIslandOf(from?.name) || '?'} → ${regionIslandOf(target.name) || '?'}). Pakai pesawat atau tiket.` });
+      }
+      fuelUsed = { name: FUEL_BENSIN_NAME, qty: fuelUnitsForMinutes(minutes) };
+    }
+    if (travelMode === 'pesawat') {
+      if (!Number(c.has_plane || 0)) return res.status(400).json({ error: 'Kamu belum punya pesawat. Beli dulu di Penegakan Hukum (2000 emas).' });
+      fuelUsed = { name: FUEL_AVTUR_NAME, qty: fuelUnitsForMinutes(minutes) };
+    }
+    // Atomik: kunci baris warga, pakai tiket/bahan bakar + catat perjalanan di dalam tx.
     await tx(async (t) => {
       const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);
       if (locked.travel_to_region_id) throw Object.assign(new Error('Kamu sedang dalam perjalanan. Tunggu sampai tiba dulu.'), { status: 400 });
       if (locked.region_id === target.id) throw Object.assign(new Error('Kamu sudah berada di wilayah ini.'), { status: 400 });
-      // Tiket: pakai T1 dulu, lalu tingkat lebih tinggi — sebanyak yang
-      // dibutuhkan UU saat ini (1 atau 2).
-      const ticket = await t.one('SELECT id FROM commodities WHERE name = ?', ['Tiket']);
-      let used = 0;
-      for (let tier = 1; tier <= 5 && used < ticketsNeeded; tier++) {
-        let remaining = ticketsNeeded - used;
-        while (remaining > 0) {
-          if (await takeItem(locked.id, ticket.id, tier, 1, t)) { used++; remaining--; }
-          else break;
+      if (fuelUsed) {
+        // Kendaraan: bahan bakar diambil dari inventaris (tier 1).
+        const fuel = await t.one('SELECT id FROM commodities WHERE name = ?', [fuelUsed.name]);
+        if (!fuel || !await takeItem(locked.id, fuel.id, 1, fuelUsed.qty, t)) {
+          throw Object.assign(new Error(`Butuh ${fuelUsed.qty} unit ${fuelUsed.name} untuk perjalanan ini. Beli bahan bakar dulu.`), { status: 400 });
         }
+      } else {
+        // Tiket: pakai T1 dulu, lalu tingkat lebih tinggi — sebanyak yang
+        // dibutuhkan UU saat ini (1 atau 2).
+        const ticket = await t.one('SELECT id FROM commodities WHERE name = ?', ['Tiket']);
+        let used = 0;
+        for (let tier = 1; tier <= 5 && used < ticketsNeeded; tier++) {
+          let remaining = ticketsNeeded - used;
+          while (remaining > 0) {
+            if (await takeItem(locked.id, ticket.id, tier, 1, t)) { used++; remaining--; }
+            else break;
+          }
+        }
+        if (used < ticketsNeeded) throw Object.assign(new Error(`Butuh ${ticketsNeeded} Tiket untuk bepergian. Beli di pasar.`), { status: 400 });
       }
-      if (used < ticketsNeeded) throw Object.assign(new Error(`Butuh ${ticketsNeeded} Tiket untuk bepergian. Beli di pasar.`), { status: 400 });
       await t.run('UPDATE citizens SET travel_to_region_id = ?, travel_arrives_at = ? WHERE id = ?', [target.id, arrivesAt, locked.id]);
     });
     await chronicleDone(c, 'travel');
     // Misi harian v6.0.0 (Squad D): perjalanan dimulai +1 progres 'travel'.
     await bumpMissionValue(null, c.id, 'travel');
-    res.json({ ok: true, region: target.name, travelMinutes: minutes, arrivesAt, inTransit: true });
+    res.json({ ok: true, region: target.name, travelMinutes: minutes, arrivesAt, inTransit: true, mode: travelMode, fuelUsed });
   }));
 
   // ---------- PINDAH KEWARGANEGARAAN (27 Nov 2026) ----------

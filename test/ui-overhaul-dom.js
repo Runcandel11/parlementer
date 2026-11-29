@@ -1,6 +1,6 @@
 // Parlementer — tes DOM UI overhaul v7.0.0 (jsdom + server sungguhan).
 // Membuktikan, dari file yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 7.0.0 (tanpa migrasi skema);
+//   (1) /api/world melaporkan versi 7.0.1 (tanpa migrasi skema);
 //   (2) Seksi v7 di CSS: token kaca (--glass-bg-strong, --glass-blur)
 //       + radius modern 16px;
 //   (3) Glass di chrome: HUD / nav bawah / drawer blur 18px, overlay
@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3508;
 const DB_PATH = '/tmp/parlementer-ui-overhaul-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.0';
+const EXPECTED_VERSION = '7.0.1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -62,7 +62,7 @@ async function main() {
 
     // --- (1) Versi ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.1', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema tetap 49 (tanpa migrasi, dari src/db.js)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 49'));
 

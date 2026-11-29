@@ -111,7 +111,10 @@ async function main() {
     check('Ada lowongan di wilayah lain (untuk dipisah)', otherJobs.length > 0, `lain=${otherJobs.length}`);
 
     // (3) Aturan server tidak berubah: lamar lintas wilayah tetap 400.
-    const otherJob = otherJobs[0];
+    // Pilih lowongan yang level-nya memenuhi syarat (bukan lowongan hukum
+    // v7.0.1 level_min 5) supaya yang diuji murni aturan wilayah, bukan
+    // urutan cek level vs wilayah di handler.
+    const otherJob = otherJobs.find((j) => Number(j.level_min || 0) <= 1) || otherJobs[0];
     r = await api(jar, '/api/jobs/apply', { job_id: otherJob.id });
     check('Server: lamar lintas wilayah TETAP ditolak 400', r.status === 400 && /wilayah/i.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
 
