@@ -566,6 +566,10 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 84px; z-index: 90; background: #12203a; border: 1px solid var(--gold-dim); color: var(--text); border-radius: 10px; padding: 10px 16px; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); max-width: 90vw; text-align: center; }
 .party-tag { color: var(--gold-bright); font-family: 'Oswald', sans-serif; }
 .premium-name { color: var(--gold-bright); }
+/* Gelar pemain / name tag (v6.0.26): pill emas kecil di samping nama
+   pemain (profil, leaderboard, chat, teman, DM, HUD, panel admin).
+   Teks gelar SELALU lewat esc() — jangan pernah isi innerHTML mentah. */
+.title-tag { display: inline-block; font-size: 11px; line-height: 1; font-weight: 700; color: #241a02; background: linear-gradient(180deg, #ffd94d, #e9a800); border: 1px solid #b98a0a; border-radius: 999px; padding: 3px 8px; margin-left: 6px; vertical-align: middle; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .price-big { font-family: 'Oswald', sans-serif; font-size: 34px; font-weight: 700; }
 .was-price { text-decoration: line-through; color: var(--muted); }
 /* v5.7.3 — Diagram hemicycle parlemen: SVG setengah lingkaran + legenda

@@ -43,7 +43,7 @@ export function registerSocial(app) {
     const rows = await sql(
       `SELECT f.status, f.requested_by, f.created_at, f.responded_at,
         CASE WHEN f.citizen_a_id = ? THEN f.citizen_b_id ELSE f.citizen_a_id END AS other_id,
-        u.username, u.avatar, c.level, c.last_seen_at, r.name AS region_name
+        u.username, u.avatar, c.level, c.title, c.last_seen_at, r.name AS region_name
        FROM friendships f
        JOIN citizens c ON c.id = (CASE WHEN f.citizen_a_id = ? THEN f.citizen_b_id ELSE f.citizen_a_id END)
        JOIN users u ON u.id = c.user_id
@@ -56,7 +56,7 @@ export function registerSocial(app) {
     for (const row of rows) {
       const item = {
         citizen_id: Number(row.other_id), username: row.username, avatar: row.avatar || null,
-        level: row.level, region_name: row.region_name || null,
+        level: row.level, title: row.title ?? null, region_name: row.region_name || null,
         last_seen_at: row.last_seen_at,
         ...onlineStatus(row.last_seen_at),
         requested_at: row.created_at, since: row.responded_at || row.created_at,

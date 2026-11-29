@@ -2,6 +2,14 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Gelar pemain / name tag (v6.0.26): badge pill emas di samping nama.
+// Gelar SELALU dirender lewat esc() di sini — server juga menolak '<'
+// dan '>' saat gelar ditetapkan, jadi gelar tidak bisa membawa HTML/script.
+// t falsy (null/''/undefined) = tanpa gelar → string kosong.
+const titleTag = (t) => (t ? `<span class="title-tag">${esc(t)}</span>` : '');
+// Preset gelar cepat di panel admin — CERMIN dari TITLE_PRESETS di
+// src/game.js (app.js skrip klasik, bukan modul — jaga keduanya sama).
+const TITLE_PRESETS = ['Sultan 1', 'Sultan 2', 'Sultan 3', 'Pendiri', 'Legenda', 'Veteran'];
 const fmt = (n, d = 0) => Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: d });
 const fmtIDR = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
 // Kurs tampilan Rupiah — SATU tempat: 1 USD = Rp18.300. Semua jumlah USD
@@ -1817,7 +1825,7 @@ function renderHUD() {
   // Versi game di footer drawer (dari /api/me → konstanta VERSION).
   setVersion(ME.version);
   const c = ME.citizen;
-  $('#hud-name').textContent = c.username + (c.isPremium ? ' ◆' : '');
+  $('#hud-name').innerHTML = esc(c.username) + (c.isPremium ? ' ◆' : '') + titleTag(c.title);
   $('#hud-region').textContent = (ME.region?.name || '') + ' · ' + (ME.region?.country_name || ME.country?.name || 'Belum Bernegara');
   $('#hud-usd').textContent = fmtRp(c.usd);
   // Animasi saldo emas (v5.7.3 — poles Lane 2): teks #hud-gold SELALU
@@ -2938,7 +2946,7 @@ ROUTES.profile = async (username) => {
   $('#page').innerHTML = page('BERKAS WARGA', '', `
   <div class="profile-hero ${pr.country_name ? '' : 'free'}">
     ${pr.country_name ? '' : '<span class="hero-q" aria-hidden="true">?</span>'}
-    <div class="profile-hero-name">${esc(pr.username)}${pr.isPremium ? ' ◆' : ''}</div>
+    <div class="profile-hero-name">${esc(pr.username)}${pr.isPremium ? ' ◆' : ''}${titleTag(pr.title)}</div>
     <div class="profile-hero-sub">
       ${pr.country_name ? `<span><span class="dot-red">■</span> ${esc(pr.country_name)}</span>` : '<span><span class="dot-free">?</span> Belum Bernegara</span>'}
       <span><span class="muted">📍</span> ${esc(pr.region_name)}</span>
@@ -2981,7 +2989,7 @@ ROUTES.profile = async (username) => {
   </div>` : ''}
   ${isSelf ? `<div class="panel" id="friends-panel"><h3>👥 TEMAN (${fr.friends.length})</h3>
     ${fr.incoming.length ? `<p class="small" style="margin:8px 0 4px"><b>Permintaan masuk (${fr.incoming.length})</b></p>${fr.incoming.map((f) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(f.username)}" style="cursor:pointer" title="Lihat profil ${esc(f.username)}">${esc(f.username)}</span> <span class="muted small">Lv ${f.level}</span></span><span class="v"><button class="btn-gold btn-sm" data-friend-accept="${esc(f.username)}" type="button">✔ Terima</button> <button class="btn-ghost btn-sm" data-friend-decline="${esc(f.username)}" type="button">Tolak</button></span></div>`).join('')}` : ''}
-    ${fr.friends.length ? fr.friends.map((f) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(f.username)}" style="cursor:pointer" title="Lihat profil ${esc(f.username)}">${esc(f.username)}</span> <span class="muted small">Lv ${f.level}${f.region_name ? ' · ' + esc(f.region_name) : ''}</span> ${f.online ? '<span class="online-badge">● Online</span>' : `<span class="muted small">${esc(f.last_seen_label || '')}</span>`}</span><span class="v"><button class="btn-gold btn-sm" data-goto="#/messages/${f.citizen_id}" type="button">💬 DM</button> <button class="btn-ghost btn-sm" data-friend-remove="${esc(f.username)}" type="button">Hapus</button></span></div>`).join('') : '<p class="muted small">Belum ada teman. Tambah teman dari profil warga lain atau lewat nama di bawah.</p>'}
+    ${fr.friends.length ? fr.friends.map((f) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(f.username)}" style="cursor:pointer" title="Lihat profil ${esc(f.username)}">${esc(f.username)}</span>${titleTag(f.title)} <span class="muted small">Lv ${f.level}${f.region_name ? ' · ' + esc(f.region_name) : ''}</span> ${f.online ? '<span class="online-badge">● Online</span>' : `<span class="muted small">${esc(f.last_seen_label || '')}</span>`}</span><span class="v"><button class="btn-gold btn-sm" data-goto="#/messages/${f.citizen_id}" type="button">💬 DM</button> <button class="btn-ghost btn-sm" data-friend-remove="${esc(f.username)}" type="button">Hapus</button></span></div>`).join('') : '<p class="muted small">Belum ada teman. Tambah teman dari profil warga lain atau lewat nama di bawah.</p>'}
     ${fr.outgoing.length ? `<p class="small" style="margin:8px 0 4px"><b>Menunggu jawaban (${fr.outgoing.length})</b></p>${fr.outgoing.map((f) => `<div class="kv"><span class="k">${esc(f.username)} <span class="muted small">Lv ${f.level}</span></span><span class="v"><button class="btn-ghost btn-sm" data-friend-cancel="${esc(f.username)}" type="button">Batalkan</button></span></div>`).join('')}` : ''}
     <div style="display:flex;gap:6px;margin-top:10px"><input id="friend-add-input" type="text" placeholder="Nama warga…" style="flex:1" maxlength="24"><button class="btn-gold btn-sm" id="btn-friend-add-by-name" type="button">➕ Tambah</button></div>
   </div>` : ''}
@@ -3323,7 +3331,7 @@ ROUTES.admin = async (q) => {
   </div>
   ${list.players.map((p) => `
   <div class="panel" data-player="${p.id}">
-    <div class="panel-head"><h3>${avatarHtml(p.avatar, p.username, 48)} 👤 ${esc(p.username)} ${p.isPremium ? '◆' : ''}</h3>
+    <div class="panel-head"><h3>${avatarHtml(p.avatar, p.username, 48)} 👤 ${esc(p.username)} ${p.isPremium ? '◆' : ''}${titleTag(p.title)}</h3>
       <span class="chip">${p.is_banned ? '⛔ BANNED' : p.is_admin ? '🛡️ ADMIN' : 'WARGA'}</span></div>
     <div class="kv"><span class="k">ID Pemain</span><span class="v"><b>${esc(p.publicId)}</b></span></div>
     <div class="kv"><span class="k">Email</span><span class="v">${esc(p.email)}</span></div>
@@ -3332,6 +3340,7 @@ ROUTES.admin = async (q) => {
     <div class="credit-history-box"></div>
     <div class="kv"><span class="k">Emas / Rupiah</span><span class="v">${fmt(p.gold)} emas · ${fmtRp(p.usd)}</span></div>
     <div class="kv"><span class="k">Premium</span><span class="v">${p.isPremium ? 'Aktif sampai ' + fmtDate(p.premium_until) : 'Tidak aktif'}</span></div>
+    <div class="kv"><span class="k">Gelar</span><span class="v">${p.title ? `<span class="title-tag">${esc(p.title)}</span>` : '—'}</span></div>
     ${p.is_banned ? `<div class="kv"><span class="k">Alasan ban</span><span class="v">${esc(p.banned_reason || '')}</span></div>` : ''}
     <div class="kv"><span class="k">Bergabung</span><span class="v">${fmtDate(p.created_at)}</span></div>
     <p class="muted small" style="margin-top:10px">🎁 <b>Hadiah tunggal</b> — pilih jenis dulu: <b>Hadiah</b> (gratis) atau <b>Pembelian</b> (top-up WhatsApp yang dipenuhi admin). Notifikasi ke pemain mengikuti pilihan ini.</p>
@@ -3359,6 +3368,12 @@ ROUTES.admin = async (q) => {
       <input class="adm-qty" type="number" min="1" value="10" style="width:80px">
       <button class="btn-gold btn-sm" data-act="item">Beri Barang</button>
       <button class="btn-gold btn-sm" data-act="energy">⚡ Isi Energi</button>
+    </div>
+    <div class="row">
+      <select class="adm-title-preset" style="flex:1"><option value="">— preset gelar —</option>${TITLE_PRESETS.map((t) => `<option${p.title === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      <input class="adm-title" maxlength="30" placeholder="Gelar bebas (cth: Sultan 1)" value="${esc(p.title || '')}" style="flex:1">
+      <button class="btn-gold btn-sm" data-act="title-set">Beri Gelar</button>
+      ${p.title ? '<button class="btn-ghost btn-sm" data-act="title-remove">Hapus Gelar</button>' : ''}
     </div>
     <div class="row">
       ${p.is_banned
@@ -3392,6 +3407,17 @@ ROUTES.admin = async (q) => {
           tier: Number(panel.querySelector('.adm-tier').value), qty: Number(panel.querySelector('.adm-qty').value), kind: kind(),
         });
         if (act === 'energy') return runAct('/api/admin/energy', { user_id: uid, kind: kind() });
+        if (act === 'title-set') {
+          const preset = panel.querySelector('.adm-title-preset').value;
+          const free = panel.querySelector('.adm-title').value.trim();
+          const title = free || preset;
+          if (!title) { toast('Isi gelar dulu (preset atau teks bebas).'); return; }
+          return runAct('/api/admin/title', { user_id: uid, title });
+        }
+        if (act === 'title-remove') {
+          if (!confirm('Hapus gelar pemain ini?')) return;
+          return runAct('/api/admin/title/remove', { user_id: uid });
+        }
         if (act === 'credit-history') {
           const box = panel.querySelector('.credit-history-box');
           try {
@@ -5422,7 +5448,7 @@ ROUTES.stats = async () => {
   const emptyRows = '<p class="muted">Belum ada data.</p>';
   const levelRows = (rows) => rows.length ? rows.map((x, i) => `
     <div class="leader-row"><span class="leader-rank">${i + 1}</span>
-      <div class="leader-main"><div class="leader-name" data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}</div><div class="leader-sub">${esc(x.region_name)}${x.country_name ? ' · ' + esc(x.country_name) : ' · Belum Bernegara'}${x.online ? ' · <span class="online-badge">● Online</span>' : (x.last_seen_at ? ' · Terakhir online ' + ago(x.last_seen_at) : '')}</div>
+      <div class="leader-main"><div class="leader-name" data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}${titleTag(x.title)}</div><div class="leader-sub">${esc(x.region_name)}${x.country_name ? ' · ' + esc(x.country_name) : ' · Belum Bernegara'}${x.online ? ' · <span class="online-badge">● Online</span>' : (x.last_seen_at ? ' · Terakhir online ' + ago(x.last_seen_at) : '')}</div>
       <div class="bar leader-bar"><i style="width:${Math.round((Number(x.level) / (Number(rows[0]?.level) || 1)) * 100)}%"></i></div></div>
       <span class="leader-val">LV ${x.level} <small>${fmt(x.xp)} XP</small></span></div>`).join('') : emptyRows;
   const regionRows = (rows) => rows.length ? rows.map((x, i) => `
@@ -5439,7 +5465,7 @@ ROUTES.stats = async () => {
   // nama bisa diklik → profil publik (pola yang sama seperti levelRows).
   const onlineRows = (rows) => rows.length ? rows.map((x, i) => `
     <div class="leader-row"><span class="leader-rank">${i + 1}</span>
-      <div class="leader-main"><div class="leader-name" data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}</div><div class="leader-sub">${esc(x.region_name)}${x.country_name ? ' · ' + esc(x.country_name) : ' · Belum Bernegara'}${x.online ? ' · <span class="online-badge">● Online</span>' : (x.last_seen_at ? ' · Terakhir online ' + ago(x.last_seen_at) : ' · Belum pernah terlihat online')}</div></div>
+      <div class="leader-main"><div class="leader-name" data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}${titleTag(x.title)}</div><div class="leader-sub">${esc(x.region_name)}${x.country_name ? ' · ' + esc(x.country_name) : ' · Belum Bernegara'}${x.online ? ' · <span class="online-badge">● Online</span>' : (x.last_seen_at ? ' · Terakhir online ' + ago(x.last_seen_at) : ' · Belum pernah terlihat online')}</div></div>
       <span class="leader-val">LV ${x.level}</span></div>`).join('') : emptyRows;
   $('#page').innerHTML = page('STATISTIK', 'Angka nyata dari dunia — tanpa data palsu.', `
   <div class="panel"><h3>📜 CATATAN DUNIA — SEPANJANG MASA</h3>
@@ -5511,7 +5537,7 @@ ROUTES.census = async () => {
   const emptyRows = '<p class="muted">Belum ada data.</p>';
   const rows = (list, val) => list.length ? list.map((x, i) => `
     <div class="leader-row"><span class="leader-rank">${i + 1}</span>
-      <div class="leader-main"><div class="leader-name" data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}</div>
+      <div class="leader-main"><div class="leader-name" data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}${titleTag(x.title)}</div>
       <div class="bar leader-bar"><i style="width:${Math.round((Number(val(x)) / (Number(val(list[0])) || 1)) * 100)}%"></i></div></div>
       <span class="leader-val">${val(x)}</span></div>`).join('') : emptyRows;
   $('#page').innerHTML = page('SENSUS DUNIA', 'Peringkat warga dari data yang ada — tanpa bot, tanpa angka palsu.', `
@@ -6560,7 +6586,7 @@ async function renderChatRoom(room) {
       <div class="msg-avatar">${avatarHtml(m.avatar, m.username, 48)}</div>
       <div class="msg-body">
         <div class="msg-head">
-          <span class="msg-name ${m.isPremium ? 'premium-name' : ''}" data-goto="#/profile/${encodeURIComponent(m.username)}" style="cursor:pointer" title="Lihat profil ${esc(m.username)}">${esc(m.username)}${m.isPremium ? ' ◆' : ''}</span>
+          <span class="msg-name ${m.isPremium ? 'premium-name' : ''}" data-goto="#/profile/${encodeURIComponent(m.username)}" style="cursor:pointer" title="Lihat profil ${esc(m.username)}">${esc(m.username)}${m.isPremium ? ' ◆' : ''}${titleTag(m.title)}</span>
           ${m.party_tag ? `<span class="msg-tag">[${esc(m.party_tag)}]</span>` : ''}
           <span class="msg-time">${fmtTime(m.created_at)}</span>
         </div>
@@ -6742,7 +6768,7 @@ ROUTES.messages = async (otherId) => {
           && (Number(m.created_at) - Number(prev.created_at)) <= CHAT_GROUP_WINDOW_MS;
         return `
         <div class="msg${continued ? ' msg-continued' : ''}"><div class="msg-avatar">${avatarHtml(m.from_avatar, m.from_name, 48)}</div>
-        <div class="msg-body"><div class="msg-head"><span class="msg-name" data-goto="#/profile/${encodeURIComponent(m.from_name)}" style="cursor:pointer" title="Lihat profil ${esc(m.from_name)}">${esc(m.from_name)}</span><span class="msg-time">${fmtTime(m.created_at)}</span></div>
+        <div class="msg-body"><div class="msg-head"><span class="msg-name" data-goto="#/profile/${encodeURIComponent(m.from_name)}" style="cursor:pointer" title="Lihat profil ${esc(m.from_name)}">${esc(m.from_name)}${titleTag(m.from_title)}</span><span class="msg-time">${fmtTime(m.created_at)}</span></div>
         <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${esc(m.content)}</div></div></div>`;
       }).join('')
         : '<p class="muted">Belum ada pesan. Mulai percakapan!</p>'}
@@ -6770,7 +6796,7 @@ ROUTES.messages = async (otherId) => {
   <div class="panel"><h3>✉️ PERCAKAPAN</h3>
     ${d.conversations.length ? d.conversations.map((c) => `
       <div class="kv" style="cursor:pointer" data-goto="#/messages/${c.other_id}">
-        <span class="k"><b>${esc(c.other_name)}</b>${c.unread ? ` <span class="badge" style="position:static">${c.unread}</span>` : ''}<br><small class="muted">${esc(c.last)}</small></span>
+        <span class="k"><b>${esc(c.other_name)}</b>${titleTag(c.other_title)}${c.unread ? ` <span class="badge" style="position:static">${c.unread}</span>` : ''}<br><small class="muted">${esc(c.last)}</small></span>
         <span class="v small muted">${ago(c.at)}</span></div>`).join('')
       : emptyState('✉️', 'Belum ada percakapan', 'Kirim pesan ke warga lain dari halaman profil mereka.')}
   </div>`);
