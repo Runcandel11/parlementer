@@ -65,6 +65,7 @@ let ME = null; // hasil /api/me
 let chatTimer = null;
 let chatRoom = null; // ruangan chat yang sedang dibuka (untuk refresh saat tab kembali aktif)
 let chatSince = 0;
+let chatReplyTo = null; // v6.0.40 — pesan yang sedang dibalas { id, username, content, room } atau null
 // Jendela pengelompokan pesan beruntun (v5.7.5, Lane 10): pesan dari
 // pengirim yang sama dalam 60 detik tampil sebagai satu giliran bicara
 // (pola WhatsApp/Discord/Telegram — rujukan: ethora.com/blog/chat-app-ui-ux-design
@@ -7132,6 +7133,42 @@ async function markChatRead(room, force) {
 // polling menambahkan yang baru — tanpa batas, DOM tumbuh tanpa henti
 // selama sesi.
 const CHAT_MAX_RENDERED = 200;
+// v6.0.40 — Reply chat: pilih/batalkan pesan yang dibalas; bar kutipan
+// muncul di atas kotak ketik (nama pengirim + cuplikan isi + tombol X).
+// Balasan dikirim sebagai pesan NORMAL via reply_to di POST /api/chat —
+// anti-spam + hitungan misi/leaderboard tidak berubah. Bila pindah room,
+// balasan yang tertunda dibatalkan (server menolak reply_to lintas room).
+function setChatReply(msg) {
+  chatReplyTo = msg ? { id: msg.id, username: msg.username, content: msg.content, room: chatRoom } : null;
+  const bar = document.getElementById('chat-reply-bar');
+  if (!bar) return;
+  if (!chatReplyTo) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+  bar.style.display = 'flex';
+  bar.innerHTML = `<span class="chat-reply-label">${esc(t('chat.reply.replyingTo', { name: chatReplyTo.username }))}</span>`
+    + `<span class="chat-reply-snippet">${esc(chatReplyTo.content || '')}</span>`
+    + `<button type="button" class="chat-reply-cancel" aria-label="${esc(t('chat.reply.cancel'))}">✕</button>`;
+  const cancel = bar.querySelector('.chat-reply-cancel');
+  if (cancel) cancel.addEventListener('click', () => setChatReply(null));
+  const inp = document.getElementById('chat-text');
+  if (inp) inp.focus();
+}
+
+// v6.0.40 — Reply chat: ketuk kutipan → lompat ke pesan asli bila ada di
+// daftar yang sedang dimuat (DOM chat dibatasi 200 pesan terakhir —
+// pesan asli yang sudah ter-trim/pesan lama tidak ada di DOM → toast
+// yang jelas, bukan crash atau halaman blank).
+function scrollToChatMessage(id) {
+  const target = document.getElementById('msg-' + id);
+  if (!target) { toast(t('chat.reply.originalNotLoaded')); return; }
+  // scrollIntoView dijaga typeof-nya: jsdom (dan webview sangat lama)
+  // tidak memilikinya — tanpa guard, klik kutipan melempar dan kilau
+  // sorot tidak pernah ditempel. Di browser normal selalu ada.
+  if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  target.classList.remove('msg-quote-highlight');
+  void target.offsetWidth; // mulai ulang animasi bila diklik berulang
+  target.classList.add('msg-quote-highlight');
+}
+
 async function renderChatRoom(room) {
   if (chatLoading) return false;
   const list = $('#chat-list');
@@ -7159,6 +7196,11 @@ async function renderChatRoom(room) {
         && prev.dataset.citizenId === String(m.citizen_id)
         && (Number(m.created_at) - Number(prev.dataset.createdAt)) <= CHAT_GROUP_WINDOW_MS;
       const div = document.createElement('div');
+      // v6.0.40 — Reply chat: tiap pesan punya id DOM (msg-<id>) supaya
+      // ketuk kutipan bisa scroll ke pesan asli; kutipan dirender dari
+      // reply_username/reply_content yang dilampirkan server (null bila
+      // pesan asli terhapus/terblokir → placeholder, bukan crash).
+      div.id = 'msg-' + m.id;
       // v6.0.16 (Lane 13): pesan yang tiba lewat polling (bukan muat awal)
       // meluncur masuk (.msg-new → animasi msgIn di CSS). Muat awal TIDAK
       // dianimasikan — membuka percakapan berisi 30+ pesan tidak boleh
@@ -7176,7 +7218,8 @@ async function renderChatRoom(room) {
           <span class="msg-time">${fmtTime(m.created_at)}</span>
         </div>
         <div class="msg-row">
-          <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${esc(m.content)}
+          <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>
+            ${m.reply_to ? `<div class="msg-quote" data-quote-to="${m.reply_to}" role="button" tabindex="0" title="${esc(t('chat.reply.jumpToOriginal'))}">${m.reply_username ? `<span class="msg-quote-name">${esc(m.reply_username)}</span><span class="msg-quote-text">${esc((m.reply_content || '').slice(0, 120))}</span>` : `<span class="msg-quote-text muted">${esc(t('chat.reply.originalUnavailable'))}</span>`}</div>` : ''}${esc(m.content)}
             ${m.article_id ? `<a class="article-preview" href="#/press/${m.article_id}">
               <div class="ap-tag">📰 ARTIKEL</div><div class="ap-title">${esc(m.article_title || 'Artikel')}</div>
               <div class="ap-meta">${m.article_source ? esc(m.article_source) + ' · ' : ''}👍 ${m.article_likes || 0} · 💬 ${m.article_comments || 0} komentar</div></a>` : ''}
@@ -7186,6 +7229,7 @@ async function renderChatRoom(room) {
               ${!(ME.party && ME.party.id === m.party_id) ? `<button class="btn-gold btn-sm" type="button" data-join-party="${m.party_id}" style="margin-top:6px">GABUNG PARTAI</button>` : ''}` : ''}
           </div>
           <div class="msg-actions">
+            <button data-reply="${m.id}" type="button" title="${esc(t('chat.reply.reply'))}" aria-label="${esc(t('chat.reply.reply'))}">↩️</button>
             <button data-report="${m.id}" type="button" title="Laporkan pesan" aria-label="Laporkan pesan">🚩</button>
             <button data-block="${m.citizen_id}" type="button" title="Blokir warga" aria-label="Blokir warga">🚫</button>
           </div>
@@ -7197,6 +7241,12 @@ async function renderChatRoom(room) {
       // lambat seiring daftar memanjang). Perilaku tombol tidak berubah.
       const repBtn = div.querySelector('[data-report]');
       if (repBtn) repBtn.onclick = () => openReport(Number(repBtn.dataset.report));
+      // v6.0.40 — Reply chat: tombol balas (O(1) per pesan baru, sama
+      // seperti tombol lapor/blokir) + ketuk kutipan → scroll ke asli.
+      const rplBtn = div.querySelector('[data-reply]');
+      if (rplBtn) rplBtn.onclick = () => setChatReply(m);
+      const quoteEl = div.querySelector('[data-quote-to]');
+      if (quoteEl) quoteEl.onclick = () => scrollToChatMessage(Number(quoteEl.dataset.quoteTo));
       const blkBtn = div.querySelector('[data-block]');
       if (blkBtn) blkBtn.onclick = async () => {
         try { await post('/api/chat/block', { citizen_id: Number(blkBtn.dataset.block) }); toast('Warga diblokir. Pesannya tidak akan terlihat lagi.'); route(); }
@@ -7322,6 +7372,7 @@ ROUTES.chat = async (sub) => {
   <div id="chat-status" class="chat-status" hidden></div>
   <div id="chat-list" class="chat-list"></div>
   <button id="chat-new-pill" class="chat-new-pill" type="button" hidden>↓ pesan baru</button>
+  <div id="chat-reply-bar" class="chat-reply-bar" style="display:none"></div>
   <div class="chat-input">
     <input id="chat-text" aria-label="Tulis pesan chat" placeholder="${esc(subLabel)}" maxlength="500" autocomplete="off">
     <button class="btn-gold" id="btn-send">KIRIM</button>
@@ -7332,8 +7383,15 @@ ROUTES.chat = async (sub) => {
     const input = $('#chat-text');
     const text = input.value.trim();
     if (!text) return;
-    try { await post('/api/chat/' + room, { content: text }); input.value = ''; await renderChatRoom(room); }
-    catch (e) { toast(e.message); }
+    // v6.0.40 — Reply chat: balasan dikirim sebagai pesan normal +
+    // reply_to; bila gagal (mis. pesan asli terhapus di tengah jalan),
+    // balasan batal dan kotak TIDAK dikosongkan supaya teks tidak hilang.
+    try {
+      await post('/api/chat/' + room, { content: text, ...(chatReplyTo ? { reply_to: chatReplyTo.id } : {}) });
+      input.value = '';
+      setChatReply(null);
+      await renderChatRoom(room);
+    } catch (e) { toast(e.message); }
   };
   $('#btn-send').onclick = send;
   $('#chat-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
@@ -7345,6 +7403,10 @@ ROUTES.chat = async (sub) => {
   if (listEl) listEl.addEventListener('scroll', () => { if (chatNearBottom()) { hideChatNewPill(); markChatRead(room); } });
   chatSince = 0;
   chatRoom = room;
+  // v6.0.40 — Reply chat: balasan tertunda dari room lain batal saat
+  // pindah room; balasan di room yang sama dipulihkan (bar kutipan).
+  if (chatReplyTo && chatReplyTo.room !== room) chatReplyTo = null;
+  if (chatReplyTo) setChatReply(chatReplyTo);
   const chatOk = await renderChatRoom(room);
   // Muat awal berhasil → ruangan ini sudah dibaca (lencana hilang).
   // Force: mark pembukaan ruangan tidak boleh kalah oleh throttle 10 detik

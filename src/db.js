@@ -1524,6 +1524,7 @@ export async function initDb() {
     await migrateRsRegenFrac(t);
     await migrateLeaderboards(t);
     await migrateModeBrutal(t);
+    await migrateChatReply(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1620,7 +1621,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 49;
+const SCHEMA_VERSION = 50;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2817,7 +2818,27 @@ export async function migrateModeBrutal(t) {
   await addCol('citizens', 'auto_work_drinks', 'INTEGER NOT NULL DEFAULT 0');
   await addCol('citizens', 'auto_work_brutal_empty', 'INTEGER NOT NULL DEFAULT 0');
   return { ok: true };
-}export async function migrateV5710ParliamentFirstElection(t) {
+}
+
+// v6.0.40 — Reply chat (skema 49 -> 50): pesan bisa membalas pesan lain
+// (kolom reply_to nullable di chat_messages — NULL = bukan balasan).
+// Tanpa FK ke chat_messages(id): pesan asli bisa terhapus oleh retensi
+// tick (>90 hari) tanpa memblokir penghapusan; balasan yang kehilangan
+// pesan aslinya tetap tampil dengan placeholder di klien. Default NULL —
+// perilaku lama persis.
+export async function migrateChatReply(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('chat_messages', 'reply_to', 'INTEGER');
+  return { ok: true };
+}
+export async function migrateV5710ParliamentFirstElection(t) {
   const done = await t.one('SELECT value FROM db_meta WHERE key = ?', [PARLIAMENT_FIRST_ELECTION_NOW_KEY]);
   if (done) {
     console.log('[migrasi parliament-first-now] sudah pernah jalan — dilewati.');

@@ -480,6 +480,18 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .msg-actions { flex: none; display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
 .msg-actions button { background: none; border: none; color: var(--muted2); font-size: 15px; padding: 2px; line-height: 1; }
 .msg-actions button:hover { color: var(--gold-bright); }
+/* v6.0.40 — Reply chat: kutipan di atas balasan + bar kutipan di atas
+   kotak ketik + kilau saat lompat ke pesan asli. */
+.msg-quote { display: block; margin-bottom: 4px; padding: 4px 8px; border-left: 3px solid var(--gold); background: rgba(217, 164, 65, 0.10); border-radius: 6px; font-size: 12px; cursor: pointer; }
+.msg-quote-name { font-weight: 700; color: var(--gold-bright); margin-right: 6px; }
+.msg-quote-text { color: var(--muted2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.msg-quote-highlight { animation: msgQuoteFlash 1.2s ease; }
+@keyframes msgQuoteFlash { 0%, 100% { background: transparent; } 30% { background: rgba(217, 164, 65, 0.25); } }
+.chat-reply-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 6px 10px; border: 1px solid var(--gold); border-radius: 8px; background: rgba(217, 164, 65, 0.10); font-size: 13px; }
+.chat-reply-label { font-weight: 700; color: var(--gold-bright); white-space: nowrap; }
+.chat-reply-snippet { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted2); }
+.chat-reply-cancel { background: none; border: none; color: var(--muted2); font-size: 15px; cursor: pointer; padding: 2px 6px; }
+.chat-reply-cancel:hover { color: var(--gold-bright); }
 /* Pengelompokan pesan beruntun (v5.7.5, Lane 10): pesan lanjutan dari
    pengirim yang sama dalam 60 detik — satu giliran bicara. Avatar +
    baris nama disembunyikan (ruang avatar dipertahankan supaya gelembung

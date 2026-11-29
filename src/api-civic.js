@@ -2365,6 +2365,26 @@ export function registerCivic(app) {
         [room, req.citizen.id]);
       rows.reverse(); // tampil tetap kronologis (lama → baru)
     }
+    // v6.0.40 — Reply chat: lampirkan penulis + isi pesan asli yang
+    // dibalas (satu query untuk semua reply_to di batch ini). Pesan asli
+    // yang sudah terhapus (retensi tick >90 hari) atau dari warga yang
+    // diblokir peminta tidak ditemukan di sini → klien menampilkan
+    // placeholder "Pesan asli tidak tersedia" (bukan crash).
+    const replyIds = [...new Set(rows.map((m) => m.reply_to).filter((id) => id != null))];
+    if (replyIds.length) {
+      const quoted = await sql(
+        'SELECT m.id, m.content, u.username FROM chat_messages m JOIN citizens c ON c.id = m.citizen_id JOIN users u ON u.id = c.user_id'
+        + ' WHERE m.id IN (' + replyIds.map(() => '?').join(',') + ') AND m.citizen_id NOT IN (SELECT blocked_id FROM blocked WHERE blocker_id = ?)',
+        [...replyIds, req.citizen.id]);
+      const quotedById = new Map(quoted.map((q) => [q.id, q]));
+      for (const m of rows) {
+        const q = m.reply_to != null ? quotedById.get(m.reply_to) : null;
+        m.reply_username = q?.username ?? null;
+        m.reply_content = q?.content ?? null;
+      }
+    } else {
+      for (const m of rows) { m.reply_username = null; m.reply_content = null; }
+    }
     // v5.7.25 — nama partai di kartu undangan memakai display name bercabang
     // (wilayah asal partai vs wilayah pembaca saat ini).
     const regionsById = await regionNameMap();
@@ -2419,7 +2439,7 @@ export function registerCivic(app) {
     const room = req.params.room;
     const roomErr = await validateRoom(room, req.citizen);
     if (roomErr) return res.status(404).json({ error: roomErr });
-    const { content, article_id, party_id } = req.body || {};
+    const { content, article_id, party_id, reply_to } = req.body || {};
     const text = (content || '').trim();
     if (!text || text.length > 500) return res.status(400).json({ error: 'Pesan 1–500 karakter.' });
     const c = req.citizen;
@@ -2455,10 +2475,22 @@ export function registerCivic(app) {
         if (!p) throw Object.assign(new Error('Partai tidak ditemukan.'), { status: 400 });
         partyId = p.id;
       }
+      // v6.0.40 — Reply chat: reply_to harus pesan yang ADA di ruangan
+      // yang SAMA (balasan lintas room tidak masuk akal — pesan asli tidak
+      // akan pernah terlihat pembaca room ini). Tidak ada = 400 yang
+      // jelas, bukan diam-diam dibuang jadi null. Balasan tetap pesan
+      // NORMAL: anti-spam + hitungan misi/leaderboard di bawah tidak
+      // berubah (tidak ada pengecualian, tidak ada double-count).
+      let replyTo = null;
+      if (reply_to != null && reply_to !== '') {
+        const orig = await t.one('SELECT id FROM chat_messages WHERE id = ? AND room = ?', [Number(reply_to), room]);
+        if (!orig) throw Object.assign(new Error('Pesan yang dibalas tidak ditemukan.'), { status: 400 });
+        replyTo = orig.id;
+      }
       const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);
       if (Date.now() - (locked.last_chat_at || 0) < CHAT_COOLDOWN_MS) throw Object.assign(new Error('Tunggu sebentar sebelum mengirim pesan lagi.'), { status: 400 });
-      const msg = await t.run('INSERT INTO chat_messages (room, citizen_id, content, article_id, party_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id',
-        [room, c.id, text, articleId, partyId, Date.now()]);
+      const msg = await t.run('INSERT INTO chat_messages (room, citizen_id, content, article_id, party_id, reply_to, created_at) VALUES (?,?,?,?,?,?,?) RETURNING id',
+        [room, c.id, text, articleId, partyId, replyTo, Date.now()]);
       await t.run('UPDATE citizens SET last_chat_at = ?, chat_today = chat_today + 1 WHERE id = ?', [Date.now(), c.id]);
       // Misi harian: minimal 3 kata, jeda 30 detik sejak pesan terakhir yang dihitung.
       // (Tahap 7) Progres + penanda waktu terakhir dihitung kini baris di

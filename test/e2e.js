@@ -5068,7 +5068,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
+  check('API /api/world: versi 6.0.40', r.data.version === '6.0.40', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
   check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
@@ -5547,7 +5547,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.39', r.version === '6.0.39', `version=${r.version}`);  // Daftar awal kosong.
+  check('Versi dunia 6.0.40', r.version === '6.0.40', `version=${r.version}`);  // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
   // Validasi permintaan.
@@ -6546,7 +6546,7 @@ async function main() {
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 49 setelah migrasi', Number(ver64?.value) === 49, `schema=${ver64?.value}`);
+  check('Skema 50 setelah migrasi', Number(ver64?.value) === 50, `schema=${ver64?.value}`);
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
   // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
@@ -6780,7 +6780,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.39', w64.version === '6.0.39', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
+  check('[69] /api/world tanpa login: version 6.0.40', w64.version === '6.0.40', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
   check('[69] /api/world tanpa login: tanpa data pemain (tanpa users/me/leaderboard)', !('users' in w64) && !('me' in w64) && !('leaderboard' in w64) && !('citizens' in w64));
@@ -6788,6 +6788,45 @@ async function main() {
   check('[69] landing memuat seksi KEADAAN DUNIA + cap "Memuat data dunia…"', idx64.includes('KEADAAN DUNIA') && idx64.includes('id="lw-day"') && idx64.includes('id="lw-event"') && idx64.includes('Memuat data dunia…'));
   const app64 = await fetch(BASE + '/js/app.js').then((x) => x.text());
   check('[69] app.js: refresh dunia tiap 60 detik + visibilitychange', app64.includes('LANDING_WORLD_INTERVAL_MS = 60 * 1000') && app64.includes("visibilitychange") && app64.includes('refreshLandingWorld'));
+
+  // --- [70] Reply chat (v6.0.40): balas + kutip di Global & Indonesia ---
+  // Balasan tersimpan dengan reply_to; GET melampirkan penulis + isi pesan
+  // asli. Balasan tetap pesan NORMAL (anti-spam 5 detik berlaku).
+  console.log('\n[70] v6.0.40 — Reply chat: balas pesan Global + Indonesia (kutip, validasi, pesan normal)');
+  r = await B.get('/api/chat/global');
+  const origGlobal = r.data.messages.find((m) => m.content === 'Halo dunia Parlementer ini tes');
+  check('[70] pesan asli A di global masih ada (untuk dibalas)', !!origGlobal, `n=${r.data.messages.length}`);
+  await sleep(6000);
+  r = await B.post('/api/chat/global', { content: 'Balasan untuk halo duniamu kawan', reply_to: origGlobal.id });
+  check('[70] B membalas pesan A di global (reply_to diterima)', r.status === 200 && !!r.data.messageId, `status=${r.status} ${r.data.error || ''}`);
+  const replyGlobalId = r.data.messageId;
+  r = await A.get('/api/chat/global');
+  const replyGlobal = r.data.messages.find((m) => m.id === replyGlobalId);
+  check('[70] balasan membawa reply_to + kutipan penulis/isi asli', replyGlobal?.reply_to === origGlobal.id && replyGlobal?.reply_username === 'warga_satu' && replyGlobal?.reply_content === 'Halo dunia Parlementer ini tes', `reply_to=${replyGlobal?.reply_to} user=${replyGlobal?.reply_username}`);
+  const plainGlobal = r.data.messages.find((m) => m.content === 'Selamat datang di Parlementer kawan');
+  check('[70] pesan biasa: reply_to null + kutipan null', plainGlobal?.reply_to == null && plainGlobal?.reply_username == null, `reply_to=${plainGlobal?.reply_to}`);
+  await sleep(6000);
+  r = await B.post('/api/chat/global', { content: 'Balasan ke pesan hantu ini tes', reply_to: 999999999 });
+  check('[70] reply_to tidak ada ditolak (400)', r.status === 400, `status=${r.status}`);
+  await sleep(6000);
+  r = await B.post('/api/chat/indonesia', { content: 'Balasan lintas room ini tes', reply_to: origGlobal.id });
+  check('[70] reply_to lintas room ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await A.get('/api/chat/indonesia');
+  const origIdMsg = r.data.messages.find((m) => m.content === 'pesan A di indonesia');
+  check('[70] pesan asli A di indonesia masih ada (disisipkan [10])', !!origIdMsg, `n=${r.data.messages.length}`);
+  await sleep(6000);
+  r = await B.post('/api/chat/indonesia', { content: 'Balasan untuk pesan indonesiamu kawan', reply_to: origIdMsg.id });
+  check('[70] B membalas pesan A di indonesia', r.status === 200 && !!r.data.messageId, `status=${r.status} ${r.data.error || ''}`);
+  r = await A.get('/api/chat/indonesia');
+  const replyIdMsg = r.data.messages.find((m) => m.content === 'Balasan untuk pesan indonesiamu kawan');
+  check('[70] balasan indonesia membawa kutipan asli', replyIdMsg?.reply_to === origIdMsg.id && replyIdMsg?.reply_username === 'warga_satu', `reply_to=${replyIdMsg?.reply_to}`);
+  r = await B.post('/api/chat/indonesia', { content: 'Balasan cepat kedua ini tes', reply_to: origIdMsg.id });
+  check('[70] balasan beruntun <5 detik ditolak anti-spam (400)', r.status === 400, `status=${r.status}`);
+  {
+    const gRes70 = await fetch(BASE + '/js/guide-data.js');
+    const gText70 = await gRes70.text();
+    check('[70] panduan sosial-16 reply chat ada', gText70.includes("id: 'sosial-16'") && gText70.includes('Balas chat'), 'sosial-16');
+  }
 
   console.log('\n[66] v6.0.38 — Bahasa Inggris (i18n fase 1): kerangka + landing/auth/menu/dashboard/Pengaturan');
   const i18nHtml = await (await fetch(BASE + '/')).text();
@@ -6806,13 +6845,13 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 222 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 222,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 223 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 223,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);
+  check('i18n: /api/world versi 6.0.40', r.data.version === '6.0.40', `version=${r.data.version}`);
 
   dbS6.close();
 
