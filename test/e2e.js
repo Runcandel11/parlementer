@@ -5177,7 +5177,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.13', r.data.version === '7.0.13', `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.15', r.data.version === '7.0.15', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5658,7 +5658,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.13', r.version === '7.0.13', `version=${r.version}`);
+  check('Versi dunia 7.0.15', r.version === '7.0.15', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6901,7 +6901,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.13', w64.version === '7.0.13', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.15', w64.version === '7.0.15', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6928,13 +6928,13 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 236 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 236,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 237 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 237,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.13', r.data.version === '7.0.13', `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.15', r.data.version === '7.0.15', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -6997,7 +6997,7 @@ async function main() {
   check('[70] i18n: kunci overlay ada di id + en',
     i18n70.includes("'dash.election.title'") && i18n70.includes("'dash.election.cta'") && i18n70.includes("'dash.election.closes'"),
     'kunci dash.election.*');
-  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 236 entri)",
+  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 237 entri)",
     guideJsText.includes("id: 'politik-17'") && guideJsText.includes('Overlay pemilu di dashboard'),
     'politik-17');
   db70.close();
@@ -7261,7 +7261,7 @@ async function main() {
   // (h) Statis: panduan + i18n + route.
   const guide72 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds72 = guide72.match(/id: '[a-z]+-\d+'/g) || [];
-  check('[72] Panduan: 9 entri hukum-* (total 236)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 236, `total=${guideIds72.length}`);
+  check('[72] Panduan: 9 entri hukum-* (total 237)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 237, `total=${guideIds72.length}`);
   const i18n72 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[72] i18n: 'nav.law' + 'law.title' ada di id + en",
     (i18n72.match(/'nav\.law'/g) || []).length >= 2 && (i18n72.match(/'law\.title'/g) || []).length >= 2);
@@ -7318,7 +7318,7 @@ async function main() {
   // Statis: panduan + klien.
   const guide73 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds73 = guide73.match(/id: '[a-z]+-\d+'/g) || [];
-  check("[73] Panduan: entri perusahaan-15 ada (total 236)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 236, `total=${guideIds73.length}`);
+  check("[73] Panduan: entri perusahaan-15 ada (total 237)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 237, `total=${guideIds73.length}`);
   const app73 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
   check('[73] app.js: data-delco + endpoint delete ada', app73.includes('data-delco') && app73.includes('/api/companies/${id}/delete'));
   console.log('\n[74] v7.0.6 — Menu Freelance Brand Ambassador: apply + approve/reject + penjaga diri-sendiri');
@@ -7383,7 +7383,7 @@ async function main() {
   // (e) Statis: panduan + i18n + route.
   const guide74 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds74 = guide74.match(/id: '[a-z]+-\d+'/g) || [];
-  check("[74] Panduan: entri sosial-16 'Freelance' ada (total 236)", guide74.includes("id: 'sosial-16'") && guideIds74.length === 236, `total=${guideIds74.length}`);
+  check("[74] Panduan: entri sosial-16 'Freelance' ada (total 237)", guide74.includes("id: 'sosial-16'") && guideIds74.length === 237, `total=${guideIds74.length}`);
   const i18n74 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[74] i18n: 'nav.freelance' ada di id + en", (i18n74.match(/'nav\.freelance'/g) || []).length >= 2);
   const app74 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
@@ -7626,12 +7626,12 @@ async function main() {
     check('[76] app.js: overlay TIDAK membaca parlementer_kronik_hide (LEWATI tidak mematikan overlay)',
       !appKoText.split('maybeShowChronicleOverlay')[1].split('ROUTES.dashboard')[0].includes('parlementer_kronik_hide'),
       'overlay independen dari flag LEWATI');
-    check('[76] app.js: CTA overlay ke #/chronicle', appKoText.includes("data-goto=\"#/chronicle\"") && appKoText.includes("t('dash.kronikOverlay.cta')"), 'CTA ada');
+    check('[76] app.js: CTA overlay "Selesaikan Kronikmu" memulai panduan (data-kronik-guide, v7.0.15)', appKoText.includes('data-kronik-guide') && appKoText.includes("t('dash.kronikGuide.cta')"), 'CTA panduan ada');
     const cssKoText = await (await fetch(BASE + '/css/style.css')).text();
     check('[76] CSS .kronik-overlay ada', cssKoText.includes('.kronik-overlay'), '.kronik-overlay ada');
     const guideKoText = await (await fetch(BASE + '/js/guide-data.js')).text();
-    check("[76] Panduan harian-14 'Overlay Kronik: wajib diselesaikan' ada (total 236 entri)",
-      guideKoText.includes("id: 'harian-14'") && (guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length === 236,
+    check("[76] Panduan harian-14 'Overlay Kronik: wajib diselesaikan' ada (total 237 entri)",
+      guideKoText.includes("id: 'harian-14'") && (guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length === 237,
       `count=${(guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   }
 
@@ -7773,6 +7773,91 @@ async function main() {
   check('[78] (d) Latih level 10: 200', r.status === 200 && r.data.ok, `status=${r.status}`);
   const meXB6 = (await XB.get('/api/me')).data?.citizen || {};
   check('[78] (d) Latih level 10: XP +20 saja (tanpa ×2)', meXB6.xp === meXB5.xp + 20 && meXB6.level === 10, `sebelum=${meXB5.xp} sesudah=${meXB6.xp}`);
+
+  console.log('\n[79] v7.0.15 — Panduan Panah Kronik ("Selesaikan Kronikmu")');
+  // (a) Kronik awal: 5 babak, 20 tugas, hadiah 10/25/25/25/30; tugas pertama 'claim'.
+  const KG = new Client();
+  KG.extraHeaders = { 'X-Forwarded-For': '127.0.0.79' }; // IP sendiri — hindari limit daftar (429) di akhir suite
+  r = await KG.post('/api/auth/register', { email: 'kronikguide@test.local', password: 'rahasia123', username: 'kronik_guide' });
+  check('[79] (a) Daftar kronik_guide', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meKG0 = (await KG.get('/api/me')).data?.citizen || {};
+  r = await KG.get('/api/chronicle');
+  const ch79 = r.data?.chapters || [];
+  const total79 = ch79.reduce((n, c) => n + (c.total || 0), 0);
+  check('[79] (a) Kronik: 5 babak, 20 tugas, hadiah 10/25/25/25/30',
+    ch79.length === 5 && total79 === 20 && ch79.map((c) => c.reward).join(',') === '10,25,25,25,30',
+    `babak=${ch79.length} total=${total79} reward=${ch79.map((c) => c.reward).join(',')}`);
+  const firstTodo79 = ch79.flatMap((c) => c.tasks).find((t) => !t.done);
+  check("[79] (a) Tugas pertama yang belum selesai = 'claim' (Babak 1)",
+    firstTodo79?.key === 'claim', `key=${firstTodo79?.key}`);
+  // (b) Klaim pasokan harian menandai 'claim' selesai → tugas berikutnya 'job'.
+  r = await KG.post('/api/claim');
+  check('[79] (b) Klaim pasokan harian 200', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await KG.get('/api/chronicle');
+  const ch79b = r.data?.chapters || [];
+  check("[79] (b) Setelah klaim: tugas 'claim' selesai (Babak 1: 1/8)",
+    ch79b[0]?.tasks?.find((t) => t.key === 'claim')?.done === true && ch79b[0]?.done === 1,
+    `done=${ch79b[0]?.done}/${ch79b[0]?.total}`);
+  const next79 = ch79b.flatMap((c) => c.tasks).find((t) => !t.done);
+  check("[79] (b) Tugas belum selesai berikutnya = 'job'",
+    next79?.key === 'job', `key=${next79?.key}`);
+  // (c) Statis: pemetaan tugas→route di KRONIK_GUIDE_TASKS, entri harian-15,
+  // kunci i18n, dan CSS panah ada (mesin panduan dibuktikan DOM di kronik-panduan-dom.js).
+  const appJs79 = await (await fetch(BASE + '/js/app.js')).text();
+  const guideKeys79 = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country', 'travel', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
+  const missingMap79 = guideKeys79.filter((k) => !appJs79.includes(`${k}: {`));
+  check('[79] (c) KRONIK_GUIDE_TASKS memetakan semua 20 tugas',
+    missingMap79.length === 0, missingMap79.join(','));
+  check('[79] (c) Pemetaan: claim → #/dashboard #btn-crate; job → #/jobs [data-apply]; buy → #/market [data-buy]; sell → #/market #btn-sell; attack → special #/war',
+    appJs79.includes("claim: { route: '#/dashboard', sel: '#btn-crate' }")
+    && appJs79.includes("job: { route: '#/jobs', sel: '[data-apply]' }")
+    && appJs79.includes("buy: { route: '#/market', sel: '[data-buy]' }")
+    && appJs79.includes("sell: { route: '#/market', sel: '#btn-sell' }")
+    && appJs79.includes("attack: { special: 'attack' }")
+    && appJs79.includes("kronikGuideWaitFor('#/war', '[data-goto^=\"#/war/\"]'"),
+    'pemetaan kunci ada');
+  const guideJs79 = await (await fetch(BASE + '/js/guide-data.js')).text();
+  check("[79] (c) Panduan harian-15 'Panduan Panah Kronik' ada (total 237 entri)",
+    guideJs79.includes("id: 'harian-15'") && (guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length === 237,
+    `count=${(guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
+  const i18n79 = await (await fetch(BASE + '/js/i18n.js')).text();
+  check("[79] (c) i18n: dash.kronikGuide.cta '🧭 Selesaikan Kronikmu' (id) + '🧭 Finish Your Chronicle' (en)",
+    i18n79.includes("'dash.kronikGuide.cta': '🧭 Selesaikan Kronikmu'") && i18n79.includes("'dash.kronikGuide.cta': '🧭 Finish Your Chronicle'"),
+    'kunci cta ada');
+  const css79 = await (await fetch(BASE + '/css/style.css')).text();
+  check('[79] (c) CSS: .kronik-guide-target + #kronik-guide-bubble + kronikGuideBounce ada',
+    css79.includes('.kronik-guide-target') && css79.includes('#kronik-guide-bubble') && css79.includes('kronikGuideBounce'),
+    'css panduan ada');
+  // (d) Tugas pasif: setelah Babak 1+2 + company + fx selesai, tugas
+  // belum selesai pertama = level5 (pasif — panduan menjelaskan, bukan menunjuk).
+  const db79 = new DatabaseSync(DB_PATH);
+  const mark79 = (keys) => { for (const k of keys) db79.prepare('INSERT OR IGNORE INTO chronicle_done (citizen_id, ckey, done_at) VALUES (?,?,?)').run(meKG0.id, k, Date.now()); };
+  mark79(['job', 'shift', 'train', 'eat', 'map', 'market', 'country', 'travel', 'buy', 'sell', 'chat5', 'company', 'fx']);
+  db79.close();
+  r = await KG.get('/api/chronicle');
+  const next79d = (r.data?.chapters || []).flatMap((c) => c.tasks).find((t) => !t.done);
+  check("[79] (d) Tugas pasif: setelah Babak 1+2 + company + fx, pertama yang belum selesai = 'level5'",
+    next79d?.key === 'level5', `key=${next79d?.key}`);
+  check("[79] (d) level5 ditandai pasif di KRONIK_GUIDE_TASKS (passive: 'passiveLevel5')",
+    appJs79.includes("level5: { passive: 'passiveLevel5' }"),
+    'level5 pasif ada');
+  // (e) Babak selesai → klaim: Babak 1 (8/8) belum diklaim; klaim +10 emas (kena pajak).
+  r = await KG.get('/api/chronicle');
+  check('[79] (e) Babak 1: 8/8 selesai, belum diklaim',
+    r.data?.chapters?.[0]?.done === 8 && r.data?.chapters?.[0]?.claimed === false,
+    `done=${r.data?.chapters?.[0]?.done} claimed=${r.data?.chapters?.[0]?.claimed}`);
+  const goldBefore79 = (await KG.get('/api/me')).data?.citizen?.gold;
+  r = await KG.post('/api/chronicle/claim', { chapter: 1 });
+  check('[79] (e) Klaim Babak 1: ok, hadiah bersih + pajak = 10 emas',
+    r.status === 200 && r.data.ok && (r.data.reward + r.data.tax) === 10, `reward=${r.data.reward} tax=${r.data.tax}`);
+  const goldAfter79 = (await KG.get('/api/me')).data?.citizen?.gold;
+  check('[79] (e) Emas bertambah sebesar hadiah bersih klaim',
+    goldAfter79 === goldBefore79 + r.data.reward, `sebelum=${goldBefore79} sesudah=${goldAfter79} reward=${r.data.reward}`);
+  r = await KG.post('/api/chronicle/claim', { chapter: 1 });
+  check('[79] (e) Klaim Babak 1 kedua kali ditolak (sudah diklaim)', r.status === 400, `status=${r.status}`);
+  // (f) Versi dunia 7.0.15.
+  const w79 = await (await fetch(BASE + '/api/world')).json();
+  check('[79] (f) /api/world: versi 7.0.15', w79.version === '7.0.15', `version=${w79.version}`);
 
   dbS6.close();
 

@@ -1170,6 +1170,10 @@ function musicTrendHtml() {
 document.addEventListener('click', (e) => {
   const go = e.target?.closest?.('[data-goto]');
   if (go) { location.hash = go.dataset.goto; return; }
+  // Panduan Panah Kronik (v7.0.15): tombol "Selesaikan Kronikmu" di overlay
+  // Kronik, kartu Kronik, dan halaman #/chronicle memulai panduan.
+  const kg = e.target?.closest?.('[data-kronik-guide]');
+  if (kg) { startKronikGuide(); return; }
   // COBA LAGI (v5.7.17 — halaman gagal load): muat ulang datanya lewat
   // route() lagi, TANPA reload halaman penuh (sesi/state tetap utuh).
   if (e.target?.closest?.('[data-retry]')) { route(); return; }
@@ -2561,12 +2565,432 @@ async function maybeShowChronicleOverlay() {
     <p class="muted small" style="margin:6px 0">${t('dash.kronikOverlay.chapter', { n: roman, title: esc(pending.title) })}</p>
     <p style="margin:6px 0">${t('dash.kronikOverlay.progress', { done: pending.done, total: pending.total })} · ${t('dash.kronikOverlay.reward', { n: pending.reward })}</p>
     ${ready ? `<p class="teal-text small">${t('dash.kronikOverlay.claimReady')}</p>` : ''}
-    <button class="btn-gold btn-sm" type="button" data-goto="#/chronicle">${t('dash.kronikOverlay.cta')}</button>
+    <button class="btn-gold btn-sm" type="button" data-kronik-guide="1">${t('dash.kronikGuide.cta')}</button>
   </div>`;
   slot.querySelector('[data-kronik-dismiss]')?.addEventListener('click', () => {
     dismissedChronicleOverlays.add(pending.chapter);
     slot.innerHTML = '';
   });
+}
+
+// ---------- PANDUAN PANAH KRONIK (v7.0.15) ----------
+// "Selesaikan Kronikmu" (perintah pemilik 30 Nov 2026 05:35 WIB): panduan
+// langkah demi langkah — BUKAN sekadar dilempar ke #/chronicle. Mesin
+// mengambil tugas pertama yang BELUM selesai dari babak aktif
+// (GET /api/chronicle), navigasi ke route tugas itu, lalu menunjuk elemen
+// target dengan panah berdenyut + gelembung penjelasan. Selesai satu tugas
+// (terdeteksi lewat polling /api/chronicle tiap 2 detik) → otomatis lanjut
+// ke tugas belum selesai berikutnya. Babak selesai tapi belum diklaim →
+// panah menunjuk tombol KLAIM. Semua babak selesai + diklaim → gelembung
+// ucapan selesai. "Lewati panduan" menghentikan kapan saja (sesi ini saja;
+// TIDAK menyentuh penanda sembunyi kartu Kronik di localStorage dan TIDAK
+// mengubah overlay Kronik biasa maupun kartu Kronik).
+// Tugas pasif / tanpa target langsung (level5; vote bila tidak ada pemilu
+// atau voting UU aktif; attack bila tidak ada perang aktif; law bila bukan
+// anggota parlemen) TIDAK ditunjuk ke tempat kosong — tampil gelembung
+// penjelasan + tombol "Lanjut ke tugas berikut". Bila elemen target tidak
+// ditemukan setelah menunggu wajar, tampil gelembung yang sama (alasan
+// notFound) + tombol lanjut. Murni tampilan + navigasi: aturan, tugas,
+// dan hadiah Kronik tidak diubah.
+const KRONIK_GUIDE_TASKS = {
+  // route + selector target — SEMUA selector diverifikasi ada di kode
+  // (lihat ROUTES terkait); :not([disabled]) supaya tombol yang sedang
+  // tidak bisa dipakai tidak ditunjuk.
+  claim: { route: '#/dashboard', sel: '#btn-crate' },
+  job: { route: '#/jobs', sel: '[data-apply]' },
+  shift: { route: '#/jobs', sel: '#btn-shift:not([disabled])' },
+  train: { route: '#/dashboard', sel: '[data-train]:not([disabled])' },
+  eat: { route: '#/dashboard', sel: '#dash-food [data-eat]:not([disabled])' },
+  map: { route: '#/map', sel: '#big-map' },
+  market: { route: '#/market', sel: '[data-buy]' },
+  buy: { route: '#/market', sel: '[data-buy]' },
+  sell: { route: '#/market', sel: '#btn-sell' },
+  country: { route: '#/country', sel: '#page .panel' },
+  travel: { route: '#/regions', sel: '[data-travel]' },
+  chat5: { route: '#/chat', sel: '#chat-text' },
+  company: { route: '#/companies', sel: '[data-found]' },
+  fx: { route: '#/fx', sel: '#btn-mint' },
+  level5: { passive: 'passiveLevel5' },
+  party: { route: '#/parties', sel: '[data-join]' },
+  law: { route: '#/parliament', sel: '#btn-law', needsMp: true },
+  vote: {
+    tries: [
+      { route: '#/elections', sel: '[data-pvote], [data-evote]' },
+      { route: '#/parliament', sel: '[data-vote]' },
+    ],
+    passive: 'passiveVote',
+  },
+  attack: { special: 'attack' },
+  article: { route: '#/press', sel: '[data-goto="#/press/new"]' },
+};
+let kronikGuide = null;
+
+function kronikGuideLayer() {
+  let layer = document.getElementById('kronik-guide-layer');
+  if (layer) return layer;
+  layer = document.createElement('div');
+  layer.id = 'kronik-guide-layer';
+  layer.hidden = true;
+  layer.innerHTML = '<div id="kronik-guide-dim"></div>'
+    + '<div id="kronik-guide-arrow" aria-hidden="true">⬇</div>'
+    + '<div id="kronik-guide-bubble" role="dialog" aria-live="polite"></div>';
+  document.body.appendChild(layer);
+  layer.querySelector('#kronik-guide-bubble').addEventListener('click', (e) => {
+    if (e.target?.closest?.('[data-kg-skip]')) { stopKronikGuide(); return; }
+    if (e.target?.closest?.('[data-kg-next]')) { kronikGuideSkipCurrent(); }
+  });
+  return layer;
+}
+
+// Langkah berikutnya: babak pertama (urut) yang masih punya tugas belum
+// selesai dan belum dilewati di sesi ini; bila babak itu sudah selesai
+// semua tapi belum diklaim → langkah klaim. null = tidak ada langkah
+// actionable lagi.
+function kronikGuideNextStep(d) {
+  const skipped = kronikGuide?.skipped || new Set();
+  for (const cc of (d.chapters || [])) {
+    if (cc.done < cc.total) {
+      const t = cc.tasks.find((x) => !x.done && !skipped.has(x.key));
+      if (t) return { kind: 'task', chapter: cc, task: t };
+      continue;
+    }
+    if (!cc.claimed) return { kind: 'claim', chapter: cc };
+  }
+  return null;
+}
+
+async function startKronikGuide() {
+  if (kronikGuide?.active) return;
+  let d;
+  try { d = await api('/api/chronicle'); } catch { return; }
+  kronikGuide = {
+    active: true, skipped: new Set(), stepToken: 0,
+    currentKey: null, currentChapter: null, chapterObj: null, taskObj: null,
+    mode: null, currentSel: null, targetEl: null, pollTimer: null, hashTimer: null,
+  };
+  kronikGuideLayer().hidden = false;
+  window.addEventListener('hashchange', kronikGuideOnRouteChange);
+  window.addEventListener('scroll', kronikGuideReposition, true);
+  window.addEventListener('resize', kronikGuideReposition);
+  startKronikGuidePoller();
+  await advanceKronikGuide(d);
+}
+
+async function advanceKronikGuide(chData) {
+  if (!kronikGuide?.active) return;
+  const token = ++kronikGuide.stepToken;
+  let d = chData;
+  if (!d) { try { d = await api('/api/chronicle'); } catch { stopKronikGuide(); return; } }
+  if (!kronikGuide?.active || token !== kronikGuide.stepToken) return;
+  const step = kronikGuideNextStep(d);
+  if (!step) {
+    const allDone = (d.chapters || []).every((c) => c.done === c.total && c.claimed);
+    if (allDone) showKronikGuideCenter('dash.kronikGuide.done');
+    else showKronikGuideCenter('dash.kronikGuide.allSkipped');
+    return;
+  }
+  kronikGuide.chapterObj = step.chapter;
+  kronikGuide.taskObj = step.task || null;
+  if (step.kind === 'claim') {
+    kronikGuide.currentKey = null;
+    kronikGuide.currentChapter = step.chapter.chapter;
+    kronikGuide.mode = 'claim';
+    kronikGuide.currentSel = `[data-chronicle="${step.chapter.chapter}"]`;
+    const el = await kronikGuideWaitFor('#/chronicle', kronikGuide.currentSel, token);
+    if (!kronikGuide?.active || token !== kronikGuide.stepToken) return;
+    if (el) kronikGuidePointAt(el, token);
+    else showKronikGuideExplain('notFound');
+    return;
+  }
+  kronikGuide.currentKey = step.task.key;
+  kronikGuide.currentChapter = step.chapter.chapter;
+  await kronikGuideRunStep(step.chapter, step.task, token);
+}
+
+async function kronikGuideRunStep(chapter, task, token) {
+  const def = KRONIK_GUIDE_TASKS[task.key] || {};
+  // Tugas murni pasif (tanpa route/target): langsung gelembung penjelasan.
+  if (def.passive && !def.route && !def.tries && !def.special) { showKronikGuideExplain(def.passive); return; }
+  // law: hanya anggota parlemen yang bisa mengusulkan (server 403 bila
+  // bukan MP) — cek dulu supaya tidak menunjuk tombol yang pasti ditolak.
+  if (def.needsMp) {
+    try {
+      const p = await api('/api/parliament');
+      if (!kronikGuide?.active || token !== kronikGuide.stepToken) return;
+      if (!p.isMp) { showKronikGuideExplain('passiveLaw'); return; }
+    } catch { /* gagal cek → tetap tunjuk tombolnya */ }
+  }
+  if (def.special === 'attack') { await kronikGuideRunAttack(chapter, task, token); return; }
+  const tries = def.tries || [{ route: def.route, sel: def.sel }];
+  for (const tr of tries) {
+    const el = await kronikGuideWaitFor(tr.route, tr.sel, token);
+    if (!kronikGuide?.active || token !== kronikGuide.stepToken) return;
+    if (el) {
+      kronikGuide.mode = 'point';
+      kronikGuide.currentSel = tr.sel;
+      kronikGuidePointAt(el, token);
+      return;
+    }
+  }
+  showKronikGuideExplain(def.passive || 'notFound');
+}
+
+async function kronikGuideRunAttack(chapter, task, token) {
+  const here = location.hash.replace(/^#\/?/, '') || 'dashboard';
+  // Sudah di halaman detail perang? Cari tombol serang / terbang ke sana.
+  if (here.startsWith('war/')) {
+    const atk = document.querySelector('[data-attack]');
+    const fly = document.querySelector('[data-goto^="#/regions/"]');
+    const el = atk || fly;
+    if (el) {
+      kronikGuide.mode = 'point';
+      kronikGuide.currentSel = atk ? '[data-attack]' : '[data-goto^="#/regions/"]';
+      kronikGuidePointAt(el, token);
+      return;
+    }
+    showKronikGuideExplain('passiveFront');
+    return;
+  }
+  // Daftar perang: tunjuk front aktif pertama (BUKA FRONT).
+  const el = await kronikGuideWaitFor('#/war', '[data-goto^="#/war/"]', token);
+  if (!kronikGuide?.active || token !== kronikGuide.stepToken) return;
+  if (el) {
+    kronikGuide.mode = 'point';
+    kronikGuide.currentSel = '[data-goto^="#/war/"]';
+    kronikGuidePointAt(el, token);
+    return;
+  }
+  showKronikGuideExplain('passiveAttack');
+}
+
+// Elemen dianggap "muncul" bila ada di DOM dan tidak disembunyikan (cek
+// gaya terkomputasi ke atas sampai body — display:none di leluhur ikut
+// terhitung). getClientRects() TIDAK dipakai: jsdom (tes DOM) tidak punya
+// layout sehingga selalu mengembalikan daftar kosong, padahal elemennya
+// ada dan terlihat di browser sungguhan.
+function kronikGuideElVisible(el) {
+  if (!el || !document.contains(el)) return false;
+  let n = el;
+  while (n && n !== document.body) {
+    if (n.hasAttribute && n.hasAttribute('hidden')) return false;
+    try {
+      const cs = window.getComputedStyle(n);
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse')) return false;
+    } catch { /* abaikan */ }
+    n = n.parentElement;
+  }
+  return true;
+}
+
+// Navigasi ke route (bila belum di sana) lalu tunggu selector muncul
+// (maks ~8 detik, cek tiap 300 ms). Token membuat penantian basi batal
+// begitu panduan maju ke langkah lain.
+async function kronikGuideWaitFor(route, sel, token) {
+  // Pertahanan: tugas tanpa pemetaan (route/sel kosong) tidak boleh
+  // melempar — kembalikan null supaya pemandu menampilkan gelembung
+  // penjelasan, bukan macet.
+  if (!route || !sel) return null;
+  const want = route.replace(/^#\/?/, '') || 'dashboard';
+  const here = (location.hash.replace(/^#\/?/, '') || 'dashboard');
+  if (here !== want) location.hash = route;
+  const end = Date.now() + 8000;
+  while (Date.now() < end) {
+    if (!kronikGuide?.active || token !== kronikGuide.stepToken) return null;
+    const el = document.querySelector(sel);
+    if (kronikGuideElVisible(el)) return el;
+    await apiSleep(300);
+  }
+  if (!kronikGuide?.active || token !== kronikGuide.stepToken) return null;
+  const el = document.querySelector(sel);
+  return kronikGuideElVisible(el) ? el : null;
+}
+
+function kronikGuidePointAt(el, token) {
+  document.querySelectorAll('.kronik-guide-target').forEach((x) => x.classList.remove('kronik-guide-target'));
+  el.classList.add('kronik-guide-target');
+  kronikGuide.targetEl = el;
+  try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* abaikan */ }
+  kronikGuideRenderBubble();
+  kronikGuidePosition();
+  // Posisikan sekali lagi setelah scroll mereda.
+  setTimeout(() => { if (kronikGuide?.active && token === kronikGuide.stepToken) kronikGuidePosition(); }, 500);
+}
+
+function kronikGuideRenderBubble() {
+  const bubble = kronikGuideLayer().querySelector('#kronik-guide-bubble');
+  const chapter = kronikGuide.chapterObj || {};
+  const task = kronikGuide.taskObj;
+  const roman = ROMAN[(chapter.chapter || 1) - 1] || chapter.chapter;
+  const stepTitle = task
+    ? t('dash.kronikGuide.step', { n: roman, task: task.label })
+    : t('dash.kronikOverlay.chapter', { n: roman, title: chapter.title || '' });
+  const hint = task ? (TASK_HINTS[task.key] || '') : '';
+  const claimTxt = !task && chapter.reward ? t('dash.kronikGuide.claimStep', { n: chapter.reward }) : '';
+  bubble.innerHTML = `<p class="kg-step">${esc(stepTitle)}</p>`
+    + (hint ? `<p class="muted small" style="margin:4px 0">${esc(hint)}</p>` : '')
+    + (claimTxt ? `<p class="small" style="margin:4px 0">${esc(claimTxt)}</p>` : '')
+    + `<div class="row"><button class="btn-gold btn-sm" type="button" data-kg-skip>${esc(t('dash.kronikGuide.skip'))}</button></div>`;
+  bubble.hidden = false;
+}
+
+// Gelembung penjelasan di TENGAH layar (tanpa panah / tanpa target) untuk
+// tugas pasif atau target yang tidak ditemukan.
+function showKronikGuideExplain(reasonKey) {
+  if (!kronikGuide?.active) return;
+  kronikGuide.mode = 'explain';
+  kronikGuide.targetEl = null;
+  document.querySelectorAll('.kronik-guide-target').forEach((x) => x.classList.remove('kronik-guide-target'));
+  const layer = kronikGuideLayer();
+  layer.querySelector('#kronik-guide-arrow').style.display = 'none';
+  const bubble = layer.querySelector('#kronik-guide-bubble');
+  const chapter = kronikGuide.chapterObj || {};
+  const task = kronikGuide.taskObj;
+  const roman = ROMAN[(chapter.chapter || 1) - 1] || chapter.chapter;
+  const stepTitle = task
+    ? t('dash.kronikGuide.step', { n: roman, task: task.label })
+    : t('dash.kronikOverlay.chapter', { n: roman, title: chapter.title || '' });
+  bubble.innerHTML = `<p class="kg-step">${esc(stepTitle)}</p>`
+    + `<p class="small" style="margin:4px 0">${esc(t('dash.kronikGuide.' + reasonKey))}</p>`
+    + `<div class="row"><button class="btn-gold btn-sm" type="button" data-kg-next>${esc(t('dash.kronikGuide.next'))}</button>`
+    + `<button class="btn-ghost btn-sm" type="button" data-kg-skip>${esc(t('dash.kronikGuide.skip'))}</button></div>`;
+  bubble.style.left = '50%';
+  bubble.style.top = '50%';
+  bubble.style.transform = 'translate(-50%, -50%)';
+  bubble.hidden = false;
+}
+
+// Gelembung tengah layar untuk akhir panduan (semua selesai / sisa tugas
+// hanya yang pasif dan sudah dilewati).
+function showKronikGuideCenter(bodyKey) {
+  if (!kronikGuide?.active) return;
+  kronikGuide.mode = 'done';
+  kronikGuide.currentKey = null;
+  kronikGuide.currentChapter = null;
+  kronikGuide.targetEl = null;
+  document.querySelectorAll('.kronik-guide-target').forEach((x) => x.classList.remove('kronik-guide-target'));
+  const layer = kronikGuideLayer();
+  layer.querySelector('#kronik-guide-arrow').style.display = 'none';
+  const bubble = layer.querySelector('#kronik-guide-bubble');
+  bubble.innerHTML = `<p class="kg-step">📖 KRONIKMU</p>`
+    + `<p class="small" style="margin:4px 0">${esc(t(bodyKey))}</p>`
+    + `<div class="row"><button class="btn-gold btn-sm" type="button" data-kg-skip>${esc(t('dash.kronikGuide.skip'))}</button></div>`;
+  bubble.style.left = '50%';
+  bubble.style.top = '50%';
+  bubble.style.transform = 'translate(-50%, -50%)';
+  bubble.hidden = false;
+}
+
+function kronikGuidePosition() {
+  if (!kronikGuide?.active) return;
+  const layer = kronikGuideLayer();
+  const arrow = layer.querySelector('#kronik-guide-arrow');
+  const bubble = layer.querySelector('#kronik-guide-bubble');
+  if (kronikGuide.mode !== 'point' && kronikGuide.mode !== 'claim') { arrow.style.display = 'none'; return; }
+  const el = kronikGuide.targetEl;
+  if (!el || !document.contains(el)) { arrow.style.display = 'none'; return; }
+  const raw = el.getBoundingClientRect();
+  // jsdom (tes DOM) tidak punya layout: rect semua nol. Panah tetap
+  // ditampilkan — pakai posisi elemen bila ada, fallback tengah-atas layar.
+  const r = (raw.width === 0 && raw.height === 0 && raw.left === 0 && raw.top === 0)
+    ? { left: window.innerWidth / 2 - 10, top: 120, width: 20, height: 20, bottom: 140, right: window.innerWidth / 2 + 10 }
+    : { left: raw.left, top: raw.top, width: raw.width || 20, height: raw.height || 20, bottom: raw.top + (raw.height || 20), right: raw.left + (raw.width || 20) };
+  arrow.style.display = 'block';
+  arrow.textContent = '⬇';
+  const cx = Math.min(Math.max(r.left + r.width / 2, 24), window.innerWidth - 24);
+  arrow.style.left = (cx - 17) + 'px';
+  arrow.style.top = Math.max(4, r.top - 44) + 'px';
+  const bw = Math.min(320, window.innerWidth * 0.92);
+  const left = Math.min(Math.max(cx - bw / 2, 8), window.innerWidth - bw - 8);
+  const bh = bubble.offsetHeight || 140;
+  let top = r.bottom + 12;
+  if (top + bh > window.innerHeight - 8) top = r.top - 12 - bh;
+  if (top < 8) top = 8;
+  bubble.style.left = left + 'px';
+  bubble.style.top = top + 'px';
+  bubble.style.transform = 'none';
+}
+
+let kronikGuideRaf = 0;
+function kronikGuideReposition() {
+  if (!kronikGuide?.active || kronikGuideRaf) return;
+  kronikGuideRaf = requestAnimationFrame(() => { kronikGuideRaf = 0; kronikGuidePosition(); });
+}
+
+// Pemain pindah halaman di tengah panduan: tunjuk ulang target bila ada
+// di halaman baru (mis. kembali ke route tugas, atau masuk detail perang
+// setelah menekan BUKA FRONT); bila target tidak ada di halaman ini,
+// sembunyikan panah — gelembung tetap menjelaskan tugasnya.
+function kronikGuideOnRouteChange() {
+  if (!kronikGuide?.active) return;
+  clearTimeout(kronikGuide.hashTimer);
+  kronikGuide.hashTimer = setTimeout(() => {
+    if (!kronikGuide?.active) return;
+    if (kronikGuide.mode !== 'point' && kronikGuide.mode !== 'claim') return;
+    const here = location.hash.replace(/^#\/?/, '') || 'dashboard';
+    if (kronikGuide.currentKey === 'attack' && here.startsWith('war/')) {
+      const token = ++kronikGuide.stepToken;
+      kronikGuideRunAttack(kronikGuide.chapterObj, kronikGuide.taskObj, token);
+      return;
+    }
+    const el = kronikGuide.currentSel ? document.querySelector(kronikGuide.currentSel) : null;
+    if (kronikGuideElVisible(el)) {
+      kronikGuidePointAt(el, kronikGuide.stepToken);
+    } else {
+      document.querySelectorAll('.kronik-guide-target').forEach((x) => x.classList.remove('kronik-guide-target'));
+      kronikGuide.targetEl = null;
+      kronikGuideLayer().querySelector('#kronik-guide-arrow').style.display = 'none';
+    }
+  }, 700);
+}
+
+async function kronikGuideSkipCurrent() {
+  if (!kronikGuide?.active) return;
+  if (kronikGuide.currentKey) kronikGuide.skipped.add(kronikGuide.currentKey);
+  await advanceKronikGuide();
+}
+
+// Polling penyelesaian: tiap 2 detik cek /api/chronicle — bila tugas yang
+// sedang dipandu sudah selesai (atau babak sudah diklaim), toast + lanjut
+// otomatis ke langkah berikutnya. Juga menunjuk ulang target bila halaman
+// di-render ulang dan node target lama terlepas dari DOM.
+function startKronikGuidePoller() {
+  kronikGuideStopPoller();
+  kronikGuide.pollTimer = setInterval(async () => {
+    if (!kronikGuide?.active) return;
+    let d;
+    try { d = await api('/api/chronicle'); } catch { return; }
+    if (!kronikGuide?.active) return;
+    if (kronikGuide.currentKey) {
+      const doneNow = (d.chapters || []).some((cc) => cc.tasks.some((x) => x.key === kronikGuide.currentKey && x.done));
+      if (doneNow) { toast(t('dash.kronikGuide.taskDone')); await advanceKronikGuide(d); return; }
+    } else if (kronikGuide.currentChapter) {
+      const cc = (d.chapters || []).find((x) => x.chapter === kronikGuide.currentChapter);
+      if (cc && cc.done === cc.total && cc.claimed) { toast(t('dash.kronikGuide.taskDone')); await advanceKronikGuide(d); return; }
+    }
+    if ((kronikGuide.mode === 'point' || kronikGuide.mode === 'claim') && kronikGuide.targetEl && !document.contains(kronikGuide.targetEl)) {
+      const el = kronikGuide.currentSel ? document.querySelector(kronikGuide.currentSel) : null;
+      if (kronikGuideElVisible(el)) kronikGuidePointAt(el, kronikGuide.stepToken);
+    }
+  }, 2000);
+}
+
+function kronikGuideStopPoller() {
+  if (kronikGuide?.pollTimer) { clearInterval(kronikGuide.pollTimer); kronikGuide.pollTimer = null; }
+}
+
+function stopKronikGuide() {
+  if (!kronikGuide) return;
+  kronikGuide.active = false;
+  kronikGuide.stepToken++;
+  kronikGuideStopPoller();
+  clearTimeout(kronikGuide.hashTimer);
+  window.removeEventListener('hashchange', kronikGuideOnRouteChange);
+  window.removeEventListener('scroll', kronikGuideReposition, true);
+  window.removeEventListener('resize', kronikGuideReposition);
+  document.querySelectorAll('.kronik-guide-target').forEach((x) => x.classList.remove('kronik-guide-target'));
+  const layer = document.getElementById('kronik-guide-layer');
+  if (layer) layer.hidden = true;
+  kronikGuide = null;
 }
 
 // ---------- DASHBOARD ----------
@@ -2935,6 +3359,7 @@ ROUTES.dashboard = async () => {
     <h4 class="task-big">${firstTodo ? esc(firstTodo.label) : 'Semua tugas selesai!'}</h4>
     <p class="muted">${firstTodo ? esc(TASK_HINTS[firstTodo.key] || '') : 'Klaim hadiah babakmu di bawah.'}</p>
     <div class="kronik-actions">
+      ${firstTodo || ch.chapters.some((cc) => cc.done === cc.total && !cc.claimed) ? `<button class="btn-gold btn-sm" type="button" data-kronik-guide="1">${t('dash.kronikGuide.cta')}</button>` : ''}
       <button class="btn-text gold" type="button" data-goto="#/chronicle">📖 BACA BABAK INI LAGI</button>
       <button class="btn-text" type="button" id="btn-kronik-hide">LEWATI PELATIHAN (TANPA HADIAH)</button>
     </div>
@@ -3091,14 +3516,17 @@ ROUTES.dash = ROUTES.dashboard;
 
 ROUTES.chronicle = async () => {
   const ch = await api('/api/chronicle');
-  $('#page').innerHTML = page('KRONIKMU', 'Ikuti babak demi babak, kumpulkan hadiah emas.', ch.chapters.map((c, idx) => `
+  const hasPending = ch.chapters.some((c) => c.done < c.total || !c.claimed);
+  $('#page').innerHTML = page('KRONIKMU', 'Ikuti babak demi babak, kumpulkan hadiah emas.', `
+  ${hasPending ? `<div class="panel" style="text-align:center"><button class="btn-gold" type="button" data-kronik-guide="1">${t('dash.kronikGuide.cta')}</button></div>` : ''}
+  ${ch.chapters.map((c, idx) => `
     <div class="panel">
       <div class="panel-head"><h3>📖 Babak ${ROMAN[idx] || c.chapter} — ${esc(c.title)}</h3><span class="chip">${c.done}/${c.total} · +${c.reward} emas</span></div>
       <div class="quote">${esc(CHRONICLE_QUOTES[c.chapter] || '')}</div>
       <div class="seg-bar" role="img" aria-label="Progres ${c.done} dari ${c.total} tugas">${Array.from({ length: c.total }, (_, i) => `<i class="${i < c.done ? 'on' : ''}"></i>`).join('')}</div>
       ${c.tasks.map((t) => `<div class="task-row ${t.done ? 'done' : ''}"><span class="task-dot"></span><span>${esc(t.label)}${TASK_HINTS[t.key] ? `<br><small class="muted">${esc(TASK_HINTS[t.key])}</small>` : ''}</span></div>`).join('')}
       ${c.done === c.total && !c.claimed ? `<button class="btn-gold" data-chronicle="${c.chapter}">KLAIM +${c.reward} EMAS</button>` : c.claimed ? '<p class="teal-text small">✓ Hadiah sudah diklaim.</p>' : ''}
-    </div>`).join(''));
+    </div>`).join('')}`);
   $$('[data-chronicle]').forEach((b) => b.onclick = async () => {
     try { await post('/api/chronicle/claim', { chapter: Number(b.dataset.chronicle) }); toast('Hadiah babak diterima!'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
