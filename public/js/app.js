@@ -2147,6 +2147,7 @@ const PAGE_BG = {
   country: 'city', stats: 'city', census: 'city', contracts: 'convoy',
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
   law: 'parliament',
+  freelance: 'market',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
