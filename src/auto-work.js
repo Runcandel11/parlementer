@@ -10,6 +10,12 @@
 // Aturan (lihat konstanta di game.js):
 //  - hanya shift PENUH: energi harus >= 100 (AUTO_WORK_MIN_ENERGY).
 //    Energi di bawah itu dibiarkan regen dulu (+2/mnt).
+//  - MODE BRUTAL (v6.0.32): bila auto_work_mode = 'brutal', energi < 100
+//    → runner meminum Minuman Energi dari inventaris (tier terendah
+//    dulu, secukupnya sampai 100) sebelum shift. TIDAK PERNAH membeli.
+//    Stok 0 → tunggu regen + notifikasi SEKALI per aktivasi.
+//  - Jeda kelelahan TETAP BERLAKU di brutal (brutal hanya auto-minum;
+//    tidak bekerja menembus kelelahan — shift ×0,5 akan membuang energi).
 //  - JEDA saat kelelahan >= 10.000 (AUTO_WORK_FATIGUE_PAUSE): tidak
 //    pernah bekerja dengan hasil terpotong ×0,75/×0,5. Jeda berakhir
 //    otomatis saat kelelahan pulih di bawah 10.000.
@@ -95,6 +101,21 @@ export async function maybeAutoWork(force = false) {
         // Pulih dari jeda: bersihkan penanda, lanjut diam-diam.
         if (c.auto_work_paused) {
           await run('UPDATE citizens SET auto_work_paused = 0 WHERE id = ?', [c.id]);
+        }
+        // 5a) MODE BRUTAL (v6.0.32): energi < 100 → minum otomatis dari
+        // inventaris (tier terendah dulu, secukupnya sampai 100, tidak
+        // melebihi cap) lalu lanjut ke shift. TIDAK PERNAH membeli.
+        // Stok 0 → perilaku normal (tunggu regen) + beri tahu SEKALI per
+        // aktivasi (flag auto_work_brutal_empty, direset saat aktivasi).
+        if ((c.auto_work_mode || 'normal') === 'brutal' && (c.energy || 0) < AUTO_WORK_MIN_ENERGY) {
+          const drank = await shiftRunner.autoDrink(c.id, true);
+          if (drank && drank.drank > 0) {
+            c.energy = drank.energy;
+          } else if (!c.auto_work_brutal_empty) {
+            await run('UPDATE citizens SET auto_work_brutal_empty = 1 WHERE id = ?', [c.id]);
+            await notify(c.id, 'SISTEM', 'Mode Brutal kehabisan Minuman Energi',
+              'Mode Brutal kehabisan Minuman Energi — kerja otomatis menunggu regen. Beli dari ADMIN atau bikin di Pabrik.');
+          }
         }
         // 5) Energi belum penuh -> tunggu regen (tidak ada shift parsial
         // otomatis).

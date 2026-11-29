@@ -2312,3 +2312,58 @@ tingkat L; perusahaan tingkat 1 = perilaku lama persis.
   try/catch duplicate_object).
 - Tes: `test/material-tiers-dom.js` (port 3487), e2e [59],
   pg-verify [44].
+
+## Mode Brutal — Kerja Otomatis Minum Minuman Energi (v6.0.32, skema 47)
+- Perintah pemilik 29 Nov 2026 13:55 WIB: satu mode tambahan kerja
+  otomatis, "🔥 Brutal" — runner otomatis meminum Minuman Energi dari
+  inventaris saat energi < 100 supaya shift penuh tetap jalan.
+- Penyimpanan: `citizens.auto_work_mode` TEXT DEFAULT 'normal',
+  `auto_work_drinks` INTEGER DEFAULT 0 (kaleng yang diminum runner,
+  reset saat aktivasi), `auto_work_brutal_empty` INTEGER DEFAULT 0
+  (flag notifikasi kaleng habis, reset saat aktivasi). Migrasi
+  `migrateModeBrutal` (skema 46 → 47; di-renumber saat merge karena
+  47 juga diklaim rs-regen + donasi-transparansi + ip-multi-account).
+- API: `POST /api/jobs/auto-work {on, mode}` — mode 'normal'|'brutal'
+  (default 'normal'; nilai lain dinormalisasi ke 'normal'). Ganti mode
+  saat aktif HANYA mengubah kolom mode — jendela 24 jam + hitungan
+  shift + penghitung kaleng TIDAK direset. Respons + `GET /api/me`
+  (`autoWork` + `citizens.energyDrinkQty`) menyertakan mode + drinks.
+- Runner (brutal, `src/auto-work.js` langkah 5a): bila mode brutal,
+  energi < 100, kelelahan < ambang jeda (10.000), pekerjaan ada:
+  minum dari inventaris (tier TERENDAH dulu) sebanyak yang dibutuhkan
+  untuk mencapai 100 (tidak melebihi cap, tidak lebih dari yang
+  dibutuhkan), tambah `auto_work_drinks`, lalu shift bila energi >= 100.
+  Minum dilakukan DALAM bagian terkunci yang sama dengan shift
+  (`autoDrinkEnergy` memegang kunci baris warga via FOR UPDATE, pola
+  takeItem + update energi dari `POST /api/inventory/drink`).
+- Stok = 0: kembali ke perilaku normal (tunggu regen) DAN beri tahu
+  pemain SEKALI per aktivasi (flag `auto_work_brutal_empty`):
+  "Mode Brutal kehabisan Minuman Energi — kerja otomatis menunggu
+  regen. Beli dari ADMIN atau bikin di Pabrik."
+- BRUTAL TIDAK PERNAH MEMBELI MINUMAN OTOMATIS — hanya stok
+  inventaris; tidak ada emas yang keluar tanpa persetujuan pemain.
+  Jeda kelelahan TETAP BERLAKU di brutal (brutal hanya auto-minum;
+  tidak bekerja menembus kelelahan).
+- Beli dari ADMIN: Minuman Energi dijual SISTEM/ADMIN seharga 0,10
+  emas/kaleng via `POST /api/shop/energy-drink` yang sudah ada (emas
+  dipotong atomik, stok tanpa batas, kaleng masuk tier 1). TIDAK ADA
+  listing pasar admin terpisah. UI: label "Beli dari ADMIN — 0,10
+  emas/kaleng" di seksi beli Inventaris DAN di panel kerja otomatis
+  (lengkap dengan stok kaleng pemain).
+- Bikin di Pabrik: 'Minuman Energi' pilihan ketiga `FACTORY_PRODUCTS`
+  (Bahan Bangunan, Senjata, Minuman Energi) — dipilih lewat alur ganti
+  produk perusahaan yang sudah ada (sejak v6.0.24). Resep: Gandum
+  Mentah 2× per unit di T1, skala × tingkat (2/4/6/8/10 — cerminkan
+  pola Besi pabrik; `productionInputsForProduct(type, product, level)`
+  di game.js adalah satu sumber kebenaran resep per produk). Output
+  tetap `DAILY_PRODUCTION.factory` = 10/hari, bertingkat = tingkat
+  pabrik, mengalir lewat jalur produksi/stok perusahaan yang sama
+  (`company_stock.tier`).
+- Minum tier-terendah-dulu: `POST /api/inventory/drink` memakai
+  kaleng tier terendah yang tersedia dulu (T1 → T5), +1 energi per
+  kaleng apa pun tiernya — tier TIDAK mengubah efek minuman. Endpoint
+  beli tetap menambah tier 1.
+- Panduan: kerja-14 (mode brutal) + perusahaan-14 (pabrik minuman);
+  kerja-13 menyebut beli dari ADMIN. Total panduan 217 → 219.
+- Tes: `test/mode-brutal-dom.js` (port 3502), e2e [64],
+  pg-verify [47] (+ kaskade asersi skema 46 → 47).

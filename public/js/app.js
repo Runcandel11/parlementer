@@ -93,14 +93,26 @@ function doubleXpChip() { return isDoubleXpNow() ? `<p class="small" style="colo
 // Blok toggle kerja otomatis 24 jam (v4.5.0, Premium): tampil di panel
 // PEKERJAANMU bila sudah bekerja. Non-Premium hanya melihat catatan
 // bahwa fitur ini khusus Premium.
+// v6.0.32 (mode brutal): pemilih mode Normal / 🔥 Brutal di bawah
+// toggle. Brutal = runner otomatis meminum Minuman Energi dari
+// inventaris saat energi < 100 supaya shift penuh tetap jalan (tidak
+// pernah membeli otomatis; jeda kelelahan tetap berlaku).
 function autoWorkBlock() {
-  const aw = ME.autoWork || { active: false, until: 0, shifts: 0, paused: false, lastAt: 0 };
+  const aw = ME.autoWork || { active: false, until: 0, shifts: 0, paused: false, lastAt: 0, mode: 'normal', drinks: 0 };
   if (!ME.citizen.isPremium) return `<p class="muted small">🤖 Kerja otomatis 24 jam (jalan walau aplikasi ditutup) khusus Premium — shift berjalan otomatis di server selama 24 jam.</p>`;
+  const mode = aw.mode || 'normal';
+  const drinks = aw.drinks || 0;
+  const stock = ME.citizen.energyDrinkQty ?? 0;
   const status = !aw.active ? 'Mati — nyalakan untuk kerja otomatis 24 jam.'
     : aw.paused ? `Aktif, DIJEDA — kelelahan ≥ 10.000, lanjut otomatis saat pulih di bawah 10.000. ${aw.shifts} shift otomatis sejauh ini.`
-    : `Aktif · sisa ${fmtRemaining(aw.until - Date.now())} · ${aw.shifts} shift otomatis · shift jalan tiap energi penuh (100).`;
+    : `Aktif${mode === 'brutal' ? ' · 🔥 Brutal' : ''} · sisa ${fmtRemaining(aw.until - Date.now())} · ${aw.shifts} shift otomatis · shift jalan tiap energi penuh (100).`;
   return `<div class="kv"><span class="k">🤖 Kerja otomatis 24 jam</span><span class="v">${aw.active ? (aw.paused ? 'DIJEDA' : 'AKTIF') : 'MATI'}</span></div>
   <p class="muted small">${status}</p>
+  <div class="row" style="gap:6px">
+    <button class="btn-sm ${mode === 'normal' ? 'btn-gold' : 'btn-ghost'}" id="btn-aw-normal" type="button">🙂 Normal</button>
+    <button class="btn-sm ${mode === 'brutal' ? 'btn-gold' : 'btn-ghost'}" id="btn-aw-brutal" type="button">🔥 Brutal</button>
+  </div>
+  <p class="muted small">🔥 <b>Brutal:</b> runner otomatis meminum Minuman Energi dari inventarismu saat energi kurang dari 100, supaya shift penuh tetap jalan. Tidak pernah membeli otomatis — hanya memakai stokmu. Stok kalengmu: <b>×${stock}</b>${drinks ? ` · sudah diminum runner: ${drinks} kaleng` : ''}. Beli dari ADMIN — 0,10 emas/kaleng (di Inventaris), atau bikin di Pabrik dari Gandum Mentah.</p>
   <div class="row"><button class="btn-gold btn-sm" id="btn-autowork" type="button">${aw.active ? 'MATIKAN KERJA OTOMATIS' : 'NYALAKAN KERJA OTOMATIS (24 JAM)'}</button></div>`;
 }
 
@@ -2779,13 +2791,13 @@ ROUTES.inventory = async () => {
     ${foods.length ? '' : '<p class="muted" style="margin-top:8px">Tidak ada roti. Beli di Pasar.</p>'}
   </div>
   <div class="panel"><h3>🥤 MINUMAN ENERGI</h3>
-    <p class="muted small">Sekali tekan minum sampai energi penuh (atau sampai kaleng habis) — bukan satu kaleng per tekan. Harga 0,10 emas/kaleng — beli di sini, langsung masuk inventaris.</p>
-    <div class="kv"><span class="k">Kaleng yang kamu punya</span><span class="v"><b>×${(inv.items.find((i) => i.name === 'Minuman Energi' && i.tier === 1)?.qty || 0)}</b></span></div>
+    <p class="muted small">Sekali tekan minum sampai energi penuh (atau sampai kaleng habis) — bukan satu kaleng per tekan. Beli dari ADMIN — 0,10 emas/kaleng, langsung masuk inventaris. Minum memakai kaleng tier terendah dulu (tier tidak mengubah efek: +1 energi per kaleng).</p>
+    <div class="kv"><span class="k">Kaleng yang kamu punya</span><span class="v"><b>×${inv.items.filter((i) => i.name === 'Minuman Energi').reduce((s, i) => s + (i.qty || 0), 0)}</b></span></div>
     <div class="kv"><span class="k">Energi sekarang</span><span class="v">${ME.citizen.energy}/${ME.citizen.energyCap || 100} ⚡</span></div>
     <div class="row">
       <label>JUMLAH BELI<input id="drink-buy-qty" type="number" value="10" min="1" max="100"></label>
-      <button class="btn-gold" id="btn-drink-buy" type="button">BELI · 0,10 emas/kaleng</button>
-      <button class="btn-gold" id="btn-drink" type="button" ${(inv.items.find((i) => i.name === 'Minuman Energi' && i.tier === 1)?.qty || 0) ? '' : 'disabled'}>MINUM SAMPAI PENUH</button>
+      <button class="btn-gold" id="btn-drink-buy" type="button">BELI DARI ADMIN · 0,10 emas/kaleng</button>
+      <button class="btn-gold" id="btn-drink" type="button" ${inv.items.some((i) => i.name === 'Minuman Energi' && (i.qty || 0) > 0) ? '' : 'disabled'}>MINUM SAMPAI PENUH</button>
     </div>
   </div>
   <div class="panel"><h3>📦 SEMUA BARANG</h3>
@@ -4790,11 +4802,23 @@ ROUTES.jobs = async () => {
   $('#btn-autowork')?.addEventListener('click', async () => {
     const aw = ME.autoWork || { active: false };
     try {
-      const r = await post('/api/jobs/auto-work', { on: !aw.active });
+      const r = await post('/api/jobs/auto-work', { on: !aw.active, mode: aw.mode || 'normal' });
       toast(r.autoWork?.active ? 'Kerja otomatis aktif 24 jam — shift jalan walau aplikasi ditutup.' : 'Kerja otomatis dimatikan.');
       await refreshMe(); route();
     } catch (e) { toast(e.message); }
   });
+  // Pemilih mode kerja otomatis (v6.0.32, mode brutal): klik mode
+  // menyalakan kerja otomatis dalam mode itu bila sedang mati, atau
+  // mengganti mode bila sedang aktif (jendela 24 jam tidak direset).
+  const setAwMode = async (mode) => {
+    try {
+      const r = await post('/api/jobs/auto-work', { on: true, mode });
+      toast(mode === 'brutal' ? 'Mode 🔥 Brutal aktif — runner meminum Minuman Energi dari inventarismu saat energi kurang dari 100.' : 'Mode Normal aktif — runner menunggu regen energi.');
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  };
+  $('#btn-aw-normal')?.addEventListener('click', () => setAwMode('normal'));
+  $('#btn-aw-brutal')?.addEventListener('click', () => setAwMode('brutal'));
   $('#btn-quit')?.addEventListener('click', async () => {
     try { await post('/api/jobs/quit'); toast('Kamu berhenti bekerja.'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
@@ -4820,7 +4844,7 @@ ROUTES.companies = async () => {
     <p class="small">• <b>Karyawan:</b> setiap shift karyawan menambah produk ke inventaris pemilik — sekitar 1/10 produksi harian per shift penuh. Produk kecil langsung masuk; produk besar seperti Drone terakumulasi beberapa shift.</p>
     <p class="small">• <b>Gaji:</b> gaji karyawan <b>DIPOTONG dari uangmu</b> (Rupiah) tiap shift — bukan dicetak sistem. Gaji maksimal = uang yang sedang kamu pegang; bila uangmu tidak cukup, shift karyawan gagal dan mereka tidak digaji. Gantinya, tiap shift karyawan menambah produk ke inventarismu (bonus shift di atas). Pemilik yang bekerja di perusahaannya sendiri tidak digaji (net nol).</p>
     <p class="small">• <b>Bahan baku:</b> semua perusahaan (kecuali Pabrik Sumber Daya) butuh bahan baku dari <b>STOK perusahaan</b> — pemilik mengisi stok dulu lewat ISI BAHAN di kartu perusahaannya (bahan pindah dari inventaris ke stok). Tingkat 1: Pabrik 2× Besi Mentah per Bahan Bangunan; Industri Ringan 1× Gandum Mentah per Makanan; Industri Berat 1× Besi Mentah + 1× Minyak Mentah per Drone — resep naik × tingkat perusahaan (lihat bullet Tingkat perusahaan). Produksi maupun bonus shift berhenti bila stok habis (pemilik &amp; pekerja diberi tahu).</p>
-    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — biayanya = biaya pendirian × tingkat tujuan. Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan atau Senjata.</p>
+    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — biayanya = biaya pendirian × tingkat tujuan. Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan, Senjata, atau Minuman Energi (dari Gandum Mentah).</p>
     <p class="small">• <b>Milikmu:</b> pemilik bisa mengubah nama, tentang, dan bahan yang diproduksi, serta memasang foto perusahaan.</p>
   </div>
   <div class="panel"><h3>➕ DIRIKAN PERUSAHAAN</h3>
@@ -4936,7 +4960,7 @@ ROUTES.companies = async () => {
       <label>NAMA<input id="co-name-${c.id}" value="${esc(c.name)}" maxlength="60"></label>
       <label>TENTANG<input id="co-about-${c.id}" value="${esc(c.about || '')}" maxlength="200"></label>
       ${c.type === 'resource' ? `<label>APA YANG DIBUAT<select id="co-resource-${c.id}">${data.resources.map((r) => `<option ${r === c.resource ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
-      ${c.type === 'factory' ? `<label>PRODUK<select id="co-resource-${c.id}">${['Bahan Bangunan', 'Senjata'].map((r) => `<option ${r === c.product ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
+      ${c.type === 'factory' ? `<label>PRODUK<select id="co-resource-${c.id}">${(data.types.find((x) => x.type === 'factory')?.factory_products || ['Bahan Bangunan', 'Senjata']).map((r) => `<option ${r === c.product ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
       <button class="btn-gold" id="co-save-${c.id}">SIMPAN PERUBAHAN</button></div>`;
     $('#co-save-' + c.id).onclick = async () => {
       try {

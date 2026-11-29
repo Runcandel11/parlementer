@@ -4,7 +4,7 @@
 import { sql, one, run, getParliamentOpensAt, recomputeAllRegionEducation } from './db.js';
 import { declareCountryWar, parliamentPetitionNeeded, notifyCountry } from './api-civic.js';
 import { fmtRp } from './util.js';
-import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForLevel } from './game.js';
+import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct } from './game.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
 
@@ -184,7 +184,7 @@ export async function runDailyTick() {
     if (co.type === 'heavy') commodity = 'Drone';
     if (!commodity || amount <= 0) continue;
     // Tahap 6 — rantai produksi penuh: SEMUA jenis perusahaan butuh bahan
-    // baku (productionInputsForLevel di game.js — satu sumber kebenaran dengan
+    // baku (productionInputsForProduct di game.js — satu sumber kebenaran dengan
     // bonus shift). Bila bahan kurang, produksi hanya sebanyak bahannya
     // cukup (bisa 0 + notifikasi).
     // (v4.6.0, saran LIO): bahan diambil dari STOK PERUSAHAAN
@@ -193,7 +193,8 @@ export async function runDailyTick() {
     // v6.0.24: stok yang dipakai HARUS setingkat perusahaan — tanpa
     // fallback (Besi T1 murah tidak boleh jadi barang T5).
     let produce = amount;
-    const inputs = productionInputsForLevel(co.type, level);
+    // v6.0.32: resep per PRODUK (Pabrik Minuman Energi = Gandum).
+    const inputs = productionInputsForProduct(co.type, commodity, level);
     const usedInputs = [];
     for (const input of inputs) {
       const inputRow = await one('SELECT id FROM commodities WHERE name = ?', [input.commodity]);

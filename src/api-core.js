@@ -18,9 +18,9 @@ import {
   energyCapFor, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
-  FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel,
+  FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
-  breadLimitFor, AUTO_WORK_DURATION_MS,
+  breadLimitFor, AUTO_WORK_DURATION_MS, AUTO_WORK_MIN_ENERGY,
   SHIFT_MAX_PER_CALL,
   PRICE_BAND, WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
   MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor, worldEventEndsDay, worldEventNext,
@@ -38,7 +38,7 @@ import {
 // memakai helper lokal registerCore (addXp, notify, addItem, takeItem)
 // sehingga tidak bisa diimpor langsung dari modul lain — registerCore
 // mengisi field ini saat aplikasi dibuat (sebelum server menerima request).
-export const shiftRunner = { performShift: null };
+export const shiftRunner = { performShift: null, autoDrink: null };
 
 export function registerCore(app) {
   const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -579,6 +579,10 @@ export function registerCore(app) {
       cap: unitCapFor(c.level),
       defs: MILITARY_UNITS,
     };
+    // Minuman Energi (v6.0.32, mode brutal): jumlah kaleng di inventaris
+    // (semua tier) — dipakai panel kerja otomatis untuk stok Brutal.
+    const drinkQtyRow = await one('SELECT COALESCE(SUM(qty), 0) AS n FROM inventory WHERE citizen_id = ? AND commodity_id = (SELECT id FROM commodities WHERE name = ?)', [c.id, ENERGY_DRINK_NAME]);
+    const energyDrinkQty = Number(drinkQtyRow?.n || 0);
     res.json({
       version: VERSION,
       user: {
@@ -591,7 +595,7 @@ export function registerCore(app) {
         // #/reset-password sampai password baru diatur.
         pw_reset_required: !!c.pw_reset_required,
       },
-      citizen: { ...c, isPremium, energyCap, trainCosts, trainCooldowns, breadLimit: breadLimitFor(isPremium) },
+      citizen: { ...c, isPremium, energyCap, trainCosts, trainCooldowns, breadLimit: breadLimitFor(isPremium), energyDrinkQty },
       // Kredit skor (v3.0.0): skor + tier + batasan yang berlaku — dipakai
       // dashboard untuk panel skor (satu sumber angka dari game.js).
       credit: creditInfo(c.credit_score),
@@ -629,12 +633,16 @@ export function registerCore(app) {
       // Kerja otomatis 24 jam (v4.5.0): status untuk toggle di halaman
       // Pekerjaan — aktif/mati, akhir masa aktif, jumlah shift otomatis,
       // sedang dijeda (kelelahan) atau tidak, jam shift terakhir.
+      // v6.0.32 (mode brutal): + mode ('normal'|'brutal') + drinks
+      // (kaleng yang diminum runner sejauh aktivasi ini).
       autoWork: {
         active: (c.auto_work_until || 0) > Date.now(),
         until: c.auto_work_until || 0,
         shifts: c.auto_work_shifts || 0,
         paused: !!(c.auto_work_paused),
         lastAt: c.auto_work_last_at || 0,
+        mode: c.auto_work_mode || 'normal',
+        drinks: c.auto_work_drinks || 0,
       },
     });
   }));
@@ -1118,6 +1126,10 @@ export function registerCore(app) {
   // untuk kompatibilitas lama. Kaleng yang tidak terminum tetap di
   // inventaris (tidak ada yang hilang); energi penuh → 400 tanpa kaleng
   // terpotong.
+  // v6.0.32 (mode brutal): minum memakai tier TERENDAH dulu (T1 → T5) —
+  // tier TIDAK mengubah efek minuman (+1 energi per kaleng apa pun
+  // tiernya), jadi kaleng produksi pabrik tingkat tinggi sama bergunanya
+  // dengan kaleng beli (T1).
   app.post('/api/inventory/drink', authRequired, citizenRequired, r(async (req, res) => {
     const rawQty = (req.body || {}).qty;
     const qtyGiven = rawQty !== undefined && rawQty !== null;
@@ -1133,12 +1145,18 @@ export function registerCore(app) {
       const cap = energyCapFor(locked.level, (req.citizen.premium_until || 0) > Date.now(), buildings.has('health'));
       const room = cap - locked.energy;
       if (room <= 0) throw Object.assign(new Error('Energi sudah penuh.'), { status: 400 });
-      const stock = await t.one('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = 1', [locked.id, drink.id]);
-      const have = stock?.qty || 0;
+      const stocks = await t.sql('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND qty > 0 ORDER BY tier ASC', [locked.id, drink.id]);
+      const have = stocks.reduce((s, r) => s + (r.qty || 0), 0);
       if (have <= 0) throw Object.assign(new Error('Tidak ada Minuman Energi di inventaris. Beli dulu di bawah.'), { status: 400 });
       const drinkQty = Math.min(qty, have, room);
-      const ok = await takeItem(locked.id, drink.id, 1, drinkQty, t);
-      if (!ok) throw Object.assign(new Error('Tidak ada Minuman Energi di inventaris.'), { status: 400 });
+      let left = drinkQty;
+      for (const s of stocks) {
+        if (left <= 0) break;
+        const take = Math.min(left, s.qty);
+        const ok = await takeItem(locked.id, drink.id, s.tier, take, t);
+        if (!ok) throw Object.assign(new Error('Tidak ada Minuman Energi di inventaris.'), { status: 400 });
+        left -= take;
+      }
       const energy = locked.energy + drinkQty * ENERGY_DRINK_ENERGY;
       await t.run('UPDATE citizens SET energy = ? WHERE id = ?', [energy, locked.id]);
       return { energy, gained: drinkQty * ENERGY_DRINK_ENERGY, drank: drinkQty, remaining: have - drinkQty, cap };
@@ -1768,8 +1786,9 @@ export function registerCore(app) {
     async function consumeProductionInputs(t, co, desiredUnits) {
       if (desiredUnits <= 0) return 0;
       // v6.0.24: resep SETINGKAT — jumlah per unit = dasar × tingkat.
+      // v6.0.32: resep per PRODUK (Pabrik Minuman Energi = Gandum).
       const level = companyLevelOf(co);
-      const inputs = productionInputsForLevel(co.type, level);
+      const inputs = productionInputsForProduct(co.type, companyProduct(co), level);
       if (!inputs.length) return desiredUnits;
       let affordable = desiredUnits;
       const stocks = [];
@@ -1817,7 +1836,8 @@ export function registerCore(app) {
       // 24 jam + SEMUA karyawan perusahaan itu ikut diberi tahu sekali
       // (supaya pekerja yang menekan tombol kerja tahu kenapa bonusnya
       // tertunda — pemberitahuan ke pekerja yang diminta tiket LIO).
-      const inputs = productionInputsForLevel(co.type, level);
+      // v6.0.32: resep per PRODUK (Pabrik Minuman Energi = Gandum).
+      const inputs = productionInputsForProduct(co.type, companyProduct(co), level);
       let shortage = false;
       let shortageNeed = '';
       if (units > 0 && inputs.length) {
@@ -1914,7 +1934,8 @@ export function registerCore(app) {
         const gross = shiftSalary(job.salary, s.eco, s.fatigue, taxRate).gross * s.fraction;
         const desired = Math.max(0, Math.floor((gross * pct / 100) / refUsd));
         const co = await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [company.id]);
-        const inputs = productionInputsForLevel(co.type, level);
+        // v6.0.32: resep per PRODUK (Pabrik Minuman Energi = Gandum).
+        const inputs = productionInputsForProduct(co.type, companyProduct(co), level);
         const units = await consumeProductionInputs(t, co, desired);
         if (desired > 0 && units <= 0 && inputs.length) {
           throw Object.assign(new Error(`${co.name} kehabisan bahan (butuh ${inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, level)}`).join(' + ')} per unit ${resourceLabel}). Pemilik harus mengisi stok bahan dulu.`), { status: 400 });
@@ -1983,6 +2004,42 @@ export function registerCore(app) {
   // (registerCore berjalan sekali saat aplikasi dibuat).
   shiftRunner.performShift = performShift;
 
+  // Minum Minuman Energi otomatis untuk Mode Brutal (v6.0.32): dipanggil
+  // runner auto-work SEBELUM performShift, bila mode=brutal dan energi
+  // < 100. Minum dari tier TERENDAH dulu (T1 → T5; tier tidak mengubah
+  // efek, +1 energi per kaleng), secukupnya untuk mencapai energi 100
+  // (tidak melebihi cap) — dalam SATU tx terkunci (FOR UPDATE) supaya
+  // tidak balapan dengan shift manual. TIDAK PERNAH membeli: hanya stok
+  // inventaris pemain; stok 0 → drank 0 (runner memberi tahu sekali).
+  // Mengembalikan { drank, energy, have } (have = sisa kaleng).
+  async function autoDrinkEnergy(citizenId, isPremium) {
+    const drink = await one('SELECT id FROM commodities WHERE name = ?', [ENERGY_DRINK_NAME]);
+    if (!drink) return { drank: 0, energy: 0, have: 0 };
+    return tx(async (t) => {
+      const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [citizenId]);
+      if (!locked) return { drank: 0, energy: 0, have: 0 };
+      const buildings = await convoyBuildings(locked.id, t);
+      const cap = energyCapFor(locked.level, !!isPremium, buildings.has('health'));
+      const need = Math.min(AUTO_WORK_MIN_ENERGY, cap) - locked.energy;
+      const stocks = await t.sql('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND qty > 0 ORDER BY tier ASC', [locked.id, drink.id]);
+      const have = stocks.reduce((s, r) => s + (r.qty || 0), 0);
+      if (need <= 0 || have <= 0) return { drank: 0, energy: locked.energy, have };
+      let left = Math.min(need, have);
+      const drank = left;
+      for (const s of stocks) {
+        if (left <= 0) break;
+        const take = Math.min(left, s.qty);
+        const ok = await takeItem(locked.id, drink.id, s.tier, take, t);
+        if (!ok) throw Object.assign(new Error('Tidak ada Minuman Energi di inventaris.'), { status: 400 });
+        left -= take;
+      }
+      const energy = locked.energy + drank * ENERGY_DRINK_ENERGY;
+      await t.run('UPDATE citizens SET energy = ?, auto_work_drinks = auto_work_drinks + ? WHERE id = ?', [energy, drank, locked.id]);
+      return { drank, energy, have: have - drank };
+    });
+  }
+  shiftRunner.autoDrink = autoDrinkEnergy;
+
   // Endpoint manual — KERJA SATU GILIRAN PAKAI SEMUA ENERGI (v4.6.0, saran
   // LIO): satu tekan menjalankan shift berturut-turut sampai energi habis
   // (140 energi → shift 100 + shift 40 dalam satu aksi), bukan 100 dulu
@@ -2049,8 +2106,14 @@ export function registerCore(app) {
   // aktif 24 jam sejak aktivasi, shift jalan otomatis di server (modul
   // auto-work.js). Matikan: berhenti segera. Berhenti otomatis juga bila
   // Premium habis / keluar-pindah pekerjaan / 24 jam habis (diurus runner).
+  // v6.0.32 — MODE: { mode: 'normal' | 'brutal' } (default 'normal').
+  // Normal = perilaku lama. Brutal = runner otomatis meminum Minuman
+  // Energi dari inventaris saat energi < 100 supaya shift penuh tetap
+  // jalan (TIDAK PERNAH membeli otomatis). Ganti mode saat AKTIF hanya
+  // mengubah kolom mode — jendela 24 jam + hitungan shift TIDAK direset.
   app.post('/api/jobs/auto-work', authRequired, citizenRequired, r(async (req, res) => {
-    const { on } = req.body || {};
+    const { on, mode } = req.body || {};
+    const newMode = mode === 'brutal' ? 'brutal' : 'normal';
     const c = req.citizen;
     if (on) {
       if ((c.premium_until || 0) <= Date.now()) return res.status(403).json({ error: 'Kerja otomatis khusus Premium.' });
@@ -2058,13 +2121,22 @@ export function registerCore(app) {
       const job = await one('SELECT id FROM jobs WHERE id = ?', [c.job_id]);
       if (!job) return res.status(400).json({ error: 'Lowongan pekerjaanmu sudah tidak ada.' });
       const now = Date.now();
+      // Sudah aktif: ganti mode saja (jendela + shift + penghitung kaleng
+      // tetap — aktivasi baru hanya saat menyalakan dari keadaan mati).
+      if ((c.auto_work_until || 0) > now) {
+        await run('UPDATE citizens SET auto_work_mode = ? WHERE id = ?', [newMode, c.id]);
+        res.json({ ok: true, autoWork: { active: true, until: c.auto_work_until, shifts: c.auto_work_shifts || 0, paused: !!(c.auto_work_paused), lastAt: c.auto_work_last_at || 0, mode: newMode, drinks: c.auto_work_drinks || 0 } });
+        return;
+      }
       const until = now + AUTO_WORK_DURATION_MS;
-      await run('UPDATE citizens SET auto_work_until = ?, auto_work_started_at = ?, auto_work_shifts = 0, auto_work_paused = 0, auto_work_last_at = 0 WHERE id = ?', [until, now, c.id]);
-      await notify(c.id, 'SISTEM', 'Kerja otomatis aktif', 'Shift berjalan otomatis di server selama 24 jam, walau aplikasi ditutup. Berhenti otomatis bila Premium habis, kamu pindah/keluar pekerjaan, atau waktunya habis.');
-      res.json({ ok: true, autoWork: { active: true, until, shifts: 0, paused: false, lastAt: 0 } });
+      await run('UPDATE citizens SET auto_work_until = ?, auto_work_started_at = ?, auto_work_shifts = 0, auto_work_paused = 0, auto_work_last_at = 0, auto_work_mode = ?, auto_work_drinks = 0, auto_work_brutal_empty = 0 WHERE id = ?', [until, now, newMode, c.id]);
+      await notify(c.id, 'SISTEM', 'Kerja otomatis aktif', newMode === 'brutal'
+        ? 'Mode 🔥 Brutal aktif: shift berjalan otomatis di server selama 24 jam, walau aplikasi ditutup. Runner meminum Minuman Energi dari inventarismu saat energi kurang dari 100 — tidak pernah membeli otomatis. Berhenti otomatis bila Premium habis, kamu pindah/keluar pekerjaan, atau waktunya habis.'
+        : 'Shift berjalan otomatis di server selama 24 jam, walau aplikasi ditutup. Berhenti otomatis bila Premium habis, kamu pindah/keluar pekerjaan, atau waktunya habis.');
+      res.json({ ok: true, autoWork: { active: true, until, shifts: 0, paused: false, lastAt: 0, mode: newMode, drinks: 0 } });
     } else {
       await run('UPDATE citizens SET auto_work_until = 0, auto_work_started_at = 0, auto_work_paused = 0 WHERE id = ?', [c.id]);
-      res.json({ ok: true, autoWork: { active: false, until: 0, shifts: c.auto_work_shifts || 0, paused: false, lastAt: c.auto_work_last_at || 0 } });
+      res.json({ ok: true, autoWork: { active: false, until: 0, shifts: c.auto_work_shifts || 0, paused: false, lastAt: c.auto_work_last_at || 0, mode: c.auto_work_mode || 'normal', drinks: c.auto_work_drinks || 0 } });
     }
   }));
 
@@ -2101,8 +2173,8 @@ export function registerCore(app) {
       return {
         ...x, level,
         bonus_text: shiftBonusText(x), bonus_given: x.bonus_given || 0,
-        input_text: productionInputText(x.type, level),
-        inputs: (PRODUCTION_INPUT[x.type] || []).map((i) => i.commodity),
+        input_text: productionInputText(x.type, level, companyProduct(x)),
+        inputs: productionInputsForProduct(x.type, companyProduct(x), level).map((i) => i.commodity),
         product: companyProduct(x), product_tier: level,
         product_label: tieredName(companyProduct(x), level),
         upgrade_cost: level >= COMPANY_MAX_LEVEL ? null : companyUpgradeCost(x.type, level + 1),
@@ -2119,12 +2191,13 @@ export function registerCore(app) {
     if (!def) return res.status(400).json({ error: 'Jenis perusahaan tidak dikenal.' });
     const c = req.citizen;
     if (type === 'resource' && !RESOURCE_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Pilih bahan mentah yang diproduksi.' });
-    // v6.0.24: Pabrik memilih produk — 'Bahan Bangunan' (default) atau
-    // 'Senjata' (disimpan di kolom resource; companyProduct membacanya).
+    // v6.0.24: Pabrik memilih produk — 'Bahan Bangunan' (default),
+    // 'Senjata', atau 'Minuman Energi' (v6.0.32 — resep Gandum Mentah).
+    // Produk disimpan di kolom resource; companyProduct membacanya.
     let product = '';
     if (type === 'resource') product = resource;
     else if (type === 'factory') {
-      if (resource !== undefined && resource !== '' && !FACTORY_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Produk Pabrik: Bahan Bangunan atau Senjata.' });
+      if (resource !== undefined && resource !== '' && !FACTORY_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Produk Pabrik: Bahan Bangunan, Senjata, atau Minuman Energi.' });
       product = resource || 'Bahan Bangunan';
     }
     const companyId = await tx(async (t) => {
@@ -2159,7 +2232,8 @@ export function registerCore(app) {
     const co = await one('SELECT * FROM companies WHERE id = ?', [req.params.id]);
     if (!co) return res.status(404).json({ error: 'Perusahaan tidak ditemukan.' });
     if (co.owner_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya pemilik yang bisa mengisi stok perusahaan ini.' });
-    const inputs = productionInputsForLevel(co.type, companyLevelOf(co));
+    // v6.0.32: resep per PRODUK (Pabrik Minuman Energi = Gandum).
+    const inputs = productionInputsForProduct(co.type, companyProduct(co), companyLevelOf(co));
     if (!inputs.length) return res.status(400).json({ error: `${co.name} tidak butuh bahan baku (menambang langsung dari wilayah).` });
     const { commodity, qty, tier } = req.body || {};
     const input = inputs.find((i) => i.commodity === commodity);
@@ -2304,9 +2378,10 @@ export function registerCore(app) {
       updates.push('resource = ?'); values.push(resource);
     }
     // v6.0.24: Pabrik bisa ganti produk (Bahan Bangunan ↔ Senjata).
+    // v6.0.32: + Minuman Energi (resep Gandum Mentah).
     // Stok lama TIDAK dikonversi — produksi berikutnya memakai produk baru.
     if (resource !== undefined && co.type === 'factory') {
-      if (!FACTORY_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Produk Pabrik: Bahan Bangunan atau Senjata.' });
+      if (!FACTORY_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Produk Pabrik: Bahan Bangunan, Senjata, atau Minuman Energi.' });
       updates.push('resource = ?'); values.push(resource);
     }
     if (!updates.length) return res.status(400).json({ error: 'Tidak ada perubahan.' });
