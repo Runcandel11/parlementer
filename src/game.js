@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.41';
+export const VERSION = '6.0.42';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -885,6 +885,28 @@ export const SHOP_PREMIUM = [
   { months: 3, price: 15000, perMonth: 5000 },
   { months: 6, price: 25000, perMonth: 4167 },
   { months: 12, price: 45000, perMonth: 3750 },
+];
+// --- Emas terpisah di Toko (v6.0.42 tentatif, perintah pemilik 29 Nov 2026
+// "di toko kenapa emas ga dijual terpisah?") ---
+// AUDIT tarif implisit Rp/emas dari paket yang ada (harga paket − harga
+// Premium yang sama, dibagi emas di paket):
+//   Pemula:   (15.000 − 5.000) / 1.000  = Rp10/emas
+//   Deluxe:   (50.000 − 25.000) / 5.000 = Rp5/emas
+//   Ultimate: (100.000 − 45.000) / 20.000 = Rp2,75/emas
+// TIDAK ADA satu tarif konsisten — paket besar memberi diskon bundel makin
+// besar. Tarif standalone dipilih Rp10/emas (tarif Pemula, diskon paling
+// kecil): emas terpisah TIDAK BOLEH lebih murah dari emas di paket, kalau
+// tidak paket kehilangan daya tarik emasnya (contoh: 5.000 emas standalone
+// Rp50.000 = harga Deluxe yang isinya 5.000 emas + Premium 6 bulan).
+// ⚠️ TARIF INI MENUNGGU KONFIRMASI BOS SEBELUM MERGE — bila bos menetapkan
+// tarif lain, ubah SHOP_GOLD_RATE dan harga di bawah ini (price = gold × rate).
+export const SHOP_GOLD_RATE = 10; // Rp per emas (menunggu konfirmasi bos)
+export const SHOP_GOLD = [
+  { id: 'emas-100', gold: 100, price: 1000 },
+  { id: 'emas-500', gold: 500, price: 5000 },
+  { id: 'emas-1000', gold: 1000, price: 10000 },
+  { id: 'emas-5000', gold: 5000, price: 50000 },
+  { id: 'emas-10000', gold: 10000, price: 100000 },
 ];
 export const PREMIUM_PERKS = 'Batas energi +20, jatah roti 25/hari, kerja otomatis 24 jam, +1 slot konvoi, dan namamu berwarna Premium di chat.';
 

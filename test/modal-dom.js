@@ -154,6 +154,13 @@ async function main() {
           { months: 6, price: 25000, perMonth: 4167 },
           { months: 12, price: 45000, perMonth: 3750 },
         ],
+        gold: [
+          { id: 'emas-100', gold: 100, price: 1000 },
+          { id: 'emas-500', gold: 500, price: 5000 },
+          { id: 'emas-1000', gold: 1000, price: 10000 },
+          { id: 'emas-5000', gold: 5000, price: 50000 },
+          { id: 'emas-10000', gold: 10000, price: 100000 },
+        ],
         perks: 'Mode otomatis, lebih banyak roti.',
         waUrl: 'https://wa.me/6285220743283',
       };
@@ -163,7 +170,7 @@ async function main() {
     window.eval('route()');
     await sleep(300);
     const waLinks = [...document.querySelectorAll('a[href*="wa.me"]')];
-    check('halaman Toko menampilkan 7 link WhatsApp (3 paket + 4 premium)', waLinks.length === 7, `${waLinks.length} link`);
+    check('halaman Toko menampilkan 12 link WhatsApp (3 paket + 4 premium + 5 emas)', waLinks.length === 12, `${waLinks.length} link`);
     const waOk = waLinks.length > 0 && waLinks.every((a) => {
       const text = decodeURIComponent(a.href.split('text=')[1] || '');
       return text.includes('Nama warga: warga_tes (ID: PL-000099)');

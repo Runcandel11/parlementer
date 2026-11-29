@@ -7577,6 +7577,14 @@ ROUTES.shop = async () => {
     <p><span class="was-price">${fmtIDR(p.was)}</span> <span class="teal-text">hemat ${fmtIDR(p.was - p.price)}</span></p>
     <div class="row"><a class="btn-gold" style="flex:1;text-align:center;text-decoration:none" href="${wa(p.name + ' ' + fmtIDR(p.price))}" target="_blank" rel="noopener">🎁 &nbsp; AMBIL PAKETNYA</a></div>
   </div>`).join('')}
+  <div class="panel" style="border-color:#8a6d1b">
+    <h3 style="color:#ffd866">🪙 BELI EMAS — TANPA PREMIUM</h3>
+    <p class="muted small">Emas saja, tanpa Premium — tarif flat <b>Rp10/emas</b>. Bayar via WhatsApp seperti paket lain; admin memberi emasnya setelah bukti transfer (grant jenis PEMBELIAN). Paket bundel tetap lebih hemat: emas di paket + Premium sekaligus.</p>
+    ${(s.gold || []).map((g) => `
+      <div class="card"><div class="panel-head"><h4>🪙 ${fmt(g.gold)} EMAS</h4><span class="price-big" style="font-size:28px">${fmtIDR(g.price)}</span></div>
+      <p class="muted small">${fmtIDR(10)}/emas · tanpa Premium</p>
+      <a class="btn-gold" style="display:block;text-align:center;text-decoration:none" href="${wa('Emas ' + fmt(g.gold) + ' ' + fmtIDR(g.price))}" target="_blank" rel="noopener">🪙 BELI EMAS</a></div>`).join('')}
+  </div>
   <div class="panel" style="border-color:#3b2f6b">
     <h3 style="color:#c4b5fd">💎 AULA PARA PATRON — PREMIUM</h3>
     <p>${esc(s.perks)} Setiap paket ditambahkan ke sisa waktumu.</p>

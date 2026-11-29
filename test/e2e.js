@@ -1098,6 +1098,12 @@ async function main() {
   check('Toko punya 3 paket + 4 pilihan premium', r.data.packages?.length === 3 && r.data.premium?.length === 4);
   const deluxe = r.data.packages.find((p) => p.id === 'deluxe');
   check('Paket Deluxe: best, Rp50.000, HEMAT 14%', deluxe?.best === true && deluxe?.price === 50000 && deluxe?.save === 'HEMAT 14%');
+  // [73] Emas terpisah di Toko (v6.0.42 tentatif): 5 tingkat, tarif flat Rp10/emas.
+  check('Toko menjual emas terpisah: 5 tingkat', Array.isArray(r.data.gold) && r.data.gold.length === 5, JSON.stringify(r.data.gold));
+  const goldOk = Array.isArray(r.data.gold) && r.data.gold.every((g) => Number.isInteger(g.gold) && g.gold > 0 && g.price === g.gold * 10);
+  check('Emas terpisah: tarif flat Rp10/emas (100→Rp1.000 … 10.000→Rp100.000)', goldOk, JSON.stringify(r.data.gold));
+  check('Emas terpisah: 1.000 emas Rp10.000, 10.000 emas Rp100.000',
+    r.data.gold?.find((g) => g.gold === 1000)?.price === 10000 && r.data.gold?.find((g) => g.gold === 10000)?.price === 100000);
   check('waUrl top-up mengarah ke nomor admin', (r.data.waUrl || '').startsWith('https://wa.me/6285220743283'));
 
   console.log('\n[20] Bonus konvoi (Tahap 3, BUG-7)');
@@ -5073,7 +5079,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.41', r.data.version === '6.0.41', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.42', r.data.version === '6.0.42', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5554,7 +5560,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.41', r.version === '6.0.41', `version=${r.version}`);
+  check('Versi dunia 6.0.42', r.version === '6.0.42', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6630,6 +6636,7 @@ async function main() {
   const g67 = await (await fetch(BASE + '/js/guide-data.js')).text();
   check('guide-data.js: entri toko-15 (pendapatan iklan) ada', g67.includes("id: 'toko-15'") && g67.includes('30%'), 'toko-15');
   check('guide-data.js: entri toko-16 (leaderboard) ada', g67.includes("id: 'toko-16'") && g67.includes('Leaderboard'), 'toko-16');
+  check('guide-data.js: entri toko-17 (emas terpisah) ada', g67.includes("id: 'toko-17'") && g67.includes('Rp10/emas'), 'toko-17');
   check('guide-data.js: toko-14 menyebut pop-up 3 jam', g67.includes("id: 'toko-14'") && g67.includes('3 jam'), 'toko-14 popup');
   // [68] Mode Brutal (v6.0.36): kerja otomatis mode brutal meminum
   // Minuman Energi dari inventaris (tier terendah dulu); beli dari ADMIN
@@ -6788,7 +6795,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.41', w64.version === '6.0.41', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 6.0.42', w64.version === '6.0.42', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6815,13 +6822,13 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 223 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 223,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 224 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 224,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 6.0.41', r.data.version === '6.0.41', `version=${r.data.version}`);
+  check('i18n: /api/world versi 6.0.42', r.data.version === '6.0.42', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -6884,7 +6891,7 @@ async function main() {
   check('[70] i18n: kunci overlay ada di id + en',
     i18n70.includes("'dash.election.title'") && i18n70.includes("'dash.election.cta'") && i18n70.includes("'dash.election.closes'"),
     'kunci dash.election.*');
-  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 223 entri)",
+  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 224 entri)",
     guideJsText.includes("id: 'politik-17'") && guideJsText.includes('Overlay pemilu di dashboard'),
     'politik-17');
   db70.close();
