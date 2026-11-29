@@ -635,14 +635,18 @@ async function main() {
   check('Pendaftar baru: belum premium sebelum Level 3', !r.data.citizen.isPremium);
   r = await R.get('/api/me');
   check('Referrer: belum dapat bonus sebelum pendaftar Level 3 (50 emas, 0 cair)', r.data.citizen.gold === 50 && r.data.referral.goldEarned === 0 && r.data.referral.uses === 1, `emas=${r.data.citizen.gold} earned=${r.data.referral.goldEarned}`);
+  // v7.0.0: bonus referral + klaim kena pajak penghasilan negara masing2
+  // (tarif dibaca dari /api/market — wilayah spawn acak, tarif bisa 0–5%).
+  const rateN = (await N.get('/api/market')).data.taxRate / 100;
+  const rateR = (await R.get('/api/market')).data.taxRate / 100;
   r = await levelTo3(N);
   check('Pendaftar naik ke Level 3 (klaim + 13 latih)', r.status === 200, r.data.error || '');
   r = await N.get('/api/me');
   const nowMs = Date.now();
-  check('Pendaftar Level 3: 144 emas (44 + 100 bonus referral)', r.data.citizen.gold === 144, `emas=${r.data.citizen.gold}`);
+  check('Pendaftar Level 3: 144 emas kotor, bersih 144−pajak klaim+bonus (v7.0.0)', Math.abs(r.data.citizen.gold - (144 - round2(105 * rateN))) < 0.02, `emas=${r.data.citizen.gold} rate=${rateN}`);
   check('Pendaftar Level 3: premium aktif 1 hari', r.data.citizen.isPremium && r.data.citizen.premium_until > nowMs && r.data.citizen.premium_until <= nowMs + 86400000 + 60000, `until=${r.data.citizen.premium_until}`);
   r = await R.get('/api/me');
-  check('Referrer: 250 emas (50 + 200 bonus)', r.data.citizen.gold === 250, `emas=${r.data.citizen.gold}`);
+  check('Referrer: 250 emas kotor, bersih 250−pajak bonus 200 (v7.0.0)', Math.abs(r.data.citizen.gold - (250 - round2(200 * rateR))) < 0.02, `emas=${r.data.citizen.gold} rate=${rateR}`);
   check('Referrer: premium aktif ~2 hari', r.data.citizen.isPremium && r.data.citizen.premium_until > nowMs + 86400000 && r.data.citizen.premium_until <= nowMs + 2 * 86400000 + 60000);
   check('Referrer: 1 pemakai kode, +200 emas referral cair', r.data.referral.uses === 1 && r.data.referral.goldEarned === 200);
 
@@ -656,7 +660,7 @@ async function main() {
   check('Pendaftar kedua naik ke Level 3', r.status === 200, r.data.error || '');
   r = await R.get('/api/me');
   check('Referrer: 2 pemakai kode, +400 emas referral cair', r.data.referral.uses === 2 && r.data.referral.goldEarned === 400);
-  check('Referrer: 450 emas (50 + 400 bonus)', r.data.citizen.gold === 450, `emas=${r.data.citizen.gold}`);
+  check('Referrer: 450 emas kotor, bersih 450−pajak bonus 400 (v7.0.0)', Math.abs(r.data.citizen.gold - (450 - round2(400 * rateR))) < 0.02, `emas=${r.data.citizen.gold} rate=${rateR}`);
 
   r = await Y.post('/api/auth/register', { email: 'ref4@test.local', password: 'rahasia123', username: 'pendaftar_tiga', ref: 'ZZZZZZZZ' });
   check('Kode referral tidak valid: registrasi tetap jalan', r.status === 200 && r.data.ok);
@@ -691,21 +695,23 @@ async function main() {
   // (skipped): R tetap 1000 emas cair, pendaftar itu tetap 44 emas
   // (19 dari klaim+latih + 10 + 15 emas naik level v5.7.3).
   const caps = [];
+  const capRates = [];
   for (let i = 1; i <= 4; i++) {
     const P = new Client();
     caps.push(P);
     r = await P.post('/api/auth/register', { email: `cap${i}@test.local`, password: 'rahasia123', username: `pendaftar_cap${i}`, ref: refCode });
     check(`Pendaftar cap ${i} mendaftar dengan kode referral`, r.status === 200 && r.data.ok);
+    capRates.push((await P.get('/api/market')).data.taxRate / 100);
     r = await levelTo3(P);
     check(`Pendaftar cap ${i} naik ke Level 3`, r.status === 200, r.data.error || '');
   }
   r = await R.get('/api/me');
   check('Referrer: 6 pemakai kode, 1000 emas referral cair (5 bonus maks/hari)', r.data.referral.uses === 6 && r.data.referral.goldEarned === 1000, `uses=${r.data.referral.uses} earned=${r.data.referral.goldEarned}`);
-  check('Referrer: 1050 emas (50 + 1000 bonus)', r.data.citizen.gold === 1050, `emas=${r.data.citizen.gold}`);
+  check('Referrer: 1050 emas kotor, bersih 1050−pajak bonus 1000 (v7.0.0)', Math.abs(r.data.citizen.gold - (1050 - round2(1000 * rateR))) < 0.02, `emas=${r.data.citizen.gold} rate=${rateR}`);
   r = await caps[3].get('/api/me');
-  check('Pendaftar cap ke-6 (bonus tertunda): 44 emas, tanpa premium', r.data.citizen.gold === 44 && !r.data.citizen.isPremium, `emas=${r.data.citizen.gold}`);
+  check('Pendaftar cap ke-6 (bonus tertunda): 44 emas kotor, bersih 44−pajak klaim (v7.0.0)', Math.abs(r.data.citizen.gold - (44 - round2(5 * capRates[3]))) < 0.02 && !r.data.citizen.isPremium, `emas=${r.data.citizen.gold} rate=${capRates[3]}`);
   r = await caps[2].get('/api/me');
-  check('Pendaftar cap ke-5 (bonus cair): 144 emas + premium', r.data.citizen.gold === 144 && r.data.citizen.isPremium, `emas=${r.data.citizen.gold}`);
+  check('Pendaftar cap ke-5 (bonus cair): 144 emas kotor, bersih 144−pajak klaim+bonus (v7.0.0)', Math.abs(r.data.citizen.gold - (144 - round2(105 * capRates[2]))) < 0.02 && r.data.citizen.isPremium, `emas=${r.data.citizen.gold} rate=${capRates[2]}`);
 
   r = await B.get('/api/admin/players');
   check('Non-admin: GET /api/admin/players ditolak 403', r.status === 403);
