@@ -84,7 +84,7 @@
     "test:no-ads": "node test/no-ads-in-test-mode.js",
     "test:lag-fix": "node test/lag-fix-dom.js",
     "test:ui-overhaul": "node test/ui-overhaul-dom.js",
-    "test:smooth-ui": "node test/smooth-ui-dom.js"
+    "test:smooth-ui": "node test/smooth-ui-dom.js",
     "test:law-dom": "node test/law-dom.js"
   },
   "type": "module",
