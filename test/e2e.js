@@ -6262,7 +6262,7 @@ async function main() {
   check('Tick: stok Gandum T2 Dapur habis', stock59(dapur59Id, gandum59.id, 2) === 0, `stok=${stock59(dapur59Id, gandum59.id, 2)} (sebelum tick ${dapurStockBefore59})`);
   db59.close();
   // [60] v6.0.25 — Buku Panduan masif: database 222 panduan terverifikasi dari kode.
-  console.log('\n[60] v6.0.25 — Buku Panduan masif (222 entri, 16 kategori, pencarian + chip)');
+  console.log('\n[60] v6.0.25 — Buku Panduan masif (232 entri, 17 kategori, pencarian + chip)');
   {
     const gRes = await fetch(BASE + '/js/guide-data.js');
     const gText = await gRes.text();
