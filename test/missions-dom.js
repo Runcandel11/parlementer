@@ -17,7 +17,8 @@
 //   (7) Misi harian wajib chat (v6.0.40): Global 5× + Indonesia 5× per
 //       hari WIB — progres per room terpisah, pesan <3 kata tidak dihitung,
 //       pesan cepat tidak menambah (jeda 30 dtk), klaim +10 emas sekali saja,
-//       baris kemarin tidak dihitung hari ini.
+//       baris kemarin tidak dihitung hari ini; aturan denda 20 emas tampil
+//       di panel misi dashboard + strip #/chat.
 // Jalankan: node test/missions-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -356,6 +357,8 @@ async function main() {
     check('dashboard: panel "Selama Kamu Pergi" tampil', !!document.querySelector('#dash-away'), document.querySelector('#dash-away h3')?.textContent || '');
     const missionRows = document.querySelectorAll('#dash-missions .kv');
     check('dashboard: panel misi menampilkan 6 misi hari 5 (4 rotasi + 2 chat wajib)', missionRows.length === 6, `baris=${missionRows.length}`);
+    const missionText = document.querySelector('#dash-missions')?.textContent || '';
+    check('dashboard: panel misi menampilkan aturan denda (denda 20 emas)', missionText.includes('denda 20 emas'), missionText.trim().slice(0, 200));
     window.location.hash = '#/census';
     window.route();
     await sleep(900);
@@ -371,6 +374,8 @@ async function main() {
     const chatStrip = document.querySelector('#chat-missions')?.textContent || '';
     check('halaman #/chat: strip misi tampil (Global 5/5 ✓ · Indonesia 5/5 ✓)',
       chatStrip.includes('Global 5/5') && chatStrip.includes('Indonesia 5/5'), chatStrip.trim().slice(0, 140));
+    check('halaman #/chat: strip misi menampilkan aturan denda (denda 20 emas)',
+      chatStrip.includes('denda 20 emas'), chatStrip.trim().slice(0, 200));
   } finally {
     stop();
     if (dom) dom.window.close();

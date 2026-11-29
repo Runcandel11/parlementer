@@ -2038,6 +2038,42 @@ async function main() {
   // Bersihkan seed.
   await pool.query("DELETE FROM chat_room_counts WHERE user_id = 999074");
   await pool.query('DELETE FROM users WHERE id = 999074');
+  console.log('\n[50b] v6.0.40 — Denda misi chat: tabel chat_mission_fines (skema 50)');
+  // Simulasi DB versi lama: hapus tabel, turunkan versi ke 49.
+  await pool.query('DROP TABLE IF EXISTS chat_mission_fines');
+  await pool.query("UPDATE db_meta SET value = '49' WHERE key = 'schema_version'");
+  await initDb();
+  const t50f = await pool.query("SELECT COUNT(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename = 'chat_mission_fines'");
+  check('Tabel chat_mission_fines ada', Number(t50f.rows[0]?.n) === 1, `n=${t50f.rows[0]?.n}`);
+  const col50f = await pool.query("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'chat_mission_fines' ORDER BY ordinal_position");
+  check('Kolom chat_mission_fines lengkap (user_id, day_start, amount, fined_at)',
+    ['user_id', 'day_start', 'amount', 'fined_at'].every((c) => col50f.rows.some((r) => r.column_name === c)),
+    JSON.stringify(col50f.rows.map((r) => r.column_name)));
+  const uq50f = await pool.query("SELECT COUNT(*) AS n FROM pg_indexes WHERE tablename = 'chat_mission_fines' AND indexdef LIKE '%UNIQUE%'");
+  check('UNIQUE (user_id, day_start) ada', Number(uq50f.rows[0]?.n) >= 1, `n=${uq50f.rows[0]?.n}`);
+  // Watermark denda diinisialisasi migrasi = hari WIB ini.
+  const wibToday50 = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const mark50 = await pool.query("SELECT value FROM db_meta WHERE key = 'chat_fine_settled_through'");
+  check('Watermark chat_fine_settled_through = hari WIB ini',
+    mark50.rows[0]?.value === wibToday50,
+    `value=${mark50.rows[0]?.value} harap=${wibToday50}`);
+  // Idempotent: migrasi ulang tidak mendobel/gagal, baris denda tidak hilang.
+  await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999075, 'w50f@test.local', 'w50f', 'x', 0)`);
+  await pool.query(`INSERT INTO chat_mission_fines (user_id, day_start, amount, fined_at) VALUES (999075, '2026-11-28', 20, 1000)`);
+  await pool.query("UPDATE db_meta SET value = '49' WHERE key = 'schema_version'");
+  await initDb();
+  const ver50c = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Idempotent denda: versi tetap 50', ver50c.rows[0]?.value === '50', `value=${ver50c.rows[0]?.value}`);
+  const keep50f = await pool.query("SELECT amount FROM chat_mission_fines WHERE user_id = 999075 AND day_start = '2026-11-28'");
+  check('Idempotent denda: baris denda tidak hilang setelah migrasi ulang', Number(keep50f.rows[0]?.amount) === 20, `amount=${keep50f.rows[0]?.amount}`);
+  // Watermark tidak dimundurkan migrasi ulang (hari yang sudah selesai tetap selesai).
+  const mark50b = await pool.query("SELECT value FROM db_meta WHERE key = 'chat_fine_settled_through'");
+  check('Idempotent denda: watermark tidak berubah setelah migrasi ulang',
+    mark50b.rows[0]?.value === mark50.rows[0]?.value,
+    `sebelum=${mark50.rows[0]?.value} sesudah=${mark50b.rows[0]?.value}`);
+  // Bersihkan seed denda.
+  await pool.query("DELETE FROM chat_mission_fines WHERE user_id = 999075");
+  await pool.query('DELETE FROM users WHERE id = 999075');
   await pool.end();
   console.log(`\n[pg-verify] SELESAI: ${passed} lolos, ${failed} gagal`);
   process.exit(failed ? 1 : 0);

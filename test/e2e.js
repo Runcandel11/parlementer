@@ -6902,6 +6902,98 @@ async function main() {
   r = await MC2.post('/api/missions/claim', { key: 'chat_global' });
   check("klaim misi 'chat_global' sebelum 5/5 ditolak 400", r.status === 400, `status=${r.status}`);
 
+  // --- Denda misi chat wajib (sanksi 20 emas/hari, perintah bos 20:14 WIB).
+  // MC: kemarin 0/0 (tidak selesai) + terdaftar sebelum kemarin dimulai
+  //   → kena denda 20. MC2: kemarin Global 5 (sudah di-seed) + seed
+  //   Indonesia 5 → selesai → tidak didenda. MC3: skor kredit 10 →
+  //   exempt (tidak bisa chat). MC4: saldo 5 → floor 0 (potong 5).
+  //   MC5: daftar hari ini → tidak dihitung untuk kemarin.
+  const dayBefore70 = new Date(Date.now() - 2 * 86400000 + 7 * 3600_000).toISOString().slice(0, 10);
+  const yStart70 = Date.parse(`${wibYesterday70}T00:00:00+07:00`);
+  const db70f = new DatabaseSync(DB_PATH);
+  db70f.prepare('INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?,?)')
+    .run(mc2UserId, 'indonesia', wibYesterday70, 5, now70, now70);
+  db70f.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(yStart70 - 3600000, mcUserId);
+  db70f.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(yStart70 - 3600000, mc2UserId);
+  const MC3 = new Client();
+  MC3.extraHeaders = { 'X-Forwarded-For': '127.0.0.96' };
+  r = await MC3.post('/api/auth/register', { email: 'misichat3@test.local', password: 'rahasia123', username: 'misi_chat3' });
+  check('daftar warga misi-chat ketiga berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const mc3Me = (await MC3.get('/api/me')).data.citizen;
+  const mc3UserId = new DatabaseSync(DB_PATH).prepare('SELECT user_id FROM citizens WHERE id = ?').get(mc3Me.id).user_id;
+  db70f.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(yStart70 - 3600000, mc3UserId);
+  db70f.prepare('UPDATE citizens SET credit_score = 10 WHERE id = ?').run(mc3Me.id);
+  const MC4 = new Client();
+  MC4.extraHeaders = { 'X-Forwarded-For': '127.0.0.95' };
+  r = await MC4.post('/api/auth/register', { email: 'misichat4@test.local', password: 'rahasia123', username: 'misi_chat4' });
+  check('daftar warga misi-chat keempat berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const mc4Me = (await MC4.get('/api/me')).data.citizen;
+  const mc4UserId = new DatabaseSync(DB_PATH).prepare('SELECT user_id FROM citizens WHERE id = ?').get(mc4Me.id).user_id;
+  db70f.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(yStart70 - 3600000, mc4UserId);
+  db70f.prepare('UPDATE citizens SET gold = 5 WHERE id = ?').run(mc4Me.id);
+  const MC5 = new Client();
+  MC5.extraHeaders = { 'X-Forwarded-For': '127.0.0.94' };
+  r = await MC5.post('/api/auth/register', { email: 'misichat5@test.local', password: 'rahasia123', username: 'misi_chat5' });
+  check('daftar warga misi-chat kelima berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const mc5Me = (await MC5.get('/api/me')).data.citizen;
+  const mc5UserId = new DatabaseSync(DB_PATH).prepare('SELECT user_id FROM citizens WHERE id = ?').get(mc5Me.id).user_id;
+  db70f.close();
+  const gold70 = {};
+  for (const [k, c] of [['mc', MC], ['mc2', MC2], ['mc3', MC3], ['mc4', MC4], ['mc5', MC5]]) {
+    gold70[k] = (await c.get('/api/me')).data.citizen.gold;
+  }
+  // Picu tick: mundurkan last_tick_date + watermark denda, lalu panggil
+  // /api/me (maybeTick async) — polling hari dunia, maks ~30 dtk.
+  const triggerTick70 = async () => {
+    const dbT = new DatabaseSync(DB_PATH);
+    const dayBefore = dbT.prepare('SELECT day FROM world WHERE id = 1').get().day;
+    dbT.prepare('UPDATE world SET last_tick_date = ? WHERE id = 1').run(new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+    dbT.prepare("INSERT INTO db_meta (key, value) VALUES ('chat_fine_settled_through', ?) ON CONFLICT(key) DO UPDATE SET value = ?").run(dayBefore70, dayBefore70);
+    dbT.close();
+    await MC.get('/api/me');
+    for (let i = 0; i < 30; i++) {
+      await sleep(1000);
+      const dbP = new DatabaseSync(DB_PATH);
+      const d = dbP.prepare('SELECT day FROM world WHERE id = 1').get().day;
+      dbP.close();
+      if (d !== dayBefore) return true;
+    }
+    return false;
+  };
+  check('tick berjalan (hari dunia maju)', await triggerTick70());
+  const db70g2 = new DatabaseSync(DB_PATH);
+  const fineOf = (uid) => db70g2.prepare('SELECT * FROM chat_mission_fines WHERE user_id = ? AND day_start = ?').get(uid, wibYesterday70);
+  check('MC tidak selesai kemarin → denda 20 (baris denda amount 20)',
+    fineOf(mcUserId)?.amount === 20, JSON.stringify(fineOf(mcUserId)));
+  check('MC2 selesai kemarin → tidak ada baris denda', !fineOf(mc2UserId), JSON.stringify(fineOf(mc2UserId)));
+  check('MC3 skor kredit 10 → exempt, tidak ada baris denda', !fineOf(mc3UserId), JSON.stringify(fineOf(mc3UserId)));
+  check('MC4 saldo 5 → floor 0 (baris denda amount 5)', fineOf(mc4UserId)?.amount === 5, JSON.stringify(fineOf(mc4UserId)));
+  check('MC5 daftar hari ini → tidak dihitung kemarin, tidak ada baris denda', !fineOf(mc5UserId), JSON.stringify(fineOf(mc5UserId)));
+  const gold70b2 = {};
+  for (const [k, c] of [['mc', MC], ['mc2', MC2], ['mc3', MC3], ['mc4', MC4], ['mc5', MC5]]) {
+    gold70b2[k] = (await c.get('/api/me')).data.citizen.gold;
+  }
+  check('saldo: MC -20, MC2/MC3/MC5 tetap, MC4 → 0',
+    gold70b2.mc === gold70.mc - 20 && gold70b2.mc2 === gold70.mc2 && gold70b2.mc3 === gold70.mc3 &&
+    gold70b2.mc5 === gold70.mc5 && gold70b2.mc4 === 0,
+    JSON.stringify({ sebelum: gold70, sesudah: gold70b2 }));
+  const notif70 = db70g2.prepare("SELECT * FROM notifications WHERE citizen_id = ? AND category = 'EKONOMI' AND title LIKE '%Denda%'").get(mcMe.id);
+  check('MC dapat notifikasi denda (EKONOMI, sebut denda 20 emas)',
+    !!notif70 && notif70.content.includes('denda 20 emas'), notif70?.content || 'tidak ada');
+  db70g2.close();
+  // Idempotensi: tick diulang (watermark dimundurkan lagi supaya tick
+  // memproses ulang hari kemarin — UNIQUE chat_mission_fines jadi
+  // pengaman lapis kedua) → tidak ada denda kedua.
+  check('tick kedua berjalan (hari dunia maju lagi)', await triggerTick70());
+  const db70h = new DatabaseSync(DB_PATH);
+  const finesAgain = db70h.prepare('SELECT COUNT(*) AS n FROM chat_mission_fines WHERE day_start = ?').get(wibYesterday70).n;
+  const gold70c = (await MC.get('/api/me')).data.citizen.gold;
+  const gold70c4 = (await MC4.get('/api/me')).data.citizen.gold;
+  check('tidak ada denda ganda: tetap 2 baris denda untuk kemarin, saldo MC/MC4 tetap',
+    finesAgain === 2 && gold70c === gold70b2.mc && gold70c4 === 0,
+    `baris=${finesAgain} mc=${gold70c} mc4=${gold70c4}`);
+  db70h.close();
+
   dbS6.close();
 
   dbN.close();

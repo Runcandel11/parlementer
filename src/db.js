@@ -1604,7 +1604,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'leaderboards', 'chat_room_counts'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'leaderboards', 'chat_room_counts', 'chat_mission_fines'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -2830,6 +2830,29 @@ export async function migrateChatRoomCounts(t) {
 )`);
   }
   await t.exec('CREATE INDEX IF NOT EXISTS idx_chat_room_counts_day ON chat_room_counts(day_start, room, count DESC)');
+  // Denda misi chat wajib (v6.0.40, perintah pemilik 20:14 WIB): satu baris
+  // per (user, hari WIB) yang didenda — barisnya SENDIRI penanda idempotensi
+  // (UNIQUE + INSERT ... ON CONFLICT DO NOTHING di settleChatMissionFines).
+  // amount = emas yang benar-benar dipotong (0 bila saldo sudah 0 — floor).
+  if (!(await hasTable('chat_mission_fines'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS chat_mission_fines (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  day_start TEXT NOT NULL,
+  amount INTEGER NOT NULL DEFAULT 0 CONSTRAINT ck_chat_mission_fines_amount_nonneg CHECK (amount >= 0),
+  fined_at BIGINT NOT NULL DEFAULT 0,
+  UNIQUE(user_id, day_start)
+)`);
+  }
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_chat_mission_fines_day ON chat_mission_fines(day_start)');
+  // Watermark denda (db_meta 'chat_fine_settled_through', tanggal WIB):
+  // hari-hari SEBELUM fitur ini live tidak pernah didenda. Hanya diisi
+  // bila belum ada (migrasi yang diulang tidak boleh memundurkan/mengulang
+  // watermark — hari yang sudah selesai tetap selesai).
+  const mark = await t.one('SELECT value FROM db_meta WHERE key = ?', ['chat_fine_settled_through']);
+  if (!mark) {
+    const wibToday = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', ['chat_fine_settled_through', wibToday]);
+  }
   return { ok: true };
 }
 
@@ -3345,6 +3368,11 @@ const CHECK_CONSTRAINTS = [
   // inline CHECK di migrateLeaderboards — migrateChecks melewatinya bila
   // sudah ada + tervalidasi, jadi tidak ada duplikasi).
   ['leaderboards', 'ck_leaderboards_amount_nonneg', 'amount_rp >= 0'],
+  // v6.0.40 denda misi chat: backfill untuk tabel chat_mission_fines yang
+  // dibuat migrasi lama tanpa CHECK amount (nama constraint SAMA dengan
+  // inline CHECK di migrateChatRoomCounts — migrateChecks melewatinya bila
+  // sudah ada + tervalidasi, jadi tidak ada duplikasi).
+  ['chat_mission_fines', 'ck_chat_mission_fines_amount_nonneg', 'amount >= 0'],
 ];
 // Tambahkan CHECK saldo/qty ke database Postgres yang sudah ada (Neon live).
 // Hanya jalan di Postgres sungguhan (bukan pg-mem/SQLite — skema baru sudah

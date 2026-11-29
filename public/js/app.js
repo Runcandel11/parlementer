@@ -2674,7 +2674,7 @@ ROUTES.dashboard = async () => {
   const fillMissions = api('/api/missions').then((m) => {
     const el = $('#dash-missions');
     if (!el) return;
-    el.innerHTML = `<h3>${t('dash.missions.title')} <span class="muted small">${t('dash.missions.each')}</span></h3>` + m.missions.map((mi) => `
+    el.innerHTML = `<h3>${t('dash.missions.title')} <span class="muted small">${t('dash.missions.each')}</span></h3><p class="muted small">${t('dash.missions.fine')}</p>` + m.missions.map((mi) => `
       <div class="kv"><span class="k">${esc(mi.label)}</span>
       <span class="v">${mi.progress}/${mi.target} ${mi.claimed ? '✓ Diklaim' : mi.progress >= mi.target ? `<button class="btn-gold btn-sm" data-mission="${mi.key}">KLAIM +10 🪙</button>` : ''}</span></div>
       <div class="bar" style="margin:4px 0 10px"><i style="width:${Math.min(100, mi.progress / mi.target * 100)}%"></i></div>`).join('');
@@ -7319,7 +7319,7 @@ ROUTES.chat = async (sub) => {
     </div></details>` : ''}
   <h2 class="chat-title">${title}${room.startsWith('war_') ? '<span class="chat-live">● LANGSUNG</span>' : ''}</h2>
   <p class="page-sub">${esc(subLabel)}</p>
-  <div id="chat-missions" class="muted small" style="margin-top:6px">🎯 Misi harian: Global 0/5 · Indonesia 0/5</div>
+  <div id="chat-missions" class="muted small" style="margin-top:6px">🎯 Misi harian: Global 0/5 · Indonesia 0/5 — denda 20 emas bila tidak selesai</div>
   <div id="chat-status" class="chat-status" hidden></div>
   <div id="chat-list" class="chat-list"></div>
   <button id="chat-new-pill" class="chat-new-pill" type="button" hidden>↓ pesan baru</button>
@@ -7327,14 +7327,14 @@ ROUTES.chat = async (sub) => {
     <input id="chat-text" aria-label="Tulis pesan chat" placeholder="${esc(subLabel)}" maxlength="500" autocomplete="off">
     <button class="btn-gold" id="btn-send">KIRIM</button>
   </div>
-  <p class="muted small" style="margin-top:8px">Misi harian: 5 pesan di Obrolan Global + 5 pesan di Obrolan Indonesia (minimal 3 kata, jeda 30 detik, reset 00:00 WIB). Chat dimulai kosong — hanya pesan pemain asli.</p>
+  <p class="muted small" style="margin-top:8px">Misi harian: 5 pesan di Obrolan Global + 5 pesan di Obrolan Indonesia (minimal 3 kata, jeda 30 detik, reset 00:00 WIB). Tidak selesai dua-duanya sampai 00:00 WIB → denda 20 emas. Chat dimulai kosong — hanya pesan pemain asli.</p>
   </div>`);
   // Misi harian wajib chat (v6.0.40): progres Global/Indonesia hari ini.
   const refreshChatMissions = () => api('/api/missions').then((m) => {
     const el = $('#chat-missions');
     if (!el) return;
     const fmt = (k) => { const x = (m.missions || []).find((y) => y.key === k); return x ? `${x.progress}/${x.target}${x.claimed ? ' ✓' : ''}` : '0/5'; };
-    el.innerHTML = `🎯 Misi harian: Global ${fmt('chat_global')} · Indonesia ${fmt('chat_indonesia')} <span class="muted">— reset 00:00 WIB</span>`;
+    el.innerHTML = `🎯 Misi harian: Global ${fmt('chat_global')} · Indonesia ${fmt('chat_indonesia')} <span class="muted">— reset 00:00 WIB · ⚠️ denda 20 emas bila tidak selesai</span>`;
   }).catch(() => {});
   refreshChatMissions();
   const send = async () => {
