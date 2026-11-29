@@ -155,6 +155,10 @@ async function main() {
     sellTier.value = '2';
     sellTier.dispatchEvent(new window.Event('change', { bubbles: true }));
     check('form jual: ganti tier ke T2 menunjukkan Milikmu: 5', sellOwn().includes('Milikmu: 5'), sellOwn());
+    // Bug #55 (DAMIANEL): label harga harus menyebut satuan yang benar —
+    // lokal Rp, global emas — supaya pemain tidak salah mengira satuannya.
+    const sellPriceLabel = [...document.querySelectorAll('label')].find((l) => l.textContent.includes('HARGA / UNIT'));
+    check('form jual lokal: label harga memakai Rp', sellPriceLabel?.textContent.includes('(Rp)'), sellPriceLabel?.textContent);
 
     // Order beli (sell-to-order): baris order Gandum T2 menunjukkan milik T2.
     const buyOrderText = document.body.textContent;
@@ -172,6 +176,8 @@ async function main() {
     await sleep(900);
     const gandumRowG = [...document.querySelectorAll('.board-row')].find((r) => r.textContent.includes('Gandum Mentah'));
     check('pasar global: Gandum Mentah menunjukkan Milikmu: 105', gandumRowG?.textContent.includes('Milikmu: 105'), gandumRowG?.textContent.trim().slice(0, 60));
+    const sellPriceLabelG = [...document.querySelectorAll('label')].find((l) => l.textContent.includes('HARGA / UNIT'));
+    check('form jual global: label harga memakai emas', sellPriceLabelG?.textContent.includes('(emas)'), sellPriceLabelG?.textContent);
   } finally {
     stop();
     if (dom) dom.window.close();
