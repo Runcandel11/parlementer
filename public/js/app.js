@@ -6855,6 +6855,29 @@ async function markChatRead(room, force) {
     document.querySelector(`.chat-tabs .tab[data-room="${key}"] .chat-count`)?.remove();
   } catch {}
 }
+// Leaderboard Chat harian (v6.0.36): seksi Top 10 hari berjalan + juara
+// kemarin di ruangan global. lb = hasil GET /api/chat-leaderboard (atau
+// null bila fetch gagal — tampilkan pesan jujur, bukan data basi).
+function chatLeaderboardHtml(lb) {
+  if (!lb) return `<section class="panel" id="chat-leaderboard" style="margin-top:10px"><b>🏆 LEADERBOARD CHAT</b><p class="muted small" style="margin:6px 0 0">Leaderboard tidak bisa dimuat saat ini — coba buka lagi nanti.</p></section>`;
+  const medal = (rank) => rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+  const nameHtml = (e) => `<span style="cursor:pointer" data-goto="#/profile/${encodeURIComponent(e.name)}">${esc(e.name)}${titleTag(e.title)}</span>`;
+  const topRows = lb.top.length ? lb.top.map((e) => `
+    <div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line,#ddd)">
+      <span>${medal(e.rank)} ${nameHtml(e)}</span><b>${e.count} pesan</b>
+    </div>`).join('') : '<p class="muted small" style="margin:6px 0 0">Belum ada chat hari ini — jadilah yang pertama!</p>';
+  const winRows = lb.yesterday.winners.length ? lb.yesterday.winners.map((w) => `
+    <div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0">
+      <span>${medal(w.rank)} ${esc(w.name)}</span><b>+${w.gold} emas${w.count != null ? ` · ${w.count} pesan` : ''}</b>
+    </div>`).join('') : '<p class="muted small" style="margin:6px 0 0">Belum ada juara kemarin.</p>';
+  return `<section class="panel" id="chat-leaderboard" style="margin-top:10px">
+    <b>🏆 LEADERBOARD CHAT — HARI INI</b>
+    <div style="margin-top:6px">${topRows}</div>
+    <p class="muted small" style="margin:8px 0 0">Periode harian, reset tiap 00:00 WIB. Juara 1/2/3 kemarin dapat 300/200/100 emas otomatis. Yang dihitung: pesan ≥ 5 karakter, jeda 30 detik antar pesan terhitung, teks yang sama dalam 1 jam tidak dihitung lagi. Admin tidak masuk leaderboard.</p>
+    <b style="display:block;margin-top:10px">👑 JUARA KEMARIN</b>
+    <div style="margin-top:4px">${winRows}</div>
+  </section>`;
+}
 async function renderChatRoom(room) {
   if (chatLoading) return false;
   const list = $('#chat-list');
@@ -7007,6 +7030,11 @@ ROUTES.chat = async (sub) => {
   // tampil dengan jumlahnya; gagal diam-diam (tab tetap tampil tanpa angka).
   let chatUnread = { global: 0, indonesia: 0, wilayah: 0, partai: 0 };
   try { const u = await api('/api/chat/unread'); if (u.unread) chatUnread = u.unread; } catch {}
+  // Leaderboard Chat harian (v6.0.36): hanya ruangan global — muat sekali
+  // saat halaman dibuka (bukan tiap polling 5 detik). Gagal diam-diam:
+  // seksi tetap tampil dengan pesan jujur (chatLeaderboardHtml(null)).
+  let chatLb = null;
+  if (room === 'global') { try { chatLb = await api('/api/chat-leaderboard'); } catch {} }
   $('#page').innerHTML = page('', '', `
   <div class="chat-column">
   <div class="chat-tabs">
@@ -7022,6 +7050,7 @@ ROUTES.chat = async (sub) => {
     <p><b>Beli roti di mana?</b><br>Pasar Global → cari Makanan → beli → makan dari Inventaris (atau kartu MAKANAN di dashboard). Jatah roti harian 10 (Premium 25).</p>
     <p><b>Cara kerja / shift gimana?</b><br>Lamar pekerjaan dulu (Kantor Ketenagakerjaan), lalu tekan KERJAKAN SEMUA ENERGI — 100 energi = 1 shift penuh. Energi di bawah 100 tetap bisa shift (gaji + XP sebanding), tapi tugas Kronik "shift" butuh 100 energi penuh. Shift ADMIN dibayar bahan mentah (bukan Rupiah); shift perusahaan dibayar Rupiah dari uang pemilik perusahaan.</p>
     </div></details>` : ''}
+  ${room === 'global' ? chatLeaderboardHtml(chatLb) : ''}
   <h2 class="chat-title">${title}${room.startsWith('war_') ? '<span class="chat-live">● LANGSUNG</span>' : ''}</h2>
   <p class="page-sub">${esc(subLabel)}</p>
   <div id="chat-status" class="chat-status" hidden></div>

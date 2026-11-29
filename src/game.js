@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.31';
+export const VERSION = '6.0.36';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -674,6 +674,22 @@ export function issueForDay(day) {
 export const CHAT_COOLDOWN_MS = 5000;
 export const CHAT_COUNT_WINDOW_MS = 30000;
 export const CHAT_COUNT_MIN_WORDS = 3;
+
+// --- Leaderboard Chat (v6.0.36, perintah pemilik 29 Nov 2026 14:36 WIB +
+// koreksi 14:39 WIB "harian bro itu, gada batas pesan, asal pesan nya real") ---
+// Periode HARIAN (reset 00:00 WIB, bukan mingguan); TIDAK ADA batas jumlah
+// pesan yang dihitung. Yang membuat pesan "real" (dihitung): ≥5 karakter,
+// jeda 30 detik dari pesan terhitung sebelumnya, dan teks yang sama persis
+// dari pemain yang sama dalam 1 jam tidak dihitung lagi. Admin tidak masuk
+// leaderboard; pemain ter-ban tidak dihitung. Juara 1/2/3 hari kemarin
+// dapat 300/200/100 emas otomatis via tick harian (syarat ≥10 pesan/hari;
+// peringkat kosong bila tidak ada yang memenuhi syarat). Tie-break: jumlah
+// DESC, lalu waktu pesan terhitung pertama ASC.
+export const CHAT_LB_MIN_CHARS = 5;
+export const CHAT_LB_COOLDOWN_MS = 30000;
+export const CHAT_LB_DUP_MS = 3600000;
+export const CHAT_LB_MIN_DAILY = 10;
+export const CHAT_LB_PRIZES = [300, 200, 100];
 
 // --- Customer Service (v6.0.19) ---
 // Jeda antar pesan CS 5 detik (anti-spam, pola chat); panjang pesan maks

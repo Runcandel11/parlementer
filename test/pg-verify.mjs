@@ -1973,6 +1973,52 @@ async function main() {
   await pool.query('DELETE FROM citizens WHERE id = 999072');
   await pool.query('DELETE FROM users WHERE id = 999072');
 
+  console.log('\n[47] v6.0.36 — Leaderboard Chat harian: 2 tabel baru (skema 47)');
+  // Simulasi DB versi lama: hapus tabel fitur, turunkan versi ke 46.
+  await pool.query('DROP TABLE IF EXISTS chat_day_rewards');
+  await pool.query('DROP TABLE IF EXISTS chat_day_counts');
+  await pool.query("UPDATE db_meta SET value = '46' WHERE key = 'schema_version'");
+  await initDb();
+  const ver47 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Versi skema setelah migrasi = 47', ver47.rows[0]?.value === '47', `value=${ver47.rows[0]?.value}`);
+  const t47 = await pool.query("SELECT COUNT(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('chat_day_counts', 'chat_day_rewards')");
+  check('Tabel chat_day_counts + chat_day_rewards ada (2)', Number(t47.rows[0]?.n) === 2, `n=${t47.rows[0]?.n}`);
+  const col47c = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'chat_day_counts' AND column_name IN ('user_id', 'day_start', 'count', 'first_counted_at', 'last_counted_at')");
+  check('Kolom chat_day_counts lengkap (5)', Number(col47c.rows[0]?.n) === 5, `n=${col47c.rows[0]?.n}`);
+  const col47r = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'chat_day_rewards' AND column_name IN ('day_start', 'user_id', 'rank', 'gold', 'granted_at')");
+  check('Kolom chat_day_rewards lengkap (5)', Number(col47r.rows[0]?.n) === 5, `n=${col47r.rows[0]?.n}`);
+  const uq47 = await pool.query("SELECT COUNT(*) AS n FROM pg_indexes WHERE tablename IN ('chat_day_counts', 'chat_day_rewards') AND indexdef ILIKE '%UNIQUE%'");
+  check('UNIQUE index ada di kedua tabel (3: hitungan + 2x hadiah)', Number(uq47.rows[0]?.n) === 3, `n=${uq47.rows[0]?.n}`);
+  // UNIQUE menolak baris ganda — penanda idempotensi hadiah.
+  await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999073, 'w47@test.local', 'w47', 'x', 0)`);
+  await pool.query(`INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, total_salary, region_id, home_region_id, created_at) VALUES (999073, 999073, 1, 0, 100, 0, 0, 0, 2, 2, 0)`);
+  await pool.query(`INSERT INTO chat_day_counts (user_id, day_start, count, first_counted_at, last_counted_at) VALUES (999073, '2026-11-28', 3, 1000, 2000)`);
+  let dup47 = false;
+  try {
+    await pool.query(`INSERT INTO chat_day_counts (user_id, day_start, count, first_counted_at, last_counted_at) VALUES (999073, '2026-11-28', 1, 3000, 3000)`);
+  } catch { dup47 = true; }
+  check('UNIQUE(user_id, day_start) menolak baris ganda', dup47, '');
+  await pool.query(`INSERT INTO chat_day_rewards (day_start, user_id, rank, gold, granted_at) VALUES ('2026-11-28', 999073, 1, 300, 4000)`);
+  let dup47r = false;
+  try {
+    await pool.query(`INSERT INTO chat_day_rewards (day_start, user_id, rank, gold, granted_at) VALUES ('2026-11-28', 999073, 2, 200, 4000)`);
+  } catch { dup47r = true; }
+  check('UNIQUE(day_start, user_id) menolak hadiah ganda', dup47r, '');
+  // Idempotent: migrasi ulang (turunkan versi lagi) tidak mendobel/gagal.
+  await pool.query("UPDATE db_meta SET value = '46' WHERE key = 'schema_version'");
+  await initDb();
+  const ver47b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Idempotent: versi tetap 47', ver47b.rows[0]?.value === '47', `value=${ver47b.rows[0]?.value}`);
+  const t47b = await pool.query("SELECT COUNT(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('chat_day_counts', 'chat_day_rewards')");
+  check('Idempotent: kedua tabel tetap ada (2)', Number(t47b.rows[0]?.n) === 2, `n=${t47b.rows[0]?.n}`);
+  const cnt47 = await pool.query("SELECT count FROM chat_day_counts WHERE user_id = 999073 AND day_start = '2026-11-28'");
+  check('Idempotent: data seed tidak hilang (count 3)', Number(cnt47.rows[0]?.count) === 3, `count=${cnt47.rows[0]?.count}`);
+  // Bersihkan seed.
+  await pool.query('DELETE FROM chat_day_rewards WHERE user_id = 999073');
+  await pool.query('DELETE FROM chat_day_counts WHERE user_id = 999073');
+  await pool.query('DELETE FROM citizens WHERE id = 999073');
+  await pool.query('DELETE FROM users WHERE id = 999073');
+
   await pool.end();
   console.log(`\n[pg-verify] SELESAI: ${passed} lolos, ${failed} gagal`);
   process.exit(failed ? 1 : 0);

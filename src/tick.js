@@ -3,6 +3,7 @@
 // Aman di Render free (tanpa cron eksternal): tick jalan saat ada yang membuka game.
 import { sql, one, run, getParliamentOpensAt, recomputeAllRegionEducation } from './db.js';
 import { declareCountryWar, parliamentPetitionNeeded, notifyCountry } from './api-civic.js';
+import { grantChatDayRewards } from './chat-leaderboard.js';
 import { fmtRp } from './util.js';
 import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForLevel } from './game.js';
 
@@ -572,6 +573,7 @@ export async function runDailyTick() {
     await notifyAll('SISTEM', `${newEvent.icon} Event Dunia: ${newEvent.name}`,
       `${newEvent.desc} Berlaku sampai hari ${worldEventEndsDay(after.day)}.`);
   }
+
   return { ticked: true, day: after.day };
 }
 
@@ -597,6 +599,17 @@ let ticking = false;
 export async function maybeTick() {
   if (ticking) return;
   ticking = true;
-  try { await runDailyTick(); await activateDeclaredWars(); } catch (e) { console.error('[tick] gagal:', e.message); }
+  try {
+    await runDailyTick();
+    await activateDeclaredWars();
+    // Hadiah Leaderboard Chat harian (v6.0.36): juara 1/2/3 hari kemarin
+    // (≥10 pesan terhitung) dapat 300/200/100 emas + notifikasi HADIAH.
+    // SENGAJA di sini, bukan di runDailyTick: tick harian hanya jalan
+    // 1×/hari-game — bila sudah jalan hari ini, hadiah kemarin tidak akan
+    // pernah diberikan sampai rollover berikutnya. Grant ini ringan +
+    // idempotent lewat chat_day_rewards (aman dipanggil tiap request),
+    // jadi pemenang kemarin diganjar sedekat mungkin dengan 00:00 WIB.
+    await grantChatDayRewards();
+  } catch (e) { console.error('[tick] gagal:', e.message); }
   finally { ticking = false; }
 }

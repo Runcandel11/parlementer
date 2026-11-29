@@ -1037,6 +1037,34 @@ CREATE TABLE IF NOT EXISTS chat_read (
   last_read_at BIGINT NOT NULL DEFAULT 0,
   PRIMARY KEY (citizen_id, room)
 );
+-- Leaderboard Chat harian (v6.0.36): hitungan pesan terhitung per pemain
+-- per hari (WIB). day_start = tanggal WIB (YYYY-MM-DD) hari itu.
+-- first_counted_at = waktu pesan terhitung PERTAMA hari itu (tie-break:
+-- jumlah sama → yang lebih dulu mencapai jumlah itu menang).
+-- last_counted_at = waktu pesan terhitung terakhir (cooldown 30 detik).
+-- TIDAK ADA cap harian (koreksi pemilik 14:39 WIB).
+CREATE TABLE IF NOT EXISTS chat_day_counts (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  day_start TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  first_counted_at BIGINT NOT NULL DEFAULT 0,
+  last_counted_at BIGINT NOT NULL DEFAULT 0,
+  UNIQUE(user_id, day_start)
+);
+CREATE INDEX IF NOT EXISTS idx_chat_day_counts_day ON chat_day_counts(day_start, count DESC, first_counted_at ASC);
+-- Hadiah leaderboard chat harian (v6.0.36): satu baris per peringkat yang
+-- diberikan — penanda idempotensi pemberian hadiah (tick boleh jalan dua
+-- kali, grant tidak boleh dobel). UNIQUE ganda: satu peringkat hanya untuk
+-- satu pemain per hari, satu pemain hanya satu peringkat per hari.
+CREATE TABLE IF NOT EXISTS chat_day_rewards (
+  day_start TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  rank INTEGER NOT NULL,
+  gold INTEGER NOT NULL,
+  granted_at BIGINT NOT NULL,
+  UNIQUE(day_start, rank),
+  UNIQUE(day_start, user_id)
+);
 -- Riwayat perubahan skor kredit (v3.0.0): siapa, berapa, kenapa, kapan --
 -- dibaca admin lewat GET /api/admin/credit-history/:userId.
 CREATE TABLE IF NOT EXISTS credit_history (
@@ -1496,6 +1524,7 @@ export async function initDb() {
     await migrateMaterialTiers(t);
     await migratePlayerTitles(t);
     await migrateModeratorAmbassador(t);
+    await migrateChatLeaderboard(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1575,7 +1604,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -1592,7 +1621,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 46;
+const SCHEMA_VERSION = 47;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2734,6 +2763,32 @@ export async function migrateModeratorAmbassador(t) {
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'rejected')),
   created_at BIGINT NOT NULL,
   decided_by INTEGER REFERENCES users(id)
+)`);
+  return { ok: true };
+}
+
+// Leaderboard Chat harian (v6.0.36, skema 46 → 47): hitungan pesan
+// terhitung per pemain per hari (WIB) + jejak hadiah harian (idempotensi).
+// Tabel juga dibuat di schema() — fungsi ini memastikan DB lama yang naik
+// versi mendapatkannya (idempotent, CREATE TABLE IF NOT EXISTS).
+export async function migrateChatLeaderboard(t) {
+  await t.exec(`CREATE TABLE IF NOT EXISTS chat_day_counts (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  day_start TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  first_counted_at BIGINT NOT NULL DEFAULT 0,
+  last_counted_at BIGINT NOT NULL DEFAULT 0,
+  UNIQUE(user_id, day_start)
+)`);
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_chat_day_counts_day ON chat_day_counts(day_start, count DESC, first_counted_at ASC)');
+  await t.exec(`CREATE TABLE IF NOT EXISTS chat_day_rewards (
+  day_start TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  rank INTEGER NOT NULL,
+  gold INTEGER NOT NULL,
+  granted_at BIGINT NOT NULL,
+  UNIQUE(day_start, rank),
+  UNIQUE(day_start, user_id)
 )`);
   return { ok: true };
 }
