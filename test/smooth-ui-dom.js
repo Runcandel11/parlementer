@@ -126,7 +126,13 @@ async function main() {
       css.includes('#page { transition: none; }'));
     check('reduced-motion: .page-enter netral (opacity 1, tanpa geser)',
       css.includes('#page.page-enter { opacity: 1; transform: none; }'));
-    const smoothSection = css.slice(css.indexOf('v7.0.1 — SMOOTH TRANSISI'));
+    // Seksi smooth berakhir di penanda seksi berikutnya (/* --- ...): setelah
+    // merge v7.0.3, blok lag-kompresi mengikuti seksi smooth di akhir file dan
+    // mengandung 'blur(10px)' — slice sampai akhir file akan salah menuduh
+    // seksi smooth memakai blur.
+    const smoothStart = css.indexOf('v7.0.1 — SMOOTH TRANSISI');
+    const smoothEnd = css.indexOf('\n/* ---', smoothStart);
+    const smoothSection = smoothEnd === -1 ? css.slice(smoothStart) : css.slice(smoothStart, smoothEnd);
     check('seksi baru tanpa blur/filter (tidak memperparah lag scroll)',
       !smoothSection.includes('backdrop-filter') && !smoothSection.includes('filter:') && !smoothSection.includes('blur('));
     check('.chat-list SENGAJA tanpa scroll-behavior (auto-scroll instan)',
