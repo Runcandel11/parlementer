@@ -1479,6 +1479,9 @@ body {
 .cs-msg-agent, .cs-msg-admin { align-self: flex-start; background: #131c2e; border: 1px solid var(--line); }
 .cs-msg-agent b, .cs-msg-admin b { color: var(--gold-bright); }
 .cs-panel .chat-input { padding: 10px 12px; }
+.cs-panel-foot { padding: 8px 12px 10px; border-top: 1px solid var(--line); text-align: center; font-size: 13px; }
+.cs-panel-foot a { color: var(--gold-bright); text-decoration: none; }
+.cs-panel-foot a:hover { text-decoration: underline; }
 @media (max-width: 480px) {
   .cs-panel { right: 46px; width: calc(100vw - 58px); }
 }

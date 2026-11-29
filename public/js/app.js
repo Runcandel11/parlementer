@@ -1563,7 +1563,8 @@ const NAV = [
   ]},
   { group: 'BANTUAN', items: [
     ['help', 'Meja Bantuan', '🎧'], ['contact', 'Kontak', '📞'],
-    ['book', 'Buku', '📖'], ['shop', 'Toko', '💎'],
+    ['book', 'Buku', '📖'], ['perbaikan', 'Yang Dibenarkan', '🔧'],
+    ['shop', 'Toko', '💎'],
   ]},
 ];
 
@@ -2009,7 +2010,7 @@ const PAGE_BG = {
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
   shop: 'shop', ads: 'shop', share: 'city', help: 'book', contact: 'book',
-  book: 'book', 'reset-password': 'city',
+  book: 'book', perbaikan: 'book', 'reset-password': 'city',
   // v6.0.8 (Squad F): halaman 404 + alias '#/dash' (dashboard) dan
   // '#/region/' (detail wilayah) — latar mengikuti halaman aslinya.
   notfound: 'city', dash: 'city', region: 'map',
@@ -3236,6 +3237,7 @@ ROUTES.admin = async (q) => {
   if (q && q.startsWith('appeal-')) return renderAdminAppealDetail(Number(q.slice(7)));
   if (q === 'gift-all') return renderAdminGiftAll();
   if (q === 'announcements') return renderAdminAnnouncements();
+  if (q === 'fix-queue') return renderAdminFixQueue();
   if (q === 'flags') return renderAdminFlags();
   if (q === 'vote-warnings') return renderAdminVoteWarnings();
   if (q === 'share') return renderAdminShare();
@@ -3291,6 +3293,7 @@ ROUTES.admin = async (q) => {
     <button class="tab" data-goto="#/admin/inbox">📥 Laporan &amp; Saran</button>
     <button class="tab" data-goto="#/admin/cs">💬 Customer Service</button>
     <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
@@ -3424,6 +3427,7 @@ async function renderAdminShare() {
     <button class="tab" data-goto="#/admin/gift-all">🎁 Hadiah Massal</button>
     <button class="tab" data-goto="#/admin/inbox">📥 Laporan &amp; Saran</button>
     <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab active">🔗 Share Link</button>
   </div>
@@ -3477,6 +3481,78 @@ async function renderAdminAnnouncements() {
   });
 }
 
+// ---------- DAFTAR YANG AKAN DIBENARKAN (v6.0.20, admin) ----------
+// Form tambah + daftar item. Nomor antrean tampil tapi TIDAK bisa diubah
+// manual (ditetapkan server saat dibuat, tidak dipakai ulang bila dihapus).
+async function renderAdminFixQueue() {
+  const data = await api('/api/admin/fix-queue');
+  const items = data.items || [];
+  $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Daftar yang akan dibenarkan — di-input admin, dilihat pemain di #/perbaikan.', `
+  <div class="tabs">
+    <button class="tab" data-goto="#/admin">👥 Pemain</button>
+    <button class="tab" data-goto="#/admin/appeals">📬 Banding</button>
+    <button class="tab" data-goto="#/admin/gift-all">🎁 Hadiah Massal</button>
+    <button class="tab" data-goto="#/admin/inbox">📥 Laporan &amp; Saran</button>
+    <button class="tab" data-goto="#/admin/cs">💬 Customer Service</button>
+    <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab active">🔧 Daftar Perbaikan</button>
+    <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
+    <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
+    <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
+  </div>
+  <div class="panel"><h3>🔧 TAMBAH ITEM PERBAIKAN</h3>
+    <p class="muted small">Nomor antrean terisi otomatis (tidak bisa diubah manual) dan tidak dipakai ulang bila item dihapus. Versi boleh kosong — tampil "menyusul" sampai dijadwalkan.</p>
+    <input type="hidden" id="fq-edit-id">
+    <label>JENIS<select id="fq-kind"><option value="bug">🐞 Bug — perbaikan bug</option><option value="fitur">✨ Penambahan — fitur baru</option></select></label>
+    <label>JUDUL<input id="fq-title" maxlength="120" placeholder="cth: Chat CS tidak bisa di-scroll"></label>
+    <label>DETAIL<textarea id="fq-detail" rows="3" maxlength="1000" placeholder="Jelaskan singkat apa yang dibenarkan..."></textarea></label>
+    <label>VERSI (opsional, pola X.Y.Z)<input id="fq-version" placeholder="cth: 6.0.21 — kosongkan bila belum dijadwalkan"></label>
+    <div class="row"><button class="btn-gold" id="btn-fq-save">TAMBAH ITEM</button>
+    <button class="btn-ghost" id="btn-fq-cancel" hidden>BATAL</button></div>
+  </div>
+  <div class="panel"><h3>📋 DAFTAR PERBAIKAN (${items.length})</h3>
+    ${items.length ? items.map((it) => `
+      <div class="kv"><span class="k"><b>#${it.queue_no} — ${esc(it.title)}</b><br><small class="muted">${it.kind === 'fitur' ? '✨ Penambahan' : '🐞 Bug'} · ${it.version ? 'v' + esc(it.version) : 'versi menyusul'} · ${fmtDate(it.created_at)}</small><br><small>${esc(it.detail || '')}</small></span>
+      <span class="v"><select data-fq-status="${it.id}" aria-label="Status item #${it.queue_no}">
+        ${['antrean', 'dikerjakan', 'selesai'].map((s) => `<option value="${s}"${it.status === s ? ' selected' : ''}>${s === 'antrean' ? '📋 Antrean' : s === 'dikerjakan' ? '🔧 Dikerjakan' : '✅ Selesai'}</option>`).join('')}
+      </select></span></div>
+      <div class="row" style="margin-bottom:10px"><button class="btn-ghost btn-sm" data-fq-edit="${it.id}">✏️ Edit</button>
+      <button class="btn-danger btn-sm" data-fq-del="${it.id}" data-fq-no="${it.queue_no}">Hapus</button></div>`).join('')
+      : '<p class="muted">Daftar masih kosong — tambah item pertama di atas.</p>'}
+  </div>`);
+  $('#btn-fq-save').onclick = async () => {
+    const editId = $('#fq-edit-id').value;
+    const body = { kind: $('#fq-kind').value, title: $('#fq-title').value.trim(), detail: $('#fq-detail').value.trim(), version: $('#fq-version').value.trim() };
+    try {
+      if (editId) { await post(`/api/admin/fix-queue/${editId}`, body); toast('Item diperbarui.'); }
+      else { const r = await post('/api/admin/fix-queue', body); toast(`Item #${r.queue_no} ditambahkan.`); }
+      route();
+    } catch (e) { toast(e.message); }
+  };
+  $('#btn-fq-cancel').onclick = () => route();
+  $$('[data-fq-status]').forEach((sel) => sel.onchange = async () => {
+    try { await post(`/api/admin/fix-queue/${sel.dataset.fqStatus}`, { status: sel.value }); toast('Status diubah.'); route(); }
+    catch (e) { toast(e.message); route(); }
+  });
+  $$('[data-fq-edit]').forEach((b) => b.onclick = () => {
+    const it = items.find((x) => String(x.id) === String(b.dataset.fqEdit));
+    if (!it) return;
+    $('#fq-edit-id').value = it.id;
+    $('#fq-kind').value = it.kind;
+    $('#fq-title').value = it.title;
+    $('#fq-detail').value = it.detail || '';
+    $('#fq-version').value = it.version || '';
+    $('#btn-fq-save').textContent = 'SIMPAN PERUBAHAN';
+    $('#btn-fq-cancel').hidden = false;
+    $('#fq-title').focus();
+  });
+  $$('[data-fq-del]').forEach((b) => b.onclick = async () => {
+    if (!confirm(`Hapus item #${b.dataset.fqNo}? Nomor antreannya tidak akan dipakai ulang.`)) return;
+    try { await post(`/api/admin/fix-queue/${b.dataset.fqDel}/delete`); toast('Item dihapus.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+}
+
 // Deteksi IP voting (v5.7.8): daftar peringatan + ban otomatis dari
 // sistem deteksi voting ganda. Admin meninjau di sini sebelum ban manual.
 async function renderAdminVoteWarnings() {
@@ -3485,6 +3561,7 @@ async function renderAdminVoteWarnings() {
   <div class="tabs">
     <button class="tab" data-goto="#/admin">👥 Pemain</button>
     <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab active">🕵️ Deteksi IP</button>
   </div>
@@ -3500,6 +3577,7 @@ async function renderAdminFlags() {
   <div class="tabs">
     <button class="tab" data-goto="#/admin">👥 Pemain</button>
     <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
     <button class="tab active">🚩 Tanda Pasar</button>
   </div>
   <div class="panel"><h3>🚩 TANDA PASAR</h3>
@@ -3853,6 +3931,8 @@ function wireCsPanel() {
   if (send) send.onclick = sendCsMessage;
   const input = $('#cs-text');
   if (input) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendCsMessage(); });
+  const fql = $('#cs-fix-queue-link');
+  if (fql) fql.onclick = (e) => { e.preventDefault(); closeCsPanel(); location.hash = '#/perbaikan'; };
 }
 
 // ---------- PANEL ADMIN: CUSTOMER SERVICE (v6.0.19) ----------
@@ -3866,6 +3946,7 @@ async function renderAdminCs(statusFilter) {
     <button class="tab" data-goto="#/admin/inbox">📥 Laporan &amp; Saran</button>
     <button class="tab active">💬 Customer Service</button>
     <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>` : `
     <button class="tab active">💬 Customer Service</button>`;
@@ -3897,6 +3978,7 @@ async function renderAdminCsDetail(id) {
     <button class="tab" data-goto="#/admin/inbox">📥 Laporan &amp; Saran</button>
     <button class="tab" data-goto="#/admin/cs">💬 Customer Service</button>
     <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>
+    <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>` : `
     <button class="tab" data-goto="#/admin/cs">💬 Customer Service</button>`;
@@ -7419,6 +7501,10 @@ ROUTES.help = async () => {
     <label>TOPIK<select id="h-topic"><option>Ekonomi &amp; Pasar</option><option>Perang &amp; Militer</option><option>Politik &amp; Undang-undang</option><option>Peta &amp; Perjalanan</option><option>Akun &amp; Profil</option><option>Banding hukuman</option><option>Antarmuka &amp; Desain</option><option>Hal lain</option></select></label>
     <label>JELASKAN<textarea id="h-details" rows="5" placeholder="Jelaskan bug atau idemu sedetail mungkin..."></textarea></label>
     <button class="btn-gold" id="btn-help">KIRIM</button>
+  </div>
+  <div class="panel"><h3>🔧 YANG SEDANG DIBENARKAN</h3>
+    <p class="muted small">Lihat daftar bug yang sedang dibenarkan dan fitur baru yang akan datang, lengkap dengan nomor antrean dan versinya.</p>
+    <button class="btn-ghost" type="button" data-goto="#/perbaikan">🔧 LIHAT DAFTAR PERBAIKAN</button>
   </div>`);
   $('#btn-help').onclick = async () => {
     try { await post('/api/support', { type: $('#h-type').value, topic: $('#h-topic').value, details: $('#h-details').value.trim() }); toast('Terima kasih! Laporanmu sudah terkirim.'); route(); }
@@ -7472,6 +7558,35 @@ ROUTES.book = async () => {
       : '<p class="muted">Belum ada pengumuman.</p>'}
   </div>`);
   $$('[data-replay-tutorial]').forEach((b) => { b.onclick = () => showTutorial(); });
+};
+
+// ---------- DAFTAR YANG AKAN DIBENARKAN (v6.0.20) ----------
+// Halaman publik: pemain hanya MELIHAT — bug yang sedang dibenarkan dan
+// fitur baru yang akan datang, beserta nomor antrean (#N, unik naik terus,
+// ditetapkan server) dan versi (X.Y.Z; kosong = "menyusul"). Daftar mulai
+// kosong; item di-input admin lewat Panel Admin (#/admin/fix-queue).
+ROUTES.perbaikan = async () => {
+  let items = [];
+  try { const d = await api('/api/fix-queue'); items = d.items || []; } catch { /* daftar tetap tampil kosong bila API gagal */ }
+  const kindLabel = (k) => (k === 'fitur' ? '✨ Penambahan' : '🐞 Bug');
+  const badge = (s) => (s === 'dikerjakan' ? '🔧 DIKERJAKAN' : s === 'selesai' ? '✅ SELESAI' : '📋 ANTREAN');
+  const group = (status, title, emptyText) => {
+    const list = items.filter((i) => i.status === status);
+    return `<div class="panel"><h3>${title}</h3>
+    ${list.length ? list.map((i) => `
+      <div class="kv"><span class="k"><b>#${i.queue_no} — ${esc(i.title)}</b><br><small class="muted">${kindLabel(i.kind)} · ${i.version ? 'v' + esc(i.version) : 'versi menyusul'} · ${fmtDate(i.created_at)}</small><br><small>${esc(i.detail || '')}</small></span>
+      <span class="v"><span class="chip">${badge(i.status)}</span></span></div>`).join('')
+      : `<p class="muted">${emptyText}</p>`}
+  </div>`;
+  };
+  $('#page').innerHTML = page('DAFTAR YANG AKAN DIBENARKAN', 'Bug yang sedang dibenarkan dan fitur baru yang akan datang — beserta nomor antrean dan versinya.', `
+  ${group('dikerjakan', '🔧 SEDANG DIKERJAKAN', 'Tidak ada yang sedang dikerjakan saat ini.')}
+  ${group('antrean', '📋 ANTREAN', 'Antrean kosong — belum ada laporan atau rencana baru yang masuk daftar.')}
+  ${group('selesai', '✅ SUDAH DIBENARKAN', 'Belum ada yang selesai dibenarkan.')}
+  <div class="panel"><h3>❓ PUNYA LAPORAN?</h3>
+    <p class="muted small">Menemukan bug atau punya ide fitur? Laporkan lewat Meja Bantuan — laporan yang diterima masuk ke daftar ini.</p>
+    <button class="btn-ghost" type="button" data-goto="#/help">🎧 LAPORKAN BUG / SARAN</button>
+  </div>`);
 };
 
 // ---------- MUSIK (v5.7.5) ----------

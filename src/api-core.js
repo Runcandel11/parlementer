@@ -1347,6 +1347,13 @@ export function registerCore(app) {
     const list = numberAnnouncements(rows).map((a) => ({ ...a, read: readSet.has(a.id) }));
     res.json({ announcements: list, unreadCount: list.filter((a) => !a.read).length });
   }));
+  // Daftar yang Akan Dibenarkan (v6.0.20): item yang akan ditambahkan /
+  // sedang dibenarkan — hanya baca, tanpa data pemain lain. Urut: status
+  // (dikerjakan dulu, antrean, selesai), lalu nomor antrean menaik.
+  app.get('/api/fix-queue', authRequired, citizenRequired, r(async (req, res) => {
+    const rows = await sql(`SELECT id, queue_no, kind, title, detail, status, version, created_at, updated_at FROM fix_queue ORDER BY CASE status WHEN 'dikerjakan' THEN 0 WHEN 'antrean' THEN 1 ELSE 2 END, queue_no ASC, id ASC`);
+    res.json({ items: rows });
+  }));
   app.post('/api/announcements/read', authRequired, citizenRequired, r(async (req, res) => {
     const { id, all } = req.body || {};
     const now = Date.now();

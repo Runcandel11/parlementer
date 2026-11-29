@@ -5049,7 +5049,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.22', r.data.version === '6.0.22', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.23', r.data.version === '6.0.23', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5529,7 +5529,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.22', r.version === '6.0.22', `version=${r.version}`);
+  check('Versi dunia 6.0.23', r.version === '6.0.23', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -5941,6 +5941,54 @@ async function main() {
     dbP.close();
     check('Audit ad_rewards PC1: 5× premium-video + 3× premium-banner', nV === 5 && nB === 3, `video=${nV} banner=${nB}`);
   }
+
+  // [58] Daftar yang Akan Dibenarkan (v6.0.23): nomor antrean + versi + jenis.
+  console.log('\n[58] Daftar yang Akan Dibenarkan');
+  r = await NOADM.get('/api/fix-queue');
+  check('Pemain: daftar perbaikan awal kosong', r.status === 200 && Array.isArray(r.data.items) && r.data.items.length === 0, `n=${r.data.items?.length}`);
+  r = await B.post('/api/admin/fix-queue', { kind: 'bug', title: 'X' });
+  check('Non-admin buat item perbaikan → 403', r.status === 403, `status=${r.status}`);
+  r = await B.get('/api/admin/fix-queue');
+  check('Non-admin baca daftar admin → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.post('/api/admin/fix-queue', { kind: 'ngaco', title: 'X' });
+  check('Validasi: kind di luar bug/fitur → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/fix-queue', { kind: 'bug', title: '' });
+  check('Validasi: title kosong → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/fix-queue', { kind: 'bug', title: 'x'.repeat(121) });
+  check('Validasi: title 121 karakter → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/fix-queue', { kind: 'bug', title: 'X', version: '6.0' });
+  check('Validasi: versi "6.0" bukan X.Y.Z → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post('/api/admin/fix-queue', { kind: 'bug', title: 'Chat CS macet', detail: 'Daftar chat tidak bisa di-scroll.' });
+  check('Admin buat item bug tanpa versi → queue_no 1', r.status === 200 && r.data.queue_no === 1, `status=${r.status} queue_no=${r.data.queue_no}`);
+  const fqBugId = r.data.id;
+  r = await ADM.post('/api/admin/fix-queue', { kind: 'fitur', title: 'Peta pulau baru', detail: 'Pulau baru di timur.', version: '6.0.21' });
+  check('Admin buat item fitur versi 6.0.21 → queue_no 2', r.status === 200 && r.data.queue_no === 2, `status=${r.status} queue_no=${r.data.queue_no}`);
+  const fqFiturId = r.data.id;
+  r = await NOADM.get('/api/fix-queue');
+  check('Pemain melihat 2 item, urut nomor antrean menaik',
+    r.status === 200 && r.data.items?.length === 2 && r.data.items[0].queue_no === 1 && r.data.items[1].queue_no === 2,
+    `n=${r.data.items?.length}`);
+  check('Item #1: kind bug, versi null, status antrean',
+    r.data.items[0].kind === 'bug' && r.data.items[0].version === null && r.data.items[0].status === 'antrean');
+  check('Item #2: kind fitur, versi 6.0.21', r.data.items[1].kind === 'fitur' && r.data.items[1].version === '6.0.21');
+  r = await ADM.post('/api/admin/fix-queue/' + fqBugId, { status: 'dikerjakan', version: '6.0.22' });
+  check('Admin ubah #1: status dikerjakan + versi 6.0.22', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await ADM.post('/api/admin/fix-queue/' + fqFiturId, { status: 'ngaco' });
+  check('Validasi ubah: status di luar daftar → 400', r.status === 400, `status=${r.status}`);
+  r = await NOADM.get('/api/fix-queue');
+  check('Setelah ubah: #1 (dikerjakan) tampil pertama, versi 6.0.22',
+    r.data.items[0].queue_no === 1 && r.data.items[0].status === 'dikerjakan' && r.data.items[0].version === '6.0.22',
+    `first=${r.data.items[0]?.queue_no}/${r.data.items[0]?.status}`);
+  r = await ADM.post('/api/admin/fix-queue/' + fqBugId + '/delete', {});
+  check('Admin hapus #1 → 200', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await NOADM.get('/api/fix-queue');
+  check('Setelah hapus: hanya #2 tersisa', r.data.items?.length === 1 && r.data.items[0].queue_no === 2, `n=${r.data.items?.length}`);
+  r = await ADM.post('/api/admin/fix-queue', { kind: 'bug', title: 'Setelah hapus' });
+  check('Hapus tidak memakai ulang nomor: item baru = #3', r.status === 200 && r.data.queue_no === 3, `queue_no=${r.data.queue_no}`);
+  r = await ADM.post('/api/admin/fix-queue/999999', { status: 'selesai' });
+  check('Ubah item tak dikenal → 404', r.status === 404, `status=${r.status}`);
+  r = await ADM.post('/api/admin/fix-queue/999999/delete', {});
+  check('Hapus item tak dikenal → 404', r.status === 404, `status=${r.status}`);
 
   dbS6.close();
 

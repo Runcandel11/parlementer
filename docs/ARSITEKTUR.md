@@ -1461,7 +1461,8 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   parlemen belum penuh 15/45 + chip Kosong; fungsi murni: kosong semua
   + 31/29 + baris 8+13+17+22) + cek baru e2e [28c] (`partySeats`
   NUSA 40 + MUDA 20 = 60 terisi; merge ke master 28 Nov 2026
-  sebagai v5.7.11).- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
+  sebagai v5.7.11).
+- **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
 
 - **Hak pilih Level 1 + deteksi IP voting (v5.7.20, perintah pemilik 28 Nov
   2026 21:36 WIB):** (1) Gerbang voting DIHAPUS — `canVote = true` untuk
@@ -1586,6 +1587,39 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   Perintah "panel bisa di-drag" sebelumnya DIBATALKAN pemilik —
   tidak ada kode drag di branch ini. Tanpa migrasi skema (tetap 42).
   Dicek cs-panel-scroll-dom 30/30 (baru) + cs-dom 38/38.
+- **Daftar yang Akan Dibenarkan v6.0.23 (29 Nov 2026, perintah pemilik
+  08:47 WIB — "tambahkan menu daftar yang akan dibenarkan ... jadi
+  pemain bisa liat apa saja yang lagi dibenarkan"):** halaman publik
+  `#/perbaikan` (MENU grup BANTUAN + tautan dari panel CS + dari
+  `#/help`) — pemain hanya MELIHAT: bug yang sedang dibenarkan dan
+  fitur baru yang akan datang, dikelompokkan per status (Dikerjakan
+  dulu, lalu Antrean, lalu Selesai). Tiap item menampilkan **nomor
+  antrean (#N)**, **versi (vX.Y.Z; kosong = "versi menyusul")**,
+  **jenis (🐞 Bug / ✨ Penambahan)**, judul, detail, lencana status,
+  tanggal masuk daftar. Daftar mulai KOSONG — hanya laporan pemain
+  asli dan rencana nyata yang masuk, lewat panel admin.
+  **Data:** tabel `fix_queue` (id, queue_no INTEGER UNIQUE, kind CHECK
+  bug/fitur, title 1–120, detail ≤1000, status CHECK
+  antrean/dikerjakan/selesai, version TEXT NULL, source_thread_id NULL,
+  created_at, updated_at; index (status, queue_no)); skema 42→43,
+  migrasi `migrateFixQueue` (pola migratePremiumSales). **Nomor antrean:**
+  ditetapkan server saat dibuat (`MAX(queue_no)+1` dalam transaksi) —
+  menghapus item NON-tertinggi tidak pernah memakai ulang nomornya;
+  bila yang dihapus adalah nomor tertinggi saat itu, nomor itu dipakai
+  lagi oleh item berikutnya (keterbatasan rumus MAX+1 yang diresepkan
+  brief; penomoran pengumuman sendiri bergeser saat dihapus). **Server:**
+  `GET /api/fix-queue` (auth + citizen, urut status lalu queue_no);
+  admin `GET/POST /api/admin/fix-queue`, `POST /api/admin/fix-queue/:id`
+  (ubah kind/title/detail/status/version; queue_no TIDAK bisa diubah
+  manual), `POST .../:id/delete` — semua via middleware `admin` +
+  `logAction` (fix_queue_create/update/delete); validasi kind, title,
+  detail, status, version pola `X.Y.Z` (400 bila salah), non-admin 403,
+  tak dikenal 404. **Panel admin:** tab "🔧 Daftar Perbaikan" di semua
+  bar tab admin + halaman `#/admin/fix-queue` (form tambah + dropdown
+  status per item + edit + hapus dengan confirm). Dicek e2e [58] +
+  pg-verify [43] (migrasi 42→43, UNIQUE queue_no, CHECK kind/status,
+  idempotensi) + fix-queue-dom (halaman publik + tautan + form admin +
+  status/edit/hapus + 403 + validasi).
 - **Stok perusahaan + share link (v4.6.0):** `company_stock` (satu baris
   per perusahaan+komoditas, UNIQUE) — produksi harian (tick) + bonus shift
   sebagai v5.7.11).
