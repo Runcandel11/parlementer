@@ -2078,9 +2078,23 @@ async function main() {
   r = await D.post(`/api/orgs/pacts/${pactTrade}/accept`, {});
   check('D (ketua Org Bela Tes) menyetujui pakta dagang', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await E.post(`/api/orgs/${org1}/join`, {});
-  check('E bergabung Org Dagang Tes', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  check('E mengajukan gabung Org Dagang Tes (pengajuan, bukan langsung anggota)', r.status === 200 && r.data.status === 'pending' && !!r.data.requestId, `status=${r.status} ${r.data.error || ''}`);
+  const reqE = r.data.requestId;
+  r = await E.post(`/api/orgs/${org1}/join`, {});
+  check('E mengajukan ulang saat pending ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await E.post(`/api/orgs/requests/${reqE}/accept`, {});
+  check('E (bukan ketua) tidak bisa menerima pengajuannya sendiri (403)', r.status === 403, `status=${r.status}`);
+  r = await C.post(`/api/orgs/requests/${reqE}/accept`, {});
+  check('C (ketua) menerima E — Terima Anggota', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await F.post(`/api/orgs/${org2}/join`, {});
-  check('F bergabung Org Bela Tes', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  check('F mengajukan gabung Org Bela Tes', r.status === 200 && !!r.data.requestId, `status=${r.status} ${r.data.error || ''}`);
+  const reqF = r.data.requestId;
+  r = await D.post(`/api/orgs/requests/${reqF}/accept`, {});
+  check('D (ketua) menerima F', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await E.get(`/api/orgs/${org1}/members`);
+  check('Daftar anggota Org Dagang Tes: C (Ketua) + E (Anggota), tanpa email', r.status === 200 && (r.data.members || []).length === 2 && r.data.members[0].role === 'Ketua' && r.data.members[1].role === 'Anggota' && !('email' in (r.data.members[0] || {})), JSON.stringify(r.data));
+  r = await E.post(`/api/orgs/${org1}/join`, {});
+  check('E yang sudah anggota tidak bisa mengajukan lagi (400)', r.status === 400, `status=${r.status}`);
   const usdF5 = (await F.get('/api/me')).data.citizen.usd;
   setInv5(eId, makananId, 10);
   r = await E.post('/api/market/sell', { scope: 'local', commodity_id: makananId, tier: 1, qty: 10, price: 9 });
@@ -5068,7 +5082,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.37', r.data.version === '6.0.37', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.38', r.data.version === '6.0.38', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5548,7 +5562,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.37', r.version === '6.0.37', `version=${r.version}`);
+  check('Versi dunia 6.0.38', r.version === '6.0.38', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6544,11 +6558,11 @@ async function main() {
     check(`${name64}: regen tetap 2,0 (50 + 10 mnt = 70)`, c64.energy === 70 && c64.regenPerMin === 2, `energi=${c64.energy} regenPerMin=${c64.regenPerMin}`);
     delConvoy64(b64);
   }
-  // Migrasi: kolom energy_frac_milli ada + skema 48.
+  // Migrasi: kolom energy_frac_milli ada + skema 50.
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 49 setelah migrasi', Number(ver64?.value) === 49, `schema=${ver64?.value}`);
+  check('Skema 50 setelah migrasi', Number(ver64?.value) === 50, `schema=${ver64?.value}`);
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
   // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
@@ -6782,7 +6796,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.37', w64.version === '6.0.37', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 6.0.38', w64.version === '6.0.38', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6791,6 +6805,60 @@ async function main() {
   check('[69] landing memuat seksi KEADAAN DUNIA + cap "Memuat data dunia…"', idx64.includes('KEADAAN DUNIA') && idx64.includes('id="lw-day"') && idx64.includes('id="lw-event"') && idx64.includes('Memuat data dunia…'));
   const app64 = await fetch(BASE + '/js/app.js').then((x) => x.text());
   check('[69] app.js: refresh dunia tiap 60 detik + visibilitychange', app64.includes('LANDING_WORLD_INTERVAL_MS = 60 * 1000') && app64.includes("visibilitychange") && app64.includes('refreshLandingWorld'));
+
+  // [70] Fitur organisasi v6.0.38: daftar anggota + pengajuan gabung
+  // ("Terima Anggota"). Gabung kini lewat pengajuan; ketua menerima/menolak
+  // — bukan langsung jadi anggota seperti sebelum v6.0.38.
+  console.log('\n[70] Organisasi — daftar anggota + pengajuan gabung (Terima Anggota)');
+  const db70 = new DatabaseSync(DB_PATH);
+  const OR70 = new Client(); OR70.extraHeaders = { 'X-Forwarded-For': '127.0.0.29' };
+  const AN70 = new Client(); AN70.extraHeaders = { 'X-Forwarded-For': '127.0.0.30' };
+  const OB70 = new Client(); OB70.extraHeaders = { 'X-Forwarded-For': '127.0.0.31' };
+  r = await OR70.post('/api/auth/register', { email: 'org70@test.local', password: 'rahasia123', username: 'ketua_org70' });
+  check('[70] Daftar ketua org berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await AN70.post('/api/auth/register', { email: 'org70a@test.local', password: 'rahasia123', username: 'pemohon_org70' });
+  check('[70] Daftar pemohon org berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await OB70.post('/api/auth/register', { email: 'org70b@test.local', password: 'rahasia123', username: 'pengamat_org70' });
+  check('[70] Daftar pengamat org berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const or70Id = (await OR70.get('/api/me')).data.citizen.id;
+  db70.prepare('UPDATE citizens SET gold = 1000 WHERE id = ?').run(or70Id);
+  r = await OR70.post('/api/orgs', { name: 'Org Anggota Tes', tag: 'OAT', type: 'Kerja Sama' });
+  check('[70] Ketua mendirikan Org Anggota Tes', r.status === 200 && !!r.data.orgId, `status=${r.status} ${r.data.error || ''}`);
+  const org70 = r.data.orgId;
+  r = await AN70.post(`/api/orgs/${org70}/join`, {});
+  check('[70] Pemohon mengajukan gabung (pending, bukan langsung anggota)', r.status === 200 && r.data.status === 'pending' && !!r.data.requestId, `status=${r.status} ${r.data.error || ''}`);
+  const req70 = r.data.requestId;
+  r = await AN70.get('/api/orgs');
+  check('[70] Pemohon melihat pengajuannya sendiri (myPendingRequest)', r.data.myPendingRequest?.org_id === org70, JSON.stringify(r.data.myPendingRequest));
+  r = await OR70.get('/api/orgs');
+  check('[70] Ketua melihat pengajuan gabung di GET /api/orgs', (r.data.joinRequests || []).some((x) => x.id === req70 && x.citizen_name === 'pemohon_org70'), JSON.stringify(r.data.joinRequests));
+  r = await OB70.post(`/api/orgs/requests/${req70}/accept`, {});
+  check('[70] Bukan ketua tidak bisa menerima pengajuan (403)', r.status === 403, `status=${r.status}`);
+  r = await OR70.post(`/api/orgs/requests/${req70}/reject`, {});
+  check('[70] Ketua menolak pengajuan', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await AN70.get('/api/orgs');
+  check('[70] Setelah ditolak, pengajuan tidak lagi pending', r.data.myPendingRequest === null, JSON.stringify(r.data.myPendingRequest));
+  r = await AN70.post(`/api/orgs/${org70}/join`, {});
+  check('[70] Pemohon bisa mengajukan lagi setelah ditolak', r.status === 200 && r.data.status === 'pending', `status=${r.status} ${r.data.error || ''}`);
+  const req70b = r.data.requestId;
+  r = await OR70.post(`/api/orgs/requests/${req70b}/accept`, {});
+  check('[70] Ketua menerima pengajuan — Terima Anggota', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await OR70.get(`/api/orgs/${org70}/members`);
+  check('[70] Daftar anggota: ketua pertama (Ketua) + pemohon (Anggota), tanpa email', r.status === 200 && (r.data.members || []).length === 2 && r.data.members[0].role === 'Ketua' && r.data.members[0].username === 'ketua_org70' && r.data.members[1].role === 'Anggota' && r.data.members[1].username === 'pemohon_org70' && !('email' in r.data.members[0]) && !('email' in r.data.members[1]), JSON.stringify(r.data));
+  r = await AN70.post(`/api/orgs/${org70}/join`, {});
+  check('[70] Anggota tidak bisa mengajukan lagi (400)', r.status === 400, `status=${r.status}`);
+  r = await AN70.post(`/api/orgs/requests/${req70b}/cancel`, {});
+  check('[70] Pengajuan yang sudah diterima tidak bisa dibatalkan (404)', r.status === 404, `status=${r.status}`);
+  r = await OB70.post(`/api/orgs/${org70}/join`, {});
+  check('[70] Pengamat mengajukan gabung', r.status === 200 && !!r.data.requestId, `status=${r.status} ${r.data.error || ''}`);
+  const req70c = r.data.requestId;
+  r = await OB70.post(`/api/orgs/requests/${req70c}/cancel`, {});
+  check('[70] Pengamat membatalkan pengajuannya sendiri', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await OR70.get('/api/orgs');
+  check('[70] Setelah dibatalkan, tidak ada lagi pengajuan pending', (r.data.joinRequests || []).length === 0, JSON.stringify(r.data.joinRequests));
+  r = await OR70.get('/api/orgs/999999/members');
+  check('[70] Daftar anggota org tak dikenal (404)', r.status === 404, `status=${r.status}`);
+  db70.close();
 
   dbS6.close();
 

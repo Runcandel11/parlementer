@@ -21,7 +21,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-ui-fluid-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.37';
+const EXPECTED_VERSION = '6.0.38';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
 let failed = 0;
@@ -91,7 +91,7 @@ async function main() {
 
     // --- (1) VERSI ---
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 6.0.37', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.38', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (2) CSS POLISH (baca file, bukan computed style — jsdom tak berlayout) ---
     const css = fs.readFileSync(ROOT + 'public/css/style.css', 'utf8');
     check('CSS: @keyframes youPulse ada', css.includes('@keyframes youPulse'));

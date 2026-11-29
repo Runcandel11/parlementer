@@ -2537,7 +2537,31 @@ export function registerCivic(app) {
        WHERE p.status = 'active' OR p.org_a_id = ? OR p.org_b_id = ? ORDER BY p.created_at DESC`,
       [myOrgId, myOrgId]);
     const country = await getMyCountry({ one }, req.citizen);
-    res.json({ organizations: rows, myOrgId: mine?.org_id || null, pacts, myMinisterRole: ministerRole(country, req.citizen.id) });
+    // (v6.0.38) Pengajuan gabung yang menunggu keputusanku sebagai ketua +
+    // pengajuanku sendiri yang masih pending (untuk tombol "Menunggu").
+    const joinRequests = await sql(
+      `SELECT r.id, r.org_id, r.citizen_id, r.created_at, u.username AS citizen_name, c.level AS citizen_level
+       FROM org_join_requests r JOIN citizens c ON c.id = r.citizen_id JOIN users u ON u.id = c.user_id
+       WHERE r.status = 'pending' AND r.org_id IN (SELECT id FROM organizations WHERE leader_id = ?)
+       ORDER BY r.created_at ASC`, [req.citizen.id]);
+    const myPending = await one("SELECT id, org_id FROM org_join_requests WHERE citizen_id = ? AND status = 'pending'", [req.citizen.id]);
+    res.json({ organizations: rows, myOrgId: mine?.org_id || null, pacts, myMinisterRole: ministerRole(country, req.citizen.id), joinRequests, myPendingRequest: myPending ? { id: myPending.id, org_id: myPending.org_id } : null });
+  }));
+
+  // (v6.0.38) Daftar anggota satu organisasi — nama + level + peran saja,
+  // TANPA data privat (tanpa email). Ketua diurutkan pertama.
+  app.get('/api/orgs/:id/members', authRequired, citizenRequired, r(async (req, res) => {
+    const o = await one('SELECT * FROM organizations WHERE id = ?', [req.params.id]);
+    if (!o) return res.status(404).json({ error: 'Organisasi tidak ditemukan.' });
+    const rows = await sql(
+      `SELECT c.id AS citizen_id, u.username, c.level, m.joined_at
+       FROM org_members m JOIN citizens c ON c.id = m.citizen_id JOIN users u ON u.id = c.user_id
+       WHERE m.org_id = ? ORDER BY (c.id = ?) DESC, m.joined_at ASC`,
+      [o.id, o.leader_id]);
+    res.json({
+      orgId: o.id, leaderId: o.leader_id,
+      members: rows.map((m) => ({ citizen_id: m.citizen_id, username: m.username, level: m.level, role: m.citizen_id === o.leader_id ? 'Ketua' : 'Anggota', joined_at: m.joined_at })),
+    });
   }));
 
   app.post('/api/orgs', authRequired, citizenRequired, r(async (req, res) => {
@@ -2653,17 +2677,68 @@ export function registerCivic(app) {
     res.json({ ok: true });
   }));
 
+  // (v6.0.38) Gabung kini lewat PENGAJUAN, bukan langsung jadi anggota:
+  // pemain mengajukan → ketua menerima ("Terima Anggota") atau menolak.
+  // Satu organisasi per warga; satu pengajuan pending per org per warga
+  // (UNIQUE org_id+citizen_id). Pengajuan yang ditolak / yang pengajunya
+  // sudah keluar bisa diajukan lagi (baris lama di-reset ke pending).
   app.post('/api/orgs/:id/join', authRequired, citizenRequired, r(async (req, res) => {
-    const o = await one('SELECT id FROM organizations WHERE id = ?', [req.params.id]);
+    const o = await one('SELECT * FROM organizations WHERE id = ?', [req.params.id]);
     if (!o) return res.status(404).json({ error: 'Organisasi tidak ditemukan.' });
-    // Atomik: kunci baris warga + INSERT ... ON CONFLICT DO NOTHING.
-    await tx(async (t) => {
+    const reqRow = await tx(async (t) => {
       const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
       const mine = await t.one('SELECT org_id FROM org_members WHERE citizen_id = ?', [locked.id]);
       if (mine) throw Object.assign(new Error('Kamu sudah bergabung dengan satu organisasi.'), { status: 400 });
-      const ins = await t.run('INSERT INTO org_members (org_id, citizen_id, joined_at) VALUES (?,?,?) ON CONFLICT DO NOTHING RETURNING org_id', [o.id, locked.id, Date.now()]);
-      if (!ins.changes) throw Object.assign(new Error('Kamu sudah bergabung dengan satu organisasi.'), { status: 400 });
+      const existing = await t.one('SELECT * FROM org_join_requests WHERE org_id = ? AND citizen_id = ?', [o.id, locked.id]);
+      if (existing && existing.status === 'pending') throw Object.assign(new Error('Pengajuanmu masih menunggu keputusan ketua.'), { status: 400 });
+      if (existing) {
+        await t.run("UPDATE org_join_requests SET status = 'pending', created_at = ?, decided_at = NULL WHERE id = ?", [Date.now(), existing.id]);
+        return { id: existing.id };
+      }
+      const ins = await t.run('INSERT INTO org_join_requests (org_id, citizen_id, status, created_at) VALUES (?,?,?,?) RETURNING id', [o.id, locked.id, 'pending', Date.now()]);
+      return { id: ins.id };
     });
+    await notify(o.leader_id, 'ORGANISASI', 'Pengajuan gabung baru', `${req.citizen.username} mengajukan gabung ke ${o.name}. Terima atau tolak di halaman Organisasi.`);
+    res.json({ ok: true, requestId: reqRow.id, status: 'pending' });
+  }));
+
+  // (v6.0.38) "Terima Anggota" — keputusan ketua atas satu pengajuan gabung.
+  // Organisasi TIDAK punya voting UU ala parlemen; ini keputusan ketua
+  // (pola yang sama dengan terima/tolak pakta). Atomik: kunci baris warga +
+  // INSERT anggota + tandai pengajuan dalam satu tx.
+  app.post('/api/orgs/requests/:id/accept', authRequired, citizenRequired, r(async (req, res) => {
+    const jr = await one("SELECT * FROM org_join_requests WHERE id = ? AND status = 'pending'", [req.params.id]);
+    if (!jr) return res.status(404).json({ error: 'Pengajuan gabung tidak ditemukan.' });
+    const o = await one('SELECT * FROM organizations WHERE id = ?', [jr.org_id]);
+    if (!o || o.leader_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya ketua organisasi yang bisa menerima anggota.' });
+    await tx(async (t) => {
+      const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [jr.citizen_id]);
+      if (!locked) throw Object.assign(new Error('Pemain tidak ditemukan.'), { status: 404 });
+      const mine = await t.one('SELECT org_id FROM org_members WHERE citizen_id = ?', [locked.id]);
+      if (mine) throw Object.assign(new Error('Pemain itu sudah bergabung organisasi lain.'), { status: 400 });
+      const ins = await t.run('INSERT INTO org_members (org_id, citizen_id, joined_at) VALUES (?,?,?) ON CONFLICT DO NOTHING RETURNING org_id', [o.id, locked.id, Date.now()]);
+      if (!ins.changes) throw Object.assign(new Error('Pemain itu sudah bergabung organisasi lain.'), { status: 400 });
+      await t.run("UPDATE org_join_requests SET status = 'accepted', decided_at = ? WHERE id = ?", [Date.now(), jr.id]);
+    });
+    await notify(jr.citizen_id, 'ORGANISASI', 'Diterima di organisasi', `Ketua menerima pengajuan gabungmu ke ${o.name}. Selamat bergabung!`);
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/orgs/requests/:id/reject', authRequired, citizenRequired, r(async (req, res) => {
+    const jr = await one("SELECT * FROM org_join_requests WHERE id = ? AND status = 'pending'", [req.params.id]);
+    if (!jr) return res.status(404).json({ error: 'Pengajuan gabung tidak ditemukan.' });
+    const o = await one('SELECT * FROM organizations WHERE id = ?', [jr.org_id]);
+    if (!o || o.leader_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya ketua organisasi yang bisa menolak anggota.' });
+    await run("UPDATE org_join_requests SET status = 'rejected', decided_at = ? WHERE id = ?", [Date.now(), jr.id]);
+    await notify(jr.citizen_id, 'ORGANISASI', 'Pengajuan gabung ditolak', `Ketua menolak pengajuan gabungmu ke ${o.name}. Kamu bisa mengajukan lagi nanti.`);
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/orgs/requests/:id/cancel', authRequired, citizenRequired, r(async (req, res) => {
+    const jr = await one("SELECT * FROM org_join_requests WHERE id = ? AND status = 'pending'", [req.params.id]);
+    if (!jr) return res.status(404).json({ error: 'Pengajuan gabung tidak ditemukan.' });
+    if (jr.citizen_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya pengaju yang bisa membatalkan pengajuannya.' });
+    await run('DELETE FROM org_join_requests WHERE id = ?', [jr.id]);
     res.json({ ok: true });
   }));
 

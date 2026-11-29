@@ -7425,16 +7425,47 @@ ROUTES.orgs = async () => {
       <p class="muted small">${o.type === 'Keamanan' ? '🛡️ KEAMANAN' : '🤝 KERJA SAMA'} · Demokratis · 👥 ${o.members} anggota · 👑 ${esc(o.leader_name)}</p>
       ${data.myOrgId === o.id ? '<span class="chip teal">✓ Anggotamu</span> <button class="btn-ghost btn-sm" data-org-leave="' + o.id + '">Keluar</button>'
         : data.myOrgId ? '<span class="muted small">Kamu sudah di organisasi lain.</span>'
-        : `<button class="btn-gold btn-sm" data-org-join="${o.id}">GABUNG</button>`}
+        : data.myPendingRequest?.org_id === o.id ? `<span class="chip">⏳ Pengajuanmu menunggu ketua</span> <button class="btn-ghost btn-sm" data-req-cancel="${data.myPendingRequest.id}">Batalkan</button>`
+        : `<button class="btn-gold btn-sm" data-org-join="${o.id}">AJUKAN GABUNG</button>`}
+      <div style="margin-top:8px"><button class="btn-ghost btn-sm" data-org-members="${o.id}">👥 Anggota (${o.members})</button><div class="org-members" id="org-members-${o.id}"></div></div>
       </div>`).join('') : emptyState('🤝', 'Belum ada organisasi', 'Dunia masih baru. Dirikan organisasi pertama!')}
-  </div>`);
+  </div>
+  ${data.joinRequests?.length ? `<div class="panel"><h3>📋 PENGAJUAN GABUNG — TERIMA ANGGOTA</h3>
+    <p class="muted small">Sebagai ketua, kamu yang memutuskan siapa yang boleh bergabung. "Terima Anggota" langsung menjadikan pengaju anggota organisasimu.</p>
+    ${data.joinRequests.map((rq) => `
+      <div class="kv"><span class="k">🧑 ${esc(rq.citizen_name)} · Level ${rq.citizen_level}</span>
+      <span class="v"><button class="btn-gold btn-sm" data-req-accept="${rq.id}">TERIMA</button> <button class="btn-danger btn-sm" data-req-reject="${rq.id}">TOLAK</button></span></div>`).join('')}
+  </div>` : ''}`);
   $('#btn-org').onclick = async () => {
     try { await post('/api/orgs', { name: $('#org-name').value.trim(), tag: $('#org-tag').value.trim().toUpperCase(), type: $('#org-type').value }); toast('Organisasi didirikan!'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   };
   $$('[data-org-join]').forEach((b) => b.onclick = async () => {
-    try { await post(`/api/orgs/${b.dataset.orgJoin}/join`); toast('Kamu bergabung dengan organisasi.'); route(); }
+    try { await post(`/api/orgs/${b.dataset.orgJoin}/join`); toast('Pengajuan gabung dikirim — menunggu keputusan ketua.'); route(); }
     catch (e) { toast(e.message); }
+  });
+  $$('[data-req-cancel]').forEach((b) => b.onclick = async () => {
+    try { await post(`/api/orgs/requests/${b.dataset.reqCancel}/cancel`, {}); toast('Pengajuan gabung dibatalkan.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-req-accept]').forEach((b) => b.onclick = async () => {
+    try { await post(`/api/orgs/requests/${b.dataset.reqAccept}/accept`, {}); toast('Anggota baru diterima!'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-req-reject]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Tolak pengajuan gabung ini?')) return;
+    try { await post(`/api/orgs/requests/${b.dataset.reqReject}/reject`, {}); toast('Pengajuan gabung ditolak.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-org-members]').forEach((b) => b.onclick = async () => {
+    const box = $('#org-members-' + b.dataset.orgMembers);
+    if (!box) return;
+    if (box.dataset.loaded) { box.innerHTML = ''; delete box.dataset.loaded; return; }
+    try {
+      const d = await api(`/api/orgs/${b.dataset.orgMembers}/members`);
+      box.dataset.loaded = '1';
+      box.innerHTML = (d.members || []).map((m) => `<div class="kv"><span class="k">🧑 ${esc(m.username)}${m.role === 'Ketua' ? ' 👑' : ''}</span><span class="v">${m.role} · Level ${m.level}</span></div>`).join('') || '<p class="muted small">Belum ada anggota.</p>';
+    } catch (e) { toast(e.message); }
   });
   $$('[data-org-leave]').forEach((b) => b.onclick = async () => {
     // Tahap 3: keluar organisasi itu destruktif — minta konfirmasi dulu.
