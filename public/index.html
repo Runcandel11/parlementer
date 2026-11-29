@@ -90,12 +90,17 @@
   <img class="loading-logo" src="/logo-192.png" alt="Parlementer">
   <div class="loading-title">PARLEMENTER</div>
   <div class="loading-spinner" aria-hidden="true"></div>
-  <p class="loading-text">Memuat...</p>
-  <p class="loading-sub">100% online · Tanpa bot · Dunia diisi pemain asli</p>
+  <p class="loading-text" data-i18n="common.loading">Memuat...</p>
+  <p class="loading-sub" data-i18n="common.online">100% online · Tanpa bot · Dunia diisi pemain asli</p>
 </div>
 
 <!-- ============ HALAMAN LOGIN (tampil pertama kali) ============ -->
 <div id="auth-view" class="auth-view" hidden>
+  <div class="lang-switch" id="lang-switch" role="group" aria-label="Bahasa / Language">
+    <span class="lang-switch-label" data-i18n="auth.lang.label">Bahasa</span>
+    <button type="button" data-lang="id">🇮🇩 ID</button>
+    <button type="button" data-lang="en">🇬🇧 EN</button>
+  </div>
   <!-- LANDING PAGE (pengunjung belum login) — rombak v5.1.0 ala Parlementum:
        hero + angka dunia live + front live + siaran langsung + tiga pilar +
        penutup + footer. Semua angka/peristiwa diisi JS dari /api/world
@@ -129,21 +134,21 @@
     </div>
     <div class="landing-content">
       <img class="landing-logo" src="/logo-512.png" alt="Logo Parlementer">
-      <p class="landing-badge">◆ OPEN BETA · 100% PEMAIN ASLI · GRATIS</p>
-      <p class="landing-kicker">MMO Simulasi Negara · Di Browser · Gratis</p>
-      <h1 class="landing-title">DUNIA YANG<br>BERJALAN OLEH<br><span class="gold">PARA PEMAIN</span></h1>
-      <p class="landing-sub">Bekerja, berdagang, memilih, memerintah, hingga berperang — setiap keputusan dibuat oleh pemain seperti kamu. Pilih negaramu, klaim kewarganegaraanmu, dan ambil kursimu.</p>
+      <p class="landing-badge" data-i18n="landing.badge">◆ OPEN BETA · 100% PEMAIN ASLI · GRATIS</p>
+      <p class="landing-kicker" data-i18n="landing.kicker">MMO Simulasi Negara · Di Browser · Gratis</p>
+      <h1 class="landing-title" data-i18n-html="landing.title">DUNIA YANG<br>BERJALAN OLEH<br><span class="gold">PARA PEMAIN</span></h1>
+      <p class="landing-sub" data-i18n="landing.sub">Bekerja, berdagang, memilih, memerintah, hingga berperang — setiap keputusan dibuat oleh pemain seperti kamu. Pilih negaramu, klaim kewarganegaraanmu, dan ambil kursimu.</p>
       <div class="landing-cta">
-        <button class="btn-gold big" id="landing-register" type="button">AMBIL KEWARGANEGARAAN</button>
-        <button class="btn-ghost big" id="landing-login" type="button">MASUK</button>
+        <button class="btn-gold big" id="landing-register" type="button" data-i18n="landing.cta.register">AMBIL KEWARGANEGARAAN</button>
+        <button class="btn-ghost big" id="landing-login" type="button" data-i18n="landing.cta.login">MASUK</button>
       </div>
       <div class="landing-perks">
-        <span>🎁 GRATIS DIMAINKAN</span>
-        <span>🌐 DIMAINKAN DI BROWSER</span>
-        <span>⚖️ SEMUA BISA DIDAPAT DENGAN BERMAIN</span>
+        <span data-i18n="landing.perks.free">🎁 GRATIS DIMAINKAN</span>
+        <span data-i18n="landing.perks.browser">🌐 DIMAINKAN DI BROWSER</span>
+        <span data-i18n="landing.perks.earn">⚖️ SEMUA BISA DIDAPAT DENGAN BERMAIN</span>
       </div>
       <p class="landing-version" id="landing-version">Parlementer</p>
-      <p class="landing-version" id="landing-credits">Dibuat oleh Khalid Talal Muhammad Zain Al-Ghunaim (CEO &amp; Pengembang) &amp; Angelica (Asisten Developer)</p>
+      <p class="landing-version" id="landing-credits" data-i18n="landing.credits">Dibuat oleh Khalid Talal Muhammad Zain Al-Ghunaim (CEO &amp; Pengembang) &amp; Angelica (Asisten Developer)</p>
     </div>
   </section>
 
@@ -167,26 +172,26 @@
   <!-- Angka dunia LIVE (diisi JS dari /api/world — data nyata) -->
   <section class="landing-stats" aria-label="Angka dunia">
     <div class="landing-stats-grid">
-      <div class="landing-stat"><span class="landing-stat-num" id="ls-population">—</span><span class="landing-stat-label">WARGA</span></div>
-      <div class="landing-stat"><span class="landing-stat-num" id="ls-countries">—</span><span class="landing-stat-label">NEGARA</span></div>
-      <div class="landing-stat"><span class="landing-stat-num"><span id="ls-regions-owned">—</span><span class="landing-stat-den"> / <span id="ls-regions-total">—</span></span></span><span class="landing-stat-label">WILAYAH DIKUASAI</span></div>
-      <div class="landing-stat"><span class="landing-stat-num" id="ls-fronts">—</span><span class="landing-stat-label">FRONT AKTIF</span></div>
-      <div class="landing-stat"><span class="landing-stat-num" id="ls-tx">—</span><span class="landing-stat-label">TRANSAKSI · 24 JAM</span></div>
+      <div class="landing-stat"><span class="landing-stat-num" id="ls-population">—</span><span class="landing-stat-label" data-i18n="landing.stats.citizens">WARGA</span></div>
+      <div class="landing-stat"><span class="landing-stat-num" id="ls-countries">—</span><span class="landing-stat-label" data-i18n="landing.stats.countries">NEGARA</span></div>
+      <div class="landing-stat"><span class="landing-stat-num"><span id="ls-regions-owned">—</span><span class="landing-stat-den"> / <span id="ls-regions-total">—</span></span></span><span class="landing-stat-label" data-i18n="landing.stats.regions">WILAYAH DIKUASAI</span></div>
+      <div class="landing-stat"><span class="landing-stat-num" id="ls-fronts">—</span><span class="landing-stat-label" data-i18n="landing.stats.fronts">FRONT AKTIF</span></div>
+      <div class="landing-stat"><span class="landing-stat-num" id="ls-tx">—</span><span class="landing-stat-label" data-i18n="landing.stats.tx">TRANSAKSI · 24 JAM</span></div>
     </div>
-    <p class="landing-world-label">● DUNIA SAAT INI</p>
+    <p class="landing-world-label" data-i18n="landing.world.label">● DUNIA SAAT INI</p>
     <ul class="landing-legend">
-      <li><span class="legend-swatch owned"></span> Dikuasai sebuah negara</li>
-      <li><span class="legend-swatch free"></span> Belum Bernegara — tanah terbuka</li>
-      <li><span class="legend-swatch front"></span> Front aktif</li>
-      <li><span class="legend-swatch capital"></span> Ibu kota</li>
+      <li><span class="legend-swatch owned"></span> <span data-i18n="landing.legend.owned">Dikuasai sebuah negara</span></li>
+      <li><span class="legend-swatch free"></span> <span data-i18n="landing.legend.free">Belum Bernegara — tanah terbuka</span></li>
+      <li><span class="legend-swatch front"></span> <span data-i18n="landing.legend.front">Front aktif</span></li>
+      <li><span class="legend-swatch capital"></span> <span data-i18n="landing.legend.capital">Ibu kota</span></li>
     </ul>
-    <button class="landing-link" id="landing-world-btn" type="button">BUKA DUNIA ↗</button>
+    <button class="landing-link" id="landing-world-btn" type="button" data-i18n="landing.world.open">BUKA DUNIA ↗</button>
   </section>
 
   <!-- Front live (diisi JS dari /api/world.front; bila damai tampilkan keadaan sebenarnya) -->
   <section class="landing-front" aria-label="Garis depan">
     <div class="landing-front-card">
-      <div class="landing-front-head"><span>⚔️ BERKAS GARIS DEPAN</span><span class="landing-live">● LANGSUNG</span></div>
+      <div class="landing-front-head"><span data-i18n="landing.front.title">⚔️ BERKAS GARIS DEPAN</span><span class="landing-live" data-i18n="landing.front.live">● LANGSUNG</span></div>
       <div id="landing-front-body">
         <div class="landing-front-top">
           <p class="landing-front-type" id="lf-type">PEMBERONTAKAN</p>
@@ -194,71 +199,71 @@
         </div>
         <h2 class="landing-front-region" id="lf-region">—</h2>
         <div class="landing-front-sides">
-          <div><p class="landing-front-side-label">PENYERANG</p><p class="landing-front-side-name" id="lf-attacker">—</p><p class="landing-front-score" id="lf-score-a">—</p></div>
-          <div><p class="landing-front-side-label">BERTAHAN</p><p class="landing-front-side-name" id="lf-defender">—</p><p class="landing-front-score" id="lf-score-d">—</p></div>
+          <div><p class="landing-front-side-label" data-i18n="landing.front.attacker">PENYERANG</p><p class="landing-front-side-name" id="lf-attacker">—</p><p class="landing-front-score" id="lf-score-a">—</p></div>
+          <div><p class="landing-front-side-label" data-i18n="landing.front.defender">BERTAHAN</p><p class="landing-front-side-name" id="lf-defender">—</p><p class="landing-front-score" id="lf-score-d">—</p></div>
         </div>
         <div class="landing-front-bar"><span id="lf-bar" style="width:50%"></span></div>
         <p class="landing-front-note" id="lf-note">—</p>
       </div>
       <div id="landing-front-peace" hidden>
-        <h2 class="landing-front-region">DUNIA SEDANG DAMAI</h2>
-        <p class="landing-front-note" id="lf-peace-note">Belum ada perang yang berjalan saat ini. Pemberontakan bisa dimulai kapan saja oleh para pemain.</p>
+        <h2 class="landing-front-region" data-i18n="landing.front.peace.title">DUNIA SEDANG DAMAI</h2>
+        <p class="landing-front-note" id="lf-peace-note" data-i18n="landing.front.peace.note">Belum ada perang yang berjalan saat ini. Pemberontakan bisa dimulai kapan saja oleh para pemain.</p>
       </div>
-      <button class="landing-link" id="landing-front-all" type="button">SEMUA FRONT ↗</button>
+      <button class="landing-link" id="landing-front-all" type="button" data-i18n="landing.front.all">SEMUA FRONT ↗</button>
     </div>
   </section>
 
   <!-- Siaran langsung (diisi JS dari /api/world.feed — peristiwa nyata) -->
   <section class="landing-broadcast" aria-label="Siaran langsung">
-    <p class="landing-section-kicker">◆ SIARAN LANGSUNG</p>
-    <h2 class="landing-section-title">DUNIA, SAAT ITU JUGA</h2>
-    <p class="landing-section-text">Setiap perang, setiap pemungutan suara, setiap perjanjian dibacakan di sini saat pemain melakukannya. Tak ada yang menulis naskahnya — para warga yang menulis.</p>
+    <p class="landing-section-kicker" data-i18n="landing.broadcast.kicker">◆ SIARAN LANGSUNG</p>
+    <h2 class="landing-section-title" data-i18n="landing.broadcast.title">DUNIA, SAAT ITU JUGA</h2>
+    <p class="landing-section-text" data-i18n="landing.broadcast.text">Setiap perang, setiap pemungutan suara, setiap perjanjian dibacakan di sini saat pemain melakukannya. Tak ada yang menulis naskahnya — para warga yang menulis.</p>
     <div class="landing-feed">
-      <div class="landing-feed-head"><span>● KABAR LANGSUNG</span><span id="landing-feed-clock">— UTC</span></div>
+      <div class="landing-feed-head"><span data-i18n="landing.broadcast.news">● KABAR LANGSUNG</span><span id="landing-feed-clock">— UTC</span></div>
       <ul class="landing-feed-list" id="landing-feed-list"></ul>
-      <p class="landing-feed-empty" id="landing-feed-empty" hidden>Belum ada kabar terbaru — dunia baru saja dimulai. Jadilah bagian dari kabar pertama.</p>
+      <p class="landing-feed-empty" id="landing-feed-empty" hidden data-i18n="landing.broadcast.empty">Belum ada kabar terbaru — dunia baru saja dimulai. Jadilah bagian dari kabar pertama.</p>
     </div>
   </section>
 
   <!-- Tiga pilar -->
   <section class="landing-pillars" aria-label="Permainan macam apa">
-    <p class="landing-section-kicker center">◆ PERMAINAN MACAM APA? ◆</p>
-    <h2 class="landing-pillars-title">BUKAN<br>SIMULATOR<br>PEMERINTAHAN</h2>
+    <p class="landing-section-kicker center" data-i18n="landing.pillars.kicker">◆ PERMAINAN MACAM APA? ◆</p>
+    <h2 class="landing-pillars-title" data-i18n-html="landing.pillars.title.1">BUKAN<br>SIMULATOR<br>PEMERINTAHAN</h2>
     <div class="landing-pillars-rule"></div>
-    <h2 class="landing-pillars-title outline">MELAINKAN<br>PEMERINTAHANNYA<br>SENDIRI.</h2>
-    <p class="landing-section-text center">Tidak ada penguasa AI di Parlementer. Tiap presiden adalah pemain, tiap harga adalah hasil tawar-menawar, tiap undang-undang adalah hasil pemungutan suara. Tiga pilar menopangnya:</p>
+    <h2 class="landing-pillars-title outline" data-i18n-html="landing.pillars.title.2">MELAINKAN<br>PEMERINTAHANNYA<br>SENDIRI.</h2>
+    <p class="landing-section-text center" data-i18n="landing.pillars.text">Tidak ada penguasa AI di Parlementer. Tiap presiden adalah pemain, tiap harga adalah hasil tawar-menawar, tiap undang-undang adalah hasil pemungutan suara. Tiga pilar menopangnya:</p>
     <div class="landing-pillar">
       <span class="landing-pillar-icon" aria-hidden="true">🏛️</span>
-      <h3>NEGARA MILIK PARA PEMAIN</h3>
-      <p>Partai didirikan, pemilu digelar, parlemen mengesahkan undang-undang. Kursi kepresidenan diisi lewat suara, bukan lewat kode.</p>
-      <p class="landing-pillar-quote"><span>— PARLEMEN</span><br>“PARLEMEN PERTAMA DIBUKA 2 DESEMBER 2026.”</p>
+      <h3 data-i18n="landing.pillars.p1.title">NEGARA MILIK PARA PEMAIN</h3>
+      <p data-i18n="landing.pillars.p1.text">Partai didirikan, pemilu digelar, parlemen mengesahkan undang-undang. Kursi kepresidenan diisi lewat suara, bukan lewat kode.</p>
+      <p class="landing-pillar-quote" data-i18n-html="landing.pillars.p1.quote"><span>— PARLEMEN</span><br>“PARLEMEN PERTAMA DIBUKA 2 DESEMBER 2026.”</p>
     </div>
     <div class="landing-pillar">
       <span class="landing-pillar-icon" aria-hidden="true">📈</span>
-      <h3>EKONOMINYA ANTARPEMAIN</h3>
-      <p>Tiap potong roti berasal dari ladang seorang pemain, tiap senapan dari pabrik seorang pemain. Harga ditentukan pasar, bukan rumus.</p>
-      <p class="landing-pillar-quote"><span>— BURSA</span><br><span id="landing-trade-quote">“PASAR MULAI DARI NOL — JADILAH PENJUAL PERTAMA.”</span></p>
+      <h3 data-i18n="landing.pillars.p2.title">EKONOMINYA ANTARPEMAIN</h3>
+      <p data-i18n="landing.pillars.p2.text">Tiap potong roti berasal dari ladang seorang pemain, tiap senapan dari pabrik seorang pemain. Harga ditentukan pasar, bukan rumus.</p>
+      <p class="landing-pillar-quote"><span data-i18n="landing.pillars.p2.quote">— BURSA</span><br><span id="landing-trade-quote">“PASAR MULAI DARI NOL — JADILAH PENJUAL PERTAMA.”</span></p>
     </div>
     <div class="landing-pillar">
       <span class="landing-pillar-icon" aria-hidden="true">⚔️</span>
-      <h3>PERANGNYA ANTARPEMAIN</h3>
-      <p>Perang lahir dari pemberontakan pemain dan dimenangkan dengan senjata serta pasukan yang dibangun pemain. Setiap wilayah bisa jadi garis depan berikutnya.</p>
-      <p class="landing-pillar-quote"><span>— GARIS DEPAN</span><br><span id="landing-war-quote">“BELUM ADA PERANG YANG PERNAH TERJADI.”</span></p>
+      <h3 data-i18n="landing.pillars.p3.title">PERANGNYA ANTARPEMAIN</h3>
+      <p data-i18n="landing.pillars.p3.text">Perang lahir dari pemberontakan pemain dan dimenangkan dengan senjata serta pasukan yang dibangun pemain. Setiap wilayah bisa jadi garis depan berikutnya.</p>
+      <p class="landing-pillar-quote"><span data-i18n="landing.pillars.p3.quote">— GARIS DEPAN</span><br><span id="landing-war-quote">“BELUM ADA PERANG YANG PERNAH TERJADI.”</span></p>
     </div>
   </section>
 
   <!-- Penutup -->
   <section class="landing-closing" aria-label="Pimpin negaramu">
-    <h2 class="landing-closing-title"><span class="gold">PIMPIN</span><br>NEGARAMU<br>ATAU<br>KEHILANGAN<br>DIA</h2>
-    <p class="landing-closing-quote">“MEMIMPIN SEBUAH NEGARA BUKAN HAK — IA BEBAN YANG DIMENANGKAN DI KOTAK SUARA.”</p>
+    <h2 class="landing-closing-title" data-i18n-html="landing.closing.title"><span class="gold">PIMPIN</span><br>NEGARAMU<br>ATAU<br>KEHILANGAN<br>DIA</h2>
+    <p class="landing-closing-quote" data-i18n="landing.closing.quote">“MEMIMPIN SEBUAH NEGARA BUKAN HAK — IA BEBAN YANG DIMENANGKAN DI KOTAK SUARA.”</p>
     <div class="landing-cta">
-      <button class="btn-gold big" id="landing-closing-register" type="button">UCAPKAN SUMPAH — GRATIS</button>
-      <button class="btn-ghost big" id="landing-closing-login" type="button">MASUK</button>
+      <button class="btn-gold big" id="landing-closing-register" type="button" data-i18n="landing.closing.register">UCAPKAN SUMPAH — GRATIS</button>
+      <button class="btn-ghost big" id="landing-closing-login" type="button" data-i18n="landing.cta.login">MASUK</button>
     </div>
     <div class="landing-perks">
-      <span>🎁 GRATIS DIMAINKAN</span>
-      <span>🌐 DIMAINKAN DI BROWSER</span>
-      <span>⚖️ SEMUA BISA DIDAPAT DENGAN BERMAIN</span>
+      <span data-i18n="landing.perks.free">🎁 GRATIS DIMAINKAN</span>
+      <span data-i18n="landing.perks.browser">🌐 DIMAINKAN DI BROWSER</span>
+      <span data-i18n="landing.perks.earn">⚖️ SEMUA BISA DIDAPAT DENGAN BERMAIN</span>
     </div>
   </section>
 
@@ -266,7 +271,7 @@
   <footer class="landing-footer" aria-label="Tentang Parlementer">
     <img class="landing-footer-logo" src="/logo-192.png" alt="Logo Parlementer">
     <p class="landing-footer-name">PARLEMENTER</p>
-    <p class="landing-footer-desc">Dunia berkelanjutan berisi negara-negara nyata — dikerjakan, diperdagangkan, diperintah dan diperebutkan sepenuhnya oleh para pemainnya.</p>
+    <p class="landing-footer-desc" data-i18n="landing.footer.desc">Dunia berkelanjutan berisi negara-negara nyata — dikerjakan, diperdagangkan, diperintah dan diperebutkan sepenuhnya oleh para pemainnya.</p>
     <p class="landing-footer-social"><a href="https://discord.gg/JX7DWX3pF" target="_blank" rel="noopener">💬 Discord</a></p>
     <p class="landing-footer-credits">Dibuat oleh Khalid Talal Muhammad Zain Al-Ghunaim (CEO &amp; Pengembang) &amp; Angelica (Asisten Developer)</p>
     <p class="landing-footer-version" id="landing-footer-version">Parlementer</p>
@@ -275,44 +280,44 @@
   <!-- FORM LOGIN/DAFTAR (muncul setelah ketuk CTA landing) -->
   <div id="auth-card-wrap" hidden>
   <div class="auth-card">
-    <button id="auth-back" class="btn-text" type="button">← Kembali ke Beranda</button>
+    <button id="auth-back" class="btn-text" type="button" data-i18n="auth.back">← Kembali ke Beranda</button>
     <img class="auth-logo" src="/logo-192.png" alt="Parlementer">
     <h1 class="auth-title">PARLEMENTER</h1>
-    <p class="auth-sub">Simulasi geopolitik online — hidup sebagai warga, bangun namamu.</p>
+    <p class="auth-sub" data-i18n="auth.title.sub">Simulasi geopolitik online — hidup sebagai warga, bangun namamu.</p>
     <div class="auth-tabs">
-      <button id="tab-login" class="auth-tab active" type="button">MASUK</button>
-      <button id="tab-register" class="auth-tab" type="button">DAFTAR</button>
+      <button id="tab-login" class="auth-tab active" type="button" data-i18n="auth.tab.login">MASUK</button>
+      <button id="tab-register" class="auth-tab" type="button" data-i18n="auth.tab.register">DAFTAR</button>
     </div>
     <form id="form-login" class="auth-form">
-      <label>EMAIL<input type="email" name="email" placeholder="nama@email.com" required autocomplete="email"></label>
-      <label>KATA SANDI<input type="password" name="password" placeholder="Kata sandimu" required autocomplete="current-password"></label>
+      <label><span data-i18n="auth.email">EMAIL</span><input type="email" name="email" placeholder="nama@email.com" data-i18n-ph="auth.email.ph" required autocomplete="email"></label>
+      <label><span data-i18n="auth.password">KATA SANDI</span><input type="password" name="password" placeholder="Kata sandimu" data-i18n-ph="auth.password.ph" required autocomplete="current-password"></label>
       <div id="login-error" class="auth-error" hidden></div>
-      <button class="btn-gold big" type="submit">MASUK</button>
-      <button class="btn-text" id="link-forgot" type="button">Lupa Password?</button>
+      <button class="btn-gold big" type="submit" data-i18n="auth.login.submit">MASUK</button>
+      <button class="btn-text" id="link-forgot" type="button" data-i18n="auth.forgot.link">Lupa Password?</button>
     </form>
     <!-- LUPA PASSWORD (v5.5.0): tanpa layanan email — pemain minta reset,
          admin ACC/TOLAK dari kotak masuk, pemain cek kembali di sini. -->
     <form id="form-forgot" class="auth-form" hidden>
-      <label>EMAIL AKUNMU<input type="email" name="email" placeholder="Email yang dipakai daftar" required autocomplete="email"></label>
-      <label>KETERANGAN (OPSIONAL)<input type="text" name="note" placeholder="cth: nama wargamu — biar admin yakin ini akunmu" maxlength="200" autocomplete="off"></label>
+      <label><span data-i18n="auth.forgot.email">EMAIL AKUNMU</span><input type="email" name="email" placeholder="Email yang dipakai daftar" data-i18n-ph="auth.forgot.email.ph" required autocomplete="email"></label>
+      <label><span data-i18n="auth.forgot.note">KETERANGAN (OPSIONAL)</span><input type="text" name="note" placeholder="cth: nama wargamu — biar admin yakin ini akunmu" data-i18n-ph="auth.forgot.note.ph" maxlength="200" autocomplete="off"></label>
       <div id="forgot-error" class="auth-error" hidden></div>
       <div id="forgot-info" class="auth-note" hidden></div>
-      <button class="btn-gold big" type="submit">KIRIM PERMINTAAN RESET</button>
-      <button class="btn-ghost big" id="btn-forgot-check" type="button">CEK STATUS PERSETUJUAN</button>
-      <button class="btn-gold big" id="btn-reset-login" type="button" hidden>MASUK &amp; BUAT PASSWORD BARU</button>
-      <button class="btn-text" id="link-back-login" type="button">← Kembali Masuk</button>
+      <button class="btn-gold big" type="submit" data-i18n="auth.forgot.submit">KIRIM PERMINTAAN RESET</button>
+      <button class="btn-ghost big" id="btn-forgot-check" type="button" data-i18n="auth.forgot.check">CEK STATUS PERSETUJUAN</button>
+      <button class="btn-gold big" id="btn-reset-login" type="button" hidden data-i18n="auth.forgot.reset.login">MASUK &amp; BUAT PASSWORD BARU</button>
+      <button class="btn-text" id="link-back-login" type="button" data-i18n="auth.forgot.back">← Kembali Masuk</button>
     </form>
     <form id="form-register" class="auth-form" hidden>
-      <label>EMAIL<input type="email" name="email" placeholder="nama@email.com" required autocomplete="email"></label>
-      <label>KATA SANDI<input type="password" name="password" placeholder="Minimal 6 karakter" required minlength="6" autocomplete="new-password"></label>
-      <label>NAMA WARGA<input type="text" name="username" placeholder="cth: ohlahturam (3–24 karakter)" required pattern="[A-Za-z0-9_]{3,24}" autocomplete="username"></label>
-      <label>KODE REFERAL (OPSIONAL)<input type="text" name="ref" placeholder="Kode referral pengajak (8 karakter)"></label>
-      <label>KODE ADMIN (OPSIONAL)<input type="text" name="admin_code" placeholder="Hanya bila kamu punya kode bootstrap admin" autocomplete="off"></label>
+      <label><span data-i18n="auth.email">EMAIL</span><input type="email" name="email" placeholder="nama@email.com" data-i18n-ph="auth.email.ph" required autocomplete="email"></label>
+      <label><span data-i18n="auth.password">KATA SANDI</span><input type="password" name="password" placeholder="Minimal 6 karakter" data-i18n-ph="auth.password.ph.new" required minlength="6" autocomplete="new-password"></label>
+      <label><span data-i18n="auth.register.username">NAMA WARGA</span><input type="text" name="username" placeholder="cth: ohlahturam (3–24 karakter)" data-i18n-ph="auth.register.username.ph" required pattern="[A-Za-z0-9_]{3,24}" autocomplete="username"></label>
+      <label><span data-i18n="auth.register.ref">KODE REFERAL (OPSIONAL)</span><input type="text" name="ref" placeholder="Kode referral pengajak (8 karakter)" data-i18n-ph="auth.register.ref.ph"></label>
+      <label><span data-i18n="auth.register.admin">KODE ADMIN (OPSIONAL)</span><input type="text" name="admin_code" placeholder="Hanya bila kamu punya kode bootstrap admin" data-i18n-ph="auth.register.admin.ph" autocomplete="off"></label>
       <div id="register-error" class="auth-error" hidden></div>
-      <button class="btn-gold big" type="submit">DAFTAR &amp; JADI WARGA</button>
-      <p class="auth-note">Satu email = satu akun. Satu akun = satu warga. Paket awal: 50 emas, Rp9.150.000, 3 Makanan/Senjata/Tiket T1.</p>
+      <button class="btn-gold big" type="submit" data-i18n="auth.register.submit">DAFTAR &amp; JADI WARGA</button>
+      <p class="auth-note" data-i18n="auth.register.note">Satu email = satu akun. Satu akun = satu warga. Paket awal: 50 emas, Rp9.150.000, 3 Makanan/Senjata/Tiket T1.</p>
     </form>
-    <p class="auth-foot">100% online · Tanpa bot · Dunia diisi pemain asli</p>
+    <p class="auth-foot" data-i18n="common.online">100% online · Tanpa bot · Dunia diisi pemain asli</p>
   </div>
   </div>
 </div>
@@ -325,9 +330,9 @@
   <div id="page-bg-next" aria-hidden="true"></div>
   <header class="hud">
     <div class="hud-side">
-      <button id="hud-avatar" class="hud-avatar" type="button" aria-label="Profilku" data-goto="#/profile"></button>
-      <button id="btn-menu" class="hud-icon" type="button" aria-label="Menu">☰</button>
-      <button id="btn-crate" class="crate-btn" type="button" aria-label="Ambil pasokan harian">📦<span class="badge" id="badge-crate" hidden>1</span></button>
+      <button id="hud-avatar" class="hud-avatar" type="button" aria-label="Profilku" data-i18n-aria="hud.profile" data-goto="#/profile"></button>
+      <button id="btn-menu" class="hud-icon" type="button" aria-label="Menu" data-i18n-aria="hud.menu">☰</button>
+      <button id="btn-crate" class="crate-btn" type="button" aria-label="Ambil pasokan harian" data-i18n-aria="hud.crate">📦<span class="badge" id="badge-crate" hidden>1</span></button>
     </div>
     <div class="hud-shield" id="hud-shield">
       <span class="hud-shield-big" id="hud-lv">1</span>
@@ -348,11 +353,11 @@
       </div>
     </div>
     <div class="hud-actions">
-      <button class="hud-icon" id="btn-chat" type="button" aria-label="Obrolan">💬<span class="badge" id="badge-chat" hidden>0</span></button>
-      <button class="hud-icon" id="btn-notif" type="button" aria-label="Notifikasi">🔔<span class="badge" id="badge-notif" hidden>0</span></button>
-      <button class="hud-icon" id="btn-ads" type="button" aria-label="Nonton Iklan" title="Nonton Iklan" data-goto="#/ads">🎬</button>
-      <button class="hud-icon" id="btn-share" type="button" aria-label="Bagikan Link" title="Bagikan Link" data-goto="#/share">🔗</button>
-      <button class="hud-icon" id="btn-settings" type="button" aria-label="Pengaturan">⚙️</button>
+      <button class="hud-icon" id="btn-chat" type="button" aria-label="Obrolan" data-i18n-aria="hud.chat">💬<span class="badge" id="badge-chat" hidden>0</span></button>
+      <button class="hud-icon" id="btn-notif" type="button" aria-label="Notifikasi" data-i18n-aria="hud.notif">🔔<span class="badge" id="badge-notif" hidden>0</span></button>
+      <button class="hud-icon" id="btn-ads" type="button" aria-label="Nonton Iklan" title="Nonton Iklan" data-i18n-aria="hud.ads" data-i18n-title="hud.ads" data-goto="#/ads">🎬</button>
+      <button class="hud-icon" id="btn-share" type="button" aria-label="Bagikan Link" title="Bagikan Link" data-i18n-aria="hud.share" data-i18n-title="hud.share" data-goto="#/share">🔗</button>
+      <button class="hud-icon" id="btn-settings" type="button" aria-label="Pengaturan" data-i18n-aria="hud.settings">⚙️</button>
     </div>
   </header>
 
@@ -363,7 +368,7 @@
   <button id="parliament-countdown" class="law-banner" type="button" data-goto="#/parliament" hidden></button>
 
   <nav id="drawer" class="drawer" aria-label="Menu utama">
-    <button id="drawer-close" class="drawer-close" type="button" aria-label="Tutup menu">✕</button>
+    <button id="drawer-close" class="drawer-close" type="button" aria-label="Tutup menu" data-i18n-aria="common.closeMenu">✕</button>
     <div id="drawer-nav"></div>
     <div id="drawer-version" class="drawer-version">Parlementer</div>
     <div id="drawer-credits" class="drawer-version">Dibuat oleh Khalid Talal Muhammad Zain Al-Ghunaim (CEO &amp; Pengembang) &amp; Angelica (Asisten Developer)</div>
@@ -381,8 +386,8 @@
        diisi renderMusicMini() di app.js; tersembunyi bila tidak ada lagu. -->
   <div id="music-mini" class="music-mini" hidden></div>
 
-  <div class="energy-bar" id="energy-bar" title="Energi pulih +2/menit sampai batas maksimum">
-    <button class="energy-chat" id="energy-chat" type="button" aria-label="Buka obrolan">💬<span class="badge" id="badge-chat2" hidden>0</span></button>
+  <div class="energy-bar" id="energy-bar" title="Energi pulih +2/menit sampai batas maksimum" data-i18n-title="hud.energy.title">
+    <button class="energy-chat" id="energy-chat" type="button" aria-label="Buka obrolan" data-i18n-aria="hud.openChat">💬<span class="badge" id="badge-chat2" hidden>0</span></button>
     <span class="energy-sep"></span>
     <span class="energy-icon">⚡</span>
     <span class="energy-segs" id="energy-segs"></span>
@@ -399,33 +404,33 @@
       <b>💬 CUSTOMER SERVICE</b>
       <button id="cs-close" class="btn-ghost btn-sm" type="button" aria-label="Tutup Customer Service">✕</button>
     </div>
-    <div id="cs-status" class="cs-status muted small">Menunggu balasan customer service…</div>
+    <div id="cs-status" class="cs-status muted small" data-i18n="modal.cs.status">Menunggu balasan customer service…</div>
     <div id="cs-list" class="cs-list"></div>
     <div class="chat-input">
-      <input id="cs-text" aria-label="Tulis pesan untuk Customer Service" placeholder="Tulis pertanyaan atau laporanmu…" maxlength="1000" autocomplete="off">
-      <button class="btn-gold" id="btn-cs-send" type="button">KIRIM</button>
+      <input id="cs-text" aria-label="Tulis pesan untuk Customer Service" placeholder="Tulis pertanyaan atau laporanmu…" data-i18n-ph="modal.cs.placeholder" maxlength="1000" autocomplete="off">
+      <button class="btn-gold" id="btn-cs-send" type="button" data-i18n="modal.cs.send">KIRIM</button>
     </div>
-    <div class="cs-panel-foot"><a href="#/perbaikan" id="cs-fix-queue-link">🔧 Lihat yang sedang dibenarkan</a></div>
+    <div class="cs-panel-foot"><a href="#/perbaikan" id="cs-fix-queue-link" data-i18n="modal.cs.fixqueue">🔧 Lihat yang sedang dibenarkan</a></div>
   </div>
 </div>
 
 <!-- ============ MODAL LAPORKAN KONTEN ============ -->
 <div id="report-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
   <div class="modal-card">
-    <h3 id="report-modal-title">LAPORKAN KONTEN</h3>
-    <p class="modal-sub">Laporanmu ditinjau moderator. Jangan gunakan untuk hal sepele.</p>
+    <h3 id="report-modal-title" data-i18n="modal.report.title">LAPORKAN KONTEN</h3>
+    <p class="modal-sub" data-i18n="modal.report.sub">Laporanmu ditinjau moderator. Jangan gunakan untuk hal sepele.</p>
     <div class="report-reasons" id="report-reasons">
       <button type="button" data-reason="Pelecehan">Pelecehan</button>
       <button type="button" data-reason="Ujaran kebencian">Ujaran kebencian</button>
       <button type="button" data-reason="Spam">Spam</button>
       <button type="button" data-reason="Lainnya">Lainnya</button>
     </div>
-    <label>RINCIAN (OPSIONAL)
-      <textarea id="report-details" rows="3" placeholder="Apa yang terjadi? Tambahkan konteks untuk moderator..."></textarea>
+    <label><span data-i18n="modal.report.details">RINCIAN (OPSIONAL)</span>
+      <textarea id="report-details" rows="3" placeholder="Apa yang terjadi? Tambahkan konteks untuk moderator..." data-i18n-ph="modal.report.details.ph"></textarea>
     </label>
     <div class="modal-actions">
-      <button class="btn-ghost" id="report-cancel" type="button">BATAL</button>
-      <button class="btn-gold" id="report-submit" type="button">KIRIM LAPORAN</button>
+      <button class="btn-ghost" id="report-cancel" type="button" data-i18n="modal.report.cancel">BATAL</button>
+      <button class="btn-gold" id="report-submit" type="button" data-i18n="modal.report.submit">KIRIM LAPORAN</button>
     </div>
   </div>
 </div>
@@ -433,12 +438,12 @@
 <!-- ============ MODAL PENGUMUMAN UPDATE ("Apa yang Baru", Tahap 4) ============ -->
 <div id="announce-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="announce-modal-title">
   <div class="modal-card">
-    <h3 id="announce-modal-title">📣 APA YANG BARU</h3>
+    <h3 id="announce-modal-title" data-i18n="modal.announce.title">📣 APA YANG BARU</h3>
     <p class="modal-sub" id="announce-modal-sub"></p>
     <div class="announce-body" id="announce-modal-body"></div>
     <div class="modal-actions">
-      <button class="btn-ghost" id="announce-modal-later" type="button">NANTI</button>
-      <button class="btn-gold" id="announce-modal-read" type="button">SUDAH DIBACA</button>
+      <button class="btn-ghost" id="announce-modal-later" type="button" data-i18n="modal.announce.later">NANTI</button>
+      <button class="btn-gold" id="announce-modal-read" type="button" data-i18n="modal.announce.read">SUDAH DIBACA</button>
     </div>
   </div>
 </div>
@@ -446,18 +451,18 @@
 <!-- ============ MODAL UNDANG TEMAN (UI batch 2) ============ -->
 <div id="referral-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="referral-modal-title">
   <div class="modal-card">
-    <h3 id="referral-modal-title">👥 UNDANG TEMAN</h3>
-    <p class="modal-sub">Ajak temanmu jadi warga Parlementer — kalian berdua dapat hadiah saat dia mencapai Level 3.</p>
-    <div class="kv"><span class="k">Kode referralmu</span><span class="v"><b id="ref-modal-code">—</b></span></div>
-    <div class="kv"><span class="k">Link ajakan</span><span class="v small" id="ref-modal-link">—</span></div>
-    <div class="kv"><span class="k">Hadiah untukmu</span><span class="v gold-text">+200 emas + 2 hari Premium</span></div>
-    <div class="kv"><span class="k">Hadiah untuk temanmu</span><span class="v gold-text">+100 emas + 1 hari Premium</span></div>
-    <p class="muted small">Bonus cair saat temanmu mencapai Level 3. Maks 5 bonus terbayar per hari.</p>
+    <h3 id="referral-modal-title" data-i18n="modal.referral.title">👥 UNDANG TEMAN</h3>
+    <p class="modal-sub" data-i18n="modal.referral.sub">Ajak temanmu jadi warga Parlementer — kalian berdua dapat hadiah saat dia mencapai Level 3.</p>
+    <div class="kv"><span class="k" data-i18n="modal.referral.code">Kode referralmu</span><span class="v"><b id="ref-modal-code">—</b></span></div>
+    <div class="kv"><span class="k" data-i18n="modal.referral.link">Link ajakan</span><span class="v small" id="ref-modal-link">—</span></div>
+    <div class="kv"><span class="k" data-i18n="modal.referral.reward.you">Hadiah untukmu</span><span class="v gold-text" data-i18n="modal.referral.reward.you.v">+200 emas + 2 hari Premium</span></div>
+    <div class="kv"><span class="k" data-i18n="modal.referral.reward.friend">Hadiah untuk temanmu</span><span class="v gold-text" data-i18n="modal.referral.reward.friend.v">+100 emas + 1 hari Premium</span></div>
+    <p class="muted small" data-i18n="modal.referral.note">Bonus cair saat temanmu mencapai Level 3. Maks 5 bonus terbayar per hari.</p>
     <div class="modal-actions">
-      <button class="btn-ghost" id="ref-modal-wa" type="button">📱 Bagikan WhatsApp</button>
-      <button class="btn-gold" id="ref-modal-copy" type="button">Salin Link</button>
+      <button class="btn-ghost" id="ref-modal-wa" type="button" data-i18n="modal.referral.wa">📱 Bagikan WhatsApp</button>
+      <button class="btn-gold" id="ref-modal-copy" type="button" data-i18n="modal.referral.copy">Salin Link</button>
     </div>
-    <button class="btn-text" id="ref-modal-close" type="button" style="width:100%;margin-top:6px">TUTUP</button>
+    <button class="btn-text" id="ref-modal-close" type="button" style="width:100%;margin-top:6px" data-i18n="modal.referral.close">TUTUP</button>
   </div>
 </div>
 
@@ -491,8 +496,8 @@
     <p id="tutorial-text"></p>
     <div class="tutorial-dots" id="tutorial-dots" aria-hidden="true"></div>
     <div class="modal-actions">
-      <button class="btn-text" id="tutorial-skip" type="button">Lewati</button>
-      <button class="btn-gold" id="tutorial-next" type="button">Lanjut</button>
+      <button class="btn-text" id="tutorial-skip" type="button" data-i18n="modal.tutorial.skip">Lewati</button>
+      <button class="btn-gold" id="tutorial-next" type="button" data-i18n="modal.tutorial.next">Lanjut</button>
     </div>
   </div>
 </div>
@@ -500,6 +505,7 @@
 <div id="toast" class="toast" hidden role="status"></div>
 <div id="popover-root"></div>
 <script src="/js/guide-data.js"></script>
+<script src="/js/i18n.js"></script>
 <script src="/js/app.js"></script>
 </body>
 </html>

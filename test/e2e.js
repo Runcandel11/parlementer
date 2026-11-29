@@ -5068,7 +5068,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.37', r.data.version === '6.0.37', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.38', r.data.version === '6.0.38', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5548,7 +5548,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.37', r.version === '6.0.37', `version=${r.version}`);
+  check('Versi dunia 6.0.38', r.version === '6.0.38', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6204,8 +6204,8 @@ async function main() {
   check('Tick: Dapur T2 → 6× Makanan T2 dari stok sisa (12÷2)', inv59(com59('Makanan').id, 2) === 6, `Makanan T2=${inv59(com59('Makanan').id, 2)}`);
   check('Tick: stok Gandum T2 Dapur habis', stock59(dapur59Id, gandum59.id, 2) === 0, `stok=${stock59(dapur59Id, gandum59.id, 2)} (sebelum tick ${dapurStockBefore59})`);
   db59.close();
-  // [60] v6.0.25 — Buku Panduan masif: database 219 panduan terverifikasi dari kode.
-  console.log('\n[60] v6.0.25 — Buku Panduan masif (219 entri, 16 kategori, pencarian + chip)');
+  // [60] v6.0.25 — Buku Panduan masif: database 222 panduan terverifikasi dari kode.
+  console.log('\n[60] v6.0.25 — Buku Panduan masif (222 entri, 16 kategori, pencarian + chip)');
   {
     const gRes = await fetch(BASE + '/js/guide-data.js');
     const gText = await gRes.text();
@@ -6782,7 +6782,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.37', w64.version === '6.0.37', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 6.0.38', w64.version === '6.0.38', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6791,6 +6791,31 @@ async function main() {
   check('[69] landing memuat seksi KEADAAN DUNIA + cap "Memuat data dunia…"', idx64.includes('KEADAAN DUNIA') && idx64.includes('id="lw-day"') && idx64.includes('id="lw-event"') && idx64.includes('Memuat data dunia…'));
   const app64 = await fetch(BASE + '/js/app.js').then((x) => x.text());
   check('[69] app.js: refresh dunia tiap 60 detik + visibilitychange', app64.includes('LANDING_WORLD_INTERVAL_MS = 60 * 1000') && app64.includes("visibilitychange") && app64.includes('refreshLandingWorld'));
+
+  console.log('\n[66] v6.0.38 — Bahasa Inggris (i18n fase 1): kerangka + landing/auth/menu/dashboard/Pengaturan');
+  const i18nHtml = await (await fetch(BASE + '/')).text();
+  check('i18n: index.html memuat /js/i18n.js SEBELUM /js/app.js',
+    i18nHtml.includes('<script src="/js/i18n.js"></script>') && i18nHtml.indexOf('<script src="/js/i18n.js"') < i18nHtml.indexOf('<script src="/js/app.js"'));
+  check('i18n: toggle bahasa pre-login ada (id=lang-switch, tombol ID + EN)',
+    i18nHtml.includes('id="lang-switch"') && i18nHtml.includes('data-lang="id"') && i18nHtml.includes('data-lang="en"'));
+  check('i18n: CTA landing + menu memakai data-i18n (bukan hardcode mentah)',
+    i18nHtml.includes('data-i18n="landing.cta.register"') && i18nHtml.includes('data-i18n="landing.cta.login"'));
+  const i18nJs = await fetch(BASE + '/js/i18n.js');
+  const i18nJsText = await i18nJs.text();
+  check('i18n: /js/i18n.js tersaji 200 + kamus id/en + localStorage parlementer_lang',
+    i18nJs.status === 200 && i18nJsText.includes('I18N_DICT') && i18nJsText.includes('parlementer_lang') && i18nJsText.includes('function t(') && i18nJsText.includes('function setLang('),
+    `status=${i18nJs.status}`);
+  const appJsText = await (await fetch(BASE + '/js/app.js')).text();
+  check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
+    appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
+  const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 218 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 218,
+    `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
+  const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
+  check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
+  r = await new Client().get('/api/world');
+  check('i18n: /api/world versi 6.0.38', r.data.version === '6.0.38', `version=${r.data.version}`);
 
   dbS6.close();
 

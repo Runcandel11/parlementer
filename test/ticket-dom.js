@@ -25,7 +25,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3468;
 const DB_PATH = '/tmp/parlementer-ticket-dom.db';
-const EXPECTED_VERSION = '6.0.37';
+const EXPECTED_VERSION = '6.0.38';
 const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

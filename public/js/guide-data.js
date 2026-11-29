@@ -46,6 +46,7 @@ const GUIDE_DATA = [
   { id: 'mulai-08', cat: 'mulai', title: 'Profil publik pemain lain', body: 'Ketuk nama pemain di mana saja (chat, peringkat, pasar) untuk membuka profil publiknya langsung: level, wilayah, partai, negara, perusahaan, dan pencapaiannya.' },
   { id: 'mulai-09', cat: 'mulai', title: 'Status game: Open Beta', body: 'Parlementer masih Open Beta — fitur baru terus ditambah tiap hari. Bug yang kamu temukan bisa dilaporkan lewat Customer Service; yang terkonfirmasi masuk ke Daftar yang Akan Dibenarkan (#/perbaikan) supaya semua pemain bisa melihatnya.', route: '#/perbaikan' },
   { id: 'mulai-10', cat: 'mulai', title: 'Cara mencari panduan ini', body: 'Ketik kata kunci di kotak pencarian di atas (mis. "pajak", "perang", "roti") — daftar langsung menyaring judul dan isi. Ketuk chip kategori untuk melihat satu topik saja, dan ketuk judul panduan untuk membuka/menutup isinya.' },
+  { id: 'mulai-11', cat: 'mulai', title: 'Ganti bahasa game (Indonesia / English)', body: 'Buka Pengaturan → seksi "🌐 Bahasa / Language", lalu ketuk Indonesia atau English — tampilan langsung berubah dan pilihanmu tersimpan di perangkat ini. Toggle bahasa juga ada di layar sebelum login (pojok kanan atas). Halaman yang belum diterjemahkan tetap tampil Bahasa Indonesia.', route: 'settings' },
 
   // --- EKONOMI & PASAR ---
   // Sumber: src/db.js COMMODITIES (1295), ADMIN_JOBS (1367);

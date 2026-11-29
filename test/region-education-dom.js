@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-region-edu-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.37';
+const EXPECTED_VERSION = '6.0.38';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
 let failed = 0;
@@ -78,7 +78,9 @@ async function main() {
   check('Statis: halaman wilayah menampilkan "(rata-rata" + "warga)"', appSrc.includes('(rata-rata') && appSrc.includes('warga)'));
   check('Statis: panel LATIHAN menampilkan "Bonus wilayah"', appSrc.includes('Bonus wilayah'));
   check('Statis: Buku Panduan punya panel PENDIDIKAN KOTA', appSrc.includes('PENDIDIKAN KOTA'));
-  check('Statis: deskripsi Pendidikan tanpa cap ("+5% kecepatan/level, tanpa batas")', appSrc.includes('+5% kecepatan/level, tanpa batas'));
+  // v6.0.38 (i18n): deskripsi latihan kini di kamus ('dash.training.edu.desc'), dirender dashboard via t().
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
+  check('Statis: deskripsi Pendidikan tanpa cap ("+5% kecepatan/level, tanpa batas")', i18nSrc.includes('+5% kecepatan/level, tanpa batas') && appSrc.includes("t('dash.training.edu.desc')"));
   check('Statis: tidak ada lagi teks cap "maks −50%" di app.js', !appSrc.includes('maks −50%'));
   const gameSrc = fs.readFileSync(path.join(ROOT, 'src/game.js'), 'utf8');
   check('Statis: game.js memakai trainSpeedMult (pengali, tanpa cap)', gameSrc.includes('trainSpeedMult') && !gameSrc.includes('TRAIN_COOLDOWN_DISCOUNT_MAX'));

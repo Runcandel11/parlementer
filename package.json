@@ -56,6 +56,7 @@
     "test:tutorial": "node test/tutorial-dom.js",
     "test:ambient-bg": "node test/ambient-bg-dom.js",
     "test:conversion": "node test/conversion-dom.js",
+    "test:i18n": "node test/i18n-dom.js",
     "test:password-reset": "node test/password-reset-dom.js",
     "test:party": "node test/party-dom.js",
     "test:friends-dom": "node test/friends-dom.js",

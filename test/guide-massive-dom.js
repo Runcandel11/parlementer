@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Buku Panduan masif v6.0.25 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma data):
-//   (1) #/book memuat database 219 panduan + 16 kategori + penghitung.
+//   (1) #/book memuat database 222 panduan + 16 kategori + penghitung.
 //   (2) Kotak pencarian memfilter live (judul + isi); chip kategori memfilter.
 //   (3) Entri bisa dibuka/tutup (details/summary); tautan halaman terkait ada.
 //   (4) Panel Tutorial + Riwayat Update tetap ada dan berfungsi.
@@ -16,8 +16,8 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3490;
 const DB_PATH = '/tmp/parlementer-guide-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.37';
-const EXPECTED_ENTRIES = 221;
+const EXPECTED_VERSION = '6.0.38';
+const EXPECTED_ENTRIES = 222;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -156,7 +156,7 @@ async function main() {
     await sleep(100);
     check('Bersihkan pencarian: semua entri kembali', visibleEntries(doc).length === EXPECTED_ENTRIES, `visible=${visibleEntries(doc).length}`);
 
-    // (5) Chip kategori: perang = 20 entri; Semua = 219 lagi.
+    // (5) Chip kategori: perang = 20 entri; Semua = 222 lagi.
     const chipWar = chips.find((b) => b.dataset.cat === 'perang');
     check('Chip "perang" ada', !!chipWar);
     chipWar.click();

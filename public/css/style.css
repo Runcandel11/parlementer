@@ -1517,3 +1517,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .cs-float, .cs-panel { transition: none; }
 }
+
+/* i18n (v6.0.38 fase 1): pemilih bahasa — toggle pre-login (pojok kanan
+   atas, fixed) + varian inline di Pengaturan. Tombol aktif = emas. */
+.lang-switch { position: fixed; top: 12px; right: 12px; z-index: 60; display: flex; gap: 6px; align-items: center; background: rgba(10, 10, 14, 0.72); border: 1px solid rgba(217, 164, 65, 0.35); border-radius: 999px; padding: 4px 6px; backdrop-filter: blur(6px); }
+.lang-switch-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted2); padding: 0 4px; }
+.lang-switch button { border: 1px solid transparent; background: transparent; color: var(--text); border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.lang-switch button.active { background: var(--gold); color: #14100a; }
+.lang-switch-inline { position: static; background: transparent; border: 0; padding: 0; backdrop-filter: none; }
+@media (max-width: 560px) {
+  .lang-switch-label { display: none; }
+}
