@@ -2799,28 +2799,36 @@ async function main() {
   // --- (d) #17 Minuman Energi: beli 0,10 emas, minum +1, cap energi.
   r = await T4.post('/api/shop/energy-drink', { qty: 0 });
   check('Beli 0 kaleng ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await T4.post('/api/shop/energy-drink', { qty: -5 });
+  check('Beli -5 kaleng ditolak (400)', r.status === 400, `status=${r.status}`);
   r = await T4.post('/api/shop/energy-drink', { qty: 101 });
-  check('Beli 101 kaleng ditolak (400, maks 100)', r.status === 400, `status=${r.status}`);
+  check('Beli 101 kaleng: tanpa batas maksimal, bayar 10,1 emas', r.status === 200 && r.data.qty === 101 && eq(r.data.cost, 10.1), `status=${r.status} cost=${r.data.cost} ${r.data.error || ''}`);
   r = await T4.post('/api/shop/energy-drink', { qty: 10 });
   check('Beli 10 kaleng: bayar 1 emas (10 × 0,10)', r.status === 200 && r.data.qty === 10 && eq(r.data.cost, 1), `cost=${r.data.cost} ${r.data.error || ''}`);
   r = await T4.get('/api/me');
-  check('Emas T4 50 → 49 setelah beli minuman', r.data.citizen.gold === 49, `emas=${r.data.citizen.gold}`);
+  check('Emas T4 50 → 38,9 setelah beli minuman', eq(r.data.citizen.gold, 38.9), `emas=${r.data.citizen.gold}`);
   r = await T4.get('/api/inventory');
   const drinkItem = (r.data.items || []).find((i) => i.name === 'Minuman Energi');
-  check('Inventaris lengkap: 10× Minuman Energi tercatat', !!drinkItem && drinkItem.qty === 10, `qty=${drinkItem?.qty}`);
+  check('Inventaris lengkap: 111× Minuman Energi tercatat', !!drinkItem && drinkItem.qty === 111, `qty=${drinkItem?.qty}`);
   check('Inventaris lengkap: barang awal (Makanan, Senjata, Tiket) tetap ada', ['Makanan', 'Senjata', 'Tiket'].every((n) => (r.data.items || []).some((i) => i.name === n)));
   // Cap energi T4 = 110 (100 + 10 RS Lapangan yang baru dibangun) — bukan
   // 100. Set energy_updated_at = sekarang supaya regen malas tidak
   // menambah energi sebelum request minum.
   dbN.prepare('UPDATE citizens SET energy = 109, energy_updated_at = ? WHERE id = ?').run(Date.now(), meT4.citizen.id);
   r = await T4.post('/api/inventory/drink', { qty: 5 });
-  check('Minum 5 kaleng di energi 109: hanya +1 (cap 110), sisa 9 kaleng', r.status === 200 && r.data.gained === 1 && r.data.energy === 110 && r.data.remaining === 9,
+  check('Minum 5 kaleng di energi 109: hanya +1 (cap 110), sisa 110 kaleng', r.status === 200 && r.data.gained === 1 && r.data.energy === 110 && r.data.remaining === 110,
     `gained=${r.data.gained} energy=${r.data.energy} remaining=${r.data.remaining}`);
   r = await T4.post('/api/inventory/drink', { qty: 1 });
   check('Minum saat energi penuh ditolak (400)', r.status === 400, `status=${r.status}`);
   dbN.prepare('UPDATE citizens SET energy = 50, energy_updated_at = ? WHERE id = ?').run(Date.now(), (await T5.get('/api/me')).data.citizen.id);
   r = await T5.post('/api/inventory/drink', { qty: 1 });
   check('Minum tanpa kaleng ditolak (400)', r.status === 400 && /Tidak ada Minuman Energi/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+  // Tanpa batas maksimal: 1000 kaleng sekaligus (permintaan Vincent).
+  dbN.prepare('UPDATE citizens SET gold = 1000 WHERE id = ?').run(meT4.citizen.id);
+  r = await T4.post('/api/shop/energy-drink', { qty: 1000 });
+  check('Beli 1000 kaleng sekaligus: tanpa batas maksimal, bayar 100 emas', r.status === 200 && r.data.qty === 1000 && eq(r.data.cost, 100), `status=${r.status} cost=${r.data.cost} ${r.data.error || ''}`);
+  r = await T4.post('/api/shop/energy-drink', { qty: 10000 });
+  check('Beli 10000 kaleng dengan emas 900 ditolak (400, saldo tidak cukup)', r.status === 400, `status=${r.status}`);
 
   // --- (e) #14 Daftar blokir + buka blokir.
   r = await T1.post('/api/chat/block', { citizen_id: meT2.citizen.id });
@@ -5155,7 +5163,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.11', r.data.version === '7.0.11', `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.12', r.data.version === '7.0.12', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5636,7 +5644,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.11', r.version === '7.0.11', `version=${r.version}`);
+  check('Versi dunia 7.0.12', r.version === '7.0.12', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6824,11 +6832,11 @@ async function main() {
   r = await BR68.post('/api/shop/energy-drink', { qty: 0 });
   check('Beli 0 kaleng → 400', r.status === 400, `status=${r.status}`);
   r = await BR68.post('/api/shop/energy-drink', { qty: 101 });
-  check('Beli 101 kaleng → 400', r.status === 400, `status=${r.status}`);
+  check('Beli 101 kaleng: tanpa batas maksimal, bayar 10,1 emas', r.status === 200 && r.data.qty === 101 && eq(r.data.cost, 10.1), `status=${r.status} cost=${r.data.cost} ${r.data.error || ''}`);
   r = await BR68.post('/api/shop/energy-drink', { qty: 10 });
   check('Beli 10 kaleng = 1 emas', r.status === 200 && r.data.qty === 10 && r.data.cost === 1, `qty=${r.data.qty} cost=${r.data.cost}`);
   const goldAfter68 = (await BR68.get('/api/me')).data.citizen.gold;
-  check('Emas berkurang tepat 1', Math.abs(goldAfter68 - (goldBefore68 - 1)) < 0.001, `emas ${goldBefore68} → ${goldAfter68}`);
+  check('Emas berkurang tepat 11,1', Math.abs(goldAfter68 - (goldBefore68 - 11.1)) < 0.001, `emas ${goldBefore68} → ${goldAfter68}`);
   // --- (f) Minum tier-terendah-dulu (T1 habis dulu, baru T3).
   const meFO = (await FO68.get('/api/me')).data;
   const foId = meFO.citizen.id;
@@ -6879,7 +6887,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.11', w64.version === '7.0.11', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.12', w64.version === '7.0.12', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6912,7 +6920,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.11', r.data.version === '7.0.11', `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.12', r.data.version === '7.0.12', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);

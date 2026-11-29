@@ -2962,3 +2962,12 @@ ada pilihan bahasa Inggris.
   progres, hadiah, klaim-siap, CTA, tutup.
 - Panduan: harian-14 (Overlay Kronik: wajib diselesaikan). Total 235 → 236.
 - Tes: `test/kronik-overlay-dom.js` (port 3513), e2e [76].
+
+## Minuman Energi Tanpa Batas Maksimal Pembelian (v6.0.42, 29 Nov 2026, perintah pemilik 22:14 WIB)
+
+- Vincent minta maks beli naik 100 → 1000; bos putuskan TIDAK ADA MAKSIMALNYA sama sekali.
+- `POST /api/shop/energy-drink` (`src/api-core.js`): validasi lama `qty < 1 || qty > 100` → hanya `qty < 1` (bilangan bulat, minimal 1). Pesan error jadi 'Jumlah minimal 1 kaleng.' Harga tetap `ENERGY_DRINK_PRICE_GOLD` = 0,10 emas/kaleng; emas dipotong atomik bersyarat (`UPDATE ... WHERE gold >= cost`, gagal → 400) — saldo tetap membatasi pembelian. Tanpa migrasi skema.
+- UI Inventaris (`public/js/app.js`): input `#drink-buy-qty` kehilangan atribut `max="100"` (tetap `min="1"`).
+- Panduan `kerja-13` diperbarui di tempat: "tanpa batas maksimal pembelian" (jumlah panduan tetap 223).
+- TIDAK diubah (sengaja, di luar lingkup): `POST /api/inventory/drink` tetap membatasi qty eksplisit 1–100 per panggilan minum (minum tanpa qty = sampai penuh, tanpa batas); `addItem` + skema inventaris tidak punya cap jumlah per item (hanya `CHECK qty >= 0`) — inventaris bisa menampung ribuan kaleng.
+- Tes: e2e seksi (d) [20] + (e) [68] — beli 101 kaleng kini SUKSES (10,1 emas), beli 1000 kaleng sekaligus SUKSES (100 emas), beli 10000 kaleng dengan emas 900 tetap 400 (saldo tidak cukup), qty 0/-5 tetap 400; stok inventaris + sisa minum disesuaikan (111 kaleng, sisa 110).

@@ -1148,7 +1148,7 @@ export function registerCore(app) {
   // inventaris + energi naik, tidak melebihi cap.
   app.post('/api/shop/energy-drink', authRequired, citizenRequired, r(async (req, res) => {
     const rawQty = Number((req.body || {}).qty);
-    if (!Number.isInteger(rawQty) || rawQty < 1 || rawQty > 100) return res.status(400).json({ error: 'Jumlah 1–100 kaleng.' });
+    if (!Number.isInteger(rawQty) || rawQty < 1) return res.status(400).json({ error: 'Jumlah minimal 1 kaleng.' });
     const qty = rawQty;
     const cost = Math.round(ENERGY_DRINK_PRICE_GOLD * qty * 100) / 100;
     const drink = await one('SELECT id FROM commodities WHERE name = ?', [ENERGY_DRINK_NAME]);
