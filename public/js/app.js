@@ -5010,7 +5010,7 @@ async function doShift() {
     // Konversi Google Ads (v5.3.0): 'mulai_bermain' tepat sekali, saat
     // shift PERTAMA selesai (server menandai firstShift).
     if (r.firstShift) fireConversionEvent('mulai_bermain');
-    const xpNote = r.xpGained ? ` +${r.xpGained} XP${r.doubleXp ? ' (×2 jam ganda!)' : ''}` : '';
+    const xpNote = r.xpGained ? ` +${r.xpGained} XP${r.doubleXp ? ' (×2 jam ganda!)' : ''}${r.lowLevelXp ? ' (×2 level 1–9!)' : ''}` : '';
     const kronikNote = energyBefore < 100 ? ' Catatan: tugas Kronik "shift" butuh 100 energi penuh — makan roti dulu sebelum shift.' : '';
     toast((r.goods ? `Shift selesai! ${r.note}${xpNote}` : `Shift selesai!${r.note ? ' ' + r.note : ''} Gaji bersih ${fmtRp(r.net)} (pajak ${fmtRp(r.tax)}).${xpNote}`) + kronikNote);
     await refreshMe(); route();
@@ -5086,7 +5086,7 @@ ROUTES.jobs = async () => {
   </div>
   ${myJob ? `<div class="panel"><h3>💼 PEKERJAANMU</h3>
     <div class="kv"><span class="k">${esc(myJob.title)} · ${esc(myJob.company_name || 'ADMIN')}</span><span class="v">${payLabel(myJob)}</span></div>
-    <p class="muted small">Satu tekan memakai SEMUA energimu sekaligus — shift demi shift sampai habis (140 energi → shift 100 + shift 40 dalam satu aksi). Hadiah DAN XP sebanding dengan energi yang dipakai (50 energi → ~50% hadiah + 10 XP; 1 energi pun tetap dapat 1 XP). ${myJob.salary_type === 'goods' ? 'Lowongan ADMIN dibayar bahan mentah, tanpa pajak.' : myJob.salary_type === 'share' ? 'Dibayar dalam bentuk barang (bagi hasil).' : 'Gaji dipotong pajak penghasilan (tarif sesuai UU yang berlaku).'}</p>
+    <p class="muted small">Satu tekan memakai SEMUA energimu sekaligus — shift demi shift sampai habis (140 energi → shift 100 + shift 40 dalam satu aksi). Hadiah DAN XP sebanding dengan energi yang dipakai (50 energi → ~50% hadiah + 10 XP, 20 XP bila level 1–9; 1 energi pun tetap dapat 1 XP). ${myJob.salary_type === 'goods' ? 'Lowongan ADMIN dibayar bahan mentah, tanpa pajak.' : myJob.salary_type === 'share' ? 'Dibayar dalam bentuk barang (bagi hasil).' : 'Gaji dipotong pajak penghasilan (tarif sesuai UU yang berlaku).'}</p>
     ${doubleXpChip()}
     <div class="row"><button class="btn-gold" id="btn-shift" ${ME.citizen.energy <= 0 ? 'disabled' : ''}>KERJAKAN SEMUA ENERGI (${ME.citizen.energy} ⚡)</button>
     <button class="btn-ghost" id="btn-quit">Berhenti Kerja</button></div>
@@ -8553,7 +8553,7 @@ async function maybeShowAnnouncement() {
 const TUTORIAL_STEPS = [
   { title: 'Selamat datang di Parlementer!', text: 'Kamu warga baru di dunia yang dijalankan para pemain — bukan bot. Tur singkat ini mengenalkan alur inti game. Bisa dilewati kapan saja dengan tombol Lewati.', route: '#/dashboard' },
   { title: 'Energi adalah bahan bakarmu', text: 'Bar energi di bawah pulih +2 per menit (2,2 bila ada Rumah Sakit Lapangan aktif di konvoimu). Bekerja, berlatih, dan berperang memakai energi. Habis? Makan roti atau ambil pasokan harian.', route: '#/dashboard' },
-  { title: 'Ambil pasokan harianmu', text: 'Ketuk 📦 di atas setiap hari: +5 emas, +Rp915.000, +40 XP. Roti mengisi energi — jatah harianmu ada di dashboard.', route: '#/dashboard' },
+  { title: 'Ambil pasokan harianmu', text: 'Ketuk 📦 di atas setiap hari: +5 emas, +Rp915.000, +40 XP (80 XP selama level 1–9). Roti mengisi energi — jatah harianmu ada di dashboard.', route: '#/dashboard' },
   { title: 'Cari pekerjaan, kerjakan shift', text: 'Di halaman Pekerjaan ada lowongan ADMIN (dibayar bahan mentah) dan perusahaan pemain (dibayar Rupiah dari uang pemilik). Satu shift = gaji + XP.', route: '#/jobs' },
   { title: 'Jual beli di pasar', text: 'Pasar Lokal memakai Rupiah, Pasar Global memakai emas. Jual hasil kerjamu, beli bahan, pantau harga — semua harga ditentukan pemain.', route: '#/market' },
   { title: 'Kronikmu: misi berbabak', text: 'Ikuti 5 babak Kronik — selesaikan tugasnya, klaim hadiah emas. Kronik ada di dashboard dan halaman KRONIKMU. Tidak wajib diselesaikan sekarang.', route: '#/chronicle' },

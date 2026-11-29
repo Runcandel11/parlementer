@@ -124,17 +124,17 @@ async function main() {
 
   console.log('\n[3] Klaim pasokan harian');
   r = await A.post('/api/claim');
-  check('Klaim berhasil: +5 emas, +50 USD, +40 XP', r.status === 200 && r.data.reward.gold === 5 && r.data.reward.usd === 50 && r.data.reward.xp === 40);
+  check('Klaim berhasil: +5 emas, +50 USD, +80 XP (level 1–9 ×2)', r.status === 200 && r.data.reward.gold === 5 && r.data.reward.usd === 50 && r.data.reward.xp === 80);
   r = await A.post('/api/claim');
   check('Klaim kedua di hari yang sama ditolak', r.status === 400);
   r = await A.get('/api/me');
-  check('Saldo setelah klaim: 55 emas, 550 USD, XP 40', r.data.citizen.gold === 55 && r.data.citizen.usd === 550 && r.data.citizen.xp === 40);
+  check('Saldo setelah klaim: 55 emas, 550 USD, XP 80 (level 1–9 ×2)', r.data.citizen.gold === 55 && r.data.citizen.usd === 550 && r.data.citizen.xp === 80);
 
   console.log('\n[4] Latihan atribut');
   r = await A.post('/api/train', { attr: 'str' });
   check('Latih Kekuatan berhasil (biaya 1 emas)', r.status === 200 && r.data.cost === 1 && r.data.level === 1);
   r = await A.get('/api/me');
-  check('Emas 54, Kekuatan 1, XP 60', r.data.citizen.gold === 54 && r.data.citizen.attr_str === 1 && r.data.citizen.xp === 60);
+  check('Emas 64, Kekuatan 1, Level 2, XP 20 (klaim 80 + latih 40 = 120 → naik level +10 emas)', r.data.citizen.gold === 64 && r.data.citizen.attr_str === 1 && r.data.citizen.level === 2 && r.data.citizen.xp === 20);
 
   console.log('\n[5] Pekerjaan ADMIN (dibayar bahan mentah) & shift');
   r = await A.get('/api/jobs');
@@ -181,10 +181,10 @@ async function main() {
   const besi = r.data.items.find((i) => i.name === 'Besi Mentah');
   check(`Inventaris: ${job.effectiveQty}× Besi Mentah T1 dari shift`, besi && besi.qty === job.effectiveQty && besi.tier === 1, `besi=${besi?.qty}`);
   // Shift kedua A (energi diisi ulang lewat DB): firstShift=false — event
-  // 'mulai_bermain' tidak fire lagi. Shift ini memberi +20 XP: A mencapai
-  // 100 XP → naik ke Level 2 (+10 emas v5.7.3) — emas A jadi 64 sebelum
-  // [6b] mengembalikannya (goldA6b dibaca dinamis, jadi [8] ikut berubah:
-  // 63, bukan 53).
+  // 'mulai_bermain' tidak fire lagi. Shift ini memberi +40 XP (level 1–9
+  // ×2): A mencapai 100 XP → naik ke Level 3 (+15 emas v5.7.3) — emas A
+  // jadi 79 sebelum [6b] mengembalikannya (goldA6b dibaca dinamis, jadi
+  // [8] ikut berubah: 78, bukan 53).
   {
     const db5c = new DatabaseSync(DB_PATH);
     db5c.prepare('UPDATE citizens SET energy = ?, energy_updated_at = ? WHERE id = ?').run(100, Date.now(), meA5.data.citizen.id);
@@ -228,9 +228,9 @@ async function main() {
   check('Usul anggaran sebelum parlemen dibuka ditolak 403', r.status === 403, `status=${r.status}`);
   dbLock.prepare("UPDATE db_meta SET value = ? WHERE key = 'parliament_opens_at'").run('1795870800000');
   dbLock.close();
-  // Negatif pembentukan negara (A Level 1, emas ~54).
+  // Negatif pembentukan negara (A Level 3, emas 79).
   r = await A.post('/api/countries', { name: 'Nusantara', ideology: 'Konservatisme', system: 'presidensial' });
-  check('Dirikan negara di Level 1 ditolak (butuh Level 10)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  check('Dirikan negara di Level 3 ditolak (butuh Level 10)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
   const db6b = new DatabaseSync(DB_PATH);
   const meA6b = (await A.get('/api/me')).data.citizen;
   const goldA6b = meA6b.gold;
@@ -591,12 +591,13 @@ async function main() {
   const ADM = new Client();
   const NOADM = new Client();
 
-  // Naik ke Level 3 lewat jalur normal: klaim (+40 XP) + 13 latih (str×5,
-  // edu×5, eco×3 = 260 XP, biaya total 36 emas) = 300 XP = Level 3
-  // (100 + 200). Skala XP v3.1.0 (×20 dari 2/1 XP): kecepatan naik level
-  // tidak berubah — Level 3 tetap butuh klaim + 13 latih.
-  // setelah klaim 55, setelah latih 19, setelah bonus referral cair 119.
-  // Jeda latihan: reset langsung di DB (pola yang sama seperti forceTick /
+  // Naik ke Level 3 lewat jalur normal: klaim (+80 XP, level 1–9 ×2,
+  // v6.0.42) + 6 latih (str×2, edu×2, eco×2 = 240 XP, biaya total 9 emas)
+  // = 320 XP → Level 3 (100 + 200, sisa 20). Skala XP v3.1.0 (×20 dari
+  // 2/1 XP): kecepatan naik level tidak berubah — Level 3 tetap butuh
+  // klaim + latih; boost 2× hanya mengurangi jumlah latih (dulu 13).
+  // setelah klaim 55, setelah latih 46, setelah naik level 71, setelah
+  // bonus referral cair 171.
   // mundurkan tanggal di bawah) supaya helper levelTo3 bisa latih
   // beruntun tanpa menunggu jeda 2 menit × level.
   async function resetTrainCooldown(client) {
@@ -609,7 +610,7 @@ async function main() {
   async function levelTo3(client) {
     let r = await client.post('/api/claim');
     if (r.status !== 200) return r;
-    for (const a of ['str', 'str', 'str', 'str', 'str', 'edu', 'edu', 'edu', 'edu', 'edu', 'eco', 'eco', 'eco']) {
+    for (const a of ['str', 'str', 'edu', 'edu', 'eco', 'eco']) {
       await resetTrainCooldown(client);
       r = await client.post('/api/train', { attr: a });
       if (r.status !== 200) return r;
@@ -635,10 +636,10 @@ async function main() {
   r = await R.get('/api/me');
   check('Referrer: belum dapat bonus sebelum pendaftar Level 3 (50 emas, 0 cair)', r.data.citizen.gold === 50 && r.data.referral.goldEarned === 0 && r.data.referral.uses === 1, `emas=${r.data.citizen.gold} earned=${r.data.referral.goldEarned}`);
   r = await levelTo3(N);
-  check('Pendaftar naik ke Level 3 (klaim + 13 latih)', r.status === 200, r.data.error || '');
+  check('Pendaftar naik ke Level 3 (klaim + 6 latih)', r.status === 200, r.data.error || '');
   r = await N.get('/api/me');
   const nowMs = Date.now();
-  check('Pendaftar Level 3: 144 emas (44 + 100 bonus referral)', r.data.citizen.gold === 144, `emas=${r.data.citizen.gold}`);
+  check('Pendaftar Level 3: 171 emas (71 + 100 bonus referral)', r.data.citizen.gold === 171, `emas=${r.data.citizen.gold}`);
   check('Pendaftar Level 3: premium aktif 1 hari', r.data.citizen.isPremium && r.data.citizen.premium_until > nowMs && r.data.citizen.premium_until <= nowMs + 86400000 + 60000, `until=${r.data.citizen.premium_until}`);
   r = await R.get('/api/me');
   check('Referrer: 250 emas (50 + 200 bonus)', r.data.citizen.gold === 250, `emas=${r.data.citizen.gold}`);
@@ -687,8 +688,8 @@ async function main() {
   // --- Batas referral: maks 5 bonus terbayar/hari/pemilik kode ---
   // R sudah menerima 2 bonus (N, X). Tiga pendaftar lagi naik Level 3 →
   // bonus ke-3, 4, 5 cair. Pendaftar ke-6 naik Level 3 → bonus DITUNDA
-  // (skipped): R tetap 1000 emas cair, pendaftar itu tetap 44 emas
-  // (19 dari klaim+latih + 10 + 15 emas naik level v5.7.3).
+  // (skipped): R tetap 1000 emas cair, pendaftar itu tetap 71 emas
+  // (46 dari klaim+latih + 10 + 15 emas naik level v5.7.3).
   const caps = [];
   for (let i = 1; i <= 4; i++) {
     const P = new Client();
@@ -702,9 +703,9 @@ async function main() {
   check('Referrer: 6 pemakai kode, 1000 emas referral cair (5 bonus maks/hari)', r.data.referral.uses === 6 && r.data.referral.goldEarned === 1000, `uses=${r.data.referral.uses} earned=${r.data.referral.goldEarned}`);
   check('Referrer: 1050 emas (50 + 1000 bonus)', r.data.citizen.gold === 1050, `emas=${r.data.citizen.gold}`);
   r = await caps[3].get('/api/me');
-  check('Pendaftar cap ke-6 (bonus tertunda): 44 emas, tanpa premium', r.data.citizen.gold === 44 && !r.data.citizen.isPremium, `emas=${r.data.citizen.gold}`);
+  check('Pendaftar cap ke-6 (bonus tertunda): 71 emas, tanpa premium', r.data.citizen.gold === 71 && !r.data.citizen.isPremium, `emas=${r.data.citizen.gold}`);
   r = await caps[2].get('/api/me');
-  check('Pendaftar cap ke-5 (bonus cair): 144 emas + premium', r.data.citizen.gold === 144 && r.data.citizen.isPremium, `emas=${r.data.citizen.gold}`);
+  check('Pendaftar cap ke-5 (bonus cair): 171 emas + premium', r.data.citizen.gold === 171 && r.data.citizen.isPremium, `emas=${r.data.citizen.gold}`);
 
   r = await B.get('/api/admin/players');
   check('Non-admin: GET /api/admin/players ditolak 403', r.status === 403);
@@ -1139,10 +1140,17 @@ async function main() {
   r = await A.get('/api/inventory');
   const afterFood = r.data.items.find((x) => x.name === 'Makanan');
   check('Gudang Industri: produksi Makanan 8 → 9 (+10%)', afterFood && afterFood.qty === beforeFoodQty + 9, `sebelum=${beforeFoodQty} sesudah=${afterFood?.qty}`);
-  const goldBeforeTrain = (await A.get('/api/me')).data.citizen.gold;
+  const meBeforeTrain = (await A.get('/api/me')).data.citizen;
+  const goldBeforeTrain = meBeforeTrain.gold;
+  const lvlBeforeTrain = meBeforeTrain.level;
   await resetTrainCooldown(A);
   r = await A.post('/api/train', { attr: 'str' });
-  check('Sekolah Keliling: latih str hanya potong 1 emas (bukan 2)', r.status === 200 && r.data.cost === 1 && (await A.get('/api/me')).data.citizen.gold === goldBeforeTrain - 1, `status=${r.status} cost=${r.data.cost} ${r.data.error || ''}`);
+  const meAfterTrain = (await A.get('/api/me')).data.citizen;
+  // Latih +40 XP (level 1–9 ×2, v6.0.42) bisa memicu naik level — bonus
+  // naik level (5 emas × level baru) ikut masuk ke saldo.
+  let lvlGold = 0;
+  for (let lv = lvlBeforeTrain + 1; lv <= meAfterTrain.level; lv++) lvlGold += 5 * lv;
+  check('Sekolah Keliling: latih str hanya potong 1 emas (bukan 2)', r.status === 200 && r.data.cost === 1 && meAfterTrain.gold === goldBeforeTrain - 1 + lvlGold, `status=${r.status} cost=${r.data.cost} level=${lvlBeforeTrain}->${meAfterTrain.level} ${r.data.error || ''}`);
   // Pos Militer: perang di Jakarta (wilayah A) + serangan pembela.
   // Kekuatan A kini 2 (latih [4] + latih di atas) → dasar 20+5×2=30 → +10% = 33.
   const dbWar = new DatabaseSync(DB_PATH);
@@ -2375,9 +2383,10 @@ async function main() {
   const baseQty = jobL.effectiveQty ?? jobL.pay_qty;
   // Tahap 6: minggu Festival Rakyat memberi XP shift +50% — ekspektasi XP
   // dihitung dari event yang sedang berlaku (bukan hardcode 10/20/1/2).
+  // Boost level 1–9 (v6.0.42): L masih level 1, semua XP shift ×2.
   const festMult = meL.worldEvent?.key === 'festival' ? 1.5 : 1;
-  const xp50ok = [Math.round(10 * festMult), Math.round(20 * festMult)];
-  const xp1ok = [Math.round(1 * festMult), Math.round(2 * festMult)];
+  const xp50ok = [Math.round(20 * festMult), Math.round(40 * festMult)];
+  const xp1ok = [Math.round(1 * festMult) * 2, Math.round(2 * festMult) * 2];
   const dbL = new DatabaseSync(DB_PATH);
   dbL.prepare('UPDATE citizens SET energy = 50 WHERE id = ?').run(meL.citizen.id);
   dbL.close();
@@ -2386,7 +2395,7 @@ async function main() {
   const got50 = r.data.goods ? Number(String(r.data.goods).split('×')[0]) : -1;
   check(`Shift 50 energi: dibayar ~50% (${expect50}× ${jobL.resource})`, r.status === 200 && got50 >= expect50 - 1 && got50 <= expect50 + 1, `goods=${r.data.goods} energyUsed=${r.data.energyUsed}`);
   check('Respons shift 50 energi: energyUsed 50, energyPct 50', r.data.energyUsed === 50 && r.data.energyPct === 50, `energyUsed=${r.data.energyUsed} energyPct=${r.data.energyPct}`);
-  check('Respons shift 50 energi: xpGained 10 (proporsional)', xp50ok.includes(r.data.xpGained), `xpGained=${r.data.xpGained} doubleXp=${r.data.doubleXp} festivalXp=${r.data.festivalXp}`);
+  check('Respons shift 50 energi: xpGained 20 (proporsional, level 1–9 ×2)', xp50ok.includes(r.data.xpGained), `xpGained=${r.data.xpGained} doubleXp=${r.data.doubleXp} festivalXp=${r.data.festivalXp}`);
   const dbl50 = r.data.doubleXp === true;
   const dbL2 = new DatabaseSync(DB_PATH);
   dbL2.prepare('UPDATE citizens SET energy = 1 WHERE id = ?').run(meL.citizen.id);
@@ -2395,7 +2404,7 @@ async function main() {
   const got1 = r.data.goods ? Number(String(r.data.goods).split('×')[0]) : -1;
   check('Shift 1 energi: dibayar ~1% (maks 1 unit, bukan penuh)', r.status === 200 && got1 <= 1, `goods=${r.data.goods}`);
   check('Respons shift 1 energi: energyUsed 1, energyPct 1', r.data.energyUsed === 1 && r.data.energyPct === 1, `energyUsed=${r.data.energyUsed}`);
-  check('Respons shift 1 energi: xpGained 1 (minimal 1, tetap nambah)', xp1ok.includes(r.data.xpGained), `xpGained=${r.data.xpGained} doubleXp=${r.data.doubleXp} festivalXp=${r.data.festivalXp}`);
+  check('Respons shift 1 energi: xpGained minimal 2 (level 1–9 ×2)', xp1ok.includes(r.data.xpGained), `xpGained=${r.data.xpGained} doubleXp=${r.data.doubleXp} festivalXp=${r.data.festivalXp}`);
   const dbl1 = r.data.doubleXp === true;
   const dbL3 = new DatabaseSync(DB_PATH);
   dbL3.prepare('UPDATE citizens SET energy = 0 WHERE id = ?').run(meL.citizen.id);
@@ -2404,10 +2413,12 @@ async function main() {
   check('Shift dengan energi 0 ditolak (400)', r.status === 400, `status=${r.status}`);
   const meL2 = (await L.get('/api/me')).data.citizen;
   // XP shift PROPORSIONAL (tiket #22, v3.1.0): 50 energi -> 10 XP, 1 energi
-  // -> 1 XP (minimal 1, tetap nambah). Total 11 XP — atau ×2 per shift bila
-  // tes jalan di jam ganda 00:00–01:00 WIB (flag doubleXp per respons).
-  // Tahap 6: minggu Festival Rakyat mengalikan lagi ×1,5 (festMult).
-  const expectXp = (dbl50 ? Math.round(20 * festMult) : Math.round(10 * festMult)) + (dbl1 ? Math.round(2 * festMult) : Math.round(1 * festMult));
+  // -> 1 XP (minimal 1, tetap nambah) — digandakan (level 1–9 ×2, v6.0.42):
+  // 50 energi -> 20 XP, 1 energi -> 2 XP. Urutan pengali PENTING: Festival
+  // ×1,5 membulatkan XP DASAR dulu (1 -> 2), baru addXp ×2 (2 -> 4) —
+  // jadi total 22 XP tanpa festival, 34 XP saat festival (30 + 4); jam
+  // ganda 00:00–01:00 WIB ×2 lagi per shift (flag doubleXp per respons).
+  const expectXp = (dbl50 ? Math.round(40 * festMult) : Math.round(20 * festMult)) + (dbl1 ? Math.round(2 * festMult) * 2 : Math.round(1 * festMult) * 2);
   check(`Shift sebagian: XP proporsional total ${expectXp} XP`, meL2.xp === expectXp, `xp=${meL2.xp} dbl50=${dbl50} dbl1=${dbl1}`);
   check('Shift sebagian: counter shift tetap naik (2 giliran)', meL2.shifts === 2, `shifts=${meL2.shifts}`);
   const dbL4 = new DatabaseSync(DB_PATH);
@@ -2673,11 +2684,11 @@ async function main() {
   // --- (b) #22 Threshold XP ratusan + XP shift proporsional.
   check('Threshold baru: Level 1 butuh 100 XP (dulu 5)', meT3.citizen.level === 1 && meT3.citizen.xp === 0 && meT3.xpNext === 100, `level=${meT3.citizen.level} xp=${meT3.citizen.xp} xpNext=${meT3.xpNext}`);
   r = await T3.post('/api/claim');
-  check('T3 klaim: +40 XP', r.status === 200 && r.data.reward.xp === 40);
+  check('T3 klaim: +80 XP (level 1–9 ×2)', r.status === 200 && r.data.reward.xp === 80);
   r = await T3.post('/api/train', { attr: 'str' });
-  check('T3 latih: +20 XP', r.status === 200);
+  check('T3 latih: +40 XP (level 1–9 ×2)', r.status === 200);
   r = await T3.get('/api/me');
-  check('60 XP masih Level 1 di skala ratusan (skala lama: sudah Level 4+)', r.data.citizen.level === 1 && r.data.citizen.xp === 60 && r.data.xpNext === 100, `level=${r.data.citizen.level} xp=${r.data.citizen.xp}`);
+  check('120 XP → Level 2 (klaim 80 + latih 40; XP 20 di level 2)', r.data.citizen.level === 2 && r.data.citizen.xp === 20 && r.data.xpNext === 200, `level=${r.data.citizen.level} xp=${r.data.citizen.xp}`);
   const jobsT3 = (await T3.get('/api/jobs')).data.jobs;
   const jobT3 = jobsT3.find((x) => x.is_admin === 1 && x.region_id === meT3.citizen.region_id);
   check('Ada lowongan ADMIN di wilayah T3', !!jobT3);
@@ -2688,12 +2699,12 @@ async function main() {
   const expectDouble = wibHour === 0;
   // Tahap 6: minggu Festival Rakyat memberi XP shift +50%.
   const festN = meT3.worldEvent?.key === 'festival' ? 1.5 : 1;
-  const expectShiftXp = Math.round((expectDouble ? 20 : 10) * festN);
+  const expectShiftXp = Math.round((expectDouble ? 40 : 20) * festN);
   r = await T3.post('/api/jobs/shift');
-  check(`Shift 50 energi: xpGained ${expectShiftXp} (proporsional, ${expectDouble ? 'jam ganda ×2' : 'di luar jam ganda'}${festN > 1 ? ' + festival ×1,5' : ''})`, r.status === 200 && r.data.xpGained === expectShiftXp, `xpGained=${r.data.xpGained} doubleXp=${r.data.doubleXp} festivalXp=${r.data.festivalXp} jamWIB=${wibHour}`);
+  check(`Shift 50 energi: xpGained ${expectShiftXp} (proporsional, level 1–9 ×2, ${expectDouble ? 'jam ganda ×2' : 'di luar jam ganda'}${festN > 1 ? ' + festival ×1,5' : ''})`, r.status === 200 && r.data.xpGained === expectShiftXp, `xpGained=${r.data.xpGained} doubleXp=${r.data.doubleXp} festivalXp=${r.data.festivalXp} jamWIB=${wibHour}`);
   check('Flag doubleXp shift cocok dengan jam WIB sekarang', r.data.doubleXp === expectDouble, `doubleXp=${r.data.doubleXp} jamWIB=${wibHour}`);
   r = await T3.get('/api/me');
-  check(`XP T3 total 60 + shift = ${60 + expectShiftXp}`, r.data.citizen.xp === 60 + expectShiftXp, `xp=${r.data.citizen.xp}`);
+  check(`XP T3: 20 (level 2) + shift = ${20 + expectShiftXp}`, r.data.citizen.xp === 20 + expectShiftXp, `xp=${r.data.citizen.xp}`);
 
   // --- (c) #20 Konvoi dibayar bahan, bukan emas.
   r = await T4.get('/api/convoy');
@@ -3017,8 +3028,10 @@ async function main() {
   const lvBeforeO = meBeforeO.level;
   const dblFest = (new Date().getUTCHours() + 7) % 24 === 0;
   r = await M1.post('/api/jobs/shift');
-  const expectFestXp = Math.round(20 * (dblFest ? 2 : 1) * 1.5);
-  check(`Festival: shift penuh XP ${expectFestXp} (+50%)`, r.status === 200 && r.data.xpGained === expectFestXp && r.data.festivalXp === true, `xpGained=${r.data.xpGained} festivalXp=${r.data.festivalXp}`);
+  // Boost level 1–9 (v6.0.42): M1 masih level rendah — ×2 bila level < 10.
+  const lowFest = lvBeforeO < 10 ? 2 : 1;
+  const expectFestXp = Math.round(20 * (dblFest ? 2 : 1) * 1.5 * lowFest);
+  check(`Festival: shift penuh XP ${expectFestXp} (+50%${lowFest > 1 ? ', level 1–9 ×2' : ''})`, r.status === 200 && r.data.xpGained === expectFestXp && r.data.festivalXp === true, `xpGained=${r.data.xpGained} festivalXp=${r.data.festivalXp}`);
   // XP tersimpan adalah progres DALAM level (addXp memutar XP saat naik
   // level) — bandingkan XP TOTAL supaya cek tidak gagal saat shift ini
   // menaikkan level (terjadi saat jam ganda 00:00–01:00 WIB: +60 XP).
@@ -4632,24 +4645,25 @@ async function main() {
   r = await LV.get('/api/chronicle');
   chr1 = (r.data.chapters || []).find((x) => x.chapter === 1);
   check("Visit 'market' menandai tugas market selesai", chr1?.tasks.find((t) => t.key === 'market')?.done === true, JSON.stringify(chr1));
-  // Naik level 1 -> 5 dalam SATU addXp: XP 990 + 20 XP latihan (melompati
-  // level — persis kasus Vincent yang levelnya sudah jauh di atas 5).
+  // Naik level 1 -> 5 dalam SATU addXp: XP 990 + 40 XP latihan (level 1–9
+  // ×2, v6.0.42 — melompati level, persis kasus Vincent yang levelnya
+  // sudah jauh di atas 5).
   {
     const dbL = new DatabaseSync(DB_PATH);
     dbL.prepare('UPDATE citizens SET xp = 990 WHERE id = ?').run(lvId);
     dbL.close();
   }
   r = await LV.post('/api/train', { attr: 'str' });
-  check('Latihan str (+20 XP) 200', r.status === 200 && r.data.ok, `status=${r.status}`);
+  check('Latihan str (+40 XP, level 1–9 ×2) 200', r.status === 200 && r.data.ok, `status=${r.status}`);
   const meLV = await LV.get('/api/me');
-  check('Satu latihan melompati level 1 -> 5 (XP 990 + 20)', meLV.data.citizen.level === 5, `level=${meLV.data.citizen.level} xp=${meLV.data.citizen.xp}`);
+  check('Satu latihan melompati level 1 -> 5 (XP 990 + 40)', meLV.data.citizen.level === 5, `level=${meLV.data.citizen.level} xp=${meLV.data.citizen.xp}`);
   r = await LV.get('/api/chronicle');
   chr3 = (r.data.chapters || []).find((x) => x.chapter === 3);
   check('Naik level menandai tugas level5 selesai (>= 5, bukan == 5)', chr3?.tasks.find((t) => t.key === 'level5')?.done === true, JSON.stringify(chr3));
   // Klaim Babak III DITOLAK selama 3 tugas lain belum selesai.
   r = await LV.post('/api/chronicle/claim', { chapter: 3 });
   check('Klaim Babak III ditolak 400 (company/fx/party belum selesai)', r.status === 400, `status=${r.status}`);
-  // Idempotent: latihan atribut lain (+20 XP lagi) tidak mendobel baris.
+  // Idempotent: latihan atribut lain (+40 XP lagi, level 1–9 ×2) tidak mendobel baris.
   r = await LV.post('/api/train', { attr: 'edu' });
   check('Latihan edu kedua 200 (jeda per atribut)', r.status === 200 && r.data.ok, `status=${r.status}`);
   {
@@ -4948,7 +4962,7 @@ async function main() {
   // tidak rapuh terhadap anggaran yang diaktifkan seksi sebelumnya.
   const cg0 = r.data.reward?.gold ?? 5;
   const meLV0 = (await LV47[0].get('/api/me')).data.citizen;
-  check('Naik Lv1->Lv2: emas 50 + klaim + 10 level', meLV0.level === 2 && meLV0.xp === 39 && meLV0.gold === 50 + cg0 + 10, `level=${meLV0.level} xp=${meLV0.xp} emas=${meLV0.gold} klaim=${cg0}`);
+  check('Naik Lv1->Lv2: emas 50 + klaim + 10 level', meLV0.level === 2 && meLV0.xp === 79 && meLV0.gold === 50 + cg0 + 10, `level=${meLV0.level} xp=${meLV0.xp} emas=${meLV0.gold} klaim=${cg0}`);
   r = await LV47[0].get('/api/notifications');
   check('Notifikasi naik level menyebut +10 emas', (r.data.notifications || []).some((n) => n.title === 'Naik Level!' && (n.content || '').includes('+10 emas')), `notif=${(r.data.notifications || []).length}`);
   db47.prepare('UPDATE citizens SET level = 2, xp = 199, gold = 50 WHERE id = ?').run(lvIds[1]);
@@ -4956,13 +4970,13 @@ async function main() {
   check('Klaim LV1 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
   const cg1 = r.data.reward?.gold ?? 5;
   const meLV1 = (await LV47[1].get('/api/me')).data.citizen;
-  check('Naik Lv2->Lv3: emas 50 + klaim + 15 level', meLV1.level === 3 && meLV1.xp === 39 && meLV1.gold === 50 + cg1 + 15, `level=${meLV1.level} xp=${meLV1.xp} emas=${meLV1.gold} klaim=${cg1}`);
+  check('Naik Lv2->Lv3: emas 50 + klaim + 15 level', meLV1.level === 3 && meLV1.xp === 79 && meLV1.gold === 50 + cg1 + 15, `level=${meLV1.level} xp=${meLV1.xp} emas=${meLV1.gold} klaim=${cg1}`);
   db47.prepare('UPDATE citizens SET level = 1, xp = 299, gold = 50 WHERE id = ?').run(lvIds[2]);
   r = await LV47[2].post('/api/claim');
   check('Klaim LV2 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
   const cg2 = r.data.reward?.gold ?? 5;
   const meLV2 = (await LV47[2].get('/api/me')).data.citizen;
-  check('Lompat Lv1->Lv3: emas 50 + klaim + 10 + 15 level', meLV2.level === 3 && meLV2.xp === 39 && meLV2.gold === 50 + cg2 + 25, `level=${meLV2.level} xp=${meLV2.xp} emas=${meLV2.gold} klaim=${cg2}`);
+  check('Lompat Lv1->Lv3: emas 50 + klaim + 10 + 15 level', meLV2.level === 3 && meLV2.xp === 79 && meLV2.gold === 50 + cg2 + 25, `level=${meLV2.level} xp=${meLV2.xp} emas=${meLV2.gold} klaim=${cg2}`);
   r = await LV47[2].get('/api/notifications');
   check('Lompat 2 level: ada notifikasi +10 dan +15 emas', (r.data.notifications || []).some((n) => n.title === 'Naik Level!' && (n.content || '').includes('+10 emas')) && (r.data.notifications || []).some((n) => n.title === 'Naik Level!' && (n.content || '').includes('+15 emas')), `notif=${(r.data.notifications || []).length}`);
   db47.prepare('UPDATE citizens SET level = 3, xp = 0, gold = 50 WHERE id = ?').run(lvIds[3]);
@@ -4970,7 +4984,7 @@ async function main() {
   check('Klaim LV3 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
   const cg3 = r.data.reward?.gold ?? 5;
   const meLV3 = (await LV47[3].get('/api/me')).data.citizen;
-  check('Tanpa naik level: emas 50 + klaim saja (tanpa bonus; level lama tidak dibayar surut)', meLV3.level === 3 && meLV3.xp === 40 && meLV3.gold === 50 + cg3, `level=${meLV3.level} xp=${meLV3.xp} emas=${meLV3.gold} klaim=${cg3}`);
+  check('Tanpa naik level: emas 50 + klaim saja (tanpa bonus; level lama tidak dibayar surut)', meLV3.level === 3 && meLV3.xp === 80 && meLV3.gold === 50 + cg3, `level=${meLV3.level} xp=${meLV3.xp} emas=${meLV3.gold} klaim=${cg3}`);
   // --- (c) Timer perjalanan: rute dari->ke + total + progres di /api/me ---
   const TV = new Client(); TV.extraHeaders = { 'X-Forwarded-For': '127.0.0.80' };
   r = await TV.post('/api/auth/register', { email: 'travel47@test.local', password: 'rahasia123', username: 'travel_timer' });
@@ -5073,7 +5087,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.41', r.data.version === '6.0.41', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.42', r.data.version === '6.0.42', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5102,12 +5116,12 @@ async function main() {
   r = await DI.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'tidak-ada' });
   check('Dilema: pilih opsi tak dikenal ditolak 400', r.status === 400, `status=${r.status}`);
   r = await DI.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'tolak' });
-  check('Dilema: pilih "tolak" pajak-roti berhasil (+5 emas, +15 XP)', r.status === 200 && r.data.ok && r.data.gold === 5 && r.data.xp === 15, JSON.stringify(r.data));
+  check('Dilema: pilih "tolak" pajak-roti berhasil (+5 emas, +30 XP — 15 ×2 level 1–9)', r.status === 200 && r.data.ok && r.data.gold === 5 && r.data.xp === 30, JSON.stringify(r.data));
   const meDI1 = (await DI.get('/api/me')).data;
   check('Dilema: emas warga benar-benar +5', meDI1.citizen.gold === goldDI0 + 5, `sebelum=${goldDI0} sesudah=${meDI1.citizen.gold}`);
-  check('Dilema: XP warga benar-benar +15', meDI1.citizen.xp === meDI0.citizen.xp + 15, `sebelum=${meDI0.citizen.xp} sesudah=${meDI1.citizen.xp}`);
+  check('Dilema: XP warga benar-benar +30', meDI1.citizen.xp === meDI0.citizen.xp + 30, `sebelum=${meDI0.citizen.xp} sesudah=${meDI1.citizen.xp}`);
   const pickRow = dbS6.prepare('SELECT * FROM issue_picks WHERE citizen_id = ? AND day = 1').get(meDI1.citizen.id);
-  check('Dilema: baris issue_picks tercatat (isu + opsi + hadiah)', !!pickRow && pickRow.issue_id === 'pajak-roti' && pickRow.option_id === 'tolak' && pickRow.gold === 5 && pickRow.xp === 15, JSON.stringify(pickRow));
+  check('Dilema: baris issue_picks tercatat (isu + opsi + hadiah)', !!pickRow && pickRow.issue_id === 'pajak-roti' && pickRow.option_id === 'tolak' && pickRow.gold === 5 && pickRow.xp === 30, JSON.stringify(pickRow));
   r = await DI.post('/api/issues/pick', { issueId: 'pajak-roti', optionId: 'naikkan' });
   check('Dilema: pilih kedua di hari yang sama ditolak 400', r.status === 400, `status=${r.status}`);
   r = await DI.get('/api/issues/today');
@@ -5117,7 +5131,7 @@ async function main() {
   r = await DI.get('/api/issues/today');
   check('Dilema hari 2: isu berganti jadi wajib-militer, belum memilih', r.status === 200 && r.data.day === 2 && r.data.issue?.id === 'wajib-militer' && r.data.picked === null, JSON.stringify({ day: r.data.day, id: r.data.issue?.id }));
   r = await DI.post('/api/issues/pick', { issueId: 'wajib-militer', optionId: 'wajibkan' });
-  check('Dilema hari 2: pilih "wajibkan" berhasil (+0 emas, +25 XP)', r.status === 200 && r.data.ok && r.data.gold === 0 && r.data.xp === 25, JSON.stringify(r.data));
+  check('Dilema hari 2: pilih "wajibkan" berhasil (+0 emas, +50 XP — 25 ×2 level 1–9)', r.status === 200 && r.data.ok && r.data.gold === 0 && r.data.xp === 50, JSON.stringify(r.data));
   // Hari 15: rotasi kembali ke isu pertama (14 isu).
   setDayO(15);
   r = await DI.get('/api/issues/today');
@@ -5554,7 +5568,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.41', r.version === '6.0.41', `version=${r.version}`);
+  check('Versi dunia 6.0.42', r.version === '6.0.42', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6788,7 +6802,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.41', w64.version === '6.0.41', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 6.0.42', w64.version === '6.0.42', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6821,7 +6835,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 6.0.41', r.data.version === '6.0.41', `version=${r.data.version}`);
+  check('i18n: /api/world versi 6.0.42', r.data.version === '6.0.42', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -6947,6 +6961,59 @@ async function main() {
   const seats71 = db71.prepare('SELECT party_id, seats FROM party_seats WHERE country_id = ? ORDER BY seats DESC').all(targetCountryId);
   check('[71] Regresi: pemilu parlemen [41] tetap closed + kursi tetap 36:24', !!el41closed && seats71.length === 2 && seats71[0].seats === 36 && seats71[1].seats === 24, JSON.stringify(seats71));
   db71.close();
+
+  console.log('\n[73] v6.0.42 — XP 2× untuk level 1–9 (semua sumber), level 10+ normal');
+  // (a) Klaim + latih di level 1: keduanya 2× (40 -> 80, 20 -> 40).
+  const XB = new Client();
+  XB.extraHeaders = { 'X-Forwarded-For': '127.0.0.90' }; // IP sendiri — hindari limit daftar (429) di akhir suite
+  r = await XB.post('/api/auth/register', { email: 'xpboost@test.local', password: 'rahasia123', username: 'xp_boost' });
+  check('[73] (a) Daftar xp_boost', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await XB.post('/api/claim');
+  check('[73] (a) Klaim level 1: +80 XP (40 ×2)', r.status === 200 && r.data.reward.xp === 80, `xp=${r.data.reward?.xp}`);
+  r = await XB.post('/api/train', { attr: 'str' });
+  check('[73] (a) Latih level 1: 200', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meXB1 = (await XB.get('/api/me')).data?.citizen || {};
+  check('[73] (a) Klaim 80 + latih 40 = 120 XP → Level 2, XP 20', meXB1.level === 2 && meXB1.xp === 20, `level=${meXB1.level} xp=${meXB1.xp}`);
+  // (b) Shift penuh di level 2 (masih < 10): 2×, flag lowLevelXp true.
+  const jobsXB = (await XB.get('/api/jobs')).data.jobs;
+  const jobXB = jobsXB.find((x) => x.is_admin === 1 && x.region_id === meXB1.region_id);
+  check('[73] (b) Ada lowongan ADMIN di wilayah XB', !!jobXB);
+  r = await XB.post('/api/jobs/apply', { job_id: jobXB.id });
+  check('[73] (b) XB melamar ADMIN', r.status === 200 && r.data.ok);
+  const meXB2 = (await XB.get('/api/me')).data;
+  const festXB = meXB2.worldEvent?.key === 'festival' ? 1.5 : 1;
+  const dblXB = (new Date().getUTCHours() + 7) % 24 === 0;
+  const expectXB = Math.round(20 * (dblXB ? 2 : 1) * festXB * 2);
+  const db73 = new DatabaseSync(DB_PATH);
+  db73.prepare('UPDATE citizens SET energy = 100 WHERE id = ?').run(meXB1.id);
+  db73.close();
+  r = await XB.post('/api/jobs/shift');
+  check(`[73] (b) Shift penuh level 2: xpGained ${expectXB} (20 ×2 level 1–9)`, r.status === 200 && r.data.xpGained === expectXB && r.data.lowLevelXp === true, `xpGained=${r.data.xpGained} lowLevelXp=${r.data.lowLevelXp} doubleXp=${r.data.doubleXp} festivalXp=${r.data.festivalXp}`);
+  check('[73] (b) Catatan shift menyebut pengali level 1–9', String(r.data.note || '').includes('Level 1–9'), String(r.data.note || '').slice(0, 160));
+  // (c) Batas 9 -> 10: pemberian dievaluasi dari level SAAT diberikan (9),
+  // jadi shift ini tetap 2× walau berakhir di level 10.
+  const db73b = new DatabaseSync(DB_PATH);
+  db73b.prepare('UPDATE citizens SET level = 9, xp = 899, energy = 100 WHERE id = ?').run(meXB1.id);
+  db73b.close();
+  const meXB3 = (await XB.get('/api/me')).data?.citizen || {};
+  const expectXB9 = Math.round(20 * (dblXB ? 2 : 1) * festXB * 2);
+  r = await XB.post('/api/jobs/shift');
+  check('[73] (c) Shift di level 9: tetap 2× + naik ke Level 10', r.status === 200 && r.data.xpGained === expectXB9 && r.data.lowLevelXp === true, `xpGained=${r.data.xpGained} lowLevelXp=${r.data.lowLevelXp}`);
+  const meXB4 = (await XB.get('/api/me')).data?.citizen || {};
+  check('[73] (c) Level 9, XP 899 + shift → Level 10, XP = granted − 1', meXB4.level === 10 && meXB4.xp === expectXB9 - 1, `level=${meXB4.level} xp=${meXB4.xp} granted=${expectXB9}`);
+  // (d) Level 10: boost HILANG — shift penuh kembali 20 XP, latih +20 XP.
+  const db73c = new DatabaseSync(DB_PATH);
+  db73c.prepare('UPDATE citizens SET energy = 100 WHERE id = ?').run(meXB1.id);
+  db73c.close();
+  const expectXB10 = Math.round(20 * (dblXB ? 2 : 1) * festXB);
+  r = await XB.post('/api/jobs/shift');
+  check(`[73] (d) Shift penuh level 10: xpGained ${expectXB10} (tanpa ×2)`, r.status === 200 && r.data.xpGained === expectXB10 && r.data.lowLevelXp === false, `xpGained=${r.data.xpGained} lowLevelXp=${r.data.lowLevelXp}`);
+  check('[73] (d) Catatan shift TIDAK menyebut pengali level 1–9', !String(r.data.note || '').includes('Level 1–9'), String(r.data.note || '').slice(0, 160));
+  const meXB5 = (await XB.get('/api/me')).data?.citizen || {};
+  r = await XB.post('/api/train', { attr: 'edu' });
+  check('[73] (d) Latih level 10: 200', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meXB6 = (await XB.get('/api/me')).data?.citizen || {};
+  check('[73] (d) Latih level 10: XP +20 saja (tanpa ×2)', meXB6.xp === meXB5.xp + 20 && meXB6.level === 10, `sebelum=${meXB5.xp} sesudah=${meXB6.xp}`);
 
   dbS6.close();
 

@@ -8,7 +8,7 @@
 import { one, tx, forUpdate, getWorldDay, markChronicleDone } from './db.js';
 import { notify } from './api-civic.js';
 import { authRequired, citizenRequired } from './util.js';
-import { DAILY_ISSUES, issueForDay, xpForLevel } from './game.js';
+import { DAILY_ISSUES, issueForDay, xpForLevel, xpMultForLevel } from './game.js';
 
 // Bentuk isu yang dikirim ke klien: tanpa angka efek (gold/xp/
 // treasuryGold disembunyikan — lihat game.js).
@@ -91,16 +91,20 @@ export function registerIssues(app) {
       }
 
       // XP + naik level (cermin addXp api-core.js: xpForLevel = level×100).
+      // Boost level 1–9 (v6.0.42): XP digandakan bila level saat memilih
+      // < 10 — sama seperti addXp; yang dicatat di issue_picks adalah XP
+      // yang BENAR-BENAR diberikan.
       let { level, xp } = locked;
-      xp += option.xp;
+      const xpGain = option.xp * xpMultForLevel(locked.level);
+      xp += xpGain;
       const leveled = [];
       while (xp >= xpForLevel(level)) { xp -= xpForLevel(level); level += 1; leveled.push(level); }
       await t.run('UPDATE citizens SET gold = gold + ?, level = ?, xp = ? WHERE id = ?',
         [option.gold, level, xp, locked.id]);
       await t.run(
         'INSERT INTO issue_picks (citizen_id, day, issue_id, option_id, gold, xp, treasury_gold, picked_at) VALUES (?,?,?,?,?,?,?,?)',
-        [locked.id, day, issue.id, option.id, option.gold, option.xp, treasuryApplied, Date.now()]);
-      return { gold: option.gold, xp: option.xp, treasuryGold: treasuryApplied, countryId, level, xpLeft: xp, leveled, oldLevel: locked.level };
+        [locked.id, day, issue.id, option.id, option.gold, xpGain, treasuryApplied, Date.now()]);
+      return { gold: option.gold, xp: xpGain, treasuryGold: treasuryApplied, countryId, level, xpLeft: xp, leveled, oldLevel: locked.level };
     });
 
     // Di luar transaksi (seperti addXp): kronik level 5 + notifikasi naik

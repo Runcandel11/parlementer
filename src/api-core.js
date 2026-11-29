@@ -14,7 +14,7 @@ import { dbRateLimit } from './rate-limit.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf } from './api-civic.js';
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
-  xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
+  xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, xpMultForLevel, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
   energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
@@ -45,8 +45,15 @@ export function registerCore(app) {
 
   // ---------- helpers ----------
   async function addXp(citizen, amount) {
+    // Boost XP level 1–9 (v6.0.42): semua XP digandakan selama level SAAT
+    // pemberian < 10; level 10+ tidak berubah. Dievaluasi dari level
+    // sebelum pemberian ini (citizen.level), bukan setelah naik — pemain
+    // yang naik 9 -> 10 di tengah pemberian tetap dapat 2× untuk
+    // pemberian itu. Menumpuk dengan jam ganda ×2 / Festival ×1,5 yang
+    // sudah diterapkan pemanggil sebelum addXp dipanggil.
+    const granted = amount * xpMultForLevel(citizen.level);
     let { level, xp } = citizen;
-    xp += amount;
+    xp += granted;
     const leveled = [];
     while (xp >= xpForLevel(level)) { xp -= xpForLevel(level); level += 1; leveled.push(level); }
     // Emas naik level (v5.7.3): 5 × level BARU per level yang dilewati
@@ -79,7 +86,7 @@ export function registerCore(app) {
     }
     // Bonus referral cair saat pendaftar mencapai Level 3 (Tahap 2).
     if (level >= 3 && citizen.user_id) await processReferralPayout(citizen.user_id);
-    return { level, xp };
+    return { level, xp, granted };
   }
 
   // Bonus referral (pemilik kode +200 emas + 2 hari premium; pendaftar
@@ -674,9 +681,9 @@ export function registerCore(app) {
       if (!upd.changes) throw Object.assign(new Error('Pasokan hari ini sudah diambil. Kembali besok.'), { status: 400 });
       return { row, bonus, streak, streakGold };
     });
-    await addXp(locked.row, DAILY_CLAIM.xp);
+    const xpRes = await addXp(locked.row, DAILY_CLAIM.xp);
     await chronicleDone(locked.row, 'claim');
-    res.json({ ok: true, reward: { gold: locked.streakGold + locked.bonus, usd: DAILY_CLAIM.usd, xp: DAILY_CLAIM.xp }, budgetBonus: locked.bonus > 0, claimStreak: locked.streak, streakDay: Math.min(7, locked.streak) });
+    res.json({ ok: true, reward: { gold: locked.streakGold + locked.bonus, usd: DAILY_CLAIM.usd, xp: xpRes.granted }, budgetBonus: locked.bonus > 0, claimStreak: locked.streak, streakDay: Math.min(7, locked.streak) });
   }));
 
   // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
@@ -1770,16 +1777,20 @@ export function registerCore(app) {
       // dengan jam ganda ×2 bila bersamaan).
       const festivalXp = worldEvent.key === 'festival';
       if (festivalXp) xpGained = Math.round(xpGained * 1.5);
-      await addXp(c, xpGained);
+      // Boost level 1–9 (v6.0.42): addXp menggandakan bila level saat ini
+      // < 10; pakai jumlah yang BENAR-BENAR diberikan untuk respons.
+      const lowLevelXp = c.level < 10;
+      const xpRes = await addXp(c, xpGained);
+      xpGained = xpRes.granted;
       if (spent.full) await chronicleDone(c, 'shift');
       // Misi harian v6.0.0 (Squad D): tiap giliran kerja yang berhasil
       // (penuh atau sebagian) +1 progres misi 'shift'.
       await bumpMissionValue(null, c.id, 'shift');
-      return { xpGained, doubleXp: isDoubleXpHour(), festivalXp };
+      return { xpGained, doubleXp: isDoubleXpHour(), festivalXp, lowLevelXp };
     }
     // Akhiran catatan XP: jam ganda dan/atau festival (keduanya bisa aktif
     // bersamaan — jam ganda 00:00–01:00 WIB di minggu festival).
-    const xpNoteSuffix = (xp) => `${xp.doubleXp ? ' 🌙 Jam ganda: XP ×2!' : ''}${xp.festivalXp ? ' 🎉 Festival Rakyat: XP ×1,5!' : ''}`;
+    const xpNoteSuffix = (xp) => `${xp.doubleXp ? ' 🌙 Jam ganda: XP ×2!' : ''}${xp.festivalXp ? ' 🎉 Festival Rakyat: XP ×1,5!' : ''}${xp.lowLevelXp ? ' ⚡ Level 1–9: XP ×2!' : ''}`;
     const shiftPrefix = (spent) => spent.full ? '' : `Shift ${spent.used} energi (${Math.round(spent.fraction * 100)}%): `;
     const bonusNote = (bonus) => {
       if (!bonus) return '';
@@ -1927,7 +1938,7 @@ export function registerCore(app) {
       const usdValue = spent.usdValue;
       const note = `${shiftPrefix(spent)}Dibayar ${spent.qty}× ${job.resource} (setara ~${fmtRp(usdValue)}).`;
       const xp = await rewardShift(spent);
-      return { ok: true, gross: usdValue, net: 0, tax: 0, goods: `${spent.qty}× ${job.resource}`, goodsQty: spent.qty, goodsName: job.resource, note: note + xpNoteSuffix(xp), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100), companyShortage: false };
+      return { ok: true, gross: usdValue, net: 0, tax: 0, goods: `${spent.qty}× ${job.resource}`, goodsQty: spent.qty, goodsName: job.resource, note: note + xpNoteSuffix(xp), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, lowLevelXp: xp.lowLevelXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100), companyShortage: false };
     }
     if (job.salary_type === 'share') {
       // Bagi hasil (v5.0.0): 80–98% nilai gaji dibayar dalam bentuk barang
@@ -1981,7 +1992,7 @@ export function registerCore(app) {
       });
       goodsNote = `${shiftPrefix(spent)}Dibayar ${spent.units}× ${resourceLabel} (bagi hasil ${pct}%).${spent.ownJob ? ' Kerja di perusahaan sendiri — nilai barang tidak dipotong.' : ' Nilai barang dibayar dari uang pemilik perusahaan.'}${bonusNote(spent.bonus)}`;
       const xp = await rewardShift(spent);
-      return { ok: true, gross: spent.gross, net: 0, tax: 0, goods: `${spent.units}× ${resourceLabel}`, goodsQty: spent.units, goodsName: resourceLabel, note: goodsNote + xpNoteSuffix(xp), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
+      return { ok: true, gross: spent.gross, net: 0, tax: 0, goods: `${spent.units}× ${resourceLabel}`, goodsQty: spent.units, goodsName: resourceLabel, note: goodsNote + xpNoteSuffix(xp), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, lowLevelXp: xp.lowLevelXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
     }
     const spent = await tx(async (t) => {
       const s = await spendEnergy(t);
@@ -2020,7 +2031,7 @@ export function registerCore(app) {
     });
     const xp = await rewardShift(spent);
     const baseNote = `${spent.full ? '' : `Shift ${spent.used} energi (${Math.round(spent.fraction * 100)}%).`}${spent.ownJob ? ' Kerja di perusahaan sendiri — gaji tidak ditransfer.' : ` Gaji dibayar dari uang pemilik perusahaan (${fmtRp(spent.net)}).`}${bonusNote(spent.bonus)}`.trim();
-    return { ok: true, gross: spent.gross, net: spent.net, tax: spent.tax, goods: '', goodsQty: 0, goodsName: '', note: (baseNote + xpNoteSuffix(xp)).trim(), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
+    return { ok: true, gross: spent.gross, net: spent.net, tax: spent.tax, goods: '', goodsQty: 0, goodsName: '', note: (baseNote + xpNoteSuffix(xp)).trim(), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, lowLevelXp: xp.lowLevelXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
   }
 
   // Kerja otomatis memakai performShift yang sama — daftarkan di sini
@@ -2121,6 +2132,7 @@ export function registerCore(app) {
       xpGained: total('xpGained'),
       doubleXp: results.some((r) => r.doubleXp),
       festivalXp: results.some((r) => r.festivalXp),
+      lowLevelXp: results.some((r) => r.lowLevelXp),
     });
   }));
 
