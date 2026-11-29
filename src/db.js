@@ -1524,6 +1524,7 @@ export async function initDb() {
     await migrateRsRegenFrac(t);
     await migrateLeaderboards(t);
     await migrateModeBrutal(t);
+    await migrateAmbassadorClickRp(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1620,7 +1621,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 49;
+const SCHEMA_VERSION = 50;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2764,6 +2765,24 @@ export async function migrateModeratorAmbassador(t) {
   created_at BIGINT NOT NULL,
   decided_by INTEGER REFERENCES users(id)
 )`);
+  return { ok: true };
+}
+
+// Komisi per klik per-ambassador (v6.0.40, skema 49 → 50): kolom
+// citizens.ambassador_click_rp — NULL = pakai tarif default global
+// (BA_CLICK_RP = Rp10); 0 = ambassador itu tidak dapat komisi.
+// Idempotent (pola addCol migrateModeratorAmbassador); tanpa backfill:
+// NULL sudah benar untuk semua ambassador lama.
+export async function migrateAmbassadorClickRp(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('citizens', 'ambassador_click_rp', 'INTEGER');
   return { ok: true };
 }
 

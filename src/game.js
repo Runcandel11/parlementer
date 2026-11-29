@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.39';
+export const VERSION = '6.0.40';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -961,6 +961,17 @@ export const SHARE_CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'; // tanpa 0/O/
 // dicatat di ambassador_clicks beserta alasannya; hanya klik valid yang
 // menambah saldo (BA_CLICK_RP per klik).
 export const BA_CLICK_RP = 10;
+export const BA_CLICK_RP_MAX = 10000;
+// Komisi per klik per-ambassador (v6.0.40): citizens.ambassador_click_rp
+// NULL = pakai tarif default global BA_CLICK_RP; 0 = ambassador itu tidak
+// mendapat komisi per klik. Batas admin: 0–BA_CLICK_RP_MAX (lihat
+// POST /api/admin/ambassadors/:citizenId/click-rp).
+export function ambassadorClickRp(citizen) {
+  const v = citizen?.ambassador_click_rp;
+  if (v === null || v === undefined) return BA_CLICK_RP;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : BA_CLICK_RP;
+}
 export const BA_MAX_CLICKS_PER_IP_HOUR = 10;
 export const BA_MIN_CLICK_GAP_MS = 5000;
 export const BA_BOT_UA_PATTERNS = ['bot', 'crawler', 'spider', 'headless', 'curl', 'wget', 'python-requests', 'python-urllib', 'go-http-client', 'axios', 'postman', 'phantomjs', 'selenium'];

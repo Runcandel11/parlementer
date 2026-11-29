@@ -3690,14 +3690,16 @@ async function renderAdminRoles() {
       </div>`).join('') : '<p class="muted">Tidak ada usulan menunggu.</p>'}</div>
   </div>
   <div class="panel"><h3>📣 RINGKASAN PER AMBASSADOR (${amb.ambassadors.length})</h3>
-    <p class="muted small">Klik valid = klik manusia unik (1 IP = 1 klik valid/hari, lolos anti-bot). Klik tidak valid tetap tercatat beserta alasannya (bot-ua / rate-limit / terlalu-cepat / duplikat-hari-ini). Rupiah didapat = klik valid × Rp10.</p>
+    <p class="muted small">Klik valid = klik manusia unik (1 IP = 1 klik valid/hari, lolos anti-bot). Klik tidak valid tetap tercatat beserta alasannya (bot-ua / rate-limit / terlalu-cepat / duplikat-hari-ini). Rupiah didapat = klik valid × tarif per-ambassador (default Rp10/klik — admin bisa mengubah tarif tiap ambassador di bawah, 0–Rp10.000; 0 = tidak dapat komisi).</p>
     <div id="amb-table">${amb.ambassadors.length ? amb.ambassadors.map((a) => `
       <div class="panel" data-amb="${a.userId}" style="margin-bottom:10px">
         <div class="panel-head"><h3>📣 ${esc(a.username)} <small class="muted">${esc(a.publicId)}</small></h3><span class="chip">Saldo ${fmtIDR(a.balanceRp)}</span></div>
         <div class="row"><input value="${a.shareCode ? esc(location.origin + '/s/' + a.shareCode) : ''}" readonly style="flex:1"><button class="btn-ghost btn-sm" data-amb-copy="${a.shareCode || ''}" type="button">📋 Salin Link</button></div>
         <div class="kv"><span class="k">Klik valid</span><span class="v"><b>${fmt(a.clicksValid)}</b></span></div>
         <div class="kv"><span class="k">Klik tidak valid</span><span class="v"><b>${fmt(a.clicksInvalid)}</b></span></div>
-        <div class="kv"><span class="k">Rupiah didapat (valid × Rp10)</span><span class="v gold-text"><b>${fmtIDR(a.rpEarned)}</b></span></div>
+        <div class="kv"><span class="k">Rupiah didapat (valid × tarif saat ini)</span><span class="v gold-text"><b>${fmtIDR(a.rpEarned)}</b></span></div>
+        <div class="kv"><span class="k">Komisi per klik</span><span class="v"><b>${fmtIDR(a.clickRp)}</b>${a.clickRpCustom ? '' : ' <small class="muted">(default)</small>'}</span></div>
+        <div class="row"><input class="amb-click-rp" type="number" min="0" max="10000" step="1" value="${a.clickRp}" data-amb-citizen="${a.citizenId}" style="flex:2" placeholder="Rp/klik (0–10000)"><button class="btn-gold btn-sm" data-amb-save="${a.citizenId}" type="button">Simpan Tarif</button></div>
         <div class="kv"><span class="k">Penarikan terakhir</span><span class="v">${a.lastWithdrawalStatus ? `${wdChip(a.lastWithdrawalStatus)} · ${fmtIDR(a.lastWithdrawalAmount || 0)}` : '—'}</span></div>
         <div class="kv"><span class="k">Klik terakhir</span><span class="v">${a.lastClickAt ? `${fmtDateTime(a.lastClickAt)} · ${a.lastClickValid ? '✅ valid' : '❌ tidak valid' + (a.lastClickReason ? ` (${esc(a.lastClickReason)})` : '')}` : '—'}</span></div>
       </div>`).join('') : '<p class="muted">Belum ada ambassador.</p>'}</div>
@@ -3763,6 +3765,20 @@ async function renderAdminRoles() {
     b.onclick = async () => {
       try { await navigator.clipboard.writeText(location.origin + '/s/' + b.dataset.ambCopy); toast('Link disalin.'); }
       catch { toast('Salin manual dari kolom link.'); }
+    };
+  });
+  // Edit komisi per klik per-ambassador (v6.0.40): validasi klien 0–10000,
+  // server yang memutuskan (POST /api/admin/ambassadors/:id/click-rp).
+  $$('#page [data-amb-save]').forEach((b) => {
+    b.onclick = async () => {
+      const input = $('#page [data-amb-citizen="' + b.dataset.ambSave + '"]');
+      const v = Number(input?.value);
+      if (!Number.isInteger(v) || v < 0 || v > 10000) { toast('Komisi per klik harus bilangan bulat 0–10000.'); return; }
+      try {
+        await post('/api/admin/ambassadors/' + b.dataset.ambSave + '/click-rp', { clickRp: v });
+        toast('Komisi per klik disimpan: Rp' + v + '.');
+        route();
+      } catch (e) { toast(e.message); }
     };
   });
   $$('#page [data-wd-decide]').forEach((b) => {

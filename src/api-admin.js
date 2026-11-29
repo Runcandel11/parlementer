@@ -7,7 +7,7 @@
 import { sql, one, run, tx, forUpdate, convoyBuildings } from './db.js';
 import { authRequired, publicId, bootstrapActive, fmtRp, fmtIDR, creditScoreSettled, todayStr } from './util.js';
 import { checkRateLimit } from './rate-limit.js';
-import { energyCapFor, CREDIT_DEDUCTION_PROVEN_REPORT, CREDIT_UNBAN_RESET_SCORE, SHARE_GOLD_PER_CLICK, TITLE_MAX_LEN } from './game.js';
+import { energyCapFor, CREDIT_DEDUCTION_PROVEN_REPORT, CREDIT_UNBAN_RESET_SCORE, SHARE_GOLD_PER_CLICK, TITLE_MAX_LEN, BA_CLICK_RP, BA_CLICK_RP_MAX, ambassadorClickRp } from './game.js';
 
 const PREMIUM_MONTHS = [1, 3, 6, 12];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -501,11 +501,14 @@ export function registerAdmin(app) {
   }));
 
   // GET /api/admin/ambassadors — satu baris per ambassador: nama + ID,
-  // link, klik valid, klik tidak valid, rupiah didapat (valid × Rp10),
-  // saldo, status penarikan terakhir, klik terakhir (waktu/valid/alasan).
+  // link, klik valid, klik tidak valid, rupiah didapat (valid × tarif
+  // per-ambassador saat ini, default Rp10), saldo, status penarikan
+  // terakhir, klik terakhir (waktu/valid/alasan). Tarif per-ambassador
+  // (clickRp) + penanda tarif kustom (clickRpCustom) dikembalikan supaya
+  // panel admin bisa menampilkan + mengeditnya (v6.0.40, skema 50).
   app.get('/api/admin/ambassadors', authRequired, admin, r(async (req, res) => {
     const rows = await sql(
-      `SELECT u.id AS user_id, u.username, c.id AS citizen_id, c.share_code, c.ambassador_rp,
+      `SELECT u.id AS user_id, u.username, c.id AS citizen_id, c.share_code, c.ambassador_rp, c.ambassador_click_rp,
          COALESCE(SUM(CASE WHEN ac.valid = 1 THEN 1 ELSE 0 END), 0) AS clicks_valid,
          COALESCE(SUM(CASE WHEN ac.valid = 0 THEN 1 ELSE 0 END), 0) AS clicks_invalid,
          (SELECT status FROM ambassador_withdrawals w WHERE w.citizen_id = c.id ORDER BY w.created_at DESC, w.id DESC LIMIT 1) AS last_withdrawal_status,
@@ -516,29 +519,58 @@ export function registerAdmin(app) {
        FROM citizens c JOIN users u ON u.id = c.user_id
        LEFT JOIN ambassador_clicks ac ON ac.citizen_id = c.id
        WHERE u.is_brand_ambassador = 1
-       GROUP BY u.id, u.username, c.id, c.share_code, c.ambassador_rp
+       GROUP BY u.id, u.username, c.id, c.share_code, c.ambassador_rp, c.ambassador_click_rp
        ORDER BY clicks_valid DESC, u.username ASC`);
     const recent = await sql(
       `SELECT ac.*, u.username AS ambassador_name FROM ambassador_clicks ac
        JOIN citizens c ON c.id = ac.citizen_id JOIN users u ON u.id = c.user_id
        ORDER BY ac.created_at DESC, ac.id DESC LIMIT 20`);
     res.json({
-      ambassadors: rows.map((a) => ({
-        userId: Number(a.user_id), username: a.username, publicId: publicId(Number(a.user_id)),
-        citizenId: Number(a.citizen_id), shareCode: a.share_code || null,
-        clicksValid: Number(a.clicks_valid), clicksInvalid: Number(a.clicks_invalid),
-        rpEarned: Number(a.clicks_valid) * 10, balanceRp: Number(a.ambassador_rp || 0),
-        lastWithdrawalStatus: a.last_withdrawal_status || null,
-        lastWithdrawalAmount: a.last_withdrawal_amount == null ? null : Number(a.last_withdrawal_amount),
-        lastClickAt: a.last_click_at == null ? null : Number(a.last_click_at),
-        lastClickValid: a.last_click_valid == null ? null : Number(a.last_click_valid) === 1,
-        lastClickReason: a.last_click_reason || null,
-      })),
+      ambassadors: rows.map((a) => {
+        const clickRp = ambassadorClickRp(a);
+        return {
+          userId: Number(a.user_id), username: a.username, publicId: publicId(Number(a.user_id)),
+          citizenId: Number(a.citizen_id), shareCode: a.share_code || null,
+          clicksValid: Number(a.clicks_valid), clicksInvalid: Number(a.clicks_invalid),
+          clickRp, clickRpCustom: a.ambassador_click_rp !== null && a.ambassador_click_rp !== undefined,
+          rpEarned: Number(a.clicks_valid) * clickRp, balanceRp: Number(a.ambassador_rp || 0),
+          lastWithdrawalStatus: a.last_withdrawal_status || null,
+          lastWithdrawalAmount: a.last_withdrawal_amount == null ? null : Number(a.last_withdrawal_amount),
+          lastClickAt: a.last_click_at == null ? null : Number(a.last_click_at),
+          lastClickValid: a.last_click_valid == null ? null : Number(a.last_click_valid) === 1,
+          lastClickReason: a.last_click_reason || null,
+        };
+      }),
       recentClicks: recent.map((k) => ({
         ambassadorName: k.ambassador_name, valid: Number(k.valid) === 1,
         reason: k.reason || null, createdAt: Number(k.created_at),
       })),
     });
+  }));
+
+  // POST /api/admin/ambassadors/:citizenId/click-rp { clickRp } — ubah
+  // komisi per klik SATU ambassador (v6.0.40, skema 50). Nilai disimpan
+  // apa adanya di citizens.ambassador_click_rp (bukan NULL): 10 = sama
+  // dengan tarif default, 0 = ambassador itu tidak dapat komisi per klik.
+  // Validasi: harus bilangan bulat 0–BA_CLICK_RP_MAX; hanya warga yang
+  // berstatus Brand Ambassador aktif; dicatat via logAction.
+  app.post('/api/admin/ambassadors/:citizenId/click-rp', authRequired, admin, r(async (req, res) => {
+    const citizenId = Number(req.params.citizenId);
+    const raw = req.body?.clickRp;
+    const okShape = typeof raw === 'number' || (typeof raw === 'string' && /^-?\d+$/.test(raw.trim()));
+    if (!okShape) return res.status(400).json({ error: 'Komisi per klik harus bilangan bulat.' });
+    const clickRp = Number(raw);
+    if (!Number.isInteger(clickRp) || clickRp < 0 || clickRp > BA_CLICK_RP_MAX) {
+      return res.status(400).json({ error: `Komisi per klik harus bilangan bulat 0–${BA_CLICK_RP_MAX}.` });
+    }
+    const target = await one('SELECT c.id AS citizen_id, u.id AS user_id, u.username, u.is_brand_ambassador FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [citizenId]);
+    if (!target) return res.status(404).json({ error: 'Pemain tidak ditemukan.' });
+    if (!target.is_brand_ambassador) return res.status(400).json({ error: 'Pemain ini bukan Brand Ambassador aktif.' });
+    await tx(async (t) => {
+      await t.run('UPDATE citizens SET ambassador_click_rp = ? WHERE id = ?', [clickRp, citizenId]);
+      await logAction(t, req.userId, target.user_id, 'ambassador_click_rp', `Komisi klik ${target.username} diubah jadi Rp${clickRp}/klik${clickRp === BA_CLICK_RP ? ' (sama dengan tarif default)' : ''}`);
+    });
+    res.json({ ok: true, clickRp });
   }));
 
   // GET /api/admin/withdrawals?status=pending — permintaan tarik dana.

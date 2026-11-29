@@ -5068,7 +5068,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
+  check('API /api/world: versi 6.0.40', r.data.version === '6.0.40', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
   check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
@@ -5547,7 +5547,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.39', r.version === '6.0.39', `version=${r.version}`);  // Daftar awal kosong.
+  check('Versi dunia 6.0.40', r.version === '6.0.40', `version=${r.version}`);  // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
   // Validasi permintaan.
@@ -6546,7 +6546,7 @@ async function main() {
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 49 setelah migrasi', Number(ver64?.value) === 49, `schema=${ver64?.value}`);
+  check('Skema 50 setelah migrasi (v6.0.40: + kolom ambassador_click_rp)', Number(ver64?.value) === 50, `schema=${ver64?.value}`);
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
   // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
@@ -6780,7 +6780,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.39', w64.version === '6.0.39', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
+  check('[69] /api/world tanpa login: version 6.0.40', w64.version === '6.0.40', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
   check('[69] /api/world tanpa login: tanpa data pemain (tanpa users/me/leaderboard)', !('users' in w64) && !('me' in w64) && !('leaderboard' in w64) && !('citizens' in w64));
@@ -6812,7 +6812,94 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);
+  check('i18n: /api/world versi 6.0.40', r.data.version === '6.0.40', `version=${r.data.version}`);
+
+  // [72] Komisi per klik per-ambassador (v6.0.40, skema 50): tarif default
+  // Rp10, admin ubah tarif per-ambassador (0–10000) — klik valid memakai
+  // tarif yang sedang berlaku; ambassador lain tidak terpengaruh.
+  console.log('\n[72] Komisi per klik per-ambassador');
+  async function shareClick72(code, ip, ua) {
+    const res = await fetch(BASE + '/s/' + code, {
+      method: 'GET', redirect: 'manual',
+      headers: { 'X-Forwarded-For': ip, 'User-Agent': ua || 'Mozilla/5.0 (Linux; Android 14) Chrome/126.0 Mobile Safari/537.36' },
+    });
+    return res.status;
+  }
+  const A72 = new Client(); A72.extraHeaders = { 'X-Forwarded-For': '203.0.113.71' };
+  const B72 = new Client(); B72.extraHeaders = { 'X-Forwarded-For': '203.0.113.72' };
+  const M72 = new Client(); M72.extraHeaders = { 'X-Forwarded-For': '203.0.113.73' };
+  r = await A72.post('/api/auth/register', { email: 'amb72a@test.local', password: 'rahasia123', username: 'warga_amb72a' });
+  check('Daftar ambassador A72 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await B72.post('/api/auth/register', { email: 'amb72b@test.local', password: 'rahasia123', username: 'warga_amb72b' });
+  check('Daftar ambassador B72 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await M72.post('/api/auth/register', { email: 'warga72@test.local', password: 'rahasia123', username: 'warga_biasa72' });
+  check('Daftar warga biasa M72 berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meA72 = (await A72.get('/api/me')).data;
+  const meB72 = (await B72.get('/api/me')).data;
+  const meM72 = (await M72.get('/api/me')).data;
+  r = await ADM.post('/api/admin/roles', { user_id: meA72.user.id, role: 'ambassador', grant: true });
+  check('Admin jadikan A72 ambassador', r.status === 200 && r.data.granted === true, `status=${r.status}`);
+  r = await ADM.post('/api/admin/roles', { user_id: meB72.user.id, role: 'ambassador', grant: true });
+  check('Admin jadikan B72 ambassador', r.status === 200 && r.data.granted === true, `status=${r.status}`);
+  const ambRow72 = async (name) => ((await ADM.get('/api/admin/ambassadors')).data.ambassadors || []).find((a) => a.username === name);
+  let rowA72 = await ambRow72('warga_amb72a');
+  let rowB72 = await ambRow72('warga_amb72b');
+  check('Default: tarif Rp10 + bukan kustom untuk A72 dan B72',
+    !!rowA72 && !!rowB72 && rowA72.clickRp === 10 && rowA72.clickRpCustom === false && rowB72.clickRp === 10 && rowB72.clickRpCustom === false,
+    `A=${rowA72?.clickRp}/${rowA72?.clickRpCustom} B=${rowB72?.clickRp}/${rowB72?.clickRpCustom}`);
+  let shareA72 = (await A72.get('/api/share')).data;
+  check('GET /api/share A72: perClickRp default 10', shareA72.ambassador?.perClickRp === 10, `perClickRp=${shareA72.ambassador?.perClickRp}`);
+  r = await ADM.post(`/api/admin/ambassadors/${rowA72.citizenId}/click-rp`, { clickRp: 25 });
+  check('Admin ubah tarif A72 jadi 25 → 200', r.status === 200 && r.data.clickRp === 25, `status=${r.status} clickRp=${r.data.clickRp}`);
+  shareA72 = (await A72.get('/api/share')).data;
+  const shareB72 = (await B72.get('/api/share')).data;
+  check('GET /api/share: A72 perClickRp 25, B72 tetap 10', shareA72.ambassador?.perClickRp === 25 && shareB72.ambassador?.perClickRp === 10, `A=${shareA72.ambassador?.perClickRp} B=${shareB72.ambassador?.perClickRp}`);
+  let sc72 = await shareClick72(shareA72.shareCode || shareA72.code, '203.0.113.74');
+  let rpA72 = (await A72.get('/api/share')).data.ambassador;
+  check('Klik valid A72 (tarif 25): saldo Rp25', sc72 === 302 && rpA72.rp === 25 && rpA72.clicksValid === 1, `status=${sc72} rp=${rpA72.rp} valid=${rpA72.clicksValid}`);
+  sc72 = await shareClick72(shareB72.shareCode || shareB72.code, '203.0.113.75');
+  const rpB72 = (await B72.get('/api/share')).data.ambassador;
+  check('Klik valid B72 (tarif 10): saldo Rp10', sc72 === 302 && rpB72.rp === 10 && rpB72.clicksValid === 1, `status=${sc72} rp=${rpB72.rp} valid=${rpB72.clicksValid}`);
+  rowA72 = await ambRow72('warga_amb72a');
+  rowB72 = await ambRow72('warga_amb72b');
+  check('Agregat admin: A72 tarif 25 + didapat 25, B72 tarif 10 + didapat 10',
+    !!rowA72 && !!rowB72 && rowA72.clickRp === 25 && rowA72.clickRpCustom === true && rowA72.rpEarned === 25 && rowB72.clickRp === 10 && rowB72.rpEarned === 10,
+    `A=${rowA72?.clickRp}/${rowA72?.rpEarned} B=${rowB72?.clickRp}/${rowB72?.rpEarned}`);
+  const ambMe72 = (await A72.get('/api/ambassador/me')).data;
+  check('GET /api/ambassador/me A72: perClickRp 25 + rpEarned 25 (ikut tarif baru)',
+    ambMe72.perClickRp === 25 && ambMe72.rpEarned === 25 && ambMe72.clicksValid === 1 && ambMe72.balanceRp === 25,
+    `perClickRp=${ambMe72.perClickRp} earned=${ambMe72.rpEarned} valid=${ambMe72.clicksValid} saldo=${ambMe72.balanceRp}`);
+  r = await ADM.post(`/api/admin/ambassadors/${rowA72.citizenId}/click-rp`, { clickRp: -1 });
+  check('Tarif negatif ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post(`/api/admin/ambassadors/${rowA72.citizenId}/click-rp`, { clickRp: 10001 });
+  check('Tarif > 10000 ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post(`/api/admin/ambassadors/${rowA72.citizenId}/click-rp`, { clickRp: 12.5 });
+  check('Tarif bukan integer ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post(`/api/admin/ambassadors/${rowA72.citizenId}/click-rp`, { clickRp: 'abc' });
+  check('Tarif bukan angka ditolak 400', r.status === 400, `status=${r.status}`);
+  r = await A72.post(`/api/admin/ambassadors/${rowA72.citizenId}/click-rp`, { clickRp: 30 });
+  check('Non-admin ubah tarif → 403', r.status === 403, `status=${r.status}`);
+  r = await ADM.post(`/api/admin/ambassadors/${meM72.citizen.id}/click-rp`, { clickRp: 30 });
+  check('Bukan ambassador diubah tarifnya → 400', r.status === 400, `status=${r.status}`);
+  r = await ADM.post(`/api/admin/ambassadors/${rowA72.citizenId}/click-rp`, { clickRp: 0 });
+  check('Admin ubah tarif A72 jadi 0 → 200', r.status === 200 && r.data.clickRp === 0, `status=${r.status} clickRp=${r.data.clickRp}`);
+  sc72 = await shareClick72(shareA72.shareCode || shareA72.code, '203.0.113.76');
+  rpA72 = (await A72.get('/api/share')).data.ambassador;
+  check('Klik valid A72 (tarif 0): tercatat valid tapi saldo tetap Rp25', sc72 === 302 && rpA72.rp === 25 && rpA72.clicksValid === 2, `status=${sc72} rp=${rpA72.rp} valid=${rpA72.clicksValid}`);
+  rowA72 = await ambRow72('warga_amb72a');
+  check('Agregat admin: A72 tarif 0 + didapat ikut tarif saat ini (0)', !!rowA72 && rowA72.clickRp === 0 && rowA72.rpEarned === 0 && rowA72.balanceRp === 25,
+    `clickRp=${rowA72?.clickRp} earned=${rowA72?.rpEarned} saldo=${rowA72?.balanceRp}`);
+  const ambMe72b = (await A72.get('/api/ambassador/me')).data;
+  check('GET /api/ambassador/me A72 (tarif 0): perClickRp 0 + rpEarned 0, saldo tetap 25',
+    ambMe72b.perClickRp === 0 && ambMe72b.rpEarned === 0 && ambMe72b.balanceRp === 25 && ambMe72b.clicksValid === 2,
+    `perClickRp=${ambMe72b.perClickRp} earned=${ambMe72b.rpEarned} saldo=${ambMe72b.balanceRp} valid=${ambMe72b.clicksValid}`);
+  const db72 = new DatabaseSync(DB_PATH);
+  const colA72 = db72.prepare('SELECT ambassador_click_rp FROM citizens WHERE id = ?').get(rowA72.citizenId);
+  const colB72 = db72.prepare('SELECT ambassador_click_rp FROM citizens WHERE id = ?').get(rowB72.citizenId);
+  check('DB: A72 tersimpan 0 (bukan NULL), B72 tetap NULL (tidak pernah diubah)',
+    Number(colA72?.ambassador_click_rp) === 0 && colB72?.ambassador_click_rp === null,
+    `A=${colA72?.ambassador_click_rp} B=${colB72?.ambassador_click_rp}`);
+  db72.close();
 
   dbS6.close();
 
