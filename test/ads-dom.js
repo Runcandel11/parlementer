@@ -135,6 +135,19 @@ async function main() {
     check('CSP connect-src memuat keempat host Monetag',
       ['https://nap5k.com', 'https://quge5.com', 'https://al5sm.com', 'https://5gvci.com'].every((h) => csp.split('connect-src')[1].split(';')[0].includes(h)),
       csp.slice(0, 200));
+    // (fix banner 29 Nov 2026 — CACAT CSP): tag nap5k.com/tag.min.js
+    // mengambil SDK + feed iklan dari jhnwr.com (fetch) dan ID perangkat
+    // dari my.rtmark.net/gid.js (XHR). Tanpa kedua host ini di CSP,
+    // browser memblokir semuanya dan iklan #/ads TIDAK PERNAH tampil
+    // (temuan bedah tag.min.js asli; LIO 29 Nov: "itu iklan ko ga muncul").
+    // script-src ikut ditambah karena SDK bisa menyuntik skrip dari
+    // host-nya sendiri; img/frame konten iklan sudah 'https:'.
+    check('CSP script-src memuat host dependensi tag Monetag (jhnwr.com, my.rtmark.net)',
+      ['https://jhnwr.com', 'https://my.rtmark.net'].every((h) => csp.split('script-src')[1].split(';')[0].includes(h)),
+      csp.slice(0, 200));
+    check('CSP connect-src memuat host dependensi tag Monetag (jhnwr.com, my.rtmark.net)',
+      ['https://jhnwr.com', 'https://my.rtmark.net'].every((h) => csp.split('connect-src')[1].split(';')[0].includes(h)),
+      csp.slice(0, 200));
 
     const jar = makeJar(BASE);
     const r = await api(jar, '/api/auth/register', { email: 'domAds@test.local', password: 'rahasia123', username: 'warga_ads' });

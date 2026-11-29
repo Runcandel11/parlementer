@@ -82,14 +82,25 @@ export function createApp() {
   // cek visual 03:25 tidak melihat iklan). connect-src ikut ditambah
   // (tag boleh beacon/fetch ke host-nya sendiri); img-src/media-src/
   // frame-src sudah 'https:' sehingga konten iklan tidak perlu ditambah.
+  // DITAMBAH jhnwr.com + my.rtmark.net (fix banner 29 Nov 2026 — CACAT
+  // CSP, penyebab iklan #/ads tidak pernah tampil sejak v6.0.7): tag
+  // nap5k.com/tag.min.js ternyata BUKAN berdiri sendiri — ia mengambil
+  // SDK dari https://jhnwr.com/sdk.js (fetch), meminta feed iklan ke
+  // https://jhnwr.com/resolve?ruid=… (fetch) dan mengambil ID perangkat
+  // dari https://my.rtmark.net/gid.js (XHR). Ketiga panggilan itu ke host
+  // di luar daftar CSP → browser memblokir semuanya → SDK tidak pernah
+  // dimuat → tidak ada feed → tidak ada iklan yang dirender (temuan dari
+  // bedah tag.min.js asli + verifikasi HTTP 200 jhnwr.com/sdk.js).
+  // Tanpa kedua host ini, banner #/ads mustahil tampil apa pun yang
+  // dilakukan pemain (LIO, 29 Nov: "itu iklan ko ga muncul").
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-      "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com; frame-src https:; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com https://jhnwr.com https://my.rtmark.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+      "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; media-src 'self' https:; connect-src 'self' https://api.adinplay.com https://nap5k.com https://quge5.com https://al5sm.com https://5gvci.com https://jhnwr.com https://my.rtmark.net; frame-src https:; frame-ancestors 'none'",
     );
     if (process.env.NODE_ENV === 'production') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
