@@ -5068,7 +5068,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.31', r.data.version === '6.0.31', `version=${r.data.version}`);
+  check('API /api/world: versi 6.0.35', r.data.version === '6.0.35', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5548,7 +5548,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.31', r.version === '6.0.31', `version=${r.version}`);
+  check('Versi dunia 6.0.35', r.version === '6.0.35', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6205,7 +6205,7 @@ async function main() {
   check('Tick: stok Gandum T2 Dapur habis', stock59(dapur59Id, gandum59.id, 2) === 0, `stok=${stock59(dapur59Id, gandum59.id, 2)} (sebelum tick ${dapurStockBefore59})`);
   db59.close();
   // [60] v6.0.25 — Buku Panduan masif: database 217 panduan terverifikasi dari kode.
-  console.log('\n[60] v6.0.25 — Buku Panduan masif (217 entri, 16 kategori, pencarian + chip)');
+  console.log('\n[60] v6.0.25 — Buku Panduan masif (218 entri, 16 kategori, pencarian + chip)');
   {
     const gRes = await fetch(BASE + '/js/guide-data.js');
     const gText = await gRes.text();
@@ -6471,6 +6471,31 @@ async function main() {
   check('GET: Tambang T1 upgrade_cost 50 + upgrade_materials 10x', tambang60?.upgrade_cost === 50 && tambang60?.upgrade_materials?.length === 3 && tambang60.upgrade_materials.every((m) => m.qty === 10), `cost=${tambang60?.upgrade_cost}`);
   check('Bahan terpotong atomik: Besi T1 200 → 110 (20+50+10+10)', inv60(besi60, 1) === 110, `Besi T1=${inv60(besi60, 1)}`);
   db60.close();
+
+  console.log('\n[66] v6.0.35 — Bahasa Inggris (i18n fase 1): kerangka + landing/auth/menu/dashboard/Pengaturan');
+  const i18nHtml = await (await fetch(BASE + '/')).text();
+  check('i18n: index.html memuat /js/i18n.js SEBELUM /js/app.js',
+    i18nHtml.includes('<script src="/js/i18n.js"></script>') && i18nHtml.indexOf('<script src="/js/i18n.js"') < i18nHtml.indexOf('<script src="/js/app.js"'));
+  check('i18n: toggle bahasa pre-login ada (id=lang-switch, tombol ID + EN)',
+    i18nHtml.includes('id="lang-switch"') && i18nHtml.includes('data-lang="id"') && i18nHtml.includes('data-lang="en"'));
+  check('i18n: CTA landing + menu memakai data-i18n (bukan hardcode mentah)',
+    i18nHtml.includes('data-i18n="landing.cta.register"') && i18nHtml.includes('data-i18n="landing.cta.login"'));
+  const i18nJs = await fetch(BASE + '/js/i18n.js');
+  const i18nJsText = await i18nJs.text();
+  check('i18n: /js/i18n.js tersaji 200 + kamus id/en + localStorage parlementer_lang',
+    i18nJs.status === 200 && i18nJsText.includes('I18N_DICT') && i18nJsText.includes('parlementer_lang') && i18nJsText.includes('function t(') && i18nJsText.includes('function setLang('),
+    `status=${i18nJs.status}`);
+  const appJsText = await (await fetch(BASE + '/js/app.js')).text();
+  check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
+    appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
+  const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 218 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 218,
+    `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
+  const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
+  check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
+  r = await new Client().get('/api/world');
+  check('i18n: /api/world versi 6.0.35', r.data.version === '6.0.35', `version=${r.data.version}`);
 
   dbS6.close();
 

@@ -2383,3 +2383,68 @@ bertahap (50 emas/tingkat), jadi tidak ada exploit.
   200/300 → 50 + bahan; setup diberi Kayu + Batu Bara); semua seksi
   e2e lain yang mendirikan perusahaan diberi bahan konstruksi via
   `seedBuildMaterials`.
+
+## Bahasa Inggris — i18n Fase 1 (v6.0.35)
+Perintah pemilik 29 Nov 2026 14:29 WIB: "Bahasa Inggris di game" (BIG
+UPDATE — dipilih via options: bahasa Inggris di game, bukan laporan
+besar berbahasa Inggris). Game selama ini 100% Bahasa Indonesia; kini
+ada pilihan bahasa Inggris.
+
+- **Kerangka:** modul baru `public/js/i18n.js`, dimuat SEBELUM app.js
+  (urutan script di index.html: guide-data → i18n → app). Kamus
+  `I18N_DICT = { id, en }` (330 kunci di fase 1) + helper `t(kunci,
+  vars)` — fallback ke teks Indonesia bila kunci belum ada di `en`;
+  kunci mentah TIDAK PERNAH ditampilkan ke pemain. `getLang()` /
+  `setLang('id'|'en')` + `applyI18n()` (menerapkan `data-i18n` /
+  `data-i18n-html` / `data-i18n-ph` / `data-i18n-title` /
+  `data-i18n-aria` + kelas aktif pada semua `[data-lang]` +
+  `document.documentElement.lang`). Bahasa default `'id'` — pemain yang
+  tidak pernah mengganti bahasa melihat tampilan persis seperti dulu.
+  Diekspos sebagai `window.I18N` (skrip klasik: `const` tidak menempel
+  di window, jadi ekspos eksplisit diperlukan untuk app.js + tes).
+- **Penyimpanan (v1): HANYA localStorage** (`parlementer_lang`) —
+  TANPA migrasi skema, TANPA kolom users baru. Sinkronisasi preferensi
+  per akun ke server = follow-up (butuh kolom users + migrasi).
+- **Pemilih bahasa:** (a) Pengaturan → panel "🌐 Bahasa / Language"
+  (dua tombol, `.lang-switch-inline`, di paling atas halaman); (b)
+  layar landing/login — toggle `.lang-switch` fixed pojok kanan atas di
+  dalam `#auth-view`. Ganti bahasa langsung berlaku + tersimpan;
+  `setLang` memanggil `rerenderForLang()` di app.js (applyI18n +
+  buildNav + renderHUD + route() bila sudah login; bila belum login,
+  muat ulang /api/world → renderLandingWorld). Tanpa reload penuh.
+- **Cakupan fase 1 (tuntas):** landing pre-login (hero, label statistik
+  dunia, CTA, front live, siaran langsung, tiga pilar, penutup, footer),
+  form auth (login/daftar/lupa kata sandi + pesan umumnya), menu drawer
+  + bottom nav (semua label NAV/BOTTOM_NAV kini KUNCI kamus, bukan
+  teks — buildNav() menerjemahkannya lewat `t()` tiap render), dashboard
+  (judul panel, label, tombol: starter, perang, voting, event, militer,
+  profil, level, energi, kelelahan, makanan, dompet, shift, misi,
+  kronik, latihan, wilayah, peta, angka dunia, inventaris, konvoi, skor
+  kredit, iklan, bagikan link, donasi, streak, selama-kamu-pergi,
+  dilema, komunitas), halaman Pengaturan (panel bahasa, identitas,
+  blokir, ganti nama, suara, musik, push, tutorial, akun + toast-nya),
+  chrome umum (modal laporkan konten / pengumuman / referral /
+  tutorial, HUD aria-label + banner UU + countdown parlemen + banner
+  perang, layar loading).
+- **Yang BELUM diterjemahkan (batch lanjutan, per bagian):** semua
+  halaman selain dashboard + Pengaturan (pasar, partai, parlemen,
+  perang, perusahaan, pekerjaan, panduan — isi panduan tetap Indonesia,
+  hanya entri "cara ganti bahasa" yang baru); isi dinamis dashboard
+  (badan panel misi/kronik/dilema/konvoi/wilayah/peta/angka/inventaris,
+  popover energi/kelelahan, teks bonus latihan, label bab/tugas kronik);
+  pesan error dari server (teks API tetap Indonesia); nilai alasan
+  laporan (fixed list, dikirim ke moderator); teks langkah tutorial
+  (dinamis JS); item feed /api/world + kutipan dagang (data server);
+  sinkronisasi bahasa per akun ke server (follow-up, butuh migrasi).
+- **Panduan:** +1 entri `mulai-11` "Ganti bahasa game (Indonesia /
+  English)" (total 217 → 218, guide-massive-dom EXPECTED_ENTRIES 218).
+- **Tanpa migrasi skema. Tanpa endpoint baru. Tanpa perubahan harga /
+  payout / saldo pemain.**
+- Tes (lokal, Node 22, 0 gagal): `test/i18n-dom.js` 35/35 (baru, port
+  3505) + e2e 1894/1894 (seksi [66] baru, 8 cek) + landing-glass-dom
+  79/79 + conversion-dom 20/20 + guide-massive-dom 30/30 +
+  bottom-nav-dom 30/30 + bottom-nav-indicator-dom 23/23 + pg-test 48/48
+  (pg-mem) — total 2159 cek. pg-verify TIDAK jalan lokal (Postgres
+  hilang dari VM, ECONNREFUSED 5432) — diserahkan ke CI; tidak ada
+  perubahan skema di batch ini. Full suite menyusul di GitHub Actions
+  (9 job).
