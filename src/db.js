@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { ACHIEVEMENTS, ADMIN_JOB_SEATS, PARLIAMENT_OPENS_AT_DEFAULT, ELECTION_VOTE_MS } from './game.js';
+import { ACHIEVEMENTS, ADMIN_JOB_SEATS, PARLIAMENT_OPENS_AT_DEFAULT, ELECTION_VOTE_MS, LAW_JOBS, LAW_JOB_MIN_LEVEL, LAW_JOB_SEATS } from './game.js';
 
 // Email yang menjadi admin otomatis (satu-satunya admin; tidak ada endpoint
 // promosi admin). Dibandingkan case-insensitive (email selalu disimpan lowercase).
@@ -1257,6 +1257,35 @@ CREATE TABLE IF NOT EXISTS password_resets (
   decided_by INTEGER NOT NULL DEFAULT 0,
   used_at BIGINT NOT NULL DEFAULT 0
 );
+-- Penegakan Hukum (v7.0.0): jejak korupsi + pengajuan penangkapan/penyitaan.
+-- corruption_acts: satu baris per aksi korupsi pejabat. detected = 1 bila
+-- ketahuan langsung (30%) atau terungkap lewat Audit Kas KPK; 0 = masih
+-- tersembunyi (hanya pelaku + KPK setelah audit yang melihatnya).
+-- law_requests: pengajuan penegakan (tangkap/sita) oleh Polisi/KPK/Petugas
+-- Pajak. status 'menunggu' sampai ADMIN memutuskan — TIDAK ADA penangkapan
+-- atau penyitaan otomatis. amount_usd hanya untuk sita (tangkap = NULL).
+CREATE TABLE IF NOT EXISTS corruption_acts (
+  id ${id},
+  official_id INTEGER NOT NULL REFERENCES citizens(id),
+  country_id INTEGER NOT NULL REFERENCES country(id),
+  amount_usd REAL NOT NULL CHECK (amount_usd > 0),
+  detected INTEGER NOT NULL DEFAULT 0 CHECK (detected IN (0, 1)),
+  created_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS law_requests (
+  id ${id},
+  kind TEXT NOT NULL CHECK (kind IN ('tangkap', 'sita')),
+  target_id INTEGER NOT NULL REFERENCES citizens(id),
+  requester_id INTEGER NOT NULL REFERENCES citizens(id),
+  country_id INTEGER NOT NULL REFERENCES country(id),
+  corruption_act_id INTEGER REFERENCES corruption_acts(id),
+  amount_usd REAL,
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'menunggu' CHECK (status IN ('menunggu', 'disetujui', 'ditolak')),
+  created_at BIGINT NOT NULL,
+  decided_at BIGINT NOT NULL DEFAULT 0,
+  decided_by INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS world (
   id INTEGER PRIMARY KEY,
   day INTEGER NOT NULL DEFAULT 1,
@@ -1343,6 +1372,10 @@ export const COMMODITIES = [
   { name: 'Elektronik', category: 'Komponen', usd: 18.00, gold: 0.63 },
   // Minuman Energi (v3.1.0, tiket #17 LIO): 0,10 emas/kaleng, +1 energi.
   { name: 'Minuman Energi', category: 'Perbekalan', usd: 1.83, gold: 0.10 },
+  // Bahan bakar kendaraan (v7.0.0): Bensin untuk mobil, Avtur untuk pesawat.
+  // Dibeli pakai Rupiah di toko bahan bakar (Rp3 / Rp8 per unit).
+  { name: 'Bensin', category: 'Perjalanan', usd: 3.00, gold: 0.02 },
+  { name: 'Avtur', category: 'Perjalanan', usd: 8.00, gold: 0.05 },
 ];
 
 // Lowongan resmi ADMIN — satu-satunya pekerjaan di awal permainan (modal awal).
@@ -1524,6 +1557,7 @@ export async function initDb() {
     await migrateRsRegenFrac(t);
     await migrateLeaderboards(t);
     await migrateModeBrutal(t);
+    await migrateLawEnforcement(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1571,6 +1605,13 @@ async function runDataFixups() {
   // Lowongan ADMIN baru (perluasan 12 wilayah) juga masuk ke DB lama —
   // runDataFixups jalan tiap boot (jalur cepat), jadi tidak butuh migrasi.
   await ensureAdminJobs({ one, run });
+  // Lowongan penegak hukum (v7.0.0) + bahan bakar (DB lama dilengkapi di
+  // sini tiap boot — pola Minuman Energi di atas).
+  await ensureLawJobs({ one, run, sql });
+  for (const [name, cat, usd, gold] of [['Bensin', 'Perjalanan', 3.00, 0.02], ['Avtur', 'Perjalanan', 8.00, 0.05]]) {
+    const fuel = await one('SELECT id FROM commodities WHERE name = ?', [name]);
+    if (!fuel) await run('INSERT INTO commodities (name, category, ref_usd, ref_gold) VALUES (?,?,?,?)', [name, cat, usd, gold]);
+  }
   for (const j of ADMIN_JOBS) {
     await run(
       "UPDATE jobs SET salary_type = 'goods', resource = ?, pay_qty = ?, salary = ? WHERE is_admin = 1 AND title = ?",
@@ -1603,7 +1644,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'leaderboards'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'leaderboards', 'corruption_acts', 'law_requests'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -1620,7 +1661,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 49;
+const SCHEMA_VERSION = 50;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2817,7 +2858,58 @@ export async function migrateModeBrutal(t) {
   await addCol('citizens', 'auto_work_drinks', 'INTEGER NOT NULL DEFAULT 0');
   await addCol('citizens', 'auto_work_brutal_empty', 'INTEGER NOT NULL DEFAULT 0');
   return { ok: true };
-}export async function migrateV5710ParliamentFirstElection(t) {
+}// v7.0.0 — Penegakan Hukum + Transportasi (skema 49 -> 50): kolom kendaraan
+// + penjara di citizens, kolom kind di jobs (peran penegak hukum).
+// Bahan bakar TIDAK disisipkan di migrasi ini (lihat komentar di dalam:
+// seed melewatkan semua komoditas bila tabel tidak kosong).
+// Idempotent (pola addCol migrateModeBrutal).
+export async function migrateLawEnforcement(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('citizens', 'has_car', 'INTEGER NOT NULL DEFAULT 0');
+  await addCol('citizens', 'has_plane', 'INTEGER NOT NULL DEFAULT 0');
+  await addCol('citizens', 'jailed_until', 'BIGINT NOT NULL DEFAULT 0');
+  await addCol('jobs', 'kind', "TEXT NOT NULL DEFAULT ''");
+  // JANGAN sisipkan komoditas Bensin/Avtur di sini: migrasi jalan SEBELUM
+  // seed, dan seed hanya mengisi COMMODITIES bila tabel commodities MASIH
+  // KOSONG (comCount === 0) — dua baris bahan bakar di sini membuat seed
+  // melewatkan 16 komoditas lain (Makanan/Senjata/Tiket hilang → register
+  // crash di addItem). Bahan bakar masuk lewat COMMODITIES di seed (DB
+  // baru) + loop runDataFixups tiap boot (DB lama).
+  return { ok: true };
+}
+
+// Pastikan SEMUA lowongan penegak hukum ada (satu per wilayah × peran) —
+// idempotent, pola ensureAdminJobs. Lowongan negara (company_id NULL,
+// salary_type 'state' = gaji dibayar negara/sistem, BUKAN perusahaan —
+// lihat cabang 'state' di performShift). Kursi LAW_JOB_SEATS per lowongan;
+// level minimal LAW_JOB_MIN_LEVEL (game.js).
+async function ensureLawJobs(db) {
+  const now = Date.now();
+  const regions = await db.sql('SELECT id, name FROM regions');
+  for (const reg of regions) {
+    for (const j of LAW_JOBS) {
+      const existing = await db.one('SELECT id, seats, level_min FROM jobs WHERE kind = ? AND region_id = ?', [j.kind, reg.id]);
+      if (!existing) {
+        await db.run(`INSERT INTO jobs (company_id, is_admin, title, salary, salary_type, resource, pay_qty, level_min, tier, seats, seats_taken, region_id, description, kind, created_at)
+          VALUES (NULL,0,?,?, 'state', '', 0, ?,1,?,0,?,?,?,?) RETURNING id`,
+          [j.title, j.salary, LAW_JOB_MIN_LEVEL, LAW_JOB_SEATS, reg.id, j.desc, j.kind, now]);
+      } else {
+        if (Number(existing.seats) !== LAW_JOB_SEATS || Number(existing.level_min) !== LAW_JOB_MIN_LEVEL) {
+          await db.run('UPDATE jobs SET seats = ?, level_min = ? WHERE id = ?', [LAW_JOB_SEATS, LAW_JOB_MIN_LEVEL, existing.id]);
+        }
+      }
+    }
+  }
+}
+
+export async function migrateV5710ParliamentFirstElection(t) {
   const done = await t.one('SELECT value FROM db_meta WHERE key = ?', [PARLIAMENT_FIRST_ELECTION_NOW_KEY]);
   if (done) {
     console.log('[migrasi parliament-first-now] sudah pernah jalan — dilewati.');
@@ -3313,6 +3405,10 @@ const CHECK_CONSTRAINTS = [
   // inline CHECK di migrateLeaderboards — migrateChecks melewatinya bila
   // sudah ada + tervalidasi, jadi tidak ada duplikasi).
   ['leaderboards', 'ck_leaderboards_amount_nonneg', 'amount_rp >= 0'],
+  // v7.0.0 penegakan hukum: jenis + status pengajuan harus dalam daftar.
+  ['law_requests', 'ck_law_requests_kind', "kind IN ('tangkap', 'sita')"],
+  ['law_requests', 'ck_law_requests_status', "status IN ('menunggu', 'disetujui', 'ditolak')"],
+  ['corruption_acts', 'ck_corruption_acts_amount_pos', 'amount_usd > 0'],
 ];
 // Tambahkan CHECK saldo/qty ke database Postgres yang sudah ada (Neon live).
 // Hanya jalan di Postgres sungguhan (bukan pg-mem/SQLite — skema baru sudah
@@ -3383,6 +3479,8 @@ async function seed(t = { one, run }) {
   // Lowongan ADMIN: pastikan semuanya ada (idempotent — DB lama yang
   // hanya punya 6 lowongan lama ikut dilengkapi 12 lowongan baru di sini).
   await ensureAdminJobs(t);
+  // Lowongan penegak hukum (v7.0.0): satu per wilayah × peran.
+  await ensureLawJobs(t); // t = transaksi migrasi (punya one/run/sql)
   const world = await t.one('SELECT * FROM world WHERE id = 1');
   if (!world) {
     await t.run('INSERT INTO world (id, day, last_tick_date) VALUES (1,1,?) RETURNING id',

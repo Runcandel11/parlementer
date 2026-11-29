@@ -1,0 +1,369 @@
+// API Penegakan Hukum + Transportasi (v7.0.0, perintah pemilik 29 Nov 2026).
+// ATURAN MUTLAK modul ini: TIDAK ADA penangkapan atau penyitaan tanpa
+// persetujuan admin. Pengajuan (tangkap/sita) hanya masuk antrean
+// 'menunggu'; yang memberlakukan hanyalah endpoint admin di bawah
+// (adminOnly + logAction). Pelanggaran aturan ini = gagal total.
+import { sql, one, run, tx, forUpdate } from './db.js';
+import { authRequired, citizenRequired, fmtRp } from './util.js';
+import { adminOnly, logAction } from './api-admin.js';
+import { getMyCountry, getIncomeTaxRate, isMpCitizen, officialRole, lawJobKindOf, notify } from './api-civic.js';
+import {
+  CAR_PRICE_GOLD, PLANE_PRICE_GOLD, FUEL_BENSIN_PRICE_USD, FUEL_AVTUR_PRICE_USD,
+  FUEL_BENSIN_NAME, FUEL_AVTUR_NAME, CORRUPT_MAX_PCT, CORRUPT_MAX_USD,
+  CORRUPT_COOLDOWN_MS, CORRUPT_DETECT_CHANCE, JAIL_DURATION_MS, SEIZE_MAX_USD,
+  LAW_AUDIT_COOLDOWN_MS, LAW_AUDIT_ENERGY_COST, DAY_MS,
+} from './game.js';
+
+// Penjara: warga yang jailed_until-nya masih di masa depan TIDAK BOLEH
+// kerja / chat / pasar / bepergian / melamar — dipakai sebagai middleware
+// di api-core.js (shift, pasar, travel, lamar) + api-civic.js (chat).
+// Diekspor supaya modul lain memakai gate yang SAMA (satu sumber).
+export function requireNotJailed(req, res, next) {
+  const until = Number(req.citizen?.jailed_until || 0);
+  if (until > Date.now()) {
+    const hours = Math.max(1, Math.ceil((until - Date.now()) / 3600000));
+    return res.status(403).json({ error: `Kamu sedang di penjara (${hours} jam lagi). Tunggu bebas dulu — admin bisa membebaskan lebih awal.` });
+  }
+  next();
+}
+
+export function registerLaw(app) {
+  const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+  // Salinan lokal helper inventaris (pola yang sama seperti registerCore —
+  // addItem/takeItem di sana lokal, bukan ekspor db.js).
+  async function addItem(citizenId, commodityId, tier, qty, t) {
+    const db = t || { sql, one, run };
+    const row = await db.one('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?', [citizenId, commodityId, tier]);
+    if (row) await db.run('UPDATE inventory SET qty = qty + ? WHERE id = ?', [qty, row.id]);
+    else await db.run('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) RETURNING id', [citizenId, commodityId, tier, qty]);
+  }
+  async function fuelStock(citizenId, name) {
+    const row = await one(
+      `SELECT COALESCE(SUM(i.qty),0) AS n FROM inventory i JOIN commodities co ON co.id = i.commodity_id
+       WHERE i.citizen_id = ? AND co.name = ?`, [citizenId, name]);
+    return Number(row?.n || 0);
+  }
+  async function lawOfficersOf(countryId, kind) {
+    // Agen penegak hukum SATU NEGARA (kewarganegaraan = home_region_id di
+    // wilayah negara itu) dengan peran `kind` — dipakai notifikasi KPK.
+    return sql(
+      `SELECT c.id FROM citizens c JOIN jobs j ON j.id = c.job_id JOIN regions r ON r.id = c.home_region_id
+       WHERE j.kind = ? AND r.country_id = ?`, [kind, countryId]);
+  }
+
+  // ---------- STATUS ----------
+  app.get('/api/law/status', authRequired, citizenRequired, r(async (req, res) => {
+    const c = req.citizen;
+    const country = await getMyCountry({ one }, c);
+    const againstMe = await sql(
+      `SELECT lr.*, u.username AS requester_name FROM law_requests lr JOIN citizens rc ON rc.id = lr.requester_id
+       JOIN users u ON u.id = rc.user_id WHERE lr.target_id = ? AND lr.status = 'menunggu' ORDER BY lr.created_at DESC`,
+      [c.id]);
+    const mine = await sql(
+      `SELECT lr.*, u.username AS target_name FROM law_requests lr JOIN citizens tc ON tc.id = lr.target_id
+       JOIN users u ON u.id = tc.user_id WHERE lr.requester_id = ? ORDER BY lr.created_at DESC LIMIT 20`,
+      [c.id]);
+    res.json({
+      jobKind: await lawJobKindOf(c),
+      officialRole: await officialRole(c),
+      hasCar: !!Number(c.has_car || 0),
+      hasPlane: !!Number(c.has_plane || 0),
+      bensin: await fuelStock(c.id, FUEL_BENSIN_NAME),
+      avtur: await fuelStock(c.id, FUEL_AVTUR_NAME),
+      jailedUntil: Number(c.jailed_until || 0),
+      country: country ? { id: country.id, name: country.name } : null,
+      pendingAgainstMe: againstMe, myRequests: mine,
+    });
+  }));
+
+  // ---------- KORUPSI ----------
+  // Hanya pejabat negara (presiden/menteri/MP). Mengambil sebagian kas
+  // negara (treasury_usd) ke Rupiah pribadi. Cap + cooldown + peluang
+  // ketahuan lihat game.js (CORRUPT_*). Tercatat di corruption_acts +
+  // treasury_tx (kind 'korupsi') — jejak audit tidak bisa dihapus pemain.
+  app.post('/api/law/corrupt', authRequired, citizenRequired, r(async (req, res) => {
+    const role = await officialRole(req.citizen);
+    if (!role) return res.status(403).json({ error: 'Hanya pejabat negara (presiden, menteri, anggota parlemen) yang bisa korupsi.' });
+    const country = await getMyCountry({ one }, req.citizen);
+    if (!country) return res.status(400).json({ error: 'Kamu tidak punya negara.' });
+    const wanted = Math.floor(Number((req.body || {}).amount_usd) || 0);
+    const result = await tx(async (t) => {
+      const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
+      const co = await t.one(forUpdate('SELECT * FROM country WHERE id = ?'), [country.id]);
+      const maxAllowed = Math.min(Math.floor(Number(co.treasury_usd || 0) * CORRUPT_MAX_PCT), CORRUPT_MAX_USD);
+      if (maxAllowed <= 0) throw Object.assign(new Error('Kas negara kosong — tidak ada yang bisa dikorupsi.'), { status: 400 });
+      const amount = wanted > 0 ? wanted : maxAllowed;
+      if (amount > maxAllowed) throw Object.assign(new Error(`Maksimal korupsi sekali jalan ${fmtRp(maxAllowed)} (5% kas negara, maks Rp50.000).`), { status: 400 });
+      const last = await t.one('SELECT created_at FROM corruption_acts WHERE official_id = ? ORDER BY created_at DESC LIMIT 1', [locked.id]);
+      if (last && Date.now() - Number(last.created_at) < CORRUPT_COOLDOWN_MS) {
+        const hours = Math.ceil((Number(last.created_at) + CORRUPT_COOLDOWN_MS - Date.now()) / 3600000);
+        throw Object.assign(new Error(`Korupsi bisa dilakukan lagi dalam ${hours} jam.`), { status: 400 });
+      }
+      const detected = Math.random() < CORRUPT_DETECT_CHANCE ? 1 : 0;
+      await t.run('UPDATE country SET treasury_usd = treasury_usd - ? WHERE id = ? AND treasury_usd >= ?', [amount, co.id, amount]);
+      await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [amount, locked.id]);
+      await t.run('INSERT INTO treasury_tx (kind, currency, amount, note, country_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id',
+        ['korupsi', 'usd', amount, `Korupsi oleh pejabat (${role})`, co.id, Date.now()]);
+      const act = await t.one('INSERT INTO corruption_acts (official_id, country_id, amount_usd, detected, created_at) VALUES (?,?,?,?,?) RETURNING id',
+        [locked.id, co.id, amount, detected, Date.now()]);
+      return { amount, detected, actId: act.id };
+    });
+    if (result.detected) {
+      // Ketahuan langsung: semua Agen KPK negara itu diberi tahu.
+      const kpk = await lawOfficersOf(country.id, 'kpk');
+      for (const k of kpk) {
+        await notify(k.id, 'HUKUM', 'Korupsi terungkap!',
+          `Ada aliran dana mencurigakan dari kas negara sebesar ${fmtRp(result.amount)}. Periksa panel KPK di Penegakan Hukum.`);
+      }
+    }
+    res.json({ ok: true, amount: result.amount, detected: !!result.detected, actId: result.actId });
+  }));
+
+  // ---------- JEJAK KORUPSI (KPK / Polisi) ----------
+  // Agen KPK + Polisi melihat jejak korupsi negaranya yang TERUNGKAP
+  // (detected = 1). Jejak tersembunyi hanya terlihat setelah Audit Kas.
+  // Pejabat melihat aksinya SENDIRI (terungkap atau tidak) sebagai riwayat.
+  app.get('/api/law/corruption', authRequired, citizenRequired, r(async (req, res) => {
+    const kind = await lawJobKindOf(req.citizen);
+    const country = await getMyCountry({ one }, req.citizen);
+    if (!country) return res.json({ acts: [], canAudit: false });
+    if (kind !== 'kpk' && kind !== 'polisi') {
+      const mine = await sql(
+        `SELECT ca.*, u.username AS official_name FROM corruption_acts ca JOIN citizens oc ON oc.id = ca.official_id
+         JOIN users u ON u.id = oc.user_id WHERE ca.official_id = ? AND ca.country_id = ? ORDER BY ca.created_at DESC LIMIT 20`,
+        [req.citizen.id, country.id]);
+      return res.json({ acts: mine, canAudit: false });
+    }
+    const acts = await sql(
+      `SELECT ca.*, u.username AS official_name FROM corruption_acts ca JOIN citizens oc ON oc.id = ca.official_id
+       JOIN users u ON u.id = oc.user_id WHERE ca.country_id = ? AND ca.detected = 1 ORDER BY ca.created_at DESC LIMIT 50`,
+      [country.id]);
+    res.json({ acts, canAudit: kind === 'kpk' });
+  }));
+
+  // ---------- AUDIT KAS (KPK) ----------
+  // Agen KPK mengaudit kas negaranya: biaya 20 energi, jeda 12 jam per
+  // agen — mengungkap SATU jejak korupsi tersembunyi (acak) bila ada.
+  app.post('/api/law/audit', authRequired, citizenRequired, r(async (req, res) => {
+    const kind = await lawJobKindOf(req.citizen);
+    if (kind !== 'kpk') return res.status(403).json({ error: 'Hanya Agen KPK yang bisa mengaudit kas negara.' });
+    const country = await getMyCountry({ one }, req.citizen);
+    if (!country) return res.status(400).json({ error: 'Kamu tidak punya negara.' });
+    const key = `law_audit_last_${req.citizen.id}`;
+    const result = await tx(async (t) => {
+      const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
+      if ((c.energy || 0) < LAW_AUDIT_ENERGY_COST) throw Object.assign(new Error(`Audit butuh ${LAW_AUDIT_ENERGY_COST} energi.`), { status: 400 });
+      const lastRow = await t.one('SELECT value FROM db_meta WHERE key = ?', [key]);
+      const last = lastRow ? Number(lastRow.value) || 0 : 0;
+      if (Date.now() - last < LAW_AUDIT_COOLDOWN_MS) {
+        const hours = Math.ceil((last + LAW_AUDIT_COOLDOWN_MS - Date.now()) / 3600000);
+        throw Object.assign(new Error(`Audit bisa dilakukan lagi dalam ${hours} jam.`), { status: 400 });
+      }
+      const hidden = await t.sql('SELECT * FROM corruption_acts WHERE country_id = ? AND detected = 0 ORDER BY created_at DESC', [country.id]);
+      await t.run('UPDATE citizens SET energy = energy - ? WHERE id = ?', [LAW_AUDIT_ENERGY_COST, c.id]);
+      if (lastRow) await t.run('UPDATE db_meta SET value = ? WHERE key = ?', [String(Date.now()), key]);
+      else await t.run('INSERT INTO db_meta (key, value) VALUES (?, ?)', [key, String(Date.now())]);
+      if (!hidden.length) return { revealed: null };
+      const pick = hidden[Math.floor(Math.random() * hidden.length)];
+      await t.run('UPDATE corruption_acts SET detected = 1 WHERE id = ?', [pick.id]);
+      return { revealed: pick };
+    });
+    if (!result.revealed) return res.json({ ok: true, revealed: null, message: 'Audit selesai — tidak ada jejak korupsi tersembunyi di kas negara.' });
+    const official = await one('SELECT u.username FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [result.revealed.official_id]);
+    res.json({ ok: true, revealed: { ...result.revealed, official_name: official?.username || '?' } });
+  }));
+
+  // ---------- PENANGKAPAN (pengajuan — BUKAN eksekusi) ----------
+  // Polisi / Agen KPK mengajukan penangkapan. Target HARUS satu negara
+  // dengan pemohon (KPK bersifat per-negara). Alasan min 10 karakter.
+  // corruption_act_id (opsional) harus milik target + negara yang sama.
+  // Satu pengajuan 'menunggu' per target per jenis — anti-spam.
+  app.post('/api/law/arrest', authRequired, citizenRequired, r(async (req, res) => {
+    const kind = await lawJobKindOf(req.citizen);
+    if (kind !== 'polisi' && kind !== 'kpk') return res.status(403).json({ error: 'Hanya Polisi atau Agen KPK yang bisa mengajukan penangkapan.' });
+    const { target_id, reason, corruption_act_id } = req.body || {};
+    const targetId = Number(target_id);
+    const cleanReason = String(reason || '').trim();
+    if (!targetId) return res.status(400).json({ error: 'Target tidak dikenal.' });
+    if (cleanReason.length < 10) return res.status(400).json({ error: 'Alasan penangkapan minimal 10 karakter.' });
+    if (targetId === req.citizen.id) return res.status(400).json({ error: 'Kamu tidak bisa menangkap dirimu sendiri.' });
+    const myCountry = await getMyCountry({ one }, req.citizen);
+    if (!myCountry) return res.status(400).json({ error: 'Kamu tidak punya negara — KPK/Polisi bertindak untuk negaranya.' });
+    const target = await one('SELECT * FROM citizens WHERE id = ?', [targetId]);
+    if (!target) return res.status(404).json({ error: 'Target tidak ditemukan.' });
+    const targetCountry = await getMyCountry({ one }, target);
+    if (!targetCountry || targetCountry.id !== myCountry.id) return res.status(400).json({ error: 'Target bukan warga negaramu. KPK/Polisi hanya berwenang di negaranya sendiri.' });
+    let actId = null;
+    if (corruption_act_id) {
+      const act = await one('SELECT * FROM corruption_acts WHERE id = ?', [Number(corruption_act_id)]);
+      if (!act || act.official_id !== targetId || act.country_id !== myCountry.id) {
+        return res.status(400).json({ error: 'Jejak korupsi itu tidak cocok dengan target/negara ini.' });
+      }
+      actId = act.id;
+    }
+    const dup = await one("SELECT id FROM law_requests WHERE kind = 'tangkap' AND target_id = ? AND status = 'menunggu' LIMIT 1", [targetId]);
+    if (dup) return res.status(400).json({ error: 'Sudah ada pengajuan penangkapan yang menunggu keputusan admin untuk target ini.' });
+    const row = await run(
+      `INSERT INTO law_requests (kind, target_id, requester_id, country_id, corruption_act_id, amount_usd, reason, status, created_at)
+       VALUES ('tangkap', ?, ?, ?, ?, NULL, ?, 'menunggu', ?) RETURNING id`,
+      [targetId, req.citizen.id, myCountry.id, actId, cleanReason, Date.now()]);
+    await notify(targetId, 'HUKUM', 'Pengajuan penangkapan',
+      `Polisi/KPK mengajukan penangkapan terhadapmu (${cleanReason}). Keputusan ada di tangan admin.`);
+    res.json({ ok: true, id: row.id, message: 'Pengajuan penangkapan dikirim — berlaku HANYA setelah admin menyetujui.' });
+  }));
+
+  // ---------- PENYITAAN (pengajuan — BUKAN eksekusi) ----------
+  // Petugas Pajak mengajukan penyitaan uang. Target satu negara dengan
+  // pemohon. Jumlah 1..SEIZE_MAX_USD. Uang yang disita (bila disetujui
+  // admin) masuk KAS NEGARA tempat KPK/pemohon berdiri.
+  app.post('/api/law/seize', authRequired, citizenRequired, r(async (req, res) => {
+    const kind = await lawJobKindOf(req.citizen);
+    if (kind !== 'pajak') return res.status(403).json({ error: 'Hanya Petugas Pajak yang bisa mengajukan penyitaan.' });
+    const { target_id, amount_usd, reason } = req.body || {};
+    const targetId = Number(target_id);
+    const amount = Math.floor(Number(amount_usd) || 0);
+    const cleanReason = String(reason || '').trim();
+    if (!targetId) return res.status(400).json({ error: 'Target tidak dikenal.' });
+    if (!amount || amount < 1 || amount > SEIZE_MAX_USD) return res.status(400).json({ error: `Jumlah sitaan 1–${fmtRp(SEIZE_MAX_USD)}.` });
+    if (cleanReason.length < 10) return res.status(400).json({ error: 'Alasan penyitaan minimal 10 karakter.' });
+    if (targetId === req.citizen.id) return res.status(400).json({ error: 'Kamu tidak bisa menyita uangmu sendiri.' });
+    const myCountry = await getMyCountry({ one }, req.citizen);
+    if (!myCountry) return res.status(400).json({ error: 'Kamu tidak punya negara.' });
+    const target = await one('SELECT * FROM citizens WHERE id = ?', [targetId]);
+    if (!target) return res.status(404).json({ error: 'Target tidak ditemukan.' });
+    const targetCountry = await getMyCountry({ one }, target);
+    if (!targetCountry || targetCountry.id !== myCountry.id) return res.status(400).json({ error: 'Target bukan warga negaramu.' });
+    const dup = await one("SELECT id FROM law_requests WHERE kind = 'sita' AND target_id = ? AND status = 'menunggu' LIMIT 1", [targetId]);
+    if (dup) return res.status(400).json({ error: 'Sudah ada pengajuan penyitaan yang menunggu keputusan admin untuk target ini.' });
+    const row = await run(
+      `INSERT INTO law_requests (kind, target_id, requester_id, country_id, corruption_act_id, amount_usd, reason, status, created_at)
+       VALUES ('sita', ?, ?, ?, NULL, ?, ?, 'menunggu', ?) RETURNING id`,
+      [targetId, req.citizen.id, myCountry.id, amount, cleanReason, Date.now()]);
+    await notify(targetId, 'HUKUM', 'Pengajuan penyitaan',
+      `Petugas Pajak mengajukan penyitaan ${fmtRp(amount)} darimu (${cleanReason}). Keputusan ada di tangan admin.`);
+    res.json({ ok: true, id: row.id, message: 'Pengajuan penyitaan dikirim — berlaku HANYA setelah admin menyetujui.' });
+  }));
+
+  // ---------- DAFTAR PENGAJUAN SAYA / TERHADAP SAYA ----------
+  app.get('/api/law/requests', authRequired, citizenRequired, r(async (req, res) => {
+    const rows = await sql(
+      `SELECT lr.*, tu.username AS target_name, ru.username AS requester_name
+       FROM law_requests lr
+       JOIN citizens tc ON tc.id = lr.target_id JOIN users tu ON tu.id = tc.user_id
+       JOIN citizens rc ON rc.id = lr.requester_id JOIN users ru ON ru.id = rc.user_id
+       WHERE lr.requester_id = ? OR lr.target_id = ? ORDER BY lr.created_at DESC LIMIT 30`,
+      [req.citizen.id, req.citizen.id]);
+    res.json({ requests: rows });
+  }));
+
+  // ---------- KENDARAAN: BELI MOBIL / PESAWAT (emas, sekali beli) ----------
+  app.post('/api/shop/car', authRequired, citizenRequired, r(async (req, res) => {
+    if (Number(req.citizen.has_car || 0)) return res.status(400).json({ error: 'Kamu sudah punya mobil.' });
+    const upd = await run('UPDATE citizens SET gold = gold - ?, has_car = 1 WHERE id = ? AND gold >= ? AND has_car = 0',
+      [CAR_PRICE_GOLD, req.citizen.id, CAR_PRICE_GOLD]);
+    if (!upd.changes) return res.status(400).json({ error: `Butuh ${CAR_PRICE_GOLD} emas untuk membeli mobil.` });
+    res.json({ ok: true, price: CAR_PRICE_GOLD });
+  }));
+  app.post('/api/shop/plane', authRequired, citizenRequired, r(async (req, res) => {
+    if (Number(req.citizen.has_plane || 0)) return res.status(400).json({ error: 'Kamu sudah punya pesawat.' });
+    const upd = await run('UPDATE citizens SET gold = gold - ?, has_plane = 1 WHERE id = ? AND gold >= ? AND has_plane = 0',
+      [PLANE_PRICE_GOLD, req.citizen.id, PLANE_PRICE_GOLD]);
+    if (!upd.changes) return res.status(400).json({ error: `Butuh ${PLANE_PRICE_GOLD} emas untuk membeli pesawat.` });
+    res.json({ ok: true, price: PLANE_PRICE_GOLD });
+  }));
+
+  // ---------- BAHAN BAKAR (Rupiah) ----------
+  // Bensin Rp3/unit, Avtur Rp8/unit — masuk inventaris (tier 1), dipakai
+  // otomatis saat bepergian dengan mobil/pesawat (1 unit per 5 menit).
+  app.post('/api/shop/fuel', authRequired, citizenRequired, r(async (req, res) => {
+    const kind = String((req.body || {}).kind || '');
+    const qty = Math.floor(Number((req.body || {}).qty) || 0);
+    if (kind !== 'bensin' && kind !== 'avtur') return res.status(400).json({ error: 'Jenis bahan bakar tidak dikenal (bensin/avtur).' });
+    if (!Number.isInteger(qty) || qty < 1 || qty > 1000) return res.status(400).json({ error: 'Jumlah 1–1000 unit.' });
+    const name = kind === 'bensin' ? FUEL_BENSIN_NAME : FUEL_AVTUR_NAME;
+    const price = kind === 'bensin' ? FUEL_BENSIN_PRICE_USD : FUEL_AVTUR_PRICE_USD;
+    const cost = price * qty;
+    const com = await one('SELECT id FROM commodities WHERE name = ?', [name]);
+    if (!com) return res.status(500).json({ error: `${name} belum tersedia.` });
+    await tx(async (t) => {
+      const upd = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [cost, req.citizen.id, cost]);
+      if (!upd.changes) throw Object.assign(new Error(`Butuh ${fmtRp(cost)} untuk ${qty} unit ${name}.`), { status: 400 });
+      await addItem(req.citizen.id, com.id, 1, qty, t);
+    });
+    res.json({ ok: true, kind, qty, cost, priceEach: price });
+  }));
+
+  // ---------- ADMIN: ANTRIAN PENGAJUAN ----------
+  app.get('/api/admin/law/requests', authRequired, adminOnly, r(async (req, res) => {
+    const rows = await sql(
+      `SELECT lr.*, tu.username AS target_name, ru.username AS requester_name,
+         (SELECT name FROM country WHERE id = lr.country_id) AS country_name
+       FROM law_requests lr
+       JOIN citizens tc ON tc.id = lr.target_id JOIN users tu ON tu.id = tc.user_id
+       JOIN citizens rc ON rc.id = lr.requester_id JOIN users ru ON ru.id = rc.user_id
+       ORDER BY CASE WHEN lr.status = 'menunggu' THEN 0 ELSE 1 END, lr.created_at DESC LIMIT 100`);
+    res.json({ requests: rows });
+  }));
+
+  // Keputusan admin: SATU-SATUNYA jalan penangkapan/penyitaan berlaku.
+  // Setujui tangkap -> target masuk penjara 24 jam. Setujui sita -> potong
+  // min(jumlah, saldo target) -> kas negara pemohon. Tolak -> status saja.
+  app.post('/api/admin/law/requests/:id/decision', authRequired, adminOnly, r(async (req, res) => {
+    const id = Number(req.params.id);
+    const approve = (req.body || {}).approve === true;
+    const result = await tx(async (t) => {
+      const rq = await t.one(forUpdate('SELECT * FROM law_requests WHERE id = ?'), [id]);
+      if (!rq) throw Object.assign(new Error('Pengajuan tidak ditemukan.'), { status: 404 });
+      if (rq.status !== 'menunggu') throw Object.assign(new Error('Pengajuan ini sudah diputuskan.'), { status: 400 });
+      const status = approve ? 'disetujui' : 'ditolak';
+      await t.run('UPDATE law_requests SET status = ?, decided_at = ?, decided_by = ? WHERE id = ?',
+        [status, Date.now(), req.userId, id]);
+      let detail = '';
+      if (approve && rq.kind === 'tangkap') {
+        const until = Date.now() + JAIL_DURATION_MS;
+        await t.run('UPDATE citizens SET jailed_until = ? WHERE id = ?', [until, rq.target_id]);
+        detail = `Penangkapan disetujui — target dipenjara 24 jam (sampai ${new Date(until).toLocaleString('id-ID')}).`;
+        await t.run("INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id",
+          [rq.target_id, 'HUKUM', 'Kamu ditangkap!', `Admin menyetujui penangkapan terhadapmu. Kamu di penjara 24 jam — tidak bisa kerja, chat, pasar, atau bepergian. Alasan: ${rq.reason}`, Date.now()]);
+        await t.run("INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id",
+          [rq.requester_id, 'HUKUM', 'Penangkapan disetujui', `Admin menyetujui pengajuan penangkapanmu. Target dipenjara 24 jam.`, Date.now()]);
+      } else if (approve && rq.kind === 'sita') {
+        const target = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [rq.target_id]);
+        const seized = Math.min(Number(rq.amount_usd) || 0, Math.max(0, Number(target?.usd || 0)));
+        if (seized > 0) {
+          await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ?', [seized, rq.target_id]);
+          await t.run('UPDATE country SET treasury_usd = treasury_usd + ? WHERE id = ?', [seized, rq.country_id]);
+          await t.run('INSERT INTO treasury_tx (kind, currency, amount, note, country_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id',
+            ['sita', 'usd', seized, `Penyitaan oleh Petugas Pajak (disetujui admin)`, rq.country_id, Date.now()]);
+        }
+        detail = `Penyitaan disetujui — ${fmtRp(seized)} masuk kas negara.`;
+        await t.run("INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id",
+          [rq.target_id, 'HUKUM', 'Uangmu disita!', `Admin menyetujui penyitaan ${fmtRp(seized)} darimu. Uang masuk kas negara. Alasan: ${rq.reason}`, Date.now()]);
+        await t.run("INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id",
+          [rq.requester_id, 'HUKUM', 'Penyitaan disetujui', `Admin menyetujui pengajuan penyitaanmu: ${fmtRp(seized)} masuk kas negara.`, Date.now()]);
+      } else {
+        detail = `Pengajuan ${rq.kind === 'tangkap' ? 'penangkapan' : 'penyitaan'} ditolak admin.`;
+        await t.run("INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id",
+          [rq.requester_id, 'HUKUM', 'Pengajuan ditolak', `Admin menolak pengajuan ${rq.kind === 'tangkap' ? 'penangkapan' : 'penyitaan'}mu.`, Date.now()]);
+      }
+      await logAction(t, req.userId, rq.target_id, approve ? `law_${rq.kind}_approve` : `law_${rq.kind}_reject`, detail);
+      return { status, detail };
+    });
+    res.json({ ok: true, ...result });
+  }));
+
+  // Admin membebaskan tahanan lebih awal.
+  app.post('/api/admin/law/release', authRequired, adminOnly, r(async (req, res) => {
+    const citizenId = Number((req.body || {}).citizen_id);
+    if (!citizenId) return res.status(400).json({ error: 'Warga tidak dikenal.' });
+    const target = await one('SELECT * FROM citizens WHERE id = ?', [citizenId]);
+    if (!target) return res.status(404).json({ error: 'Warga tidak ditemukan.' });
+    await tx(async (t) => {
+      await t.run('UPDATE citizens SET jailed_until = 0 WHERE id = ?', [citizenId]);
+      await logAction(t, req.userId, citizenId, 'law_release', 'Tahanan dibebaskan lebih awal oleh admin.');
+    });
+    await notify(citizenId, 'HUKUM', 'Kamu bebas!', 'Admin membebaskanmu dari penjara lebih awal.');
+    res.json({ ok: true });
+  }));
+}
