@@ -1193,7 +1193,12 @@ async function main() {
 
   console.log('  [22a] Grafik harga');
   const nowMs4 = Date.now();
-  for (const [i, ts] of [nowMs4, nowMs4 - 3600000, nowMs4 - 86400000].entries()) {
+  // "1 jam lalu" bisa jatuh ke KEMARIN bila tes jalan 00:00–01:00 UTC —
+  // jepit ke dalam hari ini supaya bucket "hari ini" tetap 2 transaksi.
+  // (Flake pra-ada: 2 run 29 Nov 2026 00:01 + 00:06 UTC gagal di cek ini.)
+  const startOfTodayMs = Date.parse(new Date(nowMs4).toISOString().slice(0, 10) + 'T00:00:00.000Z');
+  const oneHourAgoMs = Math.max(nowMs4 - 3600000, startOfTodayMs + 60000);
+  for (const [i, ts] of [nowMs4, oneHourAgoMs, nowMs4 - 86400000].entries()) {
     db4.prepare('INSERT INTO market_tx (buyer_id, seller_id, scope, commodity_id, tier, qty, price_each, total, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(cId, dId, 'local', besiId, 1, 10, 10, 100, ts);
   }
