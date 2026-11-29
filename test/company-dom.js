@@ -130,6 +130,11 @@ async function main() {
     const db = new DatabaseSync(DB_PATH);
     const aId = db.prepare("SELECT c.id FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.username = 'warga_perusahaan'").get().id;
     db.prepare('UPDATE citizens SET gold = 500 WHERE id = ?').run(aId);
+    // v6.0.31: pendirian butuh bahan konstruksi (10× tiap bahan per tingkat).
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+      const cid = db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
+      if (cid) db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(aId, cid);
+    }
     db.close();
     r = await api(jarA, '/api/companies', { type: 'resource', name: 'Tambang Dom', resource: 'Besi Mentah' });
     check('Pemilik mendirikan Tambang Dom (API)', r.status === 200 && !!r.data.companyId, `status=${r.status}`);

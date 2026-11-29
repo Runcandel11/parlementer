@@ -4820,7 +4820,7 @@ ROUTES.companies = async () => {
     <p class="small">• <b>Karyawan:</b> setiap shift karyawan menambah produk ke inventaris pemilik — sekitar 1/10 produksi harian per shift penuh. Produk kecil langsung masuk; produk besar seperti Drone terakumulasi beberapa shift.</p>
     <p class="small">• <b>Gaji:</b> gaji karyawan <b>DIPOTONG dari uangmu</b> (Rupiah) tiap shift — bukan dicetak sistem. Gaji maksimal = uang yang sedang kamu pegang; bila uangmu tidak cukup, shift karyawan gagal dan mereka tidak digaji. Gantinya, tiap shift karyawan menambah produk ke inventarismu (bonus shift di atas). Pemilik yang bekerja di perusahaannya sendiri tidak digaji (net nol).</p>
     <p class="small">• <b>Bahan baku:</b> semua perusahaan (kecuali Pabrik Sumber Daya) butuh bahan baku dari <b>STOK perusahaan</b> — pemilik mengisi stok dulu lewat ISI BAHAN di kartu perusahaannya (bahan pindah dari inventaris ke stok). Tingkat 1: Pabrik 2× Besi Mentah per Bahan Bangunan; Industri Ringan 1× Gandum Mentah per Makanan; Industri Berat 1× Besi Mentah + 1× Minyak Mentah per Drone — resep naik × tingkat perusahaan (lihat bullet Tingkat perusahaan). Produksi maupun bonus shift berhenti bila stok habis (pemilik &amp; pekerja diberi tahu).</p>
-    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — biayanya = biaya pendirian × tingkat tujuan. Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan atau Senjata.</p>
+    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — 50 emas + 10× Besi Mentah + 10× Kayu + 10× Batu Bara (tingkat 1) per tingkat — atau langsung dirikan di tingkat 1–5 dari form di bawah (harga emas +50 per tingkat, bahan 10× per tingkat). Mendirikan perusahaan juga butuh bahan konstruksi dari inventarismu (tingkat 1). Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan atau Senjata.</p>
     <p class="small">• <b>Milikmu:</b> pemilik bisa mengubah nama, tentang, dan bahan yang diproduksi, serta memasang foto perusahaan.</p>
   </div>
   <div class="panel"><h3>➕ DIRIKAN PERUSAHAAN</h3>
@@ -4857,9 +4857,10 @@ ROUTES.companies = async () => {
       <button class="btn-gold btn-sm" data-newjob="${c.id}">BUKA LOWONGAN</button></div>
       <p class="muted small">Gaji maksimal ${fmtRp(ME.citizen?.usd || 0)} — sesuai uang yang sedang kamu pegang.</p>
       <div class="row" style="margin-top:8px"><button class="btn-gold btn-sm" data-editco="${c.id}">✏️ EDIT</button>
-      ${c.upgrade_cost != null ? `<button class="btn-gold btn-sm" data-upgradeco="${c.id}">⬆️ NAIK TINGKAT (${fmt(c.upgrade_cost)} emas)</button>` : '<span class="muted small">★ TINGKAT MAKS (5)</span>'}
+      ${c.upgrade_cost != null ? `<button class="btn-gold btn-sm" data-upgradeco="${c.id}">⬆️ NAIK TINGKAT (${fmt(c.upgrade_cost)} emas + 10× bahan)</button>` : '<span class="muted small">★ TINGKAT MAKS (5)</span>'}
       <button class="btn-gold btn-sm" data-photoco="${c.id}">📷 PASANG FOTO</button>
       <input type="file" accept="image/*" id="co-photo-${c.id}" hidden></div>
+      ${c.upgrade_cost != null ? `<p class="muted small">Naik tingkat butuh juga ${(c.upgrade_materials || [{ name: 'Besi Mentah', qty: 10 }, { name: 'Kayu', qty: 10 }, { name: 'Batu Bara', qty: 10 }]).map((m) => `${m.qty}× ${m.name}`).join(' + ')} (tingkat 1, dari inventaris).</p>` : ''}
       <div id="co-edit-${c.id}"></div></div>`).join('')
       : '<p class="muted">Kamu belum punya perusahaan.</p>'}
   </div>
@@ -4871,16 +4872,29 @@ ROUTES.companies = async () => {
   </div>`);
   $$('[data-found]').forEach((b) => b.onclick = () => {
     const t = data.types.find((x) => x.type === b.dataset.found);
+    // v6.0.31: pilih tingkat awal 1–5 saat pendirian — harga per tingkat
+    // dari server (founding_costs) atau dihitung: biaya + 50×(n–1).
+    // Bahan konstruksi per tingkat dari server (build_materials +
+    // build_material_per_level) atau default trio 10× per tingkat.
+    const foundingCosts = (t.founding_costs && t.founding_costs.length === 5 ? t.founding_costs : [1, 2, 3, 4, 5].map((n) => t.cost + 50 * (n - 1)));
+    const buildMats = (data.build_materials || ['Besi Mentah', 'Kayu', 'Batu Bara']);
+    const buildPer = data.build_material_per_level || 10;
+    const matsText = (n) => `Butuh juga: ${buildMats.map((m) => `${buildPer * n}× ${m}`).join(' + ')} (tingkat 1, dari inventaris)`;
     $('#found-form').innerHTML = `
-      <div class="card selected" style="margin-top:12px"><h4>${esc(t.name)} — ${fmt(t.cost)} emas</h4>
+      <div class="card selected" style="margin-top:12px"><h4>${esc(t.name)}</h4>
+      <p class="price-big gold-text" id="f-price">${fmt(foundingCosts[0])} <small style="font-size:14px">emas</small></p>
+      <p class="muted small" id="f-mats">${matsText(1)}</p>
+      <label>TINGKAT AWAL<select id="f-level">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}">Tingkat ${n} — ${fmt(foundingCosts[n - 1])} emas</option>`).join('')}</select></label>
+      <p class="muted small">Tingkat tinggi langsung menghasilkan barang tingkat tinggi sejak hari pertama. Harga emas = biaya pendirian + 50 per tingkat — sama dengan dirikan T1 lalu naik tingkat bertahap (50 emas + bahan per tingkat).</p>
       <label>NAMA (OPSIONAL)<input id="f-name" placeholder="${esc(t.name)} ${esc(ME.citizen.username)}"></label>
       ${t.type === 'resource' ? `<label>APA YANG DIBUAT<select id="f-resource">${data.resources.map((r) => `<option>${r}</option>`).join('')}</select></label>` : ''}
       ${t.type === 'factory' && t.factory_products ? `<label>PRODUK<select id="f-resource">${t.factory_products.map((r) => `<option>${r}</option>`).join('')}</select></label>` : ''}
       <label>TENTANG (OPSIONAL)<input id="f-about" placeholder="Ceritakan perusahaanmu..."></label>
       <button class="btn-gold" id="f-submit">DIRIKAN BARU</button></div>`;
+    $('#f-level').onchange = () => { const n = Number($('#f-level').value) || 1; $('#f-price').innerHTML = `${fmt(foundingCosts[n - 1])} <small style="font-size:14px">emas</small>`; $('#f-mats').textContent = matsText(n); };
     $('#f-submit').onclick = async () => {
       try {
-        await post('/api/companies', { type: t.type, name: $('#f-name').value.trim() || undefined, about: $('#f-about').value.trim(), resource: $('#f-resource')?.value });
+        await post('/api/companies', { type: t.type, name: $('#f-name').value.trim() || undefined, about: $('#f-about').value.trim(), resource: $('#f-resource')?.value, level: Number($('#f-level').value) || 1 });
         toast('Perusahaan didirikan! Produksi dimulai besok.');
         await refreshMe(); route();
       } catch (e) { toast(e.message); }

@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.30';
+export const VERSION = '6.0.31';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -792,15 +792,42 @@ export const COMPANY_TYPES = [
 export const FACTORY_PRODUCTS = ['Bahan Bangunan', 'Senjata'];
 // --- Tingkat perusahaan (v6.0.24, perintah pemilik 29 Nov 2026) ---
 // Perusahaan tingkat L (1–5) menghasilkan barang tingkat L; tingkat 1 =
-// perilaku lama persis. Biaya naik ke tingkat L = biaya pendirian × L
-// (L2 = 2×, L3 = 3×, L4 = 4×, L5 = 5×). Jumlah produksi harian TIDAK
-// berubah — hanya tingkat barangnya (lihat docs/ARSITEKTUR.md).
+// perilaku lama persis. Jumlah produksi harian TIDAK berubah — hanya
+// tingkat barangnya (lihat docs/ARSITEKTUR.md).
 export const COMPANY_MAX_LEVEL = 5;
 export function companyLevelOf(co) { return Math.max(1, Math.min(COMPANY_MAX_LEVEL, Number(co?.level) || 1)); }
+// Biaya naik SATU tingkat (v6.0.31, koreksi pemilik 29 Nov 2026 10:55 WIB:
+// "kurangin jadi cuma 50 setiap tingkat nya"): 50 emas FLAT per tingkat —
+// BUKAN lagi biaya pendirian × tingkat tujuan (aturan v6.0.24 dibatalkan).
+// Naik dari level m ke n = 50×(n−m) emas. Naik tingkat juga butuh bahan
+// konstruksi (lihat COMPANY_BUILD_MATERIALS di bawah).
+export const COMPANY_UPGRADE_GOLD = 50;
 export function companyUpgradeCost(type, level) {
   const def = COMPANY_TYPES.find((x) => x.type === type);
   if (!def) return null;
-  return def.cost * Math.max(1, Math.min(COMPANY_MAX_LEVEL, Number(level) || 1));
+  return COMPANY_UPGRADE_GOLD;
+}
+// Biaya mendirikan perusahaan LANGSUNG di tingkat L (v6.0.31, koreksi
+// pemilik 29 Nov 2026 10:55 WIB): biaya pendirian + 50×(L−1) emas
+// (Tambang/Pabrik 100/150/200/250/300; Ringan 250/300/350/400/450;
+// Berat 500/550/600/650/700). Sama persis dengan dirikan T1 lalu upgrade
+// bertahap (50 emas/tingkat) — tanpa exploit.
+export function companyFoundingCost(type, level) {
+  const def = COMPANY_TYPES.find((x) => x.type === type);
+  if (!def) return null;
+  const lv = Math.max(1, Math.min(COMPANY_MAX_LEVEL, Number(level) || 1));
+  return def.cost + COMPANY_UPGRADE_GOLD * (lv - 1);
+}
+// Bahan konstruksi perusahaan (v6.0.31, perintah pemilik 29 Nov 2026
+// 10:55 WIB: "bangun perusahaan juga perlu bahan mentah"): tiap tingkat
+// butuh 10× tiap bahan ini dari inventaris (tingkat 1). Dirikan di tingkat
+// L butuh 10×L tiap bahan; naik satu tingkat butuh 10 tiap bahan.
+// Trio bahan ini pilihan parent — pemilik bisa minta ganti.
+export const COMPANY_BUILD_MATERIALS = ['Besi Mentah', 'Kayu', 'Batu Bara'];
+export const COMPANY_BUILD_MATERIAL_PER_LEVEL = 10;
+export function companyBuildMaterials(level) {
+  const lv = Math.max(1, Math.min(COMPANY_MAX_LEVEL, Number(level) || 1));
+  return COMPANY_BUILD_MATERIALS.map((name) => ({ name, qty: COMPANY_BUILD_MATERIAL_PER_LEVEL * lv }));
 }
 export function tieredName(name, tier) { return tier > 1 ? `${name} T${tier}` : name; }
 // Harga acuan bertingkat: ref × tingkat (linear, selaras dengan

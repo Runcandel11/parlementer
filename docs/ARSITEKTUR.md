@@ -2312,3 +2312,74 @@ tingkat L; perusahaan tingkat 1 = perilaku lama persis.
   try/catch duplicate_object).
 - Tes: `test/material-tiers-dom.js` (port 3487), e2e [59],
   pg-verify [44].
+
+## Pilih Tingkat Saat Pendirian Perusahaan (v6.0.31)
+Perintah pemilik 29 Nov 2026 10:53 WIB: "perusahaan pas awal dibangun
+bisa milih mau langsung T1-5, harga menyesuaikan". Sebelumnya perusahaan
+baru selalu mulai tingkat 1 dan naik lewat upgrade bertahap; kini tingkat
+awal 1–5 bisa dipilih langsung di form pendirian.
+
+**KOREKSI HARGA (pemilik, 29 Nov 2026 10:55 WIB — rumus awal
+×(1+2+…+L) DIBATALKAN karena "1500 emas yang bener aja"):** harga emas
+kini **+50 emas per tingkat** — dirikan di tingkat L = biaya pendirian +
+50×(L−1): resource/factory (100) → 100/150/200/250/300; light (250) →
+250/300/350/400/450; heavy (500) → 500/550/600/650/700. Biaya **upgrade
+juga berubah** agar konsisten (kalau tidak, upgrade jauh lebih mahal
+dari dirikan langsung dan tidak adil bagi perusahaan lama): naik satu
+tingkat = **50 emas FLAT** (bukan lagi biaya pendirian × tingkat tujuan
+— aturan v6.0.24 dibatalkan); naik dari level m ke n = 50×(n−m) emas.
+Harga dirikan langsung di T-L SAMA PERSIS dengan dirikan T1 lalu upgrade
+bertahap (50 emas/tingkat), jadi tidak ada exploit.
+
+- **Bahan konstruksi (pemilik, 29 Nov 2026 10:55 WIB: "bangun
+  perusahaan juga perlu bahan mentah"):** mendirikan perusahaan JUGA
+  butuh bahan mentah dari inventaris pemain (tingkat 1): **Besi Mentah
+  ×10 + Kayu ×10 + Batu Bara ×10 PER TINGKAT** — dirikan di tingkat L
+  butuh 10×L tiap bahan (T1 = 10, T5 = 50 tiap bahan); naik satu
+  tingkat butuh 10 tiap bahan. Dipotong atomik bersama emas dalam satu
+  transaksi — bila stok kurang, server menolak (400, pesan "Bahan
+  kurang: ...") dan **emas TIDAK ikut terpotong**. Trio bahan ini
+  pilihan parent sebagai bahan konstruksi; pemilik bisa minta ganti.
+  Konstanta: `COMPANY_BUILD_MATERIALS`, `COMPANY_BUILD_MATERIAL_PER_LEVEL
+  = 10`, helper `companyBuildMaterials(level)` (game.js).
+- Rumus harga di `companyFoundingCost(type, level)` dan
+  `companyUpgradeCost(type, level)` (game.js, `COMPANY_UPGRADE_GOLD
+  = 50`) — satu sumber kebenaran; client hanya menampilkan harga dari
+  server (`founding_costs` [T1–T5] per jenis + `build_materials` +
+  `build_material_per_level` di `GET /api/companies`).
+- Server: `POST /api/companies` menerima `level` 1–5 (default 1 bila
+  tidak diisi). Validasi: integer 1–5, di luar itu → 400; cek saldo emas
+  cukup untuk harga tingkat yang dipilih (harga dihitung server, jangan
+  percaya angka dari client); potong emas + potong bahan (via `takeItem`
+  tingkat 1 di dalam tx yang sama) + buat perusahaan dengan
+  `companies.level` = tingkat yang dipilih dalam satu transaksi atomik.
+  Respons mengembalikan `{ ok, companyId, level, cost, materials }`.
+  `POST /api/companies/:id/upgrade` kini memotong 50 emas + 10× tiap
+  bahan konstruksi (atomik juga); respons tambah `cost` + `materials`.
+  `GET /api/companies` juga mengirim `upgrade_cost` (= 50) +
+  `upgrade_materials` (10× tiap bahan) per perusahaan.
+- Client: form pendirian (`#/companies`, `data-found`) mendapat pemilih
+  tingkat `#f-level` (5 opsi, masing-masing menampilkan harganya) +
+  harga `#f-price` yang berubah langsung saat pilihan diganti (default
+  T1) + baris kebutuhan bahan `#f-mats` yang ikut berubah (10×L tiap
+  bahan) + catatan singkat bahwa tingkat tinggi langsung menghasilkan
+  barang tingkat tinggi. Submit mengirim `level` ke server. Tombol naik
+  tingkat di kartu perusahaan kini "NAIK TINGKAT (50 emas + 10× bahan)"
+  + baris penjelasan bahan di bawahnya. Bullet "Tingkat perusahaan" di
+  panel CARA KERJA diperbarui dengan harga + bahan baru.
+- Produksi perusahaan yang didirikan langsung di tingkat tinggi sama
+  persis dengan perusahaan yang di-upgrade ke tingkat itu (logika
+  produksi bertingkat v6.0.24 sudah menangani `level` — tidak ada
+  logika produksi baru di sini).
+- Tanpa migrasi skema (kolom `companies.level` sudah ada dari v6.0.24).
+- **Dampak ke pemain lama:** perusahaan yang sudah ada TIDAK berubah
+  (tetap di tingkatnya), tapi upgrade mereka kini JAUH lebih murah
+  (50 emas + bahan per tingkat, dulu 200–2500 emas). Pemain baru butuh
+  bahan mentah dulu sebelum bisa mendirikan perusahaan — satu shift
+  kerja ADMIN membayar 44× Besi, 44× Kayu, 39× Batu Bara (T1), cukup
+  untuk pendirian T1.
+- Tes: `test/company-founding-tier-dom.js` (port 3491), e2e [60];
+  `test/material-tiers-dom.js` + e2e [59] disesuaikan (biaya upgrade
+  200/300 → 50 + bahan; setup diberi Kayu + Batu Bara); semua seksi
+  e2e lain yang mendirikan perusahaan diberi bahan konstruksi via
+  `seedBuildMaterials`.
