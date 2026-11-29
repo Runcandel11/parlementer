@@ -1735,3 +1735,30 @@ input:focus, select:focus, textarea:focus {
 h1 { letter-spacing: .01em; }
 h2 { letter-spacing: .02em; }
 .section-title { letter-spacing: .04em; }
+
+/* ============================================================
+   v7.0.1 — SMOOTH TRANSISI + SMOOTH SCROLL (perintah pemilik
+   30 Nov 2026: "tambahin update smooth transisi antar tab/bagian,
+   dan scroll juga"). VISUAL SAJA — tanpa ubah fungsi/label/rute/
+   aturan main. HANYA transform + opacity (murah di GPU, tanpa
+   reflow); tanpa blur/filter baru (lag scroll sedang ditangani
+   cabang lag-kompresi secara paralel).
+   ============================================================ */
+/* Scroll halus: window (html) + drawer + modal + strip tab.
+   .chat-list SENGAJA tidak smooth: auto-scroll pesan baru memakai
+   scrollTop langsung dan harus tetap instan; .cs-list juga tidak. */
+html { scroll-behavior: smooth; }
+.drawer, .modal-card, .tabs, .chat-tabs { scroll-behavior: smooth; }
+/* Transisi antar tab/bagian: #page memudar + naik tipis saat konten
+   baru masuk. Class .page-enter dipasang route() di app.js SETELAH
+   konten render (bukan sebelum — supaya skeleton tetap terlihat
+   saat muat lama), lalu dilepas lewat requestAnimationFrame.
+   Route pertama sesi TIDAK pakai ini (masih animasi pageIn
+   anak-anaknya, guard wasRouted di route() — pola v6.0.1). */
+#page { transition: opacity var(--motion-hover) ease, transform var(--motion-hover) var(--motion-ease-out); }
+#page.page-enter { opacity: 0; transform: translateY(6px); }
+@media (prefers-reduced-motion: reduce) {
+  html, .drawer, .modal-card, .tabs, .chat-tabs { scroll-behavior: auto; }
+  #page { transition: none; }
+  #page.page-enter { opacity: 1; transform: none; }
+}

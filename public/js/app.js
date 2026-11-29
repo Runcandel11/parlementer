@@ -2211,6 +2211,33 @@ const pubId = (id) => 'PL-' + String(id).padStart(6, '0');
 // v6.0.1 (kedip pindah tab): animasi masuk halaman hanya di render
 // pertama sesi ini — route berikutnya tampil langsung tanpa fade-in ulang.
 let appRouted = false;
+// Scroll halus yang menghormati prefers-reduced-motion (v7.0.1):
+// behavior 'smooth' eksplisit di scrollIntoView TIDAK tunduk pada
+// CSS scroll-behavior, jadi tanpa helper ini pengguna reduced-motion
+// tetap mendapat animasi scroll. Dipakai semua scrollIntoView yang
+// sebelumnya 'smooth' mentah atau tanpa behavior.
+function scrollIntoViewSmooth(el, opts) {
+  if (!el || typeof el.scrollIntoView !== 'function') return;
+  const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  try { el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', ...(opts || {}) }); }
+  catch { try { el.scrollIntoView(); } catch {} }
+}
+// Transisi masuk konten baru (v7.0.1): #page dipasang class
+// .page-enter (opacity 0 + naik 6px) lalu dilepas — transisi CSS
+// (opacity + transform saja) memudarkannya masuk. Reflow paksa
+// (offsetHeight) meng-commit keadaan 0 sebelum dilepas, supaya
+// transisi benar jalan; dilepas lewat requestAnimationFrame supaya
+// ada satu frame dengan class terpasang. Dipanggil SETELAH konten
+// render (bukan di awal route) supaya skeleton tetap terlihat saat
+// muat lama. Tanpa rAF (jsdom lama): lepas langsung.
+function pageEnter() {
+  const pg = document.querySelector('#page');
+  if (!pg) return;
+  pg.classList.add('page-enter');
+  void pg.offsetHeight;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => pg.classList.remove('page-enter'));
+  else pg.classList.remove('page-enter');
+}
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
   stopMonetagBannerWatch(); // v6.0.7: hentikan pengamat iklan banner #/ads
@@ -2247,6 +2274,9 @@ function route() {
   // v6.0.1: animasi masuk hanya di halaman pertama; pindah tab
   // berikutnya tanpa pageIn (yang bikin seluruh halaman berkedip tiap
   // ganti tab karena innerHTML dipasang ulang).
+  // v7.0.1: gantinya transisi halus #page (fade + naik tipis, lihat
+  // pageEnter()) — hanya bila ini BUKAN route pertama sesi.
+  const wasRouted = appRouted;
   if (appRouted) $('#app').classList.add('routed');
   appRouted = true;
   // Skeleton loading (Tahap 3, §7) — v6.0.1: skeleton HANYA bila halaman
@@ -2275,6 +2305,8 @@ function route() {
     // masuk lewat deep link (bukan dashboard) tetap melihat tutorial
     // begitu sampai di dashboard; di halaman lain tidak dibajak.
     maybeShowTutorial();
+    // v7.0.1: transisi halus antar tab/bagian (bukan route pertama).
+    if (wasRouted) pageEnter();
   }).catch((e) => {
     clearTimeout(skelTimer);
     // Halaman gagal dimuat (v5.7.17 — dulu skeleton tidak pernah hilang):
@@ -2286,6 +2318,8 @@ function route() {
       <p class="muted small">Periksa koneksimu, lalu coba lagi — tidak perlu memuat ulang seluruh game.</p>
       <div class="row"><button class="btn-gold" type="button" data-retry="1">🔄 COBA LAGI</button>
       <button class="btn-ghost" type="button" data-reload="1">Muat Ulang Halaman</button></div></div>`;
+    // v7.0.1: error state juga masuk dengan transisi yang sama.
+    if (wasRouted) pageEnter();
   });
 }
 // ---------- HALAMAN 404 ----------
@@ -3924,7 +3958,7 @@ async function renderAdminLeaderboards() {
     $('#lb-edit-note').value = e.note || '';
     $('#lb-edit-kind').value = e.kind;
     $('#lb-edit-panel').hidden = false;
-    $('#lb-edit-panel').scrollIntoView({ block: 'nearest' });
+    scrollIntoViewSmooth($('#lb-edit-panel'), { block: 'nearest' });
   });
   $('#btn-lb-edit-cancel').onclick = () => { editingId = null; $('#lb-edit-panel').hidden = true; };
   $('#btn-lb-edit-save').onclick = async () => {
@@ -5243,9 +5277,10 @@ ROUTES.companies = async () => {
     // v6.0.43 (bug #37): form dirender di bawah 4 kartu — di HP (grid 1
     // kolom) form jatuh jauh di bawah lipatan dan layar tampak tidak
     // berubah sama sekali saat DIRIKAN diklik. Gulung ke form supaya
-    // pemain langsung melihatnya. ?.() = aman bila scrollIntoView tidak
-    // ada (jsdom).
-    try { document.querySelector('#found-form')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); } catch {}
+    // pemain langsung melihatnya — lewat helper v7.0.1 supaya smooth
+    // hanya bila pengguna tidak minta reduced-motion (helper sudah
+    // menjaga elemen null + jsdom).
+    scrollIntoViewSmooth(document.querySelector('#found-form'), { block: 'start' });
     // Stok bahan dimuat sesudah form tampil (form tetap langsung terbuka
     // walau inventaris lambat/gagal dimuat).
     api('/api/inventory').then((inv) => {
