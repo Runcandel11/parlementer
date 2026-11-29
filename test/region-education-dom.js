@@ -79,7 +79,9 @@ async function main() {
   check('Statis: halaman wilayah menampilkan "(rata-rata" + "warga)"', appSrc.includes('(rata-rata') && appSrc.includes('warga)'));
   check('Statis: panel LATIHAN menampilkan "Bonus wilayah"', appSrc.includes('Bonus wilayah'));
   check('Statis: Buku Panduan punya panel PENDIDIKAN KOTA', appSrc.includes('PENDIDIKAN KOTA'));
-  check('Statis: deskripsi Pendidikan tanpa cap ("+5% kecepatan/level, tanpa batas")', appSrc.includes('+5% kecepatan/level, tanpa batas'));
+  // v6.0.35 (i18n): deskripsi latihan kini di kamus ('dash.training.edu.desc'), dirender dashboard via t().
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
+  check('Statis: deskripsi Pendidikan tanpa cap ("+5% kecepatan/level, tanpa batas")', i18nSrc.includes('+5% kecepatan/level, tanpa batas') && appSrc.includes("t('dash.training.edu.desc')"));
   check('Statis: tidak ada lagi teks cap "maks −50%" di app.js', !appSrc.includes('maks −50%'));
   const gameSrc = fs.readFileSync(path.join(ROOT, 'src/game.js'), 'utf8');
   check('Statis: game.js memakai trainSpeedMult (pengali, tanpa cap)', gameSrc.includes('trainSpeedMult') && !gameSrc.includes('TRAIN_COOLDOWN_DISCOUNT_MAX'));

@@ -142,8 +142,10 @@ async function main() {
   const appSrc = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/css/style.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check('Statis: ROUTES.music ada', /ROUTES\.music\s*=/.test(appSrc));
-  check('Statis: NAV memuat Musik', appSrc.includes("['music', 'Musik', '🎵']"));
+  // v6.0.35 (i18n): label NAV kini kunci kamus ('nav.music'), diterjemahkan t() → 'Musik' (id) / 'Music' (en).
+  check('Statis: NAV memuat Musik', appSrc.includes("['music', 'nav.music', '🎵']") && i18nSrc.includes("'nav.music': 'Musik'"));
   check('Statis: PAGE_BG memuat music: night', /music:\s*'night'/.test(appSrc));
   check("Statis: batas lagu 15 MB (MUSIC_MAX_BYTES = 15 * 1024 * 1024)", appSrc.includes('const MUSIC_MAX_BYTES = 15 * 1024 * 1024'));
   check('Statis: TIDAK ADA endpoint /api/music (tanpa upload server)', !appSrc.includes('/api/music'));
