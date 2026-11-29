@@ -1065,12 +1065,16 @@ async function main() {
     check('GET /api/share kedua: 200, kode SAMA (idempotent)', rr.status === 200 && rr.data.code === shareCode24, `status=${rr.status} code=${rr.data.code}`);
     const click24 = await fetch(S_BASE + '/s/' + shareCode24, { headers: { 'X-Forwarded-For': '203.0.113.77' }, redirect: 'manual' });
     check('Klik publik /s/:code: redirect (bukan 500)', click24.status >= 300 && click24.status < 400, `status=${click24.status}`);
+    // v7.0.0: komisi share kena pajak negara pemilik (tarif dibaca dari
+    // /api/market — wilayah spawn acak, tarif bisa 0–5%).
+    const rateS24 = (await S1.get('/api/market')).data.taxRate / 100;
+    const shareNet24 = 10 - Math.round(10 * rateS24 * 100) / 100;
     const goldAfterClick = (await S1.get('/api/me')).data.citizen.gold;
-    check('Klik publik: pemilik +10 emas', goldAfterClick === s1GoldBefore + 10, `gold=${goldAfterClick} (sebelum ${s1GoldBefore})`);
+    check('Klik publik: pemilik +10 emas kotor, bersih 10−pajak (v7.0.0)', Math.abs(goldAfterClick - (s1GoldBefore + shareNet24)) < 0.02, `gold=${goldAfterClick} (sebelum ${s1GoldBefore}) rate=${rateS24}`);
     rr = await S1.get('/api/share');
     check('Statistik setelah klik: 1 klik, 10 emas hari ini', rr.status === 200 && rr.data.today?.clicks === 1 && rr.data.today?.gold === 10, JSON.stringify(rr.data.today));
     const click24b = await fetch(S_BASE + '/s/' + shareCode24, { headers: { 'X-Forwarded-For': '203.0.113.77' }, redirect: 'manual' });
-    check('Klik kedua IP yang sama: redirect, tanpa emas tambahan', click24b.status >= 300 && click24b.status < 400 && (await S1.get('/api/me')).data.citizen.gold === s1GoldBefore + 10, `status=${click24b.status}`);
+    check('Klik kedua IP yang sama: redirect, tanpa emas tambahan', click24b.status >= 300 && click24b.status < 400 && Math.abs((await S1.get('/api/me')).data.citizen.gold - (s1GoldBefore + shareNet24)) < 0.02, `status=${click24b.status}`);
     const bad24 = await fetch(S_BASE + '/s/kode-salah-123', { redirect: 'manual' });
     check('Kode share salah → 404', bad24.status === 404, `status=${bad24.status}`);
     check('Log server: TIDAK ada error 42P18 untuk /api/share', !/42P18/.test(sServerLog), sServerLog.slice(0, 200));
