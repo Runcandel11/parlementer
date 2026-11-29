@@ -1135,7 +1135,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   polling tepat 2 `.msg-new`, lanjutan tetap beranimasi, pesan sendiri
   ikut meluncur) + `chat-dom` 100/100 + `motion-dom` 26/26 +
   `gold-shine-dom` 21/21 — total lokal 171 cek, 0 gagal.
-- **Penanda Tab Bawah Meluncur v6.0.17 (29 Nov 2026, Lane 13 — Visual &
+- **Penanda Tab Bawah Meluncur v6.0.18 (29 Nov 2026, Lane 13 — Visual &
   Animasi, Emilia Novak; poles berkelanjutan, antrean kosong):** tab aktif
   di bar bawah HP (lebar < 900px) kini punya pil emas kecil di atasnya
   (`.bottom-nav-item::before`, 26×3px, gradasi emas, `pointer-events:

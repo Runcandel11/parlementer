@@ -344,7 +344,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
     letter-spacing: .04em; text-transform: uppercase; padding: 4px 0; min-height: 48px;
     position: relative;
   }
-  /* v6.0.17 (Lane 13): penanda tab aktif — pil emas kecil di atas tab yang
+  /* v6.0.18 (Lane 13): penanda tab aktif — pil emas kecil di atas tab yang
      aktif, mengembang dari tengah (scaleX 0→1) saat tab berpindah, dan ikon
      tab aktif terangkat 2px. Pola "sliding indicator / icon lift" navigasi
      bawah ala Magic Navigation (logicalpython.com/magic-navigation) +
@@ -686,7 +686,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
   .msg.msg-new { animation: none; }
   .btn-gold::after { animation: none; }
   .btn-gold, .btn-ghost, .btn-danger, .hud-icon, .nav-item, .tab, .card, .offer-card, .bar > i, .energy-segs i { transition: none; }
-  /* v6.0.17: transisi pil + ikon tab bawah juga dimatikan (aturan terpisah
+  /* v6.0.18: transisi pil + ikon tab bawah juga dimatikan (aturan terpisah
      supaya baris di atas tetap persis seperti yang dicek motion-dom). */
   .bottom-nav-item::before, .bottom-nav-item .bn-ico { transition: none; }
   /* v6.0.1: crossfade latar langsung ganti (tanpa transisi opacity). */
