@@ -1578,7 +1578,8 @@ async function main() {
   const jobIdFor = (companyId) => dbCo.prepare('SELECT id FROM jobs WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId)?.id;
   // JPEG mungil yang valid (magic bytes FF D8 FF) untuk tes foto.
   const tinyJpeg = 'data:image/jpeg;base64,' + Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xD9]).toString('base64');
-  // (a) Bonus shift — perusahaan resource (2× Besi Mentah per shift penuh).
+  // (a) Bonus shift — perusahaan resource (50× Besi Mentah per shift penuh;
+  // v6.0.41: 1 energi = 0,5 barang — keluhan Vincent "100 energi cuma 2 Besi").
   r = await GO.post('/api/companies', { type: 'resource', name: 'Tambang Tes', resource: 'Besi Mentah' });
   check('Tambang didirikan (100 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
   const tambangId = r.data.companyId;
@@ -1586,14 +1587,14 @@ async function main() {
   check('HO melamar ke Tambang Tes', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   const besiBefore = invQtyL(gId, besiId);
   r = await HO.post('/api/jobs/shift');
-  check('Shift penuh HO: respons companyBonus 2× Besi Mentah', r.status === 200 && r.data.companyBonus?.qty === 2 && r.data.companyBonus?.product === 'Besi Mentah', JSON.stringify(r.data.companyBonus));
-  check('Pemilik GO: inventaris +2 Besi Mentah dari shift HO', invQtyL(gId, besiId) === besiBefore + 2, `besi=${invQtyL(gId, besiId)}`);
+  check('Shift penuh HO (100 energi): respons companyBonus 50× Besi Mentah', r.status === 200 && r.data.companyBonus?.qty === 50 && r.data.companyBonus?.product === 'Besi Mentah', JSON.stringify(r.data.companyBonus));
+  check('Pemilik GO: inventaris +50 Besi Mentah dari shift HO', invQtyL(gId, besiId) === besiBefore + 50, `besi=${invQtyL(gId, besiId)}`);
   r = await GO.get('/api/notifications');
   check('Pemilik GO: notifikasi Bonus shift karyawan', (r.data.notifications || []).some((n) => n.title === 'Bonus shift karyawan'));
   r = await GO.get('/api/companies');
   const tambang = (r.data.companies || []).find((x) => x.id === tambangId);
-  check('GET /api/companies: bonus_text + bonus_given Tambang', tambang?.bonus_text?.includes('Besi Mentah') && tambang?.bonus_text?.includes('per shift penuh') && tambang?.bonus_given === 2, JSON.stringify({ t: tambang?.bonus_text, g: tambang?.bonus_given }));
-  // (b) Akumulasi — Industri Ringan (0,8× Makanan per shift penuh).
+  check('GET /api/companies: bonus_text + bonus_given Tambang', tambang?.bonus_text?.includes('50× Besi Mentah') && tambang?.bonus_text?.includes('per shift penuh') && tambang?.bonus_given === 50, JSON.stringify({ t: tambang?.bonus_text, g: tambang?.bonus_given }));
+  // (b) Industri Ringan (20× Makanan per shift penuh; stok membatasi).
   r = await GO.post('/api/companies', { type: 'light', name: 'Dapur Tes' });
   check('Dapur didirikan (250 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
   const dapurId = r.data.companyId;
@@ -1607,34 +1608,66 @@ async function main() {
   check('Stok Dapur: 10 Gandum masuk stok', r.status === 200 && r.data.stock?.[0]?.qty === 10, `status=${r.status} ${r.data.error || ''}`);
   const makananBefore = invQtyL(gId, makananId);
   r = await IO.post('/api/jobs/shift');
-  check('Shift 1 Dapur: belum genap 1 unit (0,8 terakumulasi)', r.status === 200 && (r.data.companyBonus === null || r.data.companyBonus?.qty === 0), JSON.stringify(r.data.companyBonus));
-  check('Pemilik GO: Makanan belum bertambah setelah 1 shift', invQtyL(gId, makananId) === makananBefore, `makanan=${invQtyL(gId, makananId)}`);
+  check('Shift 1 Dapur: 10× Makanan (stok 10 membatasi 20)', r.status === 200 && r.data.companyBonus?.qty === 10 && r.data.companyBonus?.product === 'Makanan', JSON.stringify(r.data.companyBonus));
+  check('Pemilik GO: inventaris +10 Makanan', invQtyL(gId, makananId) === makananBefore + 10, `makanan=${invQtyL(gId, makananId)}`);
+  check('Dapur: 10 Gandum terpakai dari stok untuk 10 Makanan bonus', stockQtyL(dapurId, gandumId) === 0, `stokGandum=${stockQtyL(dapurId, gandumId)}`);
+  // Isi stok lagi 10 Gandum — shift 2 membuktikan laju 20/shift + kredit
+  // persepuluh unit terbawa (10 unit dari shift 1 tertahan sebagai kredit).
+  setInvL(gId, gandumId, 10);
+  r = await GO.post(`/api/companies/${dapurId}/stock`, { commodity: 'Gandum Mentah', qty: 10 });
+  check('Stok Dapur: 10 Gandum masuk lagi', r.status === 200 && r.data.stock?.[0]?.qty === 10, `status=${r.status} ${r.data.error || ''}`);
   setEnergyL(iId, 100);
   r = await IO.post('/api/jobs/shift');
-  check('Shift 2 Dapur: 1× Makanan masuk (akumulasi 1,6)', r.status === 200 && r.data.companyBonus?.qty === 1 && r.data.companyBonus?.product === 'Makanan', JSON.stringify(r.data.companyBonus));
-  check('Pemilik GO: inventaris +1 Makanan', invQtyL(gId, makananId) === makananBefore + 1, `makanan=${invQtyL(gId, makananId)}`);
-  check('Dapur: 1 Gandum terpakai dari stok untuk 1 Makanan bonus (v4.6.0)', stockQtyL(dapurId, gandumId) === 9, `stokGandum=${stockQtyL(dapurId, gandumId)}`);
-  // (c) Pabrik — bonus butuh 2× Besi Mentah per unit; bila habis, tertahan.
+  check('Shift 2 Dapur: 10× Makanan lagi (stok membatasi; kredit terbawa)', r.status === 200 && r.data.companyBonus?.qty === 10 && r.data.companyBonus?.product === 'Makanan', JSON.stringify(r.data.companyBonus));
+  check('Pemilik GO: inventaris +10 Makanan lagi (total +20)', invQtyL(gId, makananId) === makananBefore + 20, `makanan=${invQtyL(gId, makananId)}`);
+  check('Dapur: stok Gandum habis lagi (10 → 0)', stockQtyL(dapurId, gandumId) === 0, `stokGandum=${stockQtyL(dapurId, gandumId)}`);
+  // (b2) Industri Berat — laju pecahan 7,5× Drone per shift penuh:
+  // shift 1 memberi 7 (kredit 0,5 terbawa), shift 2 memberi 8.
+  r = await GO.post('/api/companies', { type: 'heavy', name: 'Berat Tes' });
+  check('Industri Berat didirikan (500 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
+  const beratId = r.data.companyId;
+  r = await IO.post('/api/jobs/apply', { job_id: jobIdFor(beratId) });
+  check('IO pindah kerja ke Industri Berat', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const minyakId = dbCo.prepare("SELECT id FROM commodities WHERE name = 'Minyak Mentah'").get().id;
+  const droneId = dbCo.prepare("SELECT id FROM commodities WHERE name = 'Drone'").get().id;
+  setInvL(gId, besiId, 20);
+  setInvL(gId, minyakId, 20);
+  r = await GO.post(`/api/companies/${beratId}/stock`, { commodity: 'Besi Mentah', qty: 20 });
+  check('Stok Berat: 20 Besi masuk stok', r.status === 200 && r.data.stock?.some((s) => s.commodity === 'Besi Mentah' && s.qty === 20), `status=${r.status} ${r.data.error || ''}`);
+  r = await GO.post(`/api/companies/${beratId}/stock`, { commodity: 'Minyak Mentah', qty: 20 });
+  check('Stok Berat: 20 Minyak masuk stok', r.status === 200 && r.data.stock?.some((s) => s.commodity === 'Minyak Mentah' && s.qty === 20), `status=${r.status} ${r.data.error || ''}`);
+  const droneBefore = invQtyL(gId, droneId);
+  setEnergyL(iId, 100);
+  r = await IO.post('/api/jobs/shift');
+  check('Shift 1 Berat: 7× Drone (7,5 terakumulasi)', r.status === 200 && r.data.companyBonus?.qty === 7 && r.data.companyBonus?.product === 'Drone', JSON.stringify(r.data.companyBonus));
+  check('Berat: 7 Besi + 7 Minyak terpakai dari stok (20 → 13)', stockQtyL(beratId, besiId) === 13 && stockQtyL(beratId, minyakId) === 13, `stokBesi=${stockQtyL(beratId, besiId)} stokMinyak=${stockQtyL(beratId, minyakId)}`);
+  setEnergyL(iId, 100);
+  r = await IO.post('/api/jobs/shift');
+  check('Shift 2 Berat: 8× Drone (kredit 0,5 terbawa)', r.status === 200 && r.data.companyBonus?.qty === 8 && r.data.companyBonus?.product === 'Drone', JSON.stringify(r.data.companyBonus));
+  check('Pemilik GO: inventaris +15 Drone (7 + 8)', invQtyL(gId, droneId) === droneBefore + 15, `drone=${invQtyL(gId, droneId)}`);
+  check('Berat: stok tinggal 5 + 5 (13 − 8)', stockQtyL(beratId, besiId) === 5 && stockQtyL(beratId, minyakId) === 5, `stokBesi=${stockQtyL(beratId, besiId)} stokMinyak=${stockQtyL(beratId, minyakId)}`);
+  // (c) Pabrik — bonus 25× Bahan Bangunan per shift penuh; butuh 2× Besi
+  // Mentah per unit; bila habis, tertahan.
   r = await GO.post('/api/companies', { type: 'factory', name: 'Pabrik Bonus' });
   check('Pabrik Bonus didirikan (100 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
   const pabrikId = r.data.companyId;
   r = await HO.post('/api/jobs/apply', { job_id: jobIdFor(pabrikId) });
   check('HO pindah kerja ke Pabrik Bonus', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-  setInvL(gId, besiId, 10);
+  setInvL(gId, besiId, 50);
   // v4.6.0: isi stok Pabrik dulu (bonus shift mengambil dari stok).
-  r = await GO.post(`/api/companies/${pabrikId}/stock`, { commodity: 'Besi Mentah', qty: 10 });
-  check('Stok Pabrik: 10 Besi masuk stok', r.status === 200 && r.data.stock?.[0]?.qty === 10, `status=${r.status} ${r.data.error || ''}`);
+  r = await GO.post(`/api/companies/${pabrikId}/stock`, { commodity: 'Besi Mentah', qty: 50 });
+  check('Stok Pabrik: 50 Besi masuk stok', r.status === 200 && r.data.stock?.[0]?.qty === 50, `status=${r.status} ${r.data.error || ''}`);
   const bahanBefore = invQtyL(gId, bahanId);
   setEnergyL(hId, 100);
   r = await HO.post('/api/jobs/shift');
-  check('Shift Pabrik: bonus 1× Bahan Bangunan', r.status === 200 && r.data.companyBonus?.qty === 1 && r.data.companyBonus?.product === 'Bahan Bangunan', JSON.stringify(r.data.companyBonus));
-  check('Pabrik: 2 Besi terpakai dari stok, +1 Bahan Bangunan', stockQtyL(pabrikId, besiId) === 8 && invQtyL(gId, bahanId) === bahanBefore + 1, `stokBesi=${stockQtyL(pabrikId, besiId)} bahan=${invQtyL(gId, bahanId)}`);
+  check('Shift Pabrik: bonus 25× Bahan Bangunan', r.status === 200 && r.data.companyBonus?.qty === 25 && r.data.companyBonus?.product === 'Bahan Bangunan', JSON.stringify(r.data.companyBonus));
+  check('Pabrik: 50 Besi terpakai dari stok, +25 Bahan Bangunan', stockQtyL(pabrikId, besiId) === 0 && invQtyL(gId, bahanId) === bahanBefore + 25, `stokBesi=${stockQtyL(pabrikId, besiId)} bahan=${invQtyL(gId, bahanId)}`);
   // v4.6.0: stok yang menentukan kekurangan — set stok Besi ke 1 (kurang dari 2 yang dibutuhkan).
   dbCo.prepare('UPDATE company_stock SET qty = 1 WHERE company_id = ? AND commodity_id = ?').run(pabrikId, besiId);
   setEnergyL(hId, 100);
   r = await HO.post('/api/jobs/shift');
   check('Shift Pabrik tanpa Besi: bonus 0 + shortage', r.status === 200 && r.data.companyBonus?.qty === 0 && r.data.companyBonus?.shortage === true, JSON.stringify(r.data.companyBonus));
-  check('Pabrik tanpa Besi: stok Besi tetap 1, Bahan tidak bertambah', stockQtyL(pabrikId, besiId) === 1 && invQtyL(gId, bahanId) === bahanBefore + 1, `stokBesi=${stockQtyL(pabrikId, besiId)} bahan=${invQtyL(gId, bahanId)}`);
+  check('Pabrik tanpa Besi: stok Besi tetap 1, Bahan tidak bertambah', stockQtyL(pabrikId, besiId) === 1 && invQtyL(gId, bahanId) === bahanBefore + 25, `stokBesi=${stockQtyL(pabrikId, besiId)} bahan=${invQtyL(gId, bahanId)}`);
   r = await GO.get('/api/notifications');
   check('Pemilik GO: notifikasi Bonus shift tertunda', (r.data.notifications || []).some((n) => n.title === 'Bonus shift tertunda'));
   // (d) Edit perusahaan — hanya pemilik.
@@ -3753,7 +3786,7 @@ async function main() {
   const expNet34 = Math.round((100 - expTax34) * 100) / 100;
 
   // --- (c) Shift fixed: gaji dipotong pemilik (gross), pekerja terima net,
-  // pajak ke kas negara, pemilik dapat bonus material (+2 Besi).
+  // pajak ke kas negara, pemilik dapat bonus material (+50 Besi).
   const meG2 = (await G2.get('/api/me')).data;
   dbS34.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(capital34, capital34, meG2.citizen.id);
   r = await G2.post('/api/jobs/apply', { job_id: jobFixed34 });
@@ -3770,11 +3803,11 @@ async function main() {
   check('Pemilik dipotong GROSS 100 (bukan cetak)', Math.abs(t1UsdA - (t1UsdB - 100)) < 0.01, `pemilik ${t1UsdB} -> ${t1UsdA}`);
   check('Pekerja terima NET (bukan gross)', Math.abs(t2UsdA - (t2UsdB + expNet34)) < 0.01, `pekerja ${t2UsdB} -> ${t2UsdA} (net ${expNet34})`);
   check('Pajak masuk kas negara pekerja', Math.abs(treasA - (treasB + expTax34)) < 0.01, `kas ${treasB} -> ${treasA}`);
-  check('Pemilik dapat bonus material +2 Besi Mentah', r.data.companyBonus?.qty === 2 && r.data.companyBonus?.product === 'Besi Mentah', JSON.stringify(r.data.companyBonus));
+  check('Pemilik dapat bonus material +50 Besi Mentah', r.data.companyBonus?.qty === 50 && r.data.companyBonus?.product === 'Besi Mentah', JSON.stringify(r.data.companyBonus));
   check('Catatan shift: gaji dibayar dari uang pemilik', /dibayar dari uang pemilik/.test(r.data.note || ''), r.data.note);
   const besiId34 = dbS34.prepare("SELECT id FROM commodities WHERE name = 'Besi Mentah'").get().id;
   const besiT1a = dbS34.prepare('SELECT COALESCE(SUM(qty),0) AS q FROM inventory WHERE citizen_id = ? AND commodity_id = ?').get(meG1.citizen.id, besiId34).q;
-  check('Bonus material benar-benar di inventaris PEMILIK', Number(besiT1a) >= 2, `qty=${besiT1a}`);
+  check('Bonus material benar-benar di inventaris PEMILIK', Number(besiT1a) >= 50, `qty=${besiT1a}`);
 
   // --- (d) Pemilik tidak mampu bayar: shift gagal rapi, tidak ada yang berubah.
   dbS34.prepare('UPDATE citizens SET usd = 50, energy = 100 WHERE id = ?').run(meG1.citizen.id);
@@ -3795,7 +3828,7 @@ async function main() {
   check('Pemilik shift di perusahaan sendiri: 200, net 0, pajak 0', r.status === 200 && r.data.net === 0 && r.data.tax === 0, `status=${r.status} net=${r.data.net} tax=${r.data.tax} ${r.data.error || ''}`);
   const t1UsdA2 = (await G1.get('/api/me')).data.citizen.usd;
   check('Pemilik kerja sendiri: USD TIDAK berubah (tidak ada transfer)', Math.abs(t1UsdA2 - t1UsdB2) < 0.01, `pemilik ${t1UsdB2} -> ${t1UsdA2}`);
-  check('Pemilik kerja sendiri: bonus material +2 Besi tetap jalan', r.data.companyBonus?.qty === 2 && r.data.companyBonus?.product === 'Besi Mentah', JSON.stringify(r.data.companyBonus));
+  check('Pemilik kerja sendiri: bonus material +50 Besi tetap jalan', r.data.companyBonus?.qty === 50 && r.data.companyBonus?.product === 'Besi Mentah', JSON.stringify(r.data.companyBonus));
   check('Catatan shift pemilik: "perusahaan sendiri"', /perusahaan sendiri/.test(r.data.note || ''), r.data.note);
 
   // --- (f) Shift bagi hasil: pekerja dapat barang, pemilik membayar nilainya.
@@ -3817,7 +3850,7 @@ async function main() {
   check('Bagi hasil: USD pekerja TIDAK berubah', Math.abs(t3UsdA - t3UsdB) < 0.01, `pekerja ${t3UsdB} -> ${t3UsdA}`);
   const besiT3 = dbS34.prepare('SELECT COALESCE(SUM(qty),0) AS q FROM inventory WHERE citizen_id = ? AND commodity_id = ?').get(meG3.citizen.id, besiId34).q;
   check('Bagi hasil: barang benar-benar di inventaris PEKERJA', Number(besiT3) === expShareUnits, `qty=${besiT3}`);
-  check('Bagi hasil: pemilik juga dapat bonus +2 Besi', r.data.companyBonus?.qty === 2 && r.data.companyBonus?.product === 'Besi Mentah', JSON.stringify(r.data.companyBonus));
+  check('Bagi hasil: pemilik juga dapat bonus +50 Besi', r.data.companyBonus?.qty === 50 && r.data.companyBonus?.product === 'Besi Mentah', JSON.stringify(r.data.companyBonus));
 
   // --- (f2) Bagi hasil saat pemilik tidak mampu bayar nilai barangnya.
   dbS34.prepare('UPDATE citizens SET usd = 1 WHERE id = ?').run(meG1.citizen.id);
@@ -5068,7 +5101,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
+  check('API /api/world: versi 6.0.41', r.data.version === '6.0.41', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
   check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
@@ -5547,7 +5580,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.39', r.version === '6.0.39', `version=${r.version}`);  // Daftar awal kosong.
+  check('Versi dunia 6.0.41', r.version === '6.0.41', `version=${r.version}`);  // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
   // Validasi permintaan.
@@ -6106,7 +6139,7 @@ async function main() {
   const give59 = (cid, tier, qty) => db59.prepare(
     'INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = inventory.qty + excluded.qty'
   ).run(mtId, cid, tier, qty);
-  give59(besi59.id, 3, 100);
+  give59(besi59.id, 3, 200);
   give59(gandum59.id, 2, 100);
   // v6.0.31: bahan konstruksi — 5 pendirian + 8 upgrade = 130 tiap bahan.
   const kayu59 = com59('Kayu'); const batu59 = com59('Batu Bara');
@@ -6152,18 +6185,23 @@ async function main() {
     check(`Tambang Kapas 59 → T${lv} (50 emas + bahan)`, r.status === 200 && r.data.level === lv && r.data.cost === 50, `level=${r.data.level} cost=${r.data.cost}`);
   }
   co59 = (await MT.get('/api/companies')).data.companies;
-  check('Tambang Kapas 59 T5: bonus_text 0,4× Kapas Mentah T5 per shift', co59.find((x) => x.id === kapas59Id)?.bonus_text === '0,4× Kapas Mentah T5 per shift penuh', co59.find((x) => x.id === kapas59Id)?.bonus_text);
+  check('Tambang Kapas 59 T5: bonus_text 10× Kapas Mentah T5 per shift', co59.find((x) => x.id === kapas59Id)?.bonus_text === '10× Kapas Mentah T5 per shift penuh', co59.find((x) => x.id === kapas59Id)?.bonus_text);
   // (d) Stok + bonus shift Pabrik T3: 1 unit Senjata T3 memakai 6× Besi T3.
-  r = await MT.post(`/api/companies/${pabrik59Id}/stock`, { commodity: 'Besi Mentah', tier: 3, qty: 30 });
-  check('Stok Pabrik 59: 30× Besi Mentah T3', r.status === 200 && r.data.stock?.some((s) => s.tier === 3 && s.qty === 30), `status=${r.status}`);
+  // v6.0.41: bonus per shift penuh = 25 unit (2,5× hasil harian 10) —
+  // stok 174 Besi T3 memberi 25 unit (150 Besi), sisa 24 untuk tick (4 unit).
+  r = await MT.post(`/api/companies/${pabrik59Id}/stock`, { commodity: 'Besi Mentah', tier: 3, qty: 174 });
+  check('Stok Pabrik 59: 174× Besi Mentah T3', r.status === 200 && r.data.stock?.some((s) => s.tier === 3 && s.qty === 174), `status=${r.status}`);
   r = await WT.post('/api/jobs/apply', { job_id: jobId59(pabrik59Id) });
   check('WT melamar ke Pabrik 59', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await WT.post('/api/jobs/shift');
-  check('Shift WT di Pabrik T3: bonus 1× Senjata T3', r.status === 200 && r.data.companyBonus?.qty === 1 && r.data.companyBonus?.product === 'Senjata T3', JSON.stringify(r.data.companyBonus));
-  check('Bonus T3 memakai 6× Besi T3 dari stok (30 → 24)', stock59(pabrik59Id, besi59.id, 3) === 24, `stok=${stock59(pabrik59Id, besi59.id, 3)}`);
+  check('Shift WT di Pabrik T3: bonus 25× Senjata T3', r.status === 200 && r.data.companyBonus?.qty === 25 && r.data.companyBonus?.product === 'Senjata T3', JSON.stringify(r.data.companyBonus));
+  check('Bonus T3 memakai 6× Besi T3 dari stok (174 → 24)', stock59(pabrik59Id, besi59.id, 3) === 24, `stok=${stock59(pabrik59Id, besi59.id, 3)}`);
   // (e) Bagi hasil Dapur T2: pekerja dibayar Makanan T2 (ref ×2), 2× Gandum T2 per unit.
-  r = await MT.post(`/api/companies/${dapur59Id}/stock`, { commodity: 'Gandum Mentah', tier: 2, qty: 20 });
-  check('Stok Dapur 59: 20× Gandum Mentah T2', r.status === 200 && r.data.stock?.some((s) => s.tier === 2 && s.qty === 20), `status=${r.status}`);
+  // v6.0.41: shift yang sama juga memberi bonus pemilik 20× Makanan T2
+  // (2,5× hasil harian 8) — stok 60 Gandum T2: 8 untuk bagi hasil + 40
+  // untuk bonus, sisa 12 untuk tick (6 unit).
+  r = await MT.post(`/api/companies/${dapur59Id}/stock`, { commodity: 'Gandum Mentah', tier: 2, qty: 60 });
+  check('Stok Dapur 59: 60× Gandum Mentah T2', r.status === 200 && r.data.stock?.some((s) => s.tier === 2 && s.qty === 60), `status=${r.status}`);
   r = await MT.post(`/api/companies/${dapur59Id}/job`, { title: 'Bagi Hasil Dapur 59', salary: 100, salary_type: 'share', seats: 4 });
   check('Buka lowongan bagi hasil Dapur 59', r.status === 200 && !!r.data.jobId, `status=${r.status}`);
   const jobShare59 = r.data.jobId;
@@ -6176,7 +6214,8 @@ async function main() {
   r = await WT2.post('/api/jobs/shift');
   check('WT2 shift bagi hasil Dapur T2: 200', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   check('Bagi hasil T2: pekerja dapat Makanan T2 (ref ×2)', r.data.goodsQty === expShare59 && r.data.goodsName === 'Makanan T2', `goods=${r.data.goodsQty}×${r.data.goodsName} (ekspektasi ${expShare59})`);
-  check('Bagi hasil T2: 2× Gandum T2 per unit dari stok', stock59(dapur59Id, gandum59.id, 2) === 20 - expShare59 * 2, `stok=${stock59(dapur59Id, gandum59.id, 2)}`);
+  check('Bagi hasil T2: pemilik juga dapat bonus 20× Makanan T2', r.data.companyBonus?.qty === 20 && r.data.companyBonus?.product === 'Makanan T2', JSON.stringify(r.data.companyBonus));
+  check('Bagi hasil T2: 2× Gandum T2 per unit dari stok (+ bonus 40)', stock59(dapur59Id, gandum59.id, 2) === 60 - expShare59 * 2 - 40, `stok=${stock59(dapur59Id, gandum59.id, 2)}`);
   const usdAfter59 = (await MT.get('/api/me')).data.citizen.usd;
   check('Bagi hasil T2: pemilik membayar nilai barang (ref ×2)', Math.abs(usdAfter59 - (usdBefore59 - expCost59)) < 0.01, `pemilik ${usdBefore59} -> ${usdAfter59} (biaya ${expCost59})`);
   // (f) Tick: Pabrik T3 (stok 24 → 4 unit), Tambang T1 +20, Tambang T5 +4, Dapur T2 (stok sisa → 6 unit).
@@ -6196,10 +6235,10 @@ async function main() {
   check('Tick [59] berjalan: hari dunia maju 1', day59 === dayBefore59 + 1, `day ${dayBefore59} → ${day59}`);
   const senjata59 = com59('Senjata');
   const kapas59 = com59('Kapas Mentah');
-  check('Tick: Pabrik T3 total 5× Senjata T3 (1 bonus + 4 produksi)', inv59(senjata59.id, 3) === 5, `Senjata T3=${inv59(senjata59.id, 3)}`);
+  check('Tick: Pabrik T3 total 29× Senjata T3 (25 bonus + 4 produksi)', inv59(senjata59.id, 3) === 29, `Senjata T3=${inv59(senjata59.id, 3)}`);
   check('Tick: Tambang T1 +20× Besi Mentah T1', inv59(besi59.id, 1) === besiT1Before59 + 20, `Besi T1 ${besiT1Before59} → ${inv59(besi59.id, 1)}`);
   check('Tick: Tambang Kapas T5 → 4× Kapas Mentah T5 (20÷5)', inv59(kapas59.id, 5) === 4, `Kapas T5=${inv59(kapas59.id, 5)}`);
-  check('Tick: Dapur T2 → 6× Makanan T2 dari stok sisa (12÷2)', inv59(com59('Makanan').id, 2) === 6, `Makanan T2=${inv59(com59('Makanan').id, 2)}`);
+  check('Tick: Dapur T2 → 26× Makanan T2 (20 bonus + 6 produksi dari stok sisa 12÷2)', inv59(com59('Makanan').id, 2) === 26, `Makanan T2=${inv59(com59('Makanan').id, 2)}`);
   check('Tick: stok Gandum T2 Dapur habis', stock59(dapur59Id, gandum59.id, 2) === 0, `stok=${stock59(dapur59Id, gandum59.id, 2)} (sebelum tick ${dapurStockBefore59})`);
   db59.close();
   // [60] v6.0.25 — Buku Panduan masif: database 222 panduan terverifikasi dari kode.
@@ -6780,7 +6819,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.39', w64.version === '6.0.39', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
+  check('[69] /api/world tanpa login: version 6.0.41', w64.version === '6.0.41', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
   check('[69] /api/world tanpa login: tanpa data pemain (tanpa users/me/leaderboard)', !('users' in w64) && !('me' in w64) && !('leaderboard' in w64) && !('citizens' in w64));
@@ -6812,7 +6851,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);
+  check('i18n: /api/world versi 6.0.41', r.data.version === '6.0.41', `version=${r.data.version}`);
 
   dbS6.close();
 

@@ -60,7 +60,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3497; // restore-ads (29 Nov 2026): port sendiri, hindari tabrakan dengan suite DOM lain di 3471
 const DB_PATH = '/tmp/parlementer-ads-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.39';
+const EXPECTED_VERSION = '6.0.41';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));let passed = 0;
 let failed = 0;
@@ -132,8 +132,8 @@ async function main() {
 
     // (7) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    // CSP (v6.0.7): tanpa host Monetag di script-src/connect-src, tag    // ditolak browser sungguhan dan iklan tidak pernah tampil — jsdom
+    check('API /api/world: versi 6.0.41', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    // CSP (v6.0.41): tanpa host Monetag di script-src/connect-src, tag    // ditolak browser sungguhan dan iklan tidak pernah tampil — jsdom
     // tidak menegakkan CSP, jadi cek header di sini; verifikasi visual
     // akhir tetap di browser sungguhan setelah live.
     const csp = (await fetch(BASE + '/')).headers.get('content-security-policy') || '';

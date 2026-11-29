@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.39';
+export const VERSION = '6.0.41';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -856,12 +856,17 @@ export function companyDailyOutput(type, level = 1) {
   if (type === 'resource') return Math.max(1, Math.round((DAILY_PRODUCTION.resource || 0) / lv));
   return DAILY_PRODUCTION[type] || 0;
 }
-// Bonus shift karyawan (v2.4.0): tiap shift penuh menambah ~1/10 produksi
-// harian ke inventaris pemilik — dihitung dalam persepuluh unit (kolom
-// companies.bonus_credit) supaya produk bernilai tinggi (Drone, 3/hari)
-// tetap adil: 1 Drone butuh ~4 shift penuh, bukan 0 atau 1 utuh.
-// Angka per shift penuh (unit): resource 2, factory 1, light 0,8, heavy 0,3.
-export const SHIFT_BONUS_DIVISOR = 10;
+// Bonus shift karyawan (v2.4.0; laju diubah v6.0.41, perintah pemilik
+// 29 Nov 2026 11:33 WIB — "1 energi itu 0,5 barang, jadi 100 energi
+// 50 barang", keluhan Vincent: 100 energi cuma dapat 2 Besi Mentah di
+// Tambang tingkat 1): tiap shift penuh memberi 2,5× produksi harian ke
+// inventaris pemilik — Tambang T1 50 bahan, T2 25, T3 17,5, T4 12,5,
+// T5 10; Pabrik 25, Ringan 20, Berat 7,5 per shift penuh. Skala relatif
+// antar tingkat dipertahankan (hasil mentah tetap turun ÷ tingkat —
+// tiap unit tingkat tinggi tetap lebih berharga). Dihitung dalam
+// persepuluh unit (kolom companies.bonus_credit) supaya produk bernilai
+// pecahan tetap adil: kredit pecahan terbawa ke shift berikut.
+export const SHIFT_BONUS_DAILY_MULT = 2.5;
 export function companyProduct(co) {
   if (co.type === 'factory') return co.resource || 'Bahan Bangunan';
   if (co.type === 'light') return 'Makanan';
@@ -869,7 +874,7 @@ export function companyProduct(co) {
   return co.resource || '';
 }
 export function shiftBonusText(co) {
-  const per = companyDailyOutput(co.type, companyLevelOf(co)) / SHIFT_BONUS_DIVISOR;
+  const per = companyDailyOutput(co.type, companyLevelOf(co)) * SHIFT_BONUS_DAILY_MULT;
   const s = Number.isInteger(per) ? String(per) : per.toFixed(1).replace('.', ',');
   return `${s}× ${tieredName(companyProduct(co), companyLevelOf(co))} per shift penuh`;
 }
