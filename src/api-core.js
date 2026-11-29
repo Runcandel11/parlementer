@@ -31,6 +31,7 @@ import {
   PREMIUM_GOLD_PER_DAY, PREMIUM_MAX_TOTAL_DAYS, ADS_FREE_MIN_DAYS,
   PREMIUM_CLAIM_DAILY_CAP, PREMIUM_CLAIM_COOLDOWN_MS,
   SHARE_GOLD_PER_CLICK, SHARE_MAX_GOLD_PER_DAY, SHARE_MAX_CLICKS_PER_DAY, SHARE_CODE_CHARS,
+  BA_CLICK_RP, BA_MAX_CLICKS_PER_IP_HOUR, BA_MIN_CLICK_GAP_MS, BA_BOT_UA_PATTERNS,
 } from './game.js';
 
 // Diekspos untuk modul kerja otomatis (src/auto-work.js): performShift
@@ -401,6 +402,7 @@ export function registerCore(app) {
         avatar: citizen.avatar || null,
         is_admin: !!citizen.is_admin, is_banned: !!citizen.is_banned, banned_reason: citizen.banned_reason || '',
         is_cs_agent: !!citizen.is_cs_agent,
+        is_moderator: !!citizen.is_moderator, is_brand_ambassador: !!citizen.is_brand_ambassador,
         // Lupa Password (v5.5.0): client memaksa akun ini ke halaman
         // #/reset-password sampai password baru diatur.
         pw_reset_required: !!citizen.pw_reset_required,
@@ -584,6 +586,7 @@ export function registerCore(app) {
         avatar: c.avatar || null,
         is_admin: !!c.is_admin, is_banned: !!c.is_banned, banned_reason: c.banned_reason || '',
         is_cs_agent: !!c.is_cs_agent,
+        is_moderator: !!c.is_moderator, is_brand_ambassador: !!c.is_brand_ambassador,
         // Lupa Password (v5.5.0): client memaksa akun ini ke halaman
         // #/reset-password sampai password baru diatur.
         pw_reset_required: !!c.pw_reset_required,
@@ -904,6 +907,20 @@ export function registerCore(app) {
     const day = todayStr();
     const today = await shareStatsFor(req.citizen.id, day);
     const total = await shareStatsFor(req.citizen.id, null);
+    // Brand Ambassador (v6.0.32): saldo rupiah + klik ambassador (valid/
+    // tidak valid) + riwayat penarikan — hanya bila pemain adalah ambassador.
+    let ambassador = null;
+    if (req.citizen.is_brand_ambassador) {
+      const clicks = await one('SELECT COUNT(*) AS n, COALESCE(SUM(valid), 0) AS v FROM ambassador_clicks WHERE citizen_id = ?', [req.citizen.id]);
+      const wds = await sql('SELECT * FROM ambassador_withdrawals WHERE citizen_id = ? ORDER BY created_at DESC, id DESC LIMIT 5', [req.citizen.id]);
+      ambassador = {
+        rp: Number(req.citizen.ambassador_rp || 0),
+        clicksValid: Number(clicks?.v || 0),
+        clicksInvalid: Number(clicks?.n || 0) - Number(clicks?.v || 0),
+        perClickRp: BA_CLICK_RP,
+        withdrawals: wds,
+      };
+    }
     res.json({
       ok: true,
       code,
@@ -911,6 +928,7 @@ export function registerCore(app) {
       total: { clicks: total.clicks, gold: total.gold },
       perClick: SHARE_GOLD_PER_CLICK,
       maxClicksPerDay: SHARE_MAX_CLICKS_PER_DAY,
+      ambassador,
     });
   }));
 
@@ -940,6 +958,38 @@ export function registerCore(app) {
       const ins = await t.run(insertSql, [owner.id, ip, day, gold, Date.now()]);
       if (ins.changes && gold > 0) {
         await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [gold, owner.id]);
+      }
+      // Brand Ambassador (v6.0.32): bila pemilik link adalah ambassador
+      // aktif, catat kunjungan ini ke ambassador_clicks (valid ATAU tidak —
+      // anti-bot) dan tambah saldo rupiah hanya bila valid. Sistem share
+      // emas di atas + referral TIDAK berubah.
+      // Urutan cek (alasan pertama yang kena yang dicatat): bot-ua →
+      // rate-limit (≥10 klik/IP/jam kalender) → terlalu-cepat (< 5 detik
+      // sejak klik sebelumnya dari IP yang sama) → duplikat-hari-ini
+      // (sudah ada 1 klik VALID dari IP ini hari ini).
+      const amb = await t.one('SELECT u.is_brand_ambassador FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [owner.id]);
+      if (amb?.is_brand_ambassador) {
+        const ua = String(req.headers['user-agent'] || '');
+        const ipHash = crypto.createHash('sha256').update(ip).digest('hex');
+        const now = Date.now();
+        let invalidReason = null;
+        if (!ua.trim() || BA_BOT_UA_PATTERNS.some((p) => ua.toLowerCase().includes(p))) invalidReason = 'bot-ua';
+        if (!invalidReason) {
+          const hourStart = Math.floor(now / 3600000) * 3600000;
+          const hourRow = await t.one('SELECT COUNT(*) AS n FROM ambassador_clicks WHERE citizen_id = ? AND ip_hash = ? AND created_at >= ?', [owner.id, ipHash, hourStart]);
+          if (Number(hourRow?.n || 0) >= BA_MAX_CLICKS_PER_IP_HOUR) invalidReason = 'rate-limit';
+        }
+        if (!invalidReason) {
+          const lastRow = await t.one('SELECT MAX(created_at) AS last_at FROM ambassador_clicks WHERE citizen_id = ? AND ip_hash = ?', [owner.id, ipHash]);
+          if (lastRow?.last_at && now - Number(lastRow.last_at) < BA_MIN_CLICK_GAP_MS) invalidReason = 'terlalu-cepat';
+        }
+        if (!invalidReason) {
+          const dupRow = await t.one('SELECT COUNT(*) AS n FROM ambassador_clicks WHERE citizen_id = ? AND ip_hash = ? AND day = ? AND valid = 1', [owner.id, ipHash, day]);
+          if (Number(dupRow?.n || 0) >= 1) invalidReason = 'duplikat-hari-ini';
+        }
+        const valid = invalidReason ? 0 : 1;
+        await t.run('INSERT INTO ambassador_clicks (citizen_id, ip_hash, day, valid, reason, created_at) VALUES (?,?,?,?,?,?)', [owner.id, ipHash, day, valid, invalidReason, now]);
+        if (valid) await t.run('UPDATE citizens SET ambassador_rp = ambassador_rp + ? WHERE id = ?', [BA_CLICK_RP, owner.id]);
       }
     });
     return res.redirect('/');

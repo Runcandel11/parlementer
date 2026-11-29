@@ -78,7 +78,7 @@ export function readToken(req) {
 
 export async function loadCitizen(userId) {
   const c = await one(
-    `SELECT c.*, u.username, u.email, u.premium_until, u.is_admin, u.is_cs_agent, u.avatar,
+    `SELECT c.*, u.username, u.email, u.premium_until, u.is_admin, u.is_cs_agent, u.is_moderator, u.is_brand_ambassador, u.avatar,
        u.referral_code, u.is_banned, u.banned_reason, u.banned_at, u.pw_reset_required
      FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.user_id = ?`,
     [userId],
@@ -301,12 +301,15 @@ export function fmtRp(usd) {
   return 'Rp' + Math.round(Number(usd || 0) * RP_PER_USD).toLocaleString('id-ID');
 }
 
-export function fmtGold(n) {
-  return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
-}
-
+// Rupiah POLOS — untuk nilai yang memang sudah Rupiah di database (saldo
+// ambassador, BUKAN USD). JANGAN pakai fmtRp di sini: fmtRp mengalikan
+// dengan RP_PER_USD sehingga Rp15 akan tampil Rp274.500.
 export function fmtIDR(n) {
   return 'Rp' + Number(n || 0).toLocaleString('id-ID');
+}
+
+export function fmtGold(n) {
+  return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
 export function fmtTime(ts) {

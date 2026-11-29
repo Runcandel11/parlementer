@@ -5,7 +5,7 @@
 // benar (lihat api-core.js), atau migrasi initDb yang menjaga akun admin
 // Khalid yang sudah ada (koboijuniorkhalid@gmail.com).
 import { sql, one, run, tx, forUpdate, convoyBuildings } from './db.js';
-import { authRequired, publicId, bootstrapActive, fmtRp, creditScoreSettled, todayStr } from './util.js';
+import { authRequired, publicId, bootstrapActive, fmtRp, fmtIDR, creditScoreSettled, todayStr } from './util.js';
 import { checkRateLimit } from './rate-limit.js';
 import { energyCapFor, CREDIT_DEDUCTION_PROVEN_REPORT, CREDIT_UNBAN_RESET_SCORE, SHARE_GOLD_PER_CLICK, TITLE_MAX_LEN } from './game.js';
 
@@ -38,6 +38,25 @@ export async function logAction(t, adminId, targetId, action, detail) {
 export async function notifyCitizen(t, citizenId, title, content) {
   await t.run('INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id',
     [citizenId, 'ADMIN', title, content, Date.now()]);
+}
+
+// Eksekusi ban di dalam transaksi (dipakai POST /api/admin/ban DAN saat
+// admin menyetujui usulan ban moderator — logika yang sama persis, satu
+// sumber kebenaran, termasuk penjaga race `WHERE is_admin = 0`). Target
+// sudah divalidasi pemanggil (ada, bukan admin, belum dibanned, alasan
+// tidak kosong).
+// token_version TIDAK dinaikkan di sini: sesi akun banned memang sengaja
+// dibiarkan hidup agar pemain bisa membuka layar banned + mengajukan
+// banding; semua API game diblokir middleware penjaga banned (lihat
+// src/app.js). Pencabutan sesi lewat token_version hanya terjadi saat
+// logout (lihat api-core.js).
+export async function banUserTx(t, adminId, target, cleanReason) {
+  const r = await t.run(
+    'UPDATE users SET is_banned = 1, banned_reason = ?, banned_at = ? WHERE id = ? AND is_admin = 0',
+    [cleanReason, Date.now(), target.id]);
+  if (!r.changes) throw new Error('Akun admin tidak bisa dibanned.');
+  await logAction(t, adminId, target.id, 'ban', `Ban: ${cleanReason}`);
+  await notifyCitizen(t, target.citizen_id, 'Akun dibanned', `Akunmu dibanned oleh admin. Alasan: ${cleanReason}`);
 }
 
 async function addItemTx(t, citizenId, commodityId, tier, qty) {
@@ -163,7 +182,7 @@ export function registerAdmin(app) {
     else if (q) { where += ' AND (u.username LIKE ? OR u.email LIKE ?)'; params.push(`%${q}%`, `%${q}%`); }
     const rows = await sql(
       `SELECT u.id, u.username, u.email, u.avatar, u.is_admin, u.is_banned, u.banned_reason,
-         u.premium_until, u.created_at, c.level, c.gold, c.usd, c.credit_score, c.title
+         u.premium_until, u.created_at, u.is_moderator, u.is_brand_ambassador, c.level, c.gold, c.usd, c.credit_score, c.title
        FROM users u JOIN citizens c ON c.user_id = u.id
        WHERE ${where} ORDER BY u.id ASC LIMIT 100`,
       params);
@@ -268,22 +287,7 @@ export function registerAdmin(app) {
     if (target.is_banned) return res.status(400).json({ error: 'Pemain ini sudah dibanned.' });
     const cleanReason = (reason || '').trim().slice(0, 200);
     if (!cleanReason) return res.status(400).json({ error: 'Alasan ban wajib diisi.' });
-    await tx(async (t) => {
-      // Ban atomik: UPDATE hanya berhasil bila target BUKAN admin saat itu
-      // juga (WHERE is_admin = 0). Ini menutup celah race antara pengecekan
-      // di atas dan UPDATE — mis. flag admin baru saja ditandai migrasi.
-      // token_version TIDAK dinaikkan di sini: sesi akun banned memang
-      // sengaja dibiarkan hidup agar pemain bisa membuka layar banned +
-      // mengajukan banding; semua API game diblokir middleware penjaga
-      // banned (lihat src/app.js). Pencabutan sesi lewat token_version
-      // hanya terjadi saat logout (lihat api-core.js).
-      const r = await t.run(
-        'UPDATE users SET is_banned = 1, banned_reason = ?, banned_at = ? WHERE id = ? AND is_admin = 0',
-        [cleanReason, Date.now(), target.id]);
-      if (!r.changes) throw new Error('Akun admin tidak bisa dibanned.');
-      await logAction(t, req.userId, target.id, 'ban', `Ban: ${cleanReason}`);
-      await notifyCitizen(t, target.citizen_id, 'Akun dibanned', `Akunmu dibanned oleh admin. Alasan: ${cleanReason}`);
-    });
+    await tx(async (t) => { await banUserTx(t, req.userId, target, cleanReason); });
     res.json({ ok: true });
   }));
 
@@ -379,6 +383,206 @@ export function registerAdmin(app) {
       await notifyCitizen(t, target.citizen_id, 'Gelarmu dicabut', 'Admin mencabut gelarmu.');
     });
     res.json({ ok: true });
+  }));
+
+  // ---------- MODERATOR & BRAND AMBASSADOR (v6.0.32, skema 46) ----------
+  // Peran diberikan admin lewat Panel Admin (tidak ada endpoint promosi
+  // diri). Moderator TIDAK mendapat kuasa admin: semua route admin lama
+  // tetap adminOnly — moderator hanya bisa mengusulkan lewat antrean
+  // (mod_requests) + membalas saran langsung (endpoint /api/mod/*).
+  const ROLE_COLS = { moderator: 'is_moderator', ambassador: 'is_brand_ambassador' };
+  const ROLE_LABELS = { moderator: 'Moderator', ambassador: 'Brand Ambassador' };
+  app.post('/api/admin/roles', authRequired, admin, r(async (req, res) => {
+    const { user_id, role, grant } = req.body || {};
+    if (!ROLE_COLS[role]) return res.status(400).json({ error: 'Peran harus moderator atau ambassador.' });
+    const target = await one('SELECT u.*, c.id AS citizen_id FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.id = ?', [Number(user_id)]);
+    if (!target) return res.status(404).json({ error: 'Pemain tidak ditemukan.' });
+    if (target.is_admin) return res.status(400).json({ error: 'Akun admin sudah punya semua kuasa.' });
+    const want = grant === true || grant === 'true' || grant === 1;
+    if (!!target[ROLE_COLS[role]] === want) {
+      return res.status(400).json({ error: want ? `Pemain ini sudah jadi ${ROLE_LABELS[role]}.` : `Pemain ini bukan ${ROLE_LABELS[role]}.` });
+    }
+    await tx(async (t) => {
+      await t.run(`UPDATE users SET ${ROLE_COLS[role]} = ? WHERE id = ?`, [want ? 1 : 0, target.id]);
+      await logAction(t, req.userId, target.id, want ? 'role_grant' : 'role_revoke', `${ROLE_LABELS[role]} ${want ? 'diberikan ke' : 'dicabut dari'} ${target.username}`);
+      await notifyCitizen(t, target.citizen_id,
+        want ? `Kamu jadi ${ROLE_LABELS[role]}!` : `Peran ${ROLE_LABELS[role]} dicabut`,
+        want
+          ? (role === 'moderator' ? 'Admin menjadikanmu Moderator. Kamu bisa membalas saran langsung, dan mengusulkan ban / draf pengumuman / balasan kritik untuk disetujui admin.' : 'Admin menjadikanmu Brand Ambassador. Bagikan link pribadimu — tiap klik valid dapat Rp10, bisa ditarik lewat WhatsApp admin.')
+          : `Admin mencabut peran ${ROLE_LABELS[role]} dari akunmu.`);
+    });
+    res.json({ ok: true, role, granted: want });
+  }));
+
+  // GET /api/admin/roles — daftar moderator + ambassador aktif.
+  app.get('/api/admin/roles', authRequired, admin, r(async (req, res) => {
+    const rows = await sql(
+      `SELECT u.id, u.username, u.email, u.is_moderator, u.is_brand_ambassador, c.id AS citizen_id
+       FROM users u JOIN citizens c ON c.user_id = u.id
+       WHERE u.is_moderator = 1 OR u.is_brand_ambassador = 1 ORDER BY u.username ASC`);
+    res.json({
+      moderators: rows.filter((x) => x.is_moderator).map((x) => ({ ...x, publicId: publicId(x.id) })),
+      ambassadors: rows.filter((x) => x.is_brand_ambassador).map((x) => ({ ...x, publicId: publicId(x.id) })),
+    });
+  }));
+
+  // GET /api/admin/mod-requests?status=pending — antrean usulan moderator.
+  app.get('/api/admin/mod-requests', authRequired, admin, r(async (req, res) => {
+    const status = (req.query.status || '').trim();
+    const where = ['pending', 'approved', 'rejected'].includes(status) ? 'WHERE mr.status = ?' : '';
+    const params = where ? [status] : [];
+    const rows = await sql(
+      `SELECT mr.*, mu.username AS moderator_name, tu.username AS target_name,
+         st.topic AS ticket_topic, st.type AS ticket_type
+       FROM mod_requests mr
+       JOIN users mu ON mu.id = mr.moderator_id
+       LEFT JOIN users tu ON tu.id = mr.target_user_id
+       LEFT JOIN support_tickets st ON st.id = mr.ticket_id
+       ${where} ORDER BY mr.created_at DESC, mr.id DESC LIMIT 200`,
+      params);
+    res.json({ requests: rows });
+  }));
+
+  // POST /api/admin/mod-requests/:id/decision { decision: 'approve'|'reject', note? }
+  // Saat approve, server MENGEKSEKUSI aksinya sendiri (ban / terbitkan
+  // pengumuman / kirim balasan kritik) — moderator tidak pernah mengeksekusi
+  // langsung. Reject = tidak ada efek selain pemberitahuan ke moderator.
+  app.post('/api/admin/mod-requests/:id/decision', authRequired, admin, r(async (req, res) => {
+    const id = Number(req.params.id);
+    const decision = req.body?.decision;
+    const note = String(req.body?.note || '').trim().slice(0, 500);
+    if (!['approve', 'reject'].includes(decision)) return res.status(400).json({ error: 'Keputusan harus approve atau reject.' });
+    const mr = await one('SELECT * FROM mod_requests WHERE id = ?', [id]);
+    if (!mr) return res.status(404).json({ error: 'Usulan tidak ditemukan.' });
+    if (mr.status !== 'pending') return res.status(400).json({ error: 'Usulan ini sudah diputuskan.' });
+    const mod = await one('SELECT u.*, c.id AS citizen_id FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.id = ?', [mr.moderator_id]);
+    if (decision === 'approve') {
+      // Validasi ulang SEBELUM mengubah status — bila target sudah tidak
+      // valid (mis. sudah dibanned / tiket hilang), tolak dengan 400 dan
+      // biarkan usulan tetap pending untuk ditinjau ulang.
+      if (mr.type === 'ban') {
+        const target = await one('SELECT u.*, c.id AS citizen_id FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.id = ?', [mr.target_user_id]);
+        if (!target) return res.status(400).json({ error: 'Pemain target tidak ditemukan.' });
+        if (target.is_admin) return res.status(400).json({ error: 'Akun admin tidak bisa dibanned.' });
+        if (target.is_banned) return res.status(400).json({ error: 'Pemain ini sudah dibanned.' });
+      }
+      if (mr.type === 'critic_reply') {
+        const ticket = await one('SELECT * FROM support_tickets WHERE id = ?', [mr.ticket_id]);
+        if (!ticket) return res.status(400).json({ error: 'Tiket tidak ditemukan.' });
+      }
+      await tx(async (t) => {
+        await t.run("UPDATE mod_requests SET status = 'approved', decided_by = ?, decided_at = ?, admin_note = ? WHERE id = ?", [req.userId, Date.now(), note || null, id]);
+        if (mr.type === 'ban') {
+          const target = await t.one('SELECT u.*, c.id AS citizen_id FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.id = ?', [mr.target_user_id]);
+          await banUserTx(t, req.userId, target, String(mr.body || '').trim().slice(0, 200));
+          await logAction(t, req.userId, mr.moderator_id, 'mod_request_approve', `Usulan ban #${id} disetujui (oleh moderator ${mod?.username || '?'})`);
+        } else if (mr.type === 'announcement') {
+          const ins = await t.run('INSERT INTO announcements (title, body, created_at, created_by) VALUES (?,?,?,?) RETURNING id',
+            [String(mr.title || '').trim().slice(0, 120), String(mr.body || '').trim().slice(0, 5000), Date.now(), req.userId]);
+          await logAction(t, req.userId, req.userId, 'announcement_create', `Pengumuman dibuat (draf moderator #${id}): "${String(mr.title || '').trim().slice(0, 80)}"`);
+          await logAction(t, req.userId, mr.moderator_id, 'mod_request_approve', `Draf pengumuman #${id} disetujui → pengumuman #${ins.id}`);
+        } else if (mr.type === 'critic_reply') {
+          const ticket = await t.one('SELECT * FROM support_tickets WHERE id = ?', [mr.ticket_id]);
+          await notifyCitizen(t, ticket.citizen_id, 'Balasan dari Admin', String(mr.body || '').trim());
+          await t.run("UPDATE support_tickets SET status = 'dibaca' WHERE id = ? AND status = 'baru'", [mr.ticket_id]);
+          await logAction(t, req.userId, mr.moderator_id, 'mod_request_approve', `Balasan kritik #${id} (tiket #${mr.ticket_id}) disetujui + dikirim`);
+        }
+        if (mod) await notifyCitizen(t, mod.citizen_id, 'Usulanmu disetujui', `Usulan ${mr.type === 'ban' ? 'ban' : mr.type === 'announcement' ? 'pengumuman' : 'balasan kritik'} #${id} disetujui admin dan sudah dijalankan.`);
+      });
+      res.json({ ok: true, decision: 'approve' });
+    } else {
+      await tx(async (t) => {
+        await t.run("UPDATE mod_requests SET status = 'rejected', decided_by = ?, decided_at = ?, admin_note = ? WHERE id = ?", [req.userId, Date.now(), note || null, id]);
+        await logAction(t, req.userId, mr.moderator_id, 'mod_request_reject', `Usulan ${mr.type} #${id} ditolak${note ? `: ${note}` : ''}`);
+        if (mod) await notifyCitizen(t, mod.citizen_id, 'Usulanmu ditolak', `Usulan ${mr.type === 'ban' ? 'ban' : mr.type === 'announcement' ? 'pengumuman' : 'balasan kritik'} #${id} ditolak admin.${note ? ` Catatan admin: ${note}` : ''}`);
+      });
+      res.json({ ok: true, decision: 'reject' });
+    }
+  }));
+
+  // GET /api/admin/ambassadors — satu baris per ambassador: nama + ID,
+  // link, klik valid, klik tidak valid, rupiah didapat (valid × Rp10),
+  // saldo, status penarikan terakhir, klik terakhir (waktu/valid/alasan).
+  app.get('/api/admin/ambassadors', authRequired, admin, r(async (req, res) => {
+    const rows = await sql(
+      `SELECT u.id AS user_id, u.username, c.id AS citizen_id, c.share_code, c.ambassador_rp,
+         COALESCE(SUM(CASE WHEN ac.valid = 1 THEN 1 ELSE 0 END), 0) AS clicks_valid,
+         COALESCE(SUM(CASE WHEN ac.valid = 0 THEN 1 ELSE 0 END), 0) AS clicks_invalid,
+         (SELECT status FROM ambassador_withdrawals w WHERE w.citizen_id = c.id ORDER BY w.created_at DESC, w.id DESC LIMIT 1) AS last_withdrawal_status,
+         (SELECT amount_rp FROM ambassador_withdrawals w WHERE w.citizen_id = c.id ORDER BY w.created_at DESC, w.id DESC LIMIT 1) AS last_withdrawal_amount,
+         (SELECT created_at FROM ambassador_clicks k WHERE k.citizen_id = c.id ORDER BY k.created_at DESC, k.id DESC LIMIT 1) AS last_click_at,
+         (SELECT valid FROM ambassador_clicks k WHERE k.citizen_id = c.id ORDER BY k.created_at DESC, k.id DESC LIMIT 1) AS last_click_valid,
+         (SELECT reason FROM ambassador_clicks k WHERE k.citizen_id = c.id ORDER BY k.created_at DESC, k.id DESC LIMIT 1) AS last_click_reason
+       FROM citizens c JOIN users u ON u.id = c.user_id
+       LEFT JOIN ambassador_clicks ac ON ac.citizen_id = c.id
+       WHERE u.is_brand_ambassador = 1
+       GROUP BY u.id, u.username, c.id, c.share_code, c.ambassador_rp
+       ORDER BY clicks_valid DESC, u.username ASC`);
+    const recent = await sql(
+      `SELECT ac.*, u.username AS ambassador_name FROM ambassador_clicks ac
+       JOIN citizens c ON c.id = ac.citizen_id JOIN users u ON u.id = c.user_id
+       ORDER BY ac.created_at DESC, ac.id DESC LIMIT 20`);
+    res.json({
+      ambassadors: rows.map((a) => ({
+        userId: Number(a.user_id), username: a.username, publicId: publicId(Number(a.user_id)),
+        citizenId: Number(a.citizen_id), shareCode: a.share_code || null,
+        clicksValid: Number(a.clicks_valid), clicksInvalid: Number(a.clicks_invalid),
+        rpEarned: Number(a.clicks_valid) * 10, balanceRp: Number(a.ambassador_rp || 0),
+        lastWithdrawalStatus: a.last_withdrawal_status || null,
+        lastWithdrawalAmount: a.last_withdrawal_amount == null ? null : Number(a.last_withdrawal_amount),
+        lastClickAt: a.last_click_at == null ? null : Number(a.last_click_at),
+        lastClickValid: a.last_click_valid == null ? null : Number(a.last_click_valid) === 1,
+        lastClickReason: a.last_click_reason || null,
+      })),
+      recentClicks: recent.map((k) => ({
+        ambassadorName: k.ambassador_name, valid: Number(k.valid) === 1,
+        reason: k.reason || null, createdAt: Number(k.created_at),
+      })),
+    });
+  }));
+
+  // GET /api/admin/withdrawals?status=pending — permintaan tarik dana.
+  app.get('/api/admin/withdrawals', authRequired, admin, r(async (req, res) => {
+    const status = (req.query.status || '').trim();
+    const where = ['pending', 'paid', 'rejected'].includes(status) ? 'WHERE w.status = ?' : '';
+    const params = where ? [status] : [];
+    const rows = await sql(
+      `SELECT w.*, u.username, u.id AS user_id FROM ambassador_withdrawals w
+       JOIN citizens c ON c.id = w.citizen_id JOIN users u ON u.id = c.user_id
+       ${where} ORDER BY w.created_at DESC, w.id DESC LIMIT 200`, params);
+    res.json({ withdrawals: rows.map((w) => ({ ...w, publicId: publicId(w.user_id) })) });
+  }));
+
+  // POST /api/admin/withdrawals/:id/decision { decision: 'pay'|'reject' }
+  // 'pay': potong saldo secara atomik dalam transaksi (saldo kurang → 400,
+  // permintaan tetap pending). 'reject': saldo utuh.
+  app.post('/api/admin/withdrawals/:id/decision', authRequired, admin, r(async (req, res) => {
+    const id = Number(req.params.id);
+    const decision = req.body?.decision;
+    if (!['pay', 'reject'].includes(decision)) return res.status(400).json({ error: 'Keputusan harus pay atau reject.' });
+    const w = await one('SELECT w.*, u.id AS user_id, u.username FROM ambassador_withdrawals w JOIN citizens c ON c.id = w.citizen_id JOIN users u ON u.id = c.user_id WHERE w.id = ?', [id]);
+    if (!w) return res.status(404).json({ error: 'Permintaan penarikan tidak ditemukan.' });
+    if (w.status !== 'pending') return res.status(400).json({ error: 'Permintaan ini sudah diputuskan.' });
+    if (decision === 'pay') {
+      const done = await tx(async (t) => {
+        const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [w.citizen_id]);
+        if (Number(locked.ambassador_rp || 0) < Number(w.amount_rp)) return false;
+        await t.run('UPDATE citizens SET ambassador_rp = ambassador_rp - ? WHERE id = ?', [w.amount_rp, w.citizen_id]);
+        await t.run("UPDATE ambassador_withdrawals SET status = 'paid', decided_by = ? WHERE id = ?", [req.userId, id]);
+        await logAction(t, req.userId, locked.user_id, 'ambassador_withdraw_pay', `Penarikan ambassador ${w.username}: ${fmtIDR(w.amount_rp)} dibayar`);
+        await notifyCitizen(t, w.citizen_id, 'Penarikanmu dibayar', `Penarikan ${fmtIDR(w.amount_rp)} sudah dibayar admin via WhatsApp. Terima kasih sudah membagikan Parlementer!`);
+        return true;
+      });
+      if (!done) return res.status(400).json({ error: 'Saldo ambassador kurang dari jumlah penarikan.' });
+      res.json({ ok: true, decision: 'pay' });
+    } else {
+      await tx(async (t) => {
+        await t.run("UPDATE ambassador_withdrawals SET status = 'rejected', decided_by = ? WHERE id = ?", [req.userId, id]);
+        await logAction(t, req.userId, w.user_id, 'ambassador_withdraw_reject', `Penarikan ambassador ${w.username}: ${fmtIDR(w.amount_rp)} ditolak (saldo utuh)`);
+        await notifyCitizen(t, w.citizen_id, 'Penarikanmu ditolak', `Penarikan ${fmtIDR(w.amount_rp)} ditolak admin. Saldo rupiahmu tetap utuh — hubungi admin bila ada pertanyaan.`);
+      });
+      res.json({ ok: true, decision: 'reject' });
+    }
   }));
 
   // ---------- BERI EMAS / USD ----------

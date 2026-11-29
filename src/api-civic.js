@@ -2673,7 +2673,7 @@ export function registerCivic(app) {
   // ---------- MEJA BANTUAN ----------
   app.post('/api/support', authRequired, citizenRequired, r(async (req, res) => {
     const { type, topic, details } = req.body || {};
-    if (!['Laporan bug', 'Saran'].includes(type)) return res.status(400).json({ error: 'Jenis tidak dikenal.' });
+    if (!['Laporan bug', 'Saran', 'Kritik'].includes(type)) return res.status(400).json({ error: 'Jenis tidak dikenal.' });
     if (!details || details.trim().length < 10) return res.status(400).json({ error: 'Jelaskan minimal 10 karakter.' });
     await run('INSERT INTO support_tickets (citizen_id, type, topic, details, created_at) VALUES (?,?,?,?,?) RETURNING id',
       [req.citizen.id, type, topic || 'Hal lain', details.trim().slice(0, 2000), Date.now()]);
