@@ -2808,3 +2808,66 @@ ada pilihan bahasa Inggris.
   - HP (≤560px): token `--glass-blur` ditimpa jadi `blur(10px) saturate(1.25)` lewat `@media` di akhir seksi v7 — `.chat-column`/`.cs-panel` turun 16px → 10px hanya di HP; desktop tidak berubah. Hanya token yang ditimpa supaya asersi desktop tetap berlaku.
   - Preload: layar kecil (innerWidth ≤ 560) juga hanya memuat 3 latar inti (city/night/market ≈ 433 KB) — hemat ~1,34 MB unduh + ~37 MB decode di HP; latar lain tetap dimuat saat dibutuhkan via crossfade `applyPageBg`.
 - Tanpa migrasi skema (tetap 50). Tanpa ubah aturan main/harga/data pemain/label/rute. Tes: seksi (9) baru di `test/ui-overhaul-dom.js` (port 3508) — gelembung/ikon tanpa backdrop-filter, HP menurunkan token, preload dibatasi di layar kecil; asersi (5)/(6) diperbarui mengikuti desain baru.
+
+## Menu Freelance — Brand Ambassador (v7.0.6, skema 51)
+- Perintah pemilik 30 Nov 2026 00:27 WIB: brand ambassador punya menu
+  sendiri bernama "Freelance" di luar panel Ambassador — lengkap dengan
+  link mereka + kata-kata template, yang belum ambassador bisa apply,
+  admin bisa menyetujui/menolak, admin bisa membagikan link freelance
+  dengan template "cari uang dengan jadi brand ambassador PARLEMENTER".
+- AUDIT sistem lama (tidak ada yang diubah dari sistem klik/komisi):
+  peran `users.is_brand_ambassador` hanya diberikan admin lewat
+  `POST /api/admin/roles` (tidak ada cara apply); link = link share
+  `/s/<share_code>` (dibuat `ensureShareCode` saat buka #/share);
+  klik valid = +Rp10 ke `citizens.ambassador_rp` (BA_CLICK_RP) +
+  +10 emas share (maks 200 emas/hari); anti-bot: UA bot/crawler/
+  headless, ≥10 klik/IP/jam kalender, jeda <5 detik, 1 klik valid/
+  IP/hari (klik tidak valid TETAP dicatat di `ambassador_clicks`
+  + alasan); penarikan via `POST /api/ambassador/withdraw` (pending →
+  admin tandai dibayar, potong saldo atomik) + WhatsApp; statistik di
+  `GET /api/ambassador/me` + panel #/share; admin di #/admin/roles
+  (`GET /api/admin/ambassadors`, ringkasan + penarikan).
+- Data (skema 50→51, migrasi `migrateFreelanceApplications`):
+  tabel baru `ambassador_applications` (user_id, citizen_id, reason
+  NOT NULL, social NULL, status pending/approved/rejected,
+  created_at, decided_by, decided_at, admin_note) + indeks
+  (status, created_at). BUKAN `mod_requests`: antrean itu khusus
+  usulan moderator (ban/draf/balasan kritik) — pengajuan freelance
+  punya alur + efek sendiri (grant peran). CHECK status di
+  `CHECK_CONSTRAINTS` (ck_amb_apps_status).
+- API (`src/freelance.js`, `registerFreelance` di `src/app.js`):
+  `GET /api/freelance` (status ambassador + link/statistik bila
+  ambassador + pengajuan terakhir); `POST /api/freelance/apply`
+  {reason 10–500 karakter, social ≤120 opsional} — ditolak bila admin
+  / sudah ambassador / masih ada pengajuan pending; yang pernah
+  ditolak BOLEH apply lagi. `GET /api/admin/freelance-applications`
+  (?status=pending|approved|rejected|all, default pending);
+  `POST /api/admin/freelance-applications/:id/approve` — tx: harus
+  pending; pelamar bukan admin + bukan diri admin peninjau (400 bila
+  user_id pengajuan = admin — defense-in-depth) + belum ambassador;
+  pastikan share_code ada (salinan ensureShareCode di dalam tx);
+  `is_brand_ambassador = 1` + status approved + `logAction`
+  (freelance_approve) + notifikasi ADMIN ke pelamar;
+  `POST .../:id/reject` {note ≤300} — status rejected + `logAction`
+  (freelance_reject) + notifikasi sopan (boleh apply lagi).
+  TIDAK ADA pemberian emas/item otomatis dari fitur ini.
+- UI: rute `#/freelance` (menu EKONOMI → Freelance (ikon SVG 'coins'), setelah
+  Bagikan Link) — ambassador: link + salin, statistik (saldo Rp,
+  klik valid/tidak valid, rupiah didapat), tarik dana (jalur
+  `/api/ambassador/withdraw` yang sama), 4 template kata-kata promo
+  siap salin (konstanta `FREELANCE_TEMPLATES`, {link} diganti link
+  ambassador saat disalin); non-ambassador: pitch + form apply /
+  panel "sedang ditinjau" / panel ditolak + form apply lagi.
+  Panel admin #/admin/roles: seksi "📣 PENGAJUAN FREELANCE" (Setujui/
+  Tolak + catatan) + blok "🔗 BAGIKAN LINK FREELANCE" (link
+  `#/freelance` + template admin `FREELANCE_ADMIN_TEMPLATE` siap
+  salin: "Mau cari uang jajan cuma dari HP? Jadi Brand Ambassador
+  PARLEMENTER aja ..."). i18n: `nav.freelance` (id + en). Panduan:
+  sosial-16 (total 233 → 234).
+- Tes: `test/freelance-dom.js` (port 3519), e2e [74] (hapus-perusahaan
+  sudah memakai [73]; xp-boost-1-9 juga mengklaim [73] — ia renumber nanti),
+  pg-verify [51]. Catatan penomoran: klaim awal 7.0.2 BERTABRAKAN
+  dengan lag-kompresi (7.0.2, sudah LIVE saat rebase 00:55 WIB 30 Nov) —
+  renumber jadi 7.0.6 (merge setelah drawer-redesign 7.0.5). Seksi pg-verify skema 50 (hukum-7)
+  memang tidak ada di file itu (celah lama) — seksi baru memakai
+  nomor skema ([51]) supaya konsisten dengan [46]–[49].

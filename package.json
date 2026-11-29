@@ -87,7 +87,8 @@
     "test:smooth-ui": "node test/smooth-ui-dom.js",
     "test:law-dom": "node test/law-dom.js",
     "test:company-delete-dom": "node test/company-delete-dom.js",
-    "test:drawer-redesign": "node test/drawer-redesign-dom.js"
+    "test:drawer-redesign": "node test/drawer-redesign-dom.js",
+    "test:freelance-dom": "node test/freelance-dom.js"
   },
   "type": "module",
   "version": "1.0.0"
