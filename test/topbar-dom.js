@@ -1,8 +1,9 @@
-// Parlementer — tes DOM top bar v4.5.1: tombol Nonton Iklan di top bar +
-// dompet HUD jadi dua pill uang+emas yang sejajar.
+// Parlementer — tes DOM top bar v4.5.1: dompet HUD jadi dua pill
+// uang+emas yang sejajar. Tombol iklan SUDAH DIHAPUS dari top bar
+// (29 Nov 2026, perintah pemilik — semua iklan dihapus dari game).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) #btn-ads ada di .hud-actions, data-goto="#/ads", aria-label
-//       "Nonton Iklan", berisi glyph 🎬 — terlihat & bisa diketuk;
+//   (1) #btn-ads TIDAK ada lagi di .hud-actions; urutan aksi kini
+//       chat, lonceng, share, gear (tanpa iklan);
 //   (2) .hud-wallet berisi TEPAT 2 .hud-pill (uang + emas), bukan dua
 //       baris teks menumpuk; pill pertama memuat #hud-usd, kedua
 //       memuat #hud-gold; renderHUD tetap mengisi keduanya (Rupiah +
@@ -13,9 +14,8 @@
 //       (flex-direction:row) dan .hud-mid jadi baris kedua penuh
 //       (display:flex, flex:1 1 100%) — dompet pill muat di layar 360px
 //       tanpa tumpang tindih; ada blok ≤400px untuk layar 320px;
-//   (5) Klik #btn-ads → pindah ke #/ads dan menampilkan "Segera hadir"
-//       (AdinPlay belum aktif: property ID kosong — tidak ada iklan
-//       palsu, perilaku sama seperti menu drawer).
+//   (5) Navigasi ke #/ads menampilkan pemberitahuan "IKLAN DIHAPUS"
+//       (tanpa tombol tonton video/banner).
 // Catatan jujur: jsdom tidak menghitung layout sungguhan, jadi "muat di
 // 360px" dibuktikan lewat nilai CSS-nya + hitungan lebar di komentar
 // CSS; periksa visual akhir tetap di HP pemilik.
@@ -122,21 +122,12 @@ async function main() {
     const hud = doc.querySelector('header.hud');
     check('Header HUD ada', !!hud);
 
-    // --- (1) Tombol Nonton Iklan di top bar.
+    // --- (1) Tombol iklan DIHAPUS dari top bar (29 Nov 2026, perintah pemilik).
     const btnAds = hud?.querySelector('#btn-ads');
-    check('Top bar: tombol #btn-ads ada', !!btnAds);
-    check('Top bar: #btn-ads di dalam .hud-actions',
-      !!btnAds?.closest('.hud-actions'));
-    check('Top bar: #btn-ads menuju #/ads', btnAds?.dataset.goto === '#/ads', `data-goto=${btnAds?.dataset.goto}`);
-    check('Top bar: #btn-ads punya aria-label "Nonton Iklan"',
-      btnAds?.getAttribute('aria-label') === 'Nonton Iklan', btnAds?.getAttribute('aria-label') || '');
-    check('Top bar: #btn-ads berisi glyph 🎬',
-      (btnAds?.textContent || '').includes('🎬'), btnAds?.textContent.trim());
-    check('Top bar: #btn-ads memakai gaya .hud-icon (sejajar tombol lain)',
-      btnAds?.classList.contains('hud-icon') === true);
+    check('Top bar: tombol #btn-ads TIDAK ada lagi (iklan dihapus)', !btnAds);
     const actionsOrder = [...(hud?.querySelectorAll('.hud-actions .hud-icon') || [])].map((el) => el.id);
-    check('Top bar: urutan aksi chat, lonceng, iklan, share, gear',
-      actionsOrder.join(',') === 'btn-chat,btn-notif,btn-ads,btn-share,btn-settings', `aksi=${actionsOrder.join(',')}`);
+    check('Top bar: urutan aksi chat, lonceng, share, gear (tanpa iklan)',
+      actionsOrder.join(',') === 'btn-chat,btn-notif,btn-share,btn-settings', `aksi=${actionsOrder.join(',')}`);
 
     // --- (2) Dompet = dua pill sejajar, berisi nilai asli.
     const wallet = hud?.querySelector('.hud-wallet');
@@ -167,15 +158,15 @@ async function main() {
     check('Pill (gaya terhitung): white-space nowrap',
       csPill.whiteSpace === 'nowrap', `white-space=${csPill.whiteSpace}`);
 
-    // --- (5) Klik #btn-ads → #/ads menampilkan "Segera hadir".
-    btnAds.click();
+    // --- (5) Navigasi ke #/ads menampilkan pemberitahuan penghapusan iklan.
+    dom.window.location.hash = '#/ads';
     await sleep(900);
-    check('Klik #btn-ads: hash pindah ke #/ads',
+    check('Navigasi ke #/ads: hash pindah ke #/ads',
       dom.window.location.hash === '#/ads', `hash=${dom.window.location.hash}`);
-    check('Halaman #/ads: menampilkan "Segera hadir" (AdinPlay belum aktif)',
-      pageText(dom).includes('Segera hadir'), pageText(dom).slice(0, 200));
-    check('Halaman #/ads: menyebut menunggu aktivasi admin',
-      pageText(dom).includes('menunggu aktivasi'), pageText(dom).slice(0, 300));
+    check('Halaman #/ads: menampilkan "IKLAN DIHAPUS"',
+      pageText(dom).includes('IKLAN DIHAPUS'), pageText(dom).slice(0, 200));
+    check('Halaman #/ads: tidak ada tombol tonton video/banner',
+      !pageText(dom).includes('TONTON VIDEO') && !pageText(dom).includes('LIHAT BANNER'), pageText(dom).slice(0, 300));
   } finally {
     if (dom) dom.window.close();
     stop();
