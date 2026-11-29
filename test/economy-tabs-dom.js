@@ -110,7 +110,7 @@ async function main() {
 
     // (7) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.17', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domEco@test.local', password: 'rahasia123', username: 'warga_eco' });

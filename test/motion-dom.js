@@ -52,7 +52,7 @@ async function main() {
     if (!up) { console.log('[motion-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.17', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);

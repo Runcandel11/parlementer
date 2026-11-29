@@ -103,7 +103,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.17', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- (1) Warga baru: overlay muncul otomatis saat login pertama.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domTut@test.local', password: 'rahasia123', username: 'warga_tut' });

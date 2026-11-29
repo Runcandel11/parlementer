@@ -100,7 +100,7 @@ async function main() {
     check('landing: 3 badge bawah ada', html.includes('GRATIS DIMAINKAN') && html.includes('DIMAINKAN DI BROWSER') && html.includes('SEMUA BISA DIDAPAT DENGAN BERMAIN'));
     check('landing: label OPEN BETA tampil (status game saat ini)', html.includes('OPEN BETA'));
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.15 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.17 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- v5.1.0: kartu preview link (OG) + favicon/logo ---
     check('OG: og:title judul baru (Dunia yang Berjalan oleh Para Pemain)', html.includes('og:title" content="Parlementer — Dunia yang Berjalan oleh Para Pemain'));
     check('OG: og:description tagline Bahasa Indonesia', html.includes('og:description" content="Bekerja, berdagang, memilih, memerintah, hingga berperang'));

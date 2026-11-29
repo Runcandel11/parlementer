@@ -55,7 +55,7 @@ async function main() {
 
     // --- (1) Versi.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.17', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (2)-(5) CSS yang disajikan server.
     const cssRes = await fetch(BASE + '/css/style.css');

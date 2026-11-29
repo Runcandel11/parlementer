@@ -122,7 +122,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domBg@test.local', password: 'rahasia123', username: 'warga_bg' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 6.0.15', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.17', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (5) Semua gambar bisa diambil server ---
     for (const f of files) {
       const res = await fetch(`${BASE}/img/backgrounds/${f}.jpg`);

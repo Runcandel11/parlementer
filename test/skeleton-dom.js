@@ -59,7 +59,7 @@ async function main() {
     if (!up) { console.log('[skeleton-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.17', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1+4) Statis: CSS skeleton dashboard ---
     const css = await (await fetch(BASE + '/css/style.css')).text();

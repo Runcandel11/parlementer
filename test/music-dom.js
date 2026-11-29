@@ -175,7 +175,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domMusic@test.local', password: 'rahasia123', username: 'warga_music' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 6.0.15', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.17', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;

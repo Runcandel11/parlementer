@@ -1,6 +1,6 @@
 // Parlementer — tes DOM kilau tombol emas (v6.0.13, Lane 13).
 // Membuktikan, dari file yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 6.0.16;
+//   (1) /api/world melaporkan versi 6.0.17;
 //   (2) .btn-gold diposisikan relatif + overflow hidden supaya pita
 //       kilau terpotong rapi di dalam tombol (pola shine sweep:
 //       Shopify community + Effect.Labs "Shine Sweep");

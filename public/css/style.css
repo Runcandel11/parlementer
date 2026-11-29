@@ -342,10 +342,27 @@ a.btn-gold { display: inline-block; text-decoration: none; }
     align-items: center; justify-content: center; gap: 2px; background: transparent; border: none;
     color: var(--muted); font-family: 'Oswald', sans-serif; font-size: 11px;
     letter-spacing: .04em; text-transform: uppercase; padding: 4px 0; min-height: 48px;
+    position: relative;
   }
-  .bottom-nav-item .bn-ico { font-size: 20px; line-height: 1; color: var(--gold); }
+  /* v6.0.17 (Lane 13): penanda tab aktif — pil emas kecil di atas tab yang
+     aktif, mengembang dari tengah (scaleX 0→1) saat tab berpindah, dan ikon
+     tab aktif terangkat 2px. Pola "sliding indicator / icon lift" navigasi
+     bawah ala Magic Navigation (logicalpython.com/magic-navigation) +
+     Mobile Tab Bar (motion.vibeboxph.com — pil aksen meluncur antar tab,
+     280 ms ease); di sini pil per-item (tanpa JS ukur posisi) supaya tetap
+     aman saat lebar layar berubah / rotasi HP. Hanya transform + opacity
+     (GPU), tanpa properti layout. Tombol Menu tidak pernah .active jadi
+     tidak pernah berpil. */
+  .bottom-nav-item::before {
+    content: ""; position: absolute; top: 0; left: 50%; width: 26px; height: 3px;
+    border-radius: 999px; background: linear-gradient(90deg, var(--gold-bright), var(--gold));
+    transform: translateX(-50%) scaleX(0); opacity: 0; pointer-events: none;
+    transition: transform var(--motion-card) var(--motion-ease-out), opacity var(--motion-hover) ease;
+  }
+  .bottom-nav-item.active::before { transform: translateX(-50%) scaleX(1); opacity: 1; }
+  .bottom-nav-item .bn-ico { font-size: 20px; line-height: 1; color: var(--gold); transition: transform var(--motion-hover) ease, color var(--motion-hover) ease; }
   .bottom-nav-item.active { color: var(--gold-bright); }
-  .bottom-nav-item.active .bn-ico { color: var(--gold-bright); }
+  .bottom-nav-item.active .bn-ico { color: var(--gold-bright); transform: translateY(-2px); }
   /* Bar energi mengambang naik di atas bottom nav supaya tidak tertutup. */
   .energy-bar { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
   /* Konten halaman butuh ruang ekstra di bawah supaya tidak tertutup bar. */
@@ -669,6 +686,9 @@ a.btn-gold { display: inline-block; text-decoration: none; }
   .msg.msg-new { animation: none; }
   .btn-gold::after { animation: none; }
   .btn-gold, .btn-ghost, .btn-danger, .hud-icon, .nav-item, .tab, .card, .offer-card, .bar > i, .energy-segs i { transition: none; }
+  /* v6.0.17: transisi pil + ikon tab bawah juga dimatikan (aturan terpisah
+     supaya baris di atas tetap persis seperti yang dicek motion-dom). */
+  .bottom-nav-item::before, .bottom-nav-item .bn-ico { transition: none; }
   /* v6.0.1: crossfade latar langsung ganti (tanpa transisi opacity). */
   #page-bg-next { transition: none; }
   /* v5.7.5: matikan juga animasi baru (denyut KAMU, rute, modal, perang). */

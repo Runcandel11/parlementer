@@ -100,7 +100,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domEdu@test.local', password: 'rahasia123', username: 'warga_edu' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 6.0.15', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.17', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) Wilayah awal warga baru: rata-rata 0 (semua attr_edu 0) ---
     const me0 = (await api(jarA, '/api/me', undefined, 'GET')).data;

@@ -1,6 +1,6 @@
 // Parlementer — tes DOM animasi masuk pesan chat (v6.0.16, Lane 13).
 // Membuktikan, dari file yang benar-benar disajikan server + jsdom:
-//   (1) /api/world melaporkan versi 6.0.16;
+//   (1) /api/world melaporkan versi 6.0.17;
 //   (2) Pesan yang tiba lewat polling meluncur masuk: kelas .msg-new +
 //       keyframes msgIn (opacity 0→1, translateY 10px→0, 0,25 dtk
 //       ease-out) — pola slideIn pesan baru ala iMessage/WhatsApp

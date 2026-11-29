@@ -92,7 +92,7 @@ async function main() {
 
     // --- (1) VERSI ---
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 6.0.15', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 6.0.17', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) CSS POLISH (baca file, bukan computed style — jsdom tak berlayout) ---
     const css = fs.readFileSync(ROOT + 'public/css/style.css', 'utf8');

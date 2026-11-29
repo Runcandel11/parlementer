@@ -99,7 +99,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.17', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar(); const jarB = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'teman-a-dom@test.local', password: 'rahasia123', username: 'teman_a_dom' });

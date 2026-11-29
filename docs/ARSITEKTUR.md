@@ -1135,6 +1135,27 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   polling tepat 2 `.msg-new`, lanjutan tetap beranimasi, pesan sendiri
   ikut meluncur) + `chat-dom` 100/100 + `motion-dom` 26/26 +
   `gold-shine-dom` 21/21 — total lokal 171 cek, 0 gagal.
+- **Penanda Tab Bawah Meluncur v6.0.17 (29 Nov 2026, Lane 13 — Visual &
+  Animasi, Emilia Novak; poles berkelanjutan, antrean kosong):** tab aktif
+  di bar bawah HP (lebar < 900px) kini punya pil emas kecil di atasnya
+  (`.bottom-nav-item::before`, 26×3px, gradasi emas, `pointer-events:
+  none`): pil mengembang dari tengah (`scaleX` 0→1, `var(--motion-card)`
+  + `var(--motion-ease-out)`) saat kelas `.active` berpindah tab, dan
+  ikon tab aktif terangkat 2px (`translateY(-2px)`, pola icon lift).
+  Pil per-item (tanpa JS ukur posisi) supaya tetap benar saat lebar
+  layar berubah / rotasi HP; hanya `transform` + `opacity` (GPU).
+  Tombol Menu tidak pernah `.active` jadi tidak pernah berpil.
+  `prefers-reduced-motion`: transisi pil + ikon dimatikan (pil tetap
+  tampil instan). Murni visual (CSS saja, tanpa JS): route, urutan tab,
+  dan navigasi tidak berubah. Tanpa migrasi skema (tetap 40). Referensi:
+  logicalpython.com/magic-navigation (Magic Navigation — ikon terangkat
+  + indikator meluncur) + motion.vibeboxph.com/app-ui/navigation/
+  mobile-tab-bar (pil aksen meluncur antar tab, 280 ms ease). Dicek
+  `test/bottom-nav-indicator-dom.js` (baru, 23 cek: aturan pil + ikon,
+  reduced-motion, klik tab memindah `.active`, tepat satu tab aktif,
+  Menu tidak pernah aktif) + `bottom-nav-dom` 30/30 + `motion-dom`
+  26/26 + `gold-shine-dom` 21/21 + `chat-anim-dom` 24/24 — total lokal
+  124 cek, 0 gagal.
 - **Dilema Harian v6.0.6 (29 Nov 2026, Squad E — ala NationStates):**
   pool statis 14 isu (`DAILY_ISSUES` di `src/game.js`, `issueForDay(day)`
   = rotasi deterministik `(hari-1) % 14`); 1 isu per hari dunia, 2–3
