@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3493;
 const DB_PATH = '/tmp/parlementer-donasi-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.0';
+const EXPECTED_VERSION = '7.0.1';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -110,7 +110,7 @@ async function main() {
     // (3) Menu drawer.
     const navItem = document.querySelector('#drawer-nav .nav-item[data-route="donasi"]');
     check('Drawer berisi menu "Donasi" (data-route=donasi)', !!navItem, navItem?.textContent.trim());
-    check('Menu drawer memakai ikon 💝', (navItem?.textContent || '').includes('💝'));
+    check('Menu drawer memakai ikon SVG (bukan emoji)', !!navItem?.querySelector('.ico svg'));
 
     // (4) Kartu dashboard.
     const card = document.querySelector('#dash-donasi');

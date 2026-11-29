@@ -1648,42 +1648,105 @@ const DISCORD_URL = 'https://discord.gg/JX7DWX3pF';
 // i18n (v6.0.38 fase 1): label menu disimpan sebagai KUNCI kamus
 // (bukan teks) — buildNav() menerjemahkannya lewat t() tiap render,
 // jadi ganti bahasa langsung mengubah drawer + bottom nav.
+// ---------- IKON NAVIGASI (v7.0.1 re-design drawer) ----------
+// Satu set ikon SVG bergaya sama (stroke 1.8, ujung bulat, viewBox 24)
+// menggantikan emoji yang tampilannya beda-beda tiap HP dan campur-aduk
+// (bahkan ada yang duplikat: 📋, 🏆, 🛡️, 💬 dipakai dua tempat) —
+// referensi: Parlamentum Update 14 (book.parlamentum.org — "Medals and
+// badges use proper icons ... instead of emoji", tombol emas kilau +
+// satu bahasa desain) & Update 25 (satu palet + bingkai emas tenang),
+// tren glassmorphism game mobile 2026 (ArtStation: panel kaca alpha
+// 0.6–0.75, blur 12–20px, stroke 1px ~60% putih, gradasi amber hangat)
+// dan best practice drawer 2026 (copyprogramming.com: ikon + label
+// berpasangan, grup per prioritas, keadaan aktif yang jelas).
+// Kunci dipakai NAV/BOTTOM_NAV (kolom ke-3) — label & rute tidak berubah.
+const ICON_SVG_ATTRS = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+const ICONS = {
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.2-3.2 4-4.6 7.5-4.6s6.3 1.4 7.5 4.6"/>',
+  medal: '<circle cx="12" cy="14.5" r="4.6"/><path d="M8.9 10.2L7 4.5h4.2l.8 2 .8-2H17l-1.9 5.7"/><path d="M12 12.6l.55 1.15 1.25.15-.9.85.2 1.25-1.1-.6-1.1.6.2-1.25-.9-.85 1.25-.15z" fill="currentColor" stroke="none"/>',
+  box: '<path d="M3.5 8l8.5-4 8.5 4v8l-8.5 4-8.5-4z"/><path d="M3.5 8l8.5 4 8.5-4M12 12v8"/>',
+  truck: '<path d="M2.5 6.5h11V16h-11z"/><path d="M13.5 10h4l3 3.5V16h-7"/><circle cx="6.8" cy="17.8" r="1.8"/><circle cx="17" cy="17.8" r="1.8"/>',
+  clipboard: '<rect x="6" y="4.5" width="12" height="16.5" rx="2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="M9.5 13.5l2 2 3.5-4"/>',
+  map: '<path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/>',
+  pin: '<path d="M12 21s-6.5-5.4-6.5-10.5a6.5 6.5 0 1 1 13 0C18.5 15.6 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.3"/>',
+  country: '<path d="M12 3.5V7"/><path d="M12 4h4.5L14.8 5.5 16.5 7H12"/><path d="M5 21v-9l7-4.5L19 12v9"/><path d="M9.5 21v-5h5v5"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-4.8 5-4.8 12 0 17M12 3.5c4.8 5 4.8 12 0 17"/>',
+  chart: '<path d="M4 20h16"/><path d="M7 20v-6M12 20V9M17 20v-9"/>',
+  users: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19.5c.8-3 2.9-4.5 5.5-4.5s4.7 1.5 5.5 4.5"/><circle cx="16.8" cy="9.5" r="2.5"/><path d="M15.6 15.3c2.5.2 4.2 1.6 4.9 4.2"/>',
+  group: '<circle cx="12" cy="8" r="2.8"/><circle cx="6.5" cy="9.5" r="2.4"/><circle cx="17.5" cy="9.5" r="2.4"/><path d="M7.5 19c.6-2.4 2.3-3.8 4.5-3.8s3.9 1.4 4.5 3.8"/><path d="M2.6 18.6c.6-2.3 1.9-3.6 3.6-3.8M17.8 14.8c1.7.2 3 1.5 3.6 3.8"/>',
+  store: '<path d="M4.5 9.5L5.5 4h13l1 5.5"/><path d="M4.5 9.5a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0"/><path d="M6 12v7.5h12V12"/><path d="M10 19.5v-5h4v5"/>',
+  swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+  briefcase: '<rect x="3.5" y="8" width="17" height="11.5" rx="2"/><path d="M9 8V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V8"/><path d="M3.5 13h17"/>',
+  factory: '<path d="M3.5 21V10l5.5 3.6V10l5.5 3.6V10l6 3.9V21H3.5z"/><path d="M6.5 17.5h2M11 17.5h2M15.5 17.5h2"/>',
+  receipt: '<path d="M6 3.5h12V21l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9.5 8h5M9.5 11.5h5M9.5 15h3"/>',
+  clapper: '<rect x="3.5" y="9" width="17" height="11.5" rx="2"/><path d="M3.5 9L5 4.5l15 2L18.5 9"/><path d="M8.5 5.2l2.5 3M13.5 5.8l2.5 3"/><path d="M10.5 13.2l4.5 2.6-4.5 2.6z" fill="currentColor" stroke="none"/>',
+  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4.4l2.4-2.4a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4-.4l-2.4 2.4a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
+  newspaper: '<rect x="3" y="5" width="15" height="15.5" rx="2"/><path d="M18 9.5h2.5v10a1.5 1.5 0 0 1-1.5 1.5H7"/><path d="M6.5 9h8M6.5 12.5h8M6.5 16h5"/>',
+  pencil: '<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M13.5 7.5l3 3"/>',
+  music: '<path d="M9.5 18.5V6l10-2v12.5"/><circle cx="7" cy="18.5" r="2.5"/><circle cx="17" cy="16.5" r="2.5"/>',
+  gamepad: '<path d="M7 8h10a5 5 0 0 1 4.9 6l-.7 3a2.6 2.6 0 0 1-4.4 1.4L15.5 17h-7l-1.3 1.4a2.6 2.6 0 0 1-4.4-1.4l-.7-3A5 5 0 0 1 7 8z"/><path d="M8 11.5v3M6.5 13h3"/><path d="M15.5 12h.01M17.5 14h.01"/>',
+  envelope: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',
+  chat: '<path d="M21 12a8.5 8.5 0 0 1-12.4 7.5L3 21l1.6-5.4A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
+  flag: '<path d="M5.5 21V4"/><path d="M5.5 5c4-2.5 7 2 12 0v8c-5 2-8-2.5-12 0"/>',
+  parliament: '<path d="M3.5 9.5L12 4l8.5 5.5"/><path d="M4.5 10.5h15"/><path d="M6.5 11v7M10 11v7M14 11v7M17.5 11v7"/><path d="M4 21h16M5 18.5h14"/>',
+  ballot: '<path d="M4 10h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9 10V4h6v6"/><path d="M9 15.5l2 2 3.5-4.5"/>',
+  swords: '<path d="M4.5 4.5l11 11M19.5 4.5l-11 11"/><path d="M4 20l2.5-2.5M20 20l-2.5-2.5"/>',
+  shield: '<path d="M12 3l7.5 3v6c0 4.5-3 7.5-7.5 9-4.5-1.5-7.5-4.5-7.5-9V6z"/>',
+  shieldStar: '<path d="M12 3l7.5 3v6c0 4.5-3 7.5-7.5 9-4.5-1.5-7.5-4.5-7.5-9V6z"/><path d="M12 8.2l.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.5 2.1-.3z" fill="currentColor" stroke="none"/>',
+  flame: '<path d="M12 3s5.5 4.5 5.5 10a5.5 5.5 0 0 1-11 0c0-2 1-3.5 1-3.5S8 11 9.5 11C9 8 10 5.5 12 3z"/>',
+  headphones: '<path d="M4.5 15a7.5 7.5 0 0 1 15 0"/><rect x="3.5" y="14" width="4" height="6.5" rx="1.8"/><rect x="16.5" y="14" width="4" height="6.5" rx="1.8"/>',
+  headset: '<path d="M4.5 14a7.5 7.5 0 0 1 15 0"/><rect x="3.5" y="13.5" width="4" height="6" rx="1.8"/><rect x="16.5" y="13.5" width="4" height="6" rx="1.8"/><path d="M18.5 19.5a4 4 0 0 1-4 1.5h-2"/>',
+  phone: '<path d="M6.5 3.5h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2 4.5 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>',
+  book: '<path d="M12 6.5C10.5 4.8 8 4 4.5 4.5v15c3.5-.5 6 .3 7.5 2 1.5-1.7 4-2.5 7.5-2v-15C16 4 13.5 4.8 12 6.5z"/><path d="M12 6.5v15"/>',
+  wrench: '<path d="M14.7 6.3a4.3 4.3 0 0 1 5.9-4.2l-2.6 2.6 1.6 1.6 2.6-2.6a4.3 4.3 0 0 1-5.6 5.4L7.2 18.5a2.05 2.05 0 0 1-2.9-2.9z"/>',
+  gem: '<path d="M7 4h10l3.5 5L12 20 3.5 9z"/><path d="M3.5 9h17M12 20L8.5 9 12 4l3.5 5z"/>',
+  heart: '<path d="M12 20.5S3.5 15.5 3.5 9.8A4.6 4.6 0 0 1 12 6.7a4.6 4.6 0 0 1 8.5 3.1c0 5.7-8.5 10.7-8.5 10.7z"/>',
+  coins: '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v6c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8V6"/><path d="M4.5 12v6c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-6"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5H4.5a3.5 3.5 0 0 0 3.6 3.5M16 5h3.5a3.5 3.5 0 0 1-3.6 3.5"/><path d="M12 13v3.5M8.5 20.5h7M10 16.5h4"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.7M12 18.5v2.7M2.8 12h2.7M18.5 12h2.7M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/>',
+  bell: '<path d="M18 9.5a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10 19.5a2.2 2.2 0 0 0 4 0"/>',
+  exit: '<path d="M13 4h6v16h-6"/><path d="M3 12h11M11 8l4 4-4 4"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+};
+function navIcon(name) { return `<svg ${ICON_SVG_ATTRS}>${ICONS[name] || ''}</svg>`; }
+
 const NAV = [
   { group: 'nav.group.home', items: [
-    ['dashboard', 'nav.dashboard', '▦'], ['profile', 'nav.profile', '👤'],
-    ['achievements', 'nav.achievements', '🏆'],
-    ['inventory', 'nav.inventory', '📦'], ['convoy', 'nav.convoy', '🚚'],
-    ['activity', 'nav.activity', '📋'],
+    ['dashboard', 'nav.dashboard', 'grid'], ['profile', 'nav.profile', 'user'],
+    ['achievements', 'nav.achievements', 'medal'],
+    ['inventory', 'nav.inventory', 'box'], ['convoy', 'nav.convoy', 'truck'],
+    ['activity', 'nav.activity', 'clipboard'],
   ]},
   { group: 'nav.group.world', items: [
-    ['map', 'nav.map', '🗺'], ['regions', 'nav.regions', '📍'],
-    ['country', 'nav.country', '🌍'], ['stats', 'nav.stats', '📊'],
-    ['census', 'nav.census', '📋'],
+    ['map', 'nav.map', 'map'], ['regions', 'nav.regions', 'pin'],
+    ['country', 'nav.country', 'country'], ['stats', 'nav.stats', 'chart'],
+    ['census', 'nav.census', 'users'],
   ]},
   { group: 'nav.group.economy', items: [
-    ['market', 'nav.market', '🏪'], ['global', 'nav.global', '🌐'], ['fx', 'nav.fx', '⇄'],
-    ['jobs', 'nav.jobs', '💼'], ['companies', 'nav.companies', '🏭'], ['contracts', 'nav.contracts', '🧾'],
-    ['ads', 'nav.ads', '🎬'], ['share', 'nav.share', '🔗'],
+    ['market', 'nav.market', 'store'], ['global', 'nav.global', 'globe'], ['fx', 'nav.fx', 'swap'],
+    ['jobs', 'nav.jobs', 'briefcase'], ['companies', 'nav.companies', 'factory'], ['contracts', 'nav.contracts', 'receipt'],
+    ['ads', 'nav.ads', 'clapper'], ['share', 'nav.share', 'link'],
   ]},
   { group: 'nav.group.community', items: [
-    ['press', 'nav.press', '📰'], ['newspaper', 'nav.newspaper', '✏️'],
-    ['music', 'nav.music', '🎵'], ['discord', 'nav.discord', '🎮', DISCORD_URL],
+    ['press', 'nav.press', 'newspaper'], ['newspaper', 'nav.newspaper', 'pencil'],
+    ['music', 'nav.music', 'music'], ['discord', 'nav.discord', 'gamepad', DISCORD_URL],
   ]},
   { group: 'nav.group.social', items: [
-    ['messages', 'nav.messages', '✉️'], ['chat', 'nav.chat', '💬'],
+    ['messages', 'nav.messages', 'envelope'], ['chat', 'nav.chat', 'chat'],
   ]},
   { group: 'nav.group.politics', items: [
-    ['parties', 'nav.parties', '🚩'], ['parliament', 'nav.parliament', '🏛'],
-    ['elections', 'nav.elections', '🗳'], ['orgs', 'nav.orgs', '🤝'],
+    ['parties', 'nav.parties', 'flag'], ['parliament', 'nav.parliament', 'parliament'],
+    ['elections', 'nav.elections', 'ballot'], ['orgs', 'nav.orgs', 'group'],
   ]},
   { group: 'nav.group.war', items: [
-    ['military', 'nav.military', '⚔️'], ['war', 'nav.war', '🛡️'], ['war-world', 'nav.warworld', '🔥'],
+    ['military', 'nav.military', 'swords'], ['war', 'nav.war', 'shield'], ['war-world', 'nav.warworld', 'flame'],
   ]},
   { group: 'nav.group.help', items: [
-    ['help', 'nav.help', '🎧'], ['contact', 'nav.contact', '📞'],
-    ['book', 'nav.book', '📖'], ['perbaikan', 'nav.perbaikan', '🔧'],
-    ['shop', 'nav.shop', '💎'], ['donasi', 'nav.donasi', '💝'],
-    ['pendapatan-iklan', 'nav.pendapatanIklan', '💰'], ['peringkat', 'nav.peringkat', '🏆'],
+    ['help', 'nav.help', 'headphones'], ['contact', 'nav.contact', 'phone'],
+    ['book', 'nav.book', 'book'], ['perbaikan', 'nav.perbaikan', 'wrench'],
+    ['shop', 'nav.shop', 'gem'], ['donasi', 'nav.donasi', 'heart'],
+    ['pendapatan-iklan', 'nav.pendapatanIklan', 'coins'], ['peringkat', 'nav.peringkat', 'trophy'],
   ]},
 ];
 
@@ -1692,35 +1755,35 @@ const NAV = [
 // membuka drawer geser kiri. 5 tab utama + tombol Menu yang membuka drawer
 // yang sudah ada untuk semua bagian lain. [slug, label, ikon]
 const BOTTOM_NAV = [
-  ['dashboard', 'nav.dashboard', '▦'],
-  ['jobs', 'nav.jobs', '💼'],
-  ['market', 'nav.market', '🏪'],
-  ['chat', 'nav.chat', '💬'],
-  ['profile', 'nav.profile', '👤'],
+  ['dashboard', 'nav.dashboard', 'grid'],
+  ['jobs', 'nav.jobs', 'briefcase'],
+  ['market', 'nav.market', 'store'],
+  ['chat', 'nav.chat', 'chat'],
+  ['profile', 'nav.profile', 'user'],
 ];
 
 function buildNav() {
   const adminGroup = ME?.citizen?.is_admin ? `
     <div class="nav-group">${t('nav.group.admin')}</div>
-    <div class="nav-grid"><button class="nav-item" data-route="admin" type="button"><span class="ico">🛡️</span>${t('nav.admin')}</button></div>` : '';
+    <div class="nav-grid"><button class="nav-item" data-route="admin" type="button"><span class="ico">${navIcon('shieldStar')}</span>${t('nav.admin')}</button></div>` : '';
   // Agen CS (bukan admin) hanya melihat menu Customer Service — panel
   // admin lainnya tetap tertutup untuknya (server: adminOnly).
   const csGroup = (!ME?.citizen?.is_admin && ME?.citizen?.is_cs_agent) ? `
     <div class="nav-group">${t('nav.group.cs')}</div>
-    <div class="nav-grid"><button class="nav-item" data-route="admin/cs" type="button"><span class="ico">💬</span>${t('nav.cs')}</button></div>` : '';
+    <div class="nav-grid"><button class="nav-item" data-route="admin/cs" type="button"><span class="ico">${navIcon('headset')}</span>${t('nav.cs')}</button></div>` : '';
   $('#drawer-nav').innerHTML = NAV.map((g) => `
     <div class="nav-group">${t(g.group)}</div>
     <div class="nav-grid">${g.items.map(([slug, label, ico, href]) => href ? `
       <a class="nav-item" href="${href}" target="_blank" rel="noopener noreferrer">
-        <span class="ico">${ico}</span>${t(label)}
+        <span class="ico">${navIcon(ico)}</span>${t(label)}
       </a>` : `
       <button class="nav-item" data-route="${slug}" type="button">
-        <span class="ico">${ico}</span>${t(label)}
+        <span class="ico">${navIcon(ico)}</span>${t(label)}
       </button>`).join('')}</div>`).join('') + adminGroup + csGroup + `
     <div class="nav-group">${t('nav.group.account')}</div>
     <div class="nav-grid">
-      <button class="nav-item" data-route="settings" type="button"><span class="ico">⚙️</span>${t('nav.settings')}</button>
-      <button class="nav-item" id="nav-logout" type="button"><span class="ico">🚪</span>${t('nav.logout')}</button>
+      <button class="nav-item" data-route="settings" type="button"><span class="ico">${navIcon('gear')}</span>${t('nav.settings')}</button>
+      <button class="nav-item" id="nav-logout" type="button"><span class="ico">${navIcon('exit')}</span>${t('nav.logout')}</button>
     </div>
     <div id="drawer-war"></div>`;
   $$('#drawer-nav .nav-item[data-route]').forEach((b) => {
@@ -1733,10 +1796,10 @@ function buildNav() {
   if (bn) {
     bn.innerHTML = BOTTOM_NAV.map(([slug, label, ico]) => `
       <button class="bottom-nav-item" data-route="${slug}" type="button" aria-label="${t(label)}">
-        <span class="bn-ico" aria-hidden="true">${ico}</span><span class="bn-label">${t(label)}</span>
+        <span class="bn-ico" aria-hidden="true">${navIcon(ico)}</span><span class="bn-label">${t(label)}</span>
       </button>`).join('') + `
       <button class="bottom-nav-item" id="bottom-nav-menu" type="button" aria-label="${t('nav.menu')}">
-        <span class="bn-ico" aria-hidden="true">☰</span><span class="bn-label">${t('nav.menu')}</span>
+        <span class="bn-ico" aria-hidden="true">${navIcon('menu')}</span><span class="bn-label">${t('nav.menu')}</span>
       </button>`;
     $$('#bottom-nav .bottom-nav-item[data-route]').forEach((b) => {
       b.onclick = () => { location.hash = '#/' + b.dataset.route; };
