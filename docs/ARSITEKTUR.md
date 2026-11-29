@@ -259,15 +259,24 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   env) BELUM ADA — JANGAN mengarang ID; tanpa provider apa pun,
   halaman menampilkan placeholder jujur dan `/start` menolak 503
   (pola yang sama dengan video saat property ID kosong).
-  Monetag: tag zona SUDAH site-wide di `<head>` (commit 196dc73) — klien
-  TIDAK memuat tag baru, hanya mendeteksi elemen iklan In-Page Push yang
-  tampil (`viewMonetagBannerAd`, `public/js/app.js`). PENTING: CSP di
+  Monetag: HANYA In-Page Push zona '12375708' ("Excited tag") yang
+  tersisa — tag dimuat HANYA saat halaman #/ads dibuka (suntikan dari
+  `ROUTES.ads` via `maybeLoadMonetag`, route gate `slug !== 'ads'`) dan
+  dicabut saat pemain pindah halaman (`unloadMonetagInPage`, dipanggil
+  `route()`). Tiga format lain DIHAPUS 29 Nov 2026 atas perintah pemilik
+  ("hapus iklan selain di banner"): Push zona 12375573, Onclick zona
+  12375605, MultiTag zona 317348 — tidak lagi dimuat di halaman mana
+  pun. Klien mendeteksi elemen iklan In-Page Push yang tampil
+  (`viewMonetagBannerAd`, `public/js/app.js`). PENTING: CSP di
   `src/app.js` HARUS memuat keempat host Monetag (nap5k.com, quge5.com,
   al5sm.com, 5gvci.com) di `script-src` + `connect-src` — sebelum v6.0.7
   CSP hanya mengizinkan 'self' + api.adinplay.com sehingga tag Monetag
   DITOLAK browser sungguhan dan iklan tidak pernah tampil (temuan
   29 Nov 2026, kemungkinan penyebab cek visual 03:25 kosong);
   `img-src`/`media-src`/`frame-src` sudah `https:` jadi tidak diubah.
+  (CSP masih mengizinkan keempat host — tiga di antaranya kini tidak
+  dipakai apa pun, dipertahankan supaya tidak ada yang perlu diubah
+  bila suatu hari ada format yang dihidupkan lagi.)
   jsdom tidak menegakkan CSP — header dicek di ads-dom, verifikasi
   visual akhir WAJIB di browser sungguhan setelah live.
   Monetag (atribut/kelas/id `monetag`, iframe dari host tag) + cadangan
@@ -281,7 +290,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   dipakai) — reset terjadi sinkron saat observer melihat iklan lama
   hilang (bukan menunggu tick 1 detik) supaya iklan baru yang muncul
   bersamaan tidak terlewat; scan awal saat halaman dibuka juga memakai
-  cadangan struktural (kartu bisa sudah tampil sebelum #/ads dibuka).
+  cadangan struktural (kartu bisa sudah tampil sebelum pengamat dipasang).
   Observer SELALU dipasang sebelum scan awal — bila scan menemukan
   iklan lalu iklan itu ditutup, iklan pengganti tetap terdeteksi.
   Bila tidak ada iklan dalam 30 detik, tampil pesan + tombol
@@ -1182,8 +1191,10 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (`adsFreeFor`/`rejectAdsFree` di `src/api-core.js` — penolakan server
   yang mengikat, klien bisa dipalsukan). `/api/me` mengirim `adsFree` +
   `premiumDaysLeft` (floor). Tag Monetag TIDAK lagi statis di
-  `public/index.html` — daftar tag + zona tetap sama (Push 12375573,
-  Onclick 12375605, In-Page Push 12375708, MultiTag 317348); meta
+  `public/index.html` — sejak 29 Nov 2026 (perintah pemilik "hapus
+  iklan selain di banner") HANYA In-Page Push 12375708 yang tersisa
+  (dimuat hanya saat #/ads dibuka, dicabut saat pindah halaman);
+  Push 12375573, Onclick 12375605, MultiTag 317348 DIHAPUS; meta
   verifikasi tetap statis di `<head>`. Strip Monetag di `src/app.js`
   (mode tes) dipertahankan sebagai lapis kedua. (2) Beli Premium pakai
   emas: `POST /api/shop/premium-gold { days }` — FLAT 100 emas/hari

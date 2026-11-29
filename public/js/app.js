@@ -1933,6 +1933,9 @@ function route() {
   clearChatRetry(); chatNewCount = 0;
   const hash = location.hash.replace(/^#\/?/, '') || 'dashboard';
   let [slug, arg] = hash.split('/');
+  // Iklan HANYA di banner #/ads (29 Nov 2026): tinggalkan #/ads → cabut
+  // tag + elemen iklan In-Page Push supaya tidak tertinggal di halaman lain.
+  if (slug !== 'ads') unloadMonetagInPage();
   // Lupa Password (v5.5.0): akun yang wajib ganti password dipaksa ke
   // halaman #/reset-password — bahkan saat banned (ganti password tidak
   // membuka akses main; ban tetap berlaku sampai dicabut admin/banding).
@@ -6711,22 +6714,24 @@ function fireConversionEvent(name) {
   try { if (typeof window.gtag === 'function') window.gtag('event', name); } catch (e) { /* abaikan — konversi opsional, game tetap jalan */ }
 }
 
-// ---------- TAG IKLAN MONETAG (dinamis, v6.0.10) ----------
+// ---------- TAG IKLAN MONETAG (dinamis, v6.0.10; dibatasi #/ads, 29 Nov 2026) ----------
 // Tag Monetag TIDAK statis di <head> lagi (dulu statis di index.html):
 // pemain Premium sisa > 7 hari bebas iklan — tag tidak boleh dimuat
-// untuk mereka. Tag dimuat SEKALI, setelah status Premium diketahui
-// (/api/me → ME.adsFree) atau saat pengunjung anonim (tanpa sesi).
-// Dijaga juga oleh hostname: localhost/127.0.0.1 (tes jsdom + dev lokal)
-// tidak pernah memuat tag — tag nap5k crash di jsdom (uncaught TypeError,
-// membunuh proses node). Di browser sungguhan, CSP (src/app.js) harus
-// mengizinkan host Monetag — sudah diperbaiki di master (v6.0.7, banner
-// Monetag: script-src + connect-src + 4 host Monetag); tanpa itu tag
-// ditolak browser.
-// Daftar tag (sama persis dengan yang dulu statis di <head>, 29 Nov 2026):
-// Push 12375573 (5gvci.com), Onclick 12375605 (al5sm.com), In-Page Push
-// 12375708 (nap5k.com), MultiTag 317348 (quge5.com). Meta verifikasi
-// Monetag tetap statis di <head> index.html.
+// untuk mereka. Dijaga juga oleh hostname: localhost/127.0.0.1 (tes jsdom
+// + dev lokal) tidak pernah memuat tag — tag nap5k crash di jsdom
+// (uncaught TypeError, membunuh proses node). Di browser sungguhan, CSP
+// (src/app.js) harus mengizinkan host Monetag — sudah diperbaiki di master
+// (v6.0.7, banner Monetag: script-src + connect-src + host Monetag);
+// tanpa itu tag ditolak browser.
+// PERINTAH PEMILIK 29 Nov 2026 ("hapus iklan selain di banner"): HANYA
+// In-Page Push zona 12375708 yang tersisa, dan HANYA dimuat saat halaman
+// #/ads dibuka — tag disuntik dari ROUTES.ads, lalu DICABUT saat pemain
+// pindah ke halaman lain (unloadMonetagInPage, dipanggil route()).
+// Tiga format lain DIHAPUS dari kode: Push, Onclick, MultiTag — tidak
+// lagi dimuat di halaman mana pun.
+// Meta verifikasi Monetag tetap statis di <head> index.html.
 let monetagLoaded = false;
+let monetagInPageScript = null;
 function maybeLoadMonetag() {
   if (monetagLoaded) return;
   try {
@@ -6734,19 +6739,40 @@ function maybeLoadMonetag() {
     if (host === 'localhost' || host === '127.0.0.1') return;
   } catch { return; }
   if (ME && ME.adsFree) return;
+  // Iklan HANYA di banner #/ads: jangan muat tag di halaman lain.
+  let slug = 'dashboard';
+  try { slug = (location.hash || '').replace(/^#\/?/, '').split('/')[0] || 'dashboard'; } catch { slug = 'dashboard'; }
+  if (slug !== 'ads') return;
   monetagLoaded = true;
   const append = (s) => { try { document.head.appendChild(s); } catch { /* abaikan */ } };
-  const srcTag = (src, attrs) => {
-    const s = document.createElement('script');
-    s.async = true;
-    s.src = src;
-    for (const [k, v] of Object.entries(attrs || {})) s.setAttribute(k, v);
-    append(s);
-  };
-  srcTag('https://5gvci.com/act/files/tag.min.js?z=12375573', { 'data-cfasync': 'false' });
-  (function (s) { s.dataset.zone = '12375605'; s.src = 'https://al5sm.com/tag.min.js'; })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
-  (function (s) { s.dataset.zone = '12375708'; s.src = 'https://nap5k.com/tag.min.js'; })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
-  srcTag('https://quge5.com/88/tag.min.js', { 'data-zone': '317348', 'data-cfasync': 'false' });
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = 'https://nap5k.com/tag.min.js';
+  s.dataset.zone = '12375708';
+  s.setAttribute('data-cfasync', 'false');
+  monetagInPageScript = s;
+  append(s);
+}
+
+// Cabut tag In-Page Push + elemen iklan yang sudah tampil saat pemain
+// meninggalkan #/ads, supaya tidak ada iklan yang tertinggal di halaman
+// lain. Dipanggil route() untuk setiap slug selain 'ads'. Tag yang sudah
+// dieksekusi tidak bisa "di-unload" dari memori, tapi elemen iklannya
+// dicabut dan skrip tidak dimuat ulang sampai #/ads dibuka lagi.
+function unloadMonetagInPage() {
+  if (monetagInPageScript) {
+    try { monetagInPageScript.remove(); } catch { /* abaikan */ }
+    monetagInPageScript = null;
+  }
+  monetagLoaded = false;
+  try {
+    document.querySelectorAll(MONETAG_MARKER_SELECTOR).forEach((n) => {
+      if (!isGameOwnUi(n)) n.remove();
+    });
+    [...(document.body?.children || [])].forEach((n) => {
+      if (looksLikeInPagePushCard(n)) n.remove();
+    });
+  } catch { /* abaikan */ }
 }
 
 // ---------- IKLAN BERHADIAH (AdinPlay, v4.4.0) ----------
@@ -6881,11 +6907,12 @@ async function viewBannerAd(banner) {
 }
 
 // ---------- BANNER IKLAN MONETAG IN-PAGE PUSH BERHADIAH (v6.0.7) ----------
-// Zona In-Page Push "Excited tag" (ID 12375708) — tag-nya SUDAH terpasang
-// site-wide di <head> (commit 196dc73), jadi kode ini TIDAK memuat tag
-// baru: ia hanya MENDETEKSI elemen iklan In-Page Push yang tampil saat
-// halaman #/ads dibuka, lalu menjalankan alur hadiah yang SAMA dengan
-// AdSense (token → terlihat 10 detik → klaim +15 emas, tanpa batas harian).
+// Zona In-Page Push "Excited tag" (ID 12375708) — tag-nya dimuat HANYA
+// saat halaman #/ads dibuka (maybeLoadMonetag, dipanggil ROUTES.ads)
+// dan dicabut saat pemain pindah halaman (unloadMonetagInPage). Kode ini
+// MENDETEKSI elemen iklan In-Page Push yang tampil saat halaman #/ads
+// dibuka, lalu menjalankan alur hadiah yang SAMA dengan AdSense (token →
+// terlihat 10 detik → klaim +15 emas, tanpa batas harian).
 // Kenapa deteksi, bukan slot: In-Page Push dirender tag Monetag sebagai
 // kartu notifikasi mengambang (position:fixed, pojok layar) — TIDAK BISA
 // dipaksa masuk ke dalam <div> #ad-banner-slot. Kotak slot di halaman ini
@@ -6903,7 +6930,7 @@ async function viewBannerAd(banner) {
 // Sisa risiko (jujur): bila Monetag mengubah markup-nya, jalur (a) bisa
 // luput dan hanya jalur (b) yang menangkap; parent WAJIB memverifikasi
 // di browser sungguhan setelah live (lihat docs/ARSITEKTUR.md).
-const MONETAG_MARKER_SELECTOR = '[data-monetag], [class*="monetag" i], [id*="monetag" i], iframe[src*="monetag"], iframe[src*="nap5k.com"], iframe[src*="5gvci.com"], iframe[src*="al5sm.com"], iframe[src*="quge5.com"]';
+const MONETAG_MARKER_SELECTOR = '[data-monetag], [class*="monetag" i], [id*="monetag" i], iframe[src*="monetag"], iframe[src*="nap5k.com"]';
 const MONETAG_BANNER_WATCH_MS = 30000; // maks menunggu iklan tampil
 
 function isGameOwnUi(el) {
@@ -7039,7 +7066,8 @@ async function viewMonetagBannerAd(banner) {
     if (retry) retry.hidden = false;
   }, MONETAG_BANNER_WATCH_MS);
 
-  // Iklan mungkin SUDAH tampil sebelum #/ads dibuka (tag site-wide) —
+  // Iklan mungkin SUDAH tampil sebelum pengamat dipasang (tag dimuat
+  // saat #/ads dibuka — iklan bisa tampil lebih cepat dari pengamat) —
   // cek penanda dulu, lalu cadangan struktural (kartu tanpa penanda).
   const alreadyThere = findMarkedMonetagAd(document)
     || [...document.body.children].find((n) => looksLikeInPagePushCard(n) && isElementVisible(n));
@@ -7096,7 +7124,12 @@ ROUTES.ads = async () => {
   else if (banner.enabled && banner.provider === 'adsense' && !clientId) {
     const st = $('#banner-status');
     if (st) st.textContent = 'Pustaka AdSense tidak ditemukan di halaman — banner tidak bisa dimuat.';
-  } else if (banner.enabled && banner.provider === 'monetag') viewMonetagBannerAd(banner);
+  } else if (banner.enabled && banner.provider === 'monetag') {
+    // Tag In-Page Push HANYA dimuat di #/ads (29 Nov 2026): suntik di
+    // sini, lalu pengamat mendeteksi iklan begitu tampil.
+    maybeLoadMonetag();
+    viewMonetagBannerAd(banner);
+  }
 };
 
 // ---------- BAGIKAN LINK (v4.6.0) ----------

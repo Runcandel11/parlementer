@@ -11,10 +11,13 @@
 // tidak berbahaya).
 // Tes ini membuktikan dua arah:
 //   [1] sajian GET / dari server tes TIDAK mengandung host Monetag;
-//   [2] tag Monetag TETAP ada di repo — kini di public/js/app.js
+//   [2] tag Monetag In-Page Push TETAP ada di repo — kini di public/js/app.js
 //       (maybeLoadMonetag + penjaga localhost), dan meta verifikasi
 //       tetap di index.html (perbaikan tidak boleh "menyelesaikan"
-//       masalah dengan menghapus tag);
+//       masalah dengan menghapus SEMUA tag);
+//       Sejak 29 Nov 2026 (perintah pemilik "hapus iklan selain di
+//       banner"): HANYA In-Page Push (nap5k.com, zona 12375708) yang
+//       tersisa; Push/Onclick/MultiTag DIHAPUS dari app.js.
 //   [3] hanya skrip iklan yang hilang — app.js + /api/world tetap jalan.
 // Jalankan: npm run test:no-ads
 import { spawn } from 'node:child_process';
@@ -79,16 +82,19 @@ async function main() {
     check(`GET /rute-tidak-ada-xyz tidak mengandung ${h}`, !fallback.includes(h));
   }
 
-  // [2] Tag Monetag TETAP ada di repo — kini di public/js/app.js
+  // [2] Tag Monetag In-Page Push TETAP ada di repo — kini di public/js/app.js
   // (maybeLoadMonetag, v6.0.10: injeksi dinamis setelah status Premium
-  // diketahui; pemain adsFree tidak memuat tag). Perbaikan ini TIDAK
-  // boleh "menyelesaikan" masalah dengan menghapus tag dari repo.
+  // diketahui; pemain adsFree tidak memuat tag). Tiga format lain
+  // (Push/Onclick/MultiTag) DIHAPUS 29 Nov 2026 atas perintah pemilik
+  // ("hapus iklan selain di banner") — cek ketidakhadirannya di bawah.
   const appJsDisk = fs.readFileSync(path.join(ROOT, 'public', 'js', 'app.js'), 'utf8');
-  for (const h of AD_HOSTS) {
-    check(`public/js/app.js di disk tetap mengandung ${h}`, appJsDisk.includes(h));
+  check('public/js/app.js di disk tetap mengandung nap5k.com (In-Page Push)', appJsDisk.includes('nap5k.com'));
+  check('public/js/app.js di disk tetap mengandung zona 12375708 (In-Page Push)', appJsDisk.includes('12375708'));
+  for (const h of ['quge5.com', 'al5sm.com', '5gvci.com']) {
+    check(`public/js/app.js di disk TIDAK lagi mengandung ${h} (format dihapus)`, !appJsDisk.includes(h));
   }
-  for (const z of ['12375573', '12375605', '12375708', '317348']) {
-    check(`public/js/app.js di disk tetap mengandung zona ${z}`, appJsDisk.includes(z));
+  for (const z of ['12375573', '12375605', '317348']) {
+    check(`public/js/app.js di disk TIDAK lagi mengandung zona ${z} (format dihapus)`, !appJsDisk.includes(z));
   }
   check('public/js/app.js: maybeLoadMonetag menjaga localhost (tidak muat tag di tes)',
     appJsDisk.includes('maybeLoadMonetag') && appJsDisk.includes("host === 'localhost'"));
