@@ -17,7 +17,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-ambient-bg-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.34';
+const EXPECTED_VERSION = '7.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -54,7 +54,7 @@ async function main() {
 
     // --- (1) Versi.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.34', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (2)-(5) CSS yang disajikan server.
     const cssRes = await fetch(BASE + '/css/style.css');

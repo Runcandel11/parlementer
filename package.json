@@ -78,7 +78,8 @@
     "test:issues": "node test/issues-dom.js",
     "test:premium-gold": "node test/premium-gold-dom.js",
     "test:no-ads": "node test/no-ads-in-test-mode.js",
-    "test:lag-fix": "node test/lag-fix-dom.js"
+    "test:lag-fix": "node test/lag-fix-dom.js",
+    "test:ui-overhaul": "node test/ui-overhaul-dom.js"
   },
   "type": "module",
   "version": "1.0.0"
