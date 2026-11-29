@@ -2652,3 +2652,16 @@ ada pilihan bahasa Inggris.
   kerja-13 menyebut beli dari ADMIN. Total panduan 219 → 221.
 - Tes: `test/mode-brutal-dom.js` (port 3502), e2e [68],
   pg-verify [49] (+ kaskade asersi skema 48 → 49).
+
+## Lag Scroll di HP — Kompresi Tanpa Mengurangi Kualitas (v7.0.1)
+- **Perintah pemilik 30 Nov 2026 00:10 WIB (screenshot #/chat): "benerin, web nya terlalu berat (lag saat digeser) benerin kompresi tanpa mengurangi kualitas". LIO di #/chat 00:09 WIB: "kaya serasa berat pas geser". Kelas bug performa — prioritas tinggi.**
+- **Diagnosa (diukur, bukan ditebak):**
+  - (a) `backdrop-filter` glass v7.0.0 adalah penyebab utama. Elemen di DALAM container yang di-scroll memaksa GPU me-blur ulang backdrop-nya tiap frame scroll: `.msg-bubble` blur(8px) × sampai 200 pesan di #/chat (CHAT_MAX_RENDERED = 200), `.chip`/`input`/`select`/`textarea` blur(8px), `.hud-icon`/`.crate-btn`/`.btn-ghost`/`.hud-pill` blur(10px). Chrome tetap (.hud/.bottom-nav/.drawer 18px) + permukaan besar tunggal (.chat-column/.cs-panel 16px, .chat-input/.toast/.music-mini 14px, .landing-stat 12px, .modal-overlay 8px) hanya beberapa permukaan — bukan penyebab utama.
+  - (b) Gambar latar 12 file = 1.774.754 byte (1000–1200 px, sudah optimal). Diukur: re-encode JPEG q75 progressive = +6,2% LEBIH BESAR; WebP q80 = +11,4% LEBIH BESAR (PSNR 34–47 dB). Artinya file asli sudah dikompresi optimal (kemungkinan mozjpeg) — recompress TIDAK dilakukan. `qris-donasi.jpg` (217.781 byte) TIDAK disentuh sama sekali: donasi-dom mengunci ukuran byte persis (integritas QR pembayaran pemilik) dan file itu hanya dimuat di #/donasi, bukan di scroll. `og-image.jpg` tidak dimuat di aplikasi (hanya scraper) — dibiarkan.
+  - (c) Preload: `preloadPageBgs()` memuat 12 latar (~1,77 MB unduh + ~50 MB bitmap hasil decode) 1.200 ms setelah boot — di HP 4g pun semua 12 dimuat; hanya koneksi lambat yang dibatasi 3 inti (v6.0.33).
+  - (d) Render chat sudah efisien: muat awal TIDAK dianimasikan, polling hanya mengikat tombol pesan baru (v6.0.33), cap DOM 200 pesan. Bukan penyebab.
+- **Perbaikan (tampilan akhir tetap glass 7.0.0):**
+  - `backdrop-filter` DICABUT dari `.msg-bubble`, `input/select/textarea`, `.chip`, `.btn-ghost`, `.hud-icon/.crate-btn`, `.hud-pill` — semuanya tetap tampak kaca lewat gradasi + border + shadow yang sudah ada. Chrome tetap, kolom chat/input/toast/panel CS/stat landing tetap blur.
+  - HP (≤560px): token `--glass-blur` ditimpa jadi `blur(10px) saturate(1.25)` lewat `@media` di akhir seksi v7 — `.chat-column`/`.cs-panel` turun 16px → 10px hanya di HP; desktop tidak berubah. Hanya token yang ditimpa supaya asersi desktop tetap berlaku.
+  - Preload: layar kecil (innerWidth ≤ 560) juga hanya memuat 3 latar inti (city/night/market ≈ 433 KB) — hemat ~1,34 MB unduh + ~37 MB decode di HP; latar lain tetap dimuat saat dibutuhkan via crossfade `applyPageBg`.
+- Tanpa migrasi skema (tetap 49). Tanpa ubah aturan main/harga/data pemain/label/rute. Tes: seksi (9) baru di `test/ui-overhaul-dom.js` (port 3508) — gelembung/ikon tanpa backdrop-filter, HP menurunkan token, preload dibatasi di layar kecil; asersi (5)/(6) diperbarui mengikuti desain baru.

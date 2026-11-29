@@ -8,12 +8,18 @@
 //   (4) Tombol emas glass-gold: gradasi 5 stop + kilau atas ::before
 //       + sapuan ::after .38 (aturan EFEKTIF = yang terakhir di file);
 //   (5) Ikon glass: .hud-icon/.crate-btn, .nav-item .ico, .bn-ico;
-//   (6) Chat glass: kolom + gelembung + input; input fokus emas;
+//   (6) Chat glass: kolom + gelembung + input; input fokus emas.
+//       v7.0.1 (lag-kompresi): gelembung, ikon kecil, input, chip, tombol
+//       hantu, dan pill TIDAK LAGI pakai backdrop-filter — tampilannya
+//       tetap kaca lewat gradasi + border + shadow (lihat seksi (9)).
 //   (7) Logo baru: /logo.svg disajikan (emblem P emas-kaca), dipakai
 //       favicon + landing + loading + auth + footer; PNG 512/192/64
 //       tetap ada (apple-touch-icon tetap PNG);
 //   (8) Halaman kunci tetap render + animasi lama TIDAK dihapus
 //       (goldShine 3.5s masih ada; blur 12px dasar masih ada).
+//   (9) Lag-kompresi v7.0.1: blur hanya di permukaan besar/chrome;
+//       HP (<=560px) menurunkan token --glass-blur jadi 10px; preload
+//       latar dibatasi 3 inti di layar kecil.
 // Catatan jujur: jsdom tidak merender visual sungguhan — "kaca"
 // dibuktikan lewat nilai CSS-nya. Periksa visual akhir di browser
 // sungguhan (desktop + HP) sebelum dianggap selesai.
@@ -25,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3508;
 const DB_PATH = '/tmp/parlementer-ui-overhaul-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.0';
+const EXPECTED_VERSION = '7.0.1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -62,7 +68,7 @@ async function main() {
 
     // --- (1) Versi ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.1', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema tetap 49 (tanpa migrasi, dari src/db.js)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 49'));
 
@@ -95,15 +101,26 @@ async function main() {
       afterLast.includes('rgba(255,255,255,.38)'));
 
     // --- (5) Ikon glass ---
-    check('ikon HUD/crate: kaca + blur 10px',
-      css.includes('.hud-icon, .crate-btn {') && css.includes('backdrop-filter: blur(10px) saturate(1.3);'));
+    // v7.0.1 (lag-kompresi): .hud-icon/.crate-btn TIDAK LAGI pakai
+    // backdrop-filter — ikon kecil berulang; kaca tetap lewat gradasi +
+    // border + shadow. Aturan EFEKTIF = kemunculan terakhir di CSS.
+    check('ikon HUD/crate: kaca TANPA backdrop-filter (lag-kompresi)',
+      lastRule(css, '.hud-icon, .crate-btn').includes('background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.04));')
+      && lastRule(css, '.hud-icon, .crate-btn').includes('border: 1px solid rgba(255,255,255,.18);')
+      && !lastRule(css, '.hud-icon, .crate-btn').includes('backdrop-filter'));
     check('ikon drawer: chip kaca .nav-item .ico', css.includes('.nav-item .ico {'));
     check('ikon nav bawah: chip kaca .bn-ico', css.includes('.bottom-nav .bn-ico {'));
     check('ikon nav bawah aktif: bingkai emas', css.includes('.bottom-nav .bn-item.active .bn-ico {'));
 
     // --- (6) Chat + input glass ---
     check('kolom chat: kaca kuat + blur', lastRule(css, '.chat-column').includes('backdrop-filter: var(--glass-blur);'));
-    check('gelembung chat: kaca + blur 8px', lastRule(css, '.msg-bubble').includes('backdrop-filter: blur(8px);'));
+    // v7.0.1 (lag-kompresi): gelembung TIDAK LAGI pakai backdrop-filter —
+    // sampai 200 gelembung di dalam container yang di-scroll adalah
+    // penyebab utama lag. Kaca tetap lewat gradasi + border + shadow.
+    check('gelembung chat: kaca TANPA backdrop-filter (lag-kompresi)',
+      lastRule(css, '.msg-bubble').includes('background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));')
+      && lastRule(css, '.msg-bubble').includes('border: 1px solid rgba(255,255,255,.1);')
+      && !lastRule(css, '.msg-bubble').includes('backdrop-filter'));
     check('input chat: kaca + blur 14px', lastRule(css, '.chat-input').includes('backdrop-filter: blur(14px) saturate(1.3);'));
     check('input fokus: bingkai emas', css.includes('border-color: rgba(242,193,78,.6);'));
     check('toast: kaca + blur 14px', lastRule(css, '.toast').includes('backdrop-filter: blur(14px) saturate(1.3);'));
@@ -138,6 +155,26 @@ async function main() {
     check('animasi lama TIDAK dihapus: keyframes goldShine ada', css.includes('@keyframes goldShine'));
     check('animasi lama TIDAK dihapus: sapuan 3.5s ada', css.includes('animation: goldShine 3.5s ease-in-out infinite;'));
     check('kontrak kaca lama utuh: blur 12px masih ada di CSS', css.includes('blur(12px)'));
+
+    // --- (9) Lag-kompresi v7.0.1: blur mahal dicabut dari elemen kecil/berulang ---
+    // Gelembung (200x), input, chip, tombol hantu, ikon kecil, dan pill
+    // tidak lagi mem-blur backdrop-nya sendiri; chrome tetap + permukaan
+    // besar tetap pakai token --glass-blur (16px desktop, 10px di HP).
+    // (Catatan: .map-overlay di luar seksi v7 masih pakai blur(8px) —
+    // satu panel peta, bukan elemen berulang di dalam scroll.)
+    check('lag-kompresi: input form TANPA backdrop-filter (aturan v7)',
+      !lastRule(css, 'input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="search"], input[type="tel"], input[type="url"], select, textarea').includes('backdrop-filter'));
+    check('lag-kompresi: chip TANPA backdrop-filter',
+      !lastRule(css, '.chip').includes('backdrop-filter'));
+    check('lag-kompresi: TIDAK ada lagi backdrop-filter blur(10px) (hantu/ikon/pill)',
+      !css.includes('backdrop-filter: blur(10px) saturate(1.3);'));
+    check('lag-kompresi: HP <=560px menurunkan token --glass-blur jadi 10px',
+      css.includes('@media (max-width: 560px)') && css.includes('--glass-blur: blur(10px) saturate(1.25);'));
+    check('lag-kompresi: chrome tetap berkaca (HUD 18px, modal 8px)',
+      lastRule(css, '.hud').includes('backdrop-filter: blur(18px) saturate(1.4);')
+      && lastRule(css, '.modal-overlay').includes('backdrop-filter: blur(8px) saturate(1.2);'));
+    check('lag-kompresi: preload latar dibatasi 3 inti di layar kecil (app.js)',
+      appJs.includes('smallScreen') && appJs.includes('innerWidth <= 560') && appJs.includes('(slow || smallScreen)'));
   } finally {
     stop();
   }

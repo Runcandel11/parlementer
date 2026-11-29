@@ -2191,14 +2191,18 @@ function applyPageBg(slug) {
 // 4g, bukan hemat-data) atau bila info koneksi tidak tersedia (desktop /
 // jsdom — perilaku lama, semua 12). Di koneksi lambat, latar lain tetap
 // dimuat saat dibutuhkan (crossfade applyPageBg sudah menanganinya).
-// TIDAK ada animasi yang diubah — hanya jumlah gambar yang diunduh di awal.
+// v7.0.1 (lag-kompresi): layar kecil (HP, innerWidth ≤ 560) juga hanya
+// memuat 3 inti — di HP 4g pun 12 latar sekaligus = ~1,77 MB unduh +
+// ~50 MB bitmap hasil decode yang menahan boot + scroll awal. Latar lain
+// tetap dimuat saat dibutuhkan.
 const PAGE_BG_CORE = ['city', 'night', 'market'];
 function preloadPageBgs() {
   try {
     const conn = (typeof navigator !== 'undefined' && navigator.connection) || null;
     const slow = !!conn && (conn.saveData === true || (conn.effectiveType && conn.effectiveType !== '4g'));
+    const smallScreen = (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 560);
     const names = [...new Set(Object.values(PAGE_BG))];
-    const wanted = slow ? names.filter((n) => PAGE_BG_CORE.includes(n)) : names;
+    const wanted = (slow || smallScreen) ? names.filter((n) => PAGE_BG_CORE.includes(n)) : names;
     window.__preloadedBgs = wanted.slice();
     wanted.forEach((n) => {
       const im = new Image();
