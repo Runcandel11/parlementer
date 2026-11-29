@@ -1568,6 +1568,19 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (tombol mengambang + CSS fixed kanan-tengah, panel buka/tutup, kirim +
   status menunggu, dot belum-dibaca muncul/hilang, panel admin daftar +
   detail + balas, agen CS tidak bisa daftar pemain).
+- **Peta tidak lagi ketutup panel di HP (v6.0.29, 29 Nov 2026, laporan
+  Vincent "map nya ketutup sama settingan nya"):** kontrol peta (kolom
+  Cari, zoom + slider + Reset + Lokasi saya, panel Lapisan Peta) pindah
+  dari anak `#big-map-wrap` ke wadah `.map-toolbar` (saudara wadah peta,
+  di dalam `.map-stage` baru); desktop: `.map-toolbar { position:
+  absolute; inset: 0 }` — tampilan World Dominion dipertahankan; HP
+  (≤560px): toolbar `position: static`, kolom flex di bawah peta, input
+  cari lebar penuh — peta tidak lagi tertutup (di HP peta hanya ~140px
+  tingginya, ketiga overlay lama menutupi hampir seluruh permukaan).
+  ID + handler tidak berubah; `.big-map-wrap` tetap `touch-action:
+  none`. Tanpa migrasi skema (tetap 44). Dicek map-mobile-dom (baru,
+  port 3492: struktur, CSS desktop/HP, perilaku cari/zoom/lapisan) +
+  regresi map-dom + ui-fluid-dom.
 - **Buku Panduan masif — 214 panduan terverifikasi (v6.0.25, 29 Nov 2026,
   perintah pemilik 09:39 WIB "tambahkan ratusan atau bahkan ribuan
   panduan"):** database `public/js/guide-data.js` (`GUIDE_DATA` 214 entri
