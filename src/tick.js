@@ -55,7 +55,7 @@ export async function ensureElections() {
       // v5.7.5: pemilu parlemen PERTAMA (belum pernah ada yang closed)
       // dibuka langsung saat parlemen buka; siklus 30 hari hanya untuk
       // pemilu BERIKUTNYA (setelah satu pemilu parlemen selesai/closed).
-      // Petisi TETAP menjadi gate pembukaan (tick §3) — jadwal
+      // Petisi TETAP menjadi gate pembukaan (processDueElections) — jadwal
       // yang dimajukan tidak melonggarkan petisi.
       const hadClosed = await one("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'closed' LIMIT 1", [country.id]);
       const opens = hadClosed ? now + PARLIAMENT_ELECTION_CYCLE_DAYS * DAY_MS : Math.max(parOpensAt, now);
@@ -228,76 +228,12 @@ export async function runDailyTick() {
         : `${co.name} memproduksi ${produce}× ${tieredName(commodity, level)} hari ini.`);
   }
 
-  // 3) Pemilu: buka yang sudah waktunya, tutup & selesaikan yang berakhir.
-  // Parlemen (v5.7.0, Tugas 6): pemilu parlemen HANYA dibuka bila petisi
-  // terpenuhi di SEMUA wilayah negara itu DAN parlemen sudah buka
-  // (28 Nov 2026 20:00 WIB). Pemilu presiden TIDAK kena gate ini.
-  // (v6.0.0) Saat pemilu parlemen DIBUKA, beri tahu semua warga negara itu.
-  const parOpensAt = await getParliamentOpensAt();
-  const due = await sql("SELECT * FROM elections WHERE status = 'scheduled' AND opens_at <= ?", [now]);
-  for (const e of due) {
-    if (e.type === 'parliament' && e.country_id) {
-      if (now < parOpensAt) continue;
-      if (!(await parliamentPetitionMet(e))) continue;
-    }
-    await run("UPDATE elections SET status = 'open' WHERE id = ?", [e.id]);
-    if (e.type === 'parliament' && e.country_id) {
-      const cName = (await one('SELECT name FROM country WHERE id = ?', [e.country_id]))?.name || COUNTRY_NAME_PLACEHOLDER;
-      await notifyCountry(e.country_id, 'POLITIK', 'Pemilu parlemen dibuka!',
-        `Pemilu parlemen ${cName} resmi dibuka — daftarkan partaimu dan pilih! Pemungutan suara berlangsung 3 hari.`);
-    }
-  }
-  const closing = await sql("SELECT * FROM elections WHERE status = 'open' AND closes_at <= ?", [now]);
-  for (const e of closing) {
-    // Pemilu tanpa negara (arsip era negara tunggal) ditutup tanpa efek.
-    if (!e.country_id) { await run("UPDATE elections SET status = 'closed' WHERE id = ?", [e.id]); continue; }
-    const country = await one('SELECT * FROM country WHERE id = ?', [e.country_id]);
-    if (!country) { await run("UPDATE elections SET status = 'closed' WHERE id = ?", [e.id]); continue; }
-    // Seri suara: pemenang = suara terbanyak, lalu citizen_id terkecil
-    // (deterministik — perbaikan audit BUG-13).
-    const top = await sql('SELECT * FROM election_candidates WHERE election_id = ? ORDER BY votes DESC, citizen_id ASC LIMIT 1', [e.id]);
-    if (e.type === 'president') {
-      if (top.length && top[0].votes > 0) {
-        await run('UPDATE elections SET status = ?, winner_id = ? WHERE id = ?', ['closed', top[0].citizen_id, e.id]);
-        await run('UPDATE country SET president_id = ? WHERE id = ?', [top[0].citizen_id, country.id]);
-        await notify(top[0].citizen_id, 'POLITIK', `Kamu terpilih jadi ${systemDef(country.system).presidentTitle}!`, `Selamat! Kamu memenangkan pemilu ${systemDef(country.system).presidentTitle.toLowerCase()} ${country.name || COUNTRY_NAME_PLACEHOLDER}.`);
-      } else {
-        await run("UPDATE elections SET status = 'closed' WHERE id = ?", [e.id]);
-      }
-    } else {
-      // Parlemen: kursi dibagi proporsional dari suara PARTAI langsung
-      // (v5.7.0 — warga memilih partai, bukan kandidat), disimpan PER
-      // NEGARA di party_seats. Suara lama (candidate_id, era sebelum
-      // v5.7.0) tetap dihitung lewat partai kandidatnya supaya pemilu
-      // yang sudah berjalan tidak kehilangan suara.
-      const votes = await sql(
-        `SELECT COALESCE(ev.party_id, ec.party_id) AS party_id, COUNT(*) AS votes
-         FROM election_votes ev LEFT JOIN election_candidates ec
-           ON ec.election_id = ev.election_id AND ec.citizen_id = ev.candidate_id
-         WHERE ev.election_id = ? GROUP BY COALESCE(ev.party_id, ec.party_id)`, [e.id]);
-      const total = votes.reduce((s, v) => s + Number(v.votes), 0);
-      await run('DELETE FROM party_seats WHERE country_id = ?', [country.id]);
-      if (total > 0) {
-        let assigned = 0;
-        const seatsByParty = new Map();
-        for (const v of votes) {
-          if (!v.party_id) continue;
-          const seats = Math.round((Number(v.votes) / total) * 60);
-          seatsByParty.set(v.party_id, (seatsByParty.get(v.party_id) || 0) + seats);
-          assigned += seats;
-        }
-        // Koreksi pembulatan ke 60 kursi pada partai terbesar.
-        if (assigned !== 60 && seatsByParty.size) {
-          const biggest = [...votes].sort((a, b) => Number(b.votes) - Number(a.votes)).find((v) => v.party_id);
-          if (biggest) seatsByParty.set(biggest.party_id, Math.max(0, (seatsByParty.get(biggest.party_id) || 0) + (60 - assigned)));
-        }
-        for (const [partyId, seats] of seatsByParty) {
-          await run('INSERT INTO party_seats (party_id, country_id, seats) VALUES (?,?,?) RETURNING party_id', [partyId, country.id, seats]);
-        }
-      }
-      await run("UPDATE elections SET status = 'closed' WHERE id = ?", [e.id]);
-    }
-  }
+  // 3) Pemilu — PINDAH ke processDueElections() (v6.0.40, lihat di
+  // bawah, sebelum activateDeclaredWars): buka/tutup pemilu kini
+  // dicek tiap request lewat maybeTick, bukan lagi di tick harian
+  // (tick harian hanya 1×/hari — pemilu bisa telat dibuka 24 jam).
+  // Tidak ada lagi logika pemilu di sini supaya tidak ada dua jalur
+  // yang membuka pemilu yang sama.
   await ensureElections();
 
   // 4) UU: tutup voting yang berakhir. (Tahap 5, BUG-9): UU yang lolos
@@ -577,6 +513,99 @@ export async function runDailyTick() {
   return { ticked: true, day: after.day };
 }
 
+// Pemilu: buka yang sudah waktunya, tutup & selesaikan yang berakhir
+// (v6.0.40 "Buka Pemilu Cepat", perintah pemilik 29 Nov 2026 19:00 WIB).
+// Sengaja DI LUAR runDailyTick — sama seperti activateDeclaredWars di
+// bawah: tick harian hanya jalan 1×/hari (guard last_tick_date), jadi
+// pemilu yang petisinya baru terpenuhi bisa telat dibuka sampai 24 jam
+// (kasus nyata 29 Nov 2026: petisi 2/1 terpenuhi 18:46 WIB, tick hari itu
+// sudah jalan 07:00 WIB, pemilu tetap SCHEDULED sampai besok). Fungsi ini
+// ringan + idempotent (UPDATE bersyarat + cek changes sebelum efek
+// samping/notifikasi) sehingga aman dipanggil tiap request lewat
+// maybeTick — pemilu dibuka sedekat mungkin dengan saat petisi terpenuhi.
+// Aturan TIDAK berubah: parlemen HANYA dibuka bila petisi terpenuhi di
+// SEMUA wilayah negara itu (v5.7.0, Tugas 6) DAN parlemen sudah buka
+// (28 Nov 2026 20:00 WIB); pemilu presiden TIDAK kena gate petisi.
+// Penutupan + penentuan pemenang + notifikasi sama persis seperti semula
+// (hanya dibungkus klaim bersyarat supaya panggilan ganda tidak
+// menduplikasi efek samping).
+export async function processDueElections(now = Date.now()) {
+  const parOpensAt = await getParliamentOpensAt();
+  const due = await sql("SELECT * FROM elections WHERE status = 'scheduled' AND opens_at <= ?", [now]);
+  for (const e of due) {
+    if (e.type === 'parliament' && e.country_id) {
+      if (now < parOpensAt) continue;
+      if (!(await parliamentPetitionMet(e))) continue;
+    }
+    // Klaim dulu (UPDATE bersyarat): bila dua panggilan bersamaan
+    // (maybeTick tiap request), hanya satu yang membuka + memberitahu.
+    const upd = await run("UPDATE elections SET status = 'open' WHERE id = ? AND status = 'scheduled'", [e.id]);
+    if (!upd.changes) continue;
+    if (e.type === 'parliament' && e.country_id) {
+      const cName = (await one('SELECT name FROM country WHERE id = ?', [e.country_id]))?.name || COUNTRY_NAME_PLACEHOLDER;
+      await notifyCountry(e.country_id, 'POLITIK', 'Pemilu parlemen dibuka!',
+        `Pemilu parlemen ${cName} resmi dibuka — daftarkan partaimu dan pilih! Pemungutan suara berlangsung 3 hari.`);
+    }
+  }
+  const closing = await sql("SELECT * FROM elections WHERE status = 'open' AND closes_at <= ?", [now]);
+  for (const e of closing) {
+    // Pemilu tanpa negara (arsip era negara tunggal) ditutup tanpa efek.
+    if (!e.country_id) { await run("UPDATE elections SET status = 'closed' WHERE id = ? AND status = 'open'", [e.id]); continue; }
+    const country = await one('SELECT * FROM country WHERE id = ?', [e.country_id]);
+    if (!country) { await run("UPDATE elections SET status = 'closed' WHERE id = ? AND status = 'open'", [e.id]); continue; }
+    // Seri suara: pemenang = suara terbanyak, lalu citizen_id terkecil
+    // (deterministik — perbaikan audit BUG-13).
+    const top = await sql('SELECT * FROM election_candidates WHERE election_id = ? ORDER BY votes DESC, citizen_id ASC LIMIT 1', [e.id]);
+    if (e.type === 'president') {
+      if (top.length && top[0].votes > 0) {
+        // Klaim dulu seperti pembukaan: hanya penutup pertama yang
+        // mengangkat presiden + memberitahu pemenang.
+        const upd = await run('UPDATE elections SET status = ?, winner_id = ? WHERE id = ? AND status = ?', ['closed', top[0].citizen_id, e.id, 'open']);
+        if (!upd.changes) continue;
+        await run('UPDATE country SET president_id = ? WHERE id = ?', [top[0].citizen_id, country.id]);
+        await notify(top[0].citizen_id, 'POLITIK', `Kamu terpilih jadi ${systemDef(country.system).presidentTitle}!`, `Selamat! Kamu memenangkan pemilu ${systemDef(country.system).presidentTitle.toLowerCase()} ${country.name || COUNTRY_NAME_PLACEHOLDER}.`);
+      } else {
+        await run("UPDATE elections SET status = 'closed' WHERE id = ? AND status = 'open'", [e.id]);
+      }
+    } else {
+      // Parlemen: kursi dibagi proporsional dari suara PARTAI langsung
+      // (v5.7.0 — warga memilih partai, bukan kandidat), disimpan PER
+      // NEGARA di party_seats. Suara lama (candidate_id, era sebelum
+      // v5.7.0) tetap dihitung lewat partai kandidatnya supaya pemilu
+      // yang sudah berjalan tidak kehilangan suara.
+      const votes = await sql(
+        `SELECT COALESCE(ev.party_id, ec.party_id) AS party_id, COUNT(*) AS votes
+         FROM election_votes ev LEFT JOIN election_candidates ec
+           ON ec.election_id = ev.election_id AND ec.citizen_id = ev.candidate_id
+         WHERE ev.election_id = ? GROUP BY COALESCE(ev.party_id, ec.party_id)`, [e.id]);
+      const total = votes.reduce((s, v) => s + Number(v.votes), 0);
+      // Klaim dulu (seperti presiden): hanya penutup pertama yang
+      // menulis ulang party_seats negara itu.
+      const upd = await run("UPDATE elections SET status = 'closed' WHERE id = ? AND status = 'open'", [e.id]);
+      if (!upd.changes) continue;
+      await run('DELETE FROM party_seats WHERE country_id = ?', [country.id]);
+      if (total > 0) {
+        let assigned = 0;
+        const seatsByParty = new Map();
+        for (const v of votes) {
+          if (!v.party_id) continue;
+          const seats = Math.round((Number(v.votes) / total) * 60);
+          seatsByParty.set(v.party_id, (seatsByParty.get(v.party_id) || 0) + seats);
+          assigned += seats;
+        }
+        // Koreksi pembulatan ke 60 kursi pada partai terbesar.
+        if (assigned !== 60 && seatsByParty.size) {
+          const biggest = [...votes].sort((a, b) => Number(b.votes) - Number(a.votes)).find((v) => v.party_id);
+          if (biggest) seatsByParty.set(biggest.party_id, Math.max(0, (seatsByParty.get(biggest.party_id) || 0) + (60 - assigned)));
+        }
+        for (const [partyId, seats] of seatsByParty) {
+          await run('INSERT INTO party_seats (party_id, country_id, seats) VALUES (?,?,?) RETURNING party_id', [partyId, country.id, seats]);
+        }
+      }
+    }
+  }
+}
+
 // Perang yang dideklarasikan langsung presiden (v6.0.0 "Buka Politik")
 // aktif 24 jam setelah deklarasi (status 'declared' → 'active').
 // Sengaja DI LUAR runDailyTick: tick harian hanya jalan 1×/hari, jadi
@@ -599,6 +628,6 @@ let ticking = false;
 export async function maybeTick() {
   if (ticking) return;
   ticking = true;
-  try { await runDailyTick(); await activateDeclaredWars(); } catch (e) { console.error('[tick] gagal:', e.message); }
+  try { await runDailyTick(); await activateDeclaredWars(); await processDueElections(); } catch (e) { console.error('[tick] gagal:', e.message); }
   finally { ticking = false; }
 }

@@ -5068,7 +5068,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
+  check('API /api/world: versi 6.0.40', r.data.version === '6.0.40', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
   check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
@@ -5547,7 +5547,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.39', r.version === '6.0.39', `version=${r.version}`);  // Daftar awal kosong.
+  check('Versi dunia 6.0.40', r.version === '6.0.40', `version=${r.version}`);  // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
   // Validasi permintaan.
@@ -6780,7 +6780,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.39', w64.version === '6.0.39', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
+  check('[69] /api/world tanpa login: version 6.0.40', w64.version === '6.0.40', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
   check('[69] /api/world tanpa login: tanpa data pemain (tanpa users/me/leaderboard)', !('users' in w64) && !('me' in w64) && !('leaderboard' in w64) && !('citizens' in w64));
@@ -6812,7 +6812,60 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);
+  check('i18n: /api/world versi 6.0.40', r.data.version === '6.0.40', `version=${r.data.version}`);
+
+  console.log('\n[70] v6.0.40 — Buka pemilu cepat: buka/tutup tiap request (maybeTick), bukan tick harian');
+  const db70 = new DatabaseSync(DB_PATH);
+  // Pemilu parlemen negara target (siklus ke-2; [41] sudah menutup yang
+  // pertama): pastikan ada yang 'scheduled' — bila belum ada, satu
+  // forceTick memicu ensureElections di runDailyTick.
+  let el70 = db70.prepare("SELECT * FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(targetCountryId);
+  if (!el70) {
+    await forceTick(W41);
+    el70 = db70.prepare("SELECT * FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(targetCountryId);
+  }
+  check('[70] Pemilu parlemen siklus ke-2 negara target terjadwal', !!el70, `id=${el70?.id}`);
+  db70.prepare('UPDATE elections SET opens_at = ? WHERE id = ?').run(Date.now() - 1000, el70.id);
+  // (b) Gate petisi tetap: waktunya tiba tapi petisi 0/5 -> request biasa
+  // (TANPA forceTick / tanpa tick harian) TIDAK membuka pemilu.
+  await W41.get('/api/me');
+  await sleep(1500);
+  check('[70] (b) Petisi belum terpenuhi: pemilu TETAP scheduled meski waktunya tiba (request biasa, tanpa tick harian)', db70.prepare('SELECT status FROM elections WHERE id = ?').get(el70.id).status === 'scheduled');
+  // 5 pendukung via DB (warga dipindah ke wilayah target, pola [41]).
+  const five70 = db70.prepare('SELECT id FROM citizens WHERE id NOT IN (?,?,?) LIMIT 5').all(w41Id, m6Id, cId).map((x) => x.id);
+  for (const vid of five70) {
+    db70.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(targetRegionId, targetRegionId, vid);
+    db70.prepare('INSERT INTO election_petitions (election_id, region_id, citizen_id, created_at) VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(el70.id, targetRegionId, vid, Date.now());
+  }
+  r = await W41.get(`/api/elections/${el70.id}/petition`);
+  check('[70] Petisi lengkap (5 pendukung, ambang 5 siklus ke-2) -> allMet', r.status === 200 && r.data.allMet === true && r.data.regions[0].count === 5 && r.data.regions[0].needed === 5, JSON.stringify(r.data.regions));
+  // (a) Petisi terpenuhi -> request biasa (TANPA forceTick) LANGSUNG buka.
+  const t70 = Date.now();
+  await W41.get('/api/me');
+  await sleep(1500);
+  check('[70] (a) Petisi terpenuhi: pemilu parlemen DIBUKA oleh request biasa (tanpa tick harian)', db70.prepare('SELECT status FROM elections WHERE id = ?').get(el70.id).status === 'open');
+  // (c) Notifikasi pembukaan tepat 1× per warga meski request diulang.
+  const notif70 = () => db70.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND title = 'Pemilu parlemen dibuka!' AND created_at >= ?").get(w41Id, t70).n;
+  check('[70] (c) Notifikasi pemilu dibuka terkirim 1× ke W41', notif70() === 1, `notif=${notif70()}`);
+  await W41.get('/api/me');
+  await sleep(1500);
+  check('[70] (c) Request kedua: notifikasi TIDAK ganda (tetap 1×)', notif70() === 1, `notif=${notif70()}`);
+  // (d) Penutupan + pemenang lewat jalur yang sama: pemilu presiden
+  // negara target (dibuka di [41], 1 suara untuk W41) ditutup request biasa.
+  const elPres70 = db70.prepare("SELECT * FROM elections WHERE country_id = ? AND type = 'president' AND status = 'open'").get(targetCountryId);
+  check('[70] (d) Pemilu presiden negara target masih open (dari [41])', !!elPres70, `id=${elPres70?.id}`);
+  const t70b = Date.now();
+  db70.prepare('UPDATE elections SET closes_at = ? WHERE id = ?').run(Date.now() - 1000, elPres70.id);
+  await W41.get('/api/me');
+  await sleep(1500);
+  check('[70] (d) Pemilu presiden DITUTUP oleh request biasa (tanpa tick harian)', db70.prepare('SELECT status FROM elections WHERE id = ?').get(elPres70.id).status === 'closed');
+  check('[70] (d) Pemenang presiden = W41 (1 suara) + president_id negara = W41', db70.prepare('SELECT winner_id FROM elections WHERE id = ?').get(elPres70.id).winner_id === w41Id && db70.prepare('SELECT president_id FROM country WHERE id = ?').get(targetCountryId).president_id === w41Id, `winner=${db70.prepare('SELECT winner_id FROM elections WHERE id = ?').get(elPres70.id).winner_id}`);
+  check('[70] (d) Notifikasi pemenang terkirim 1× ke W41', db70.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND title LIKE '%terpilih%' AND created_at >= ?").get(w41Id, t70b).n === 1, `notif=${db70.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND title LIKE '%terpilih%' AND created_at >= ?").get(w41Id, t70b).n}`);
+  // Regresi: pemilu parlemen [41] yang sudah closed + kursinya tidak terusik.
+  const el41closed = db70.prepare("SELECT status FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'closed'").get(targetCountryId);
+  const seats70 = db70.prepare('SELECT party_id, seats FROM party_seats WHERE country_id = ? ORDER BY seats DESC').all(targetCountryId);
+  check('[70] Regresi: pemilu parlemen [41] tetap closed + kursi tetap 36:24', !!el41closed && seats70.length === 2 && seats70[0].seats === 36 && seats70[1].seats === 24, JSON.stringify(seats70));
+  db70.close();
 
   dbS6.close();
 
