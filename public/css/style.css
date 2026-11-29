@@ -789,6 +789,12 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .war-banner .war-title { font-family: 'Oswald', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #ffd9d9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .war-banner .war-sub { color: #d8a8a8; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .war-banner .bar.red { height: 6px; margin-top: 6px; }
+/* Overlay pemilu di dashboard (v6.0.40): kartu menonjol di atas dashboard
+   saat ada pemilu aktif — border emas + latar gelap keemasan. Panel biasa
+   di alur halaman (bukan modal fixed): tidak menutupi konten lain dan
+   bisa ditutup lewat tombol ✕ di panel-head. */
+.election-overlay { border: 1px solid var(--gold); background: linear-gradient(90deg, #2a1e05, #191307); }
+.election-overlay h3 { color: var(--gold-bright); }
 @media (max-width: 560px) {
   .board-price { font-size: 21px; }
   .board-name { font-size: 16px; }

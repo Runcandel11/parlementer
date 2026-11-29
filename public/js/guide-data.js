@@ -136,6 +136,7 @@ const GUIDE_DATA = [
   { id: 'politik-14', cat: 'politik', title: 'Apa yang bisa dilakukan anggota parlemen (MP)', body: 'MP bisa mengusulkan UU (pajak, anggaran, nama negara, ideologi, sistem), mengusulkan anggaran negara, dan memvoting mosi — termasuk mosi perang. Mengusulkan UU menyelesaikan pencapaian dan tugas Kronik Babak 4.' },
   { id: 'politik-15', cat: 'politik', title: 'Mosi: nama negara dan perang', body: 'Mosi nama negara divoting 7 hari dan butuh mayoritas 31 suara. Mosi perang divoting 3 hari dan butuh mayoritas 31 suara. Biaya notaris tiap mosi: 5 emas, seperti UU.' },
   { id: 'politik-16', cat: 'politik', title: '7 jenis UU yang bisa diusulkan', body: 'Pajak Penghasilan (1–5%), Pajak Impor (1–5%), Upah Lowongan ADMIN (80–120% dari upah dasar), Biaya Perjalanan (1 atau 2 Tiket), Ideologi Negara (0–3), Sistem Pemerintahan (0–3), dan UU Umum (tanpa efek angka).' },
+  { id: 'politik-17', cat: 'politik', title: 'Overlay pemilu di dashboard', body: 'Saat ada pemilu yang sedang dibuka di negaramu, kartu pengingat muncul di atas dashboard: jenis pemilu, nama negara, sisa waktu sampai ditutup, dan tombol "Lihat & Pilih" ke halaman Pemilu. Kartu bisa ditutup (X), tapi muncul lagi saat halaman dimuat ulang selama pemilu masih aktif.' },
 
   // --- NEGARA & PARLEMEN ---
 
