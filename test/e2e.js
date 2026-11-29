@@ -6809,8 +6809,8 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 218 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 218,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 222 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 222,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));

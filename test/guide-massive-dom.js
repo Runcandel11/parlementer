@@ -210,7 +210,7 @@ async function main() {
 
     // (9) Data mentah: file guide-data.js termuat (const top-level = binding
     // global leksikal, BUKAN properti window — cek lewat eval di konteks window).
-    check('GUIDE_DATA termuat (219 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
+    check('GUIDE_DATA termuat (222 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
     check('GUIDE_CATEGORIES termuat (16 kategori)', window.eval('typeof GUIDE_CATEGORIES') === 'object' && window.eval('GUIDE_CATEGORIES.length') === 16, `len=${window.eval('GUIDE_CATEGORIES.length')}`);
   } catch (e) {
     console.error('[guide-massive-dom] ERROR:', e);
