@@ -17,7 +17,7 @@ import {
   xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
   energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
-  PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
+  PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
   FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
   breadLimitFor, AUTO_WORK_DURATION_MS, AUTO_WORK_MIN_ENERGY,
@@ -1788,10 +1788,11 @@ export function registerCore(app) {
       return '';
     };
     // Bonus shift karyawan (v2.4.0): tiap shift di perusahaan milik warga
-    // menambah produk perusahaan ke inventaris PEMILIK — ~1/10 produksi
-    // harian per shift penuh, terakumulasi dalam persepuluh unit (kolom
-    // companies.bonus_credit) supaya produk bernilai tinggi (Drone, 3/hari)
-    // tetap adil. Atomik dengan shift: dipanggil di dalam tx yang sama.
+    // menambah produk perusahaan ke inventaris PEMILIK — 2,5× produksi
+    // harian per shift penuh (v6.0.42: 1 energi = 0,5 barang), terakumulasi
+    // dalam persepuluh unit (kolom companies.bonus_credit) supaya produk
+    // bernilai pecahan (Drone 7,5/shift, Tambang T3 17,5/shift) tetap adil.
+    // Atomik dengan shift: dipanggil di dalam tx yang sama.
     // Factory tingkat 1 butuh 2× Besi Mentah per unit (seperti produksi
     // harian); resep naik × tingkat perusahaan (v6.0.24). Bila
     // bahan kurang, bonus tertahan sebagai kredit + pemilik diberi tahu
@@ -1845,7 +1846,11 @@ export function registerCore(app) {
       // 20÷tingkat; barang jadi tetap).
       const daily = companyDailyOutput(co.type, level);
       if (daily <= 0) return null;
-      const added = Math.round(daily * spent.fraction);
+      // v6.0.42 (perintah pemilik 29 Nov 2026): 1 energi = 0,5 barang —
+      // shift penuh = 2,5× hasil harian. `added` dihitung dalam PERSEPULUH
+      // unit (×10): Tambang T1 = 20 × 2,5 × 10 = 500 persepuluh = 50 unit
+      // per shift penuh (dulu 20 persepuluh = 2 unit — keluhan Vincent).
+      const added = Math.round(daily * SHIFT_BONUS_DAILY_MULT * 10 * spent.fraction);
       const total = (co.bonus_credit || 0) + added;
       let units = Math.floor(total / 10);
       let credit = total - units * 10;

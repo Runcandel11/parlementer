@@ -1597,6 +1597,24 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 - **Petisi pemilu parlemen pertama: cukup 1 pendukung/wilayah (v6.0.39, 29 Nov 2026, perintah pemilik 17:52 WIB "setiap kepulauan butuh 1 aja, ubah sekarang"):** ambang pertama `PARLIAMENT_PETITION_FIRST` 3→1 (`src/game.js`); siklus berikutnya tetap 5 (`PARLIAMENT_PETITION_PER_REGION`, `parliamentPetitionNeeded` di `src/api-civic.js` — pembeda: ada/tidaknya pemilu parlemen 'closed'). Teks kartu petisi di `#/elections` (`public/js/app.js`) kini menyebut "cukup 1 — siklus berikutnya 5" saat ambang pertama berlaku; entri panduan `politik-11` diperbarui (jumlah panduan tetap 221). Tanpa migrasi skema (tetap 49), tanpa endpoint/route baru. Dicek e2e 1986/1986 (seksi [41] + [50] disesuaikan: gate 0/1 tetap tertutup, 1/1 terpenuhi, siklus ke-2 tetap needed=5) + parliament-bootstrap-dom 27/27 + mp-elections-dom 17/17 + vote-ip-dom 21/21 + guide-massive-dom 30/30.
 
 - **Buka pemilu cepat (v6.0.41, 29 Nov 2026, perintah pemilik 19:00 WIB "Buatkan perbaikan, biar langsung buka"):** buka/tutup pemilu pindah dari `runDailyTick()` (tick harian 1×/hari UTC — pemilu yang petisinya baru terpenuhi bisa telat dibuka 24 jam; kasus nyata 29 Nov: petisi 2/1 terpenuhi 18:46 WIB tapi tick sudah jalan 07:00 WIB) ke fungsi baru `processDueElections()` di `src/tick.js`, dipanggil dari `maybeTick()` tiap request API (pola yang sama dengan `activateDeclaredWars`). Idempotent: pembukaan memakai UPDATE bersyarat `WHERE status='scheduled'` + notifikasi "Pemilu parlemen dibuka!" hanya bila `changes`; penutupan memakai klaim bersyarat `WHERE status='open'` sebelum efek samping (angkat presiden + notifikasi pemenang, tulis ulang `party_seats`). Aturan TIDAK berubah: gate petisi (`parliamentPetitionMet` — 1/wilayah pertama, 5/wilayah siklus berikut) + gate `parOpensAt` tetap; presiden tidak kena gate petisi; penentuan pemenang (suara terbanyak, seri → citizen_id terkecil) + alokasi kursi proporsional 60 kursi tetap sama. Entri panduan `politik-11` diperbarui di tempat (jumlah panduan tetap 223). Tanpa migrasi skema (tetap 49), tanpa endpoint/route baru. Dicek e2e seksi [71] baru (buka tanpa tick harian + gate petisi tetap + notifikasi tepat 1× + tutup presiden/pemenang) + mp-elections-dom + parliament-bootstrap-dom + vote-ip-dom + guide-massive-dom.
+- **Bonus shift 1 energi = 0,5 barang (v6.0.42, 29 Nov 2026, perintah
+  pemilik 11:33 WIB "benerin, 1 energi itu 0,5 barang, jadi 100 energi
+  50 barang" — keluhan Vincent di chat global: "masa 100 energi cuma
+  dapat 2 Besi mentah di perusahaan level 1"):** rumus lama bonus shift
+  pemilik = 1/10 hasil harian per shift penuh (Tambang T1: 20/10 = 2
+  Besi Mentah — angka keluhan itu persis). Rumus baru: bonus = 2,5×
+  hasil harian (`SHIFT_BONUS_DAILY_MULT = 2.5` di game.js, dipakai
+  `shiftBonusText` + `grantCompanyShiftBonus` di api-core.js) — Tambang
+  T1 50 bahan per shift penuh, T2 25, T3 17,5, T4 12,5, T5 10; Pabrik
+  25, Ringan 20, Berat 7,5. Skala relatif antar tingkat dipertahankan
+  (hasil mentah tetap turun ÷ tingkat). Kredit pecahan persepuluh unit
+  (`companies.bonus_credit`) tetap jalan — Drone 7,5/shift: shift 1
+  memberi 7, shift 2 memberi 8. Yang TIDAK berubah: produksi harian
+  (tick), resep input bertingkat, upah/gaji, bayaran ADMIN, biaya
+  dirikan/naik-tingkat. Tanpa migrasi skema (tetap 49). Dicek e2e
+  (seksi [22l] ditulis ulang: Tambang 50, Dapur 20, Pabrik 25, Berat
+  7+8 akumulasi; [34] bonus 50; [59] bonus T3 25 + tick 4) +
+  company-dom + guide-massive-dom.
 
 - **Donasi via QRIS (v6.0.30, 29 Nov 2026, perintah pemilik 11:28 WIB "buat bagian donasi, dan berikan qris ini untuk donasi (berapapun, tidak ada batas minimum)"):** halaman baru `#/donasi` (butuh login, `ROUTES.donasi` di `public/js/app.js`, statis — tanpa endpoint baru, tanpa perubahan data pemain): gambar QRIS GoPay Merchant pemilik (`public/qris-donasi.jpg`, JPEG 1200×1700, 217.781 byte — file sumber berekstensi .png tapi isinya JPEG, disalin apa adanya tanpa ubah isi QR) ditampilkan maks 360px; merchant GOLD PARLAMENTUM, NMID ID1026623127978, kode A01; donasi berapapun tanpa batas minimum; cara: scan dengan e-wallet/m-banking apa pun lalu kirim bukti via WhatsApp admin (https://wa.me/6285220743283, pesan terisi otomatis nama + ID pemain, pola yang sama dengan Toko); halaman menegaskan donasi TIDAK memberi emas/Premium/item. Menu Donasi di drawer (grup BANTUAN, dekat Toko) + kartu `#dash-donasi` di dashboard. Entri panduan `toko-14` (total panduan 216 → 217; penghitung #/book dinamis dari `GUIDE.length`). Tanpa migrasi skema. Dicek donasi-dom 27/27 (baru, port 3493) + guide-massive-dom 30/30 + e2e 1784/1784.
 
@@ -2341,9 +2359,15 @@ tingkat L; perusahaan tingkat 1 = perilaku lama persis.
     (`DAILY_PRODUCTION`: 10/8/3) — yang naik hanya biaya bahannya;
     efeknya tetap lebih kuat di tingkat tinggi (Makanan T5 = 50
     energi, amunisi +60% damage).
-  - Bonus shift memakai hasil harian SETINGKAT yang sama
-    (`companyDailyOutput`): Tambang T5 memberi 0,4× bahan per shift
-    penuh (bukan 2×) — teks bonus dihitung dari angka itu.
+  - Bonus shift = 2,5× hasil harian SETINGKAT (`companyDailyOutput` ×
+    `SHIFT_BONUS_DAILY_MULT`, v6.0.30 — perintah pemilik 29 Nov 2026
+    11:33 WIB "1 energi itu 0,5 barang, jadi 100 energi 50 barang";
+    dulu 1/10 hasil harian, Tambang T1 cuma 2× per shift penuh —
+    keluhan Vincent). Tabel per shift penuh (100 energi): Tambang T1 50,
+    T2 25, T3 17,5, T4 12,5, T5 10 bahan; Pabrik 25; Ringan 20; Berat
+    7,5. Teks bonus (`shiftBonusText`) dihitung dari angka itu; kredit
+    pecahan (persepuluh unit, `companies.bonus_credit`) terbawa ke
+    shift berikut. Produksi harian (tick) TIDAK berubah.
 - Senjata: sebelumnya TIDAK ADA perusahaan yang memproduksinya
   (hanya paket awal + hadiah admin + pasar). Pabrik (factory) kini
   bisa memilih produk: 'Bahan Bangunan' (default, perilaku lama) atau
