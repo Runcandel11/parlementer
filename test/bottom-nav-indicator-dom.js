@@ -1,6 +1,6 @@
 // Parlementer — tes DOM penanda tab aktif di bar bawah HP (v6.0.18, Lane 13).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 6.0.26;
+//   (1) /api/world melaporkan versi 6.0.27;
 //   (2) Tab aktif punya pil emas di atasnya: .bottom-nav-item::before
 //       (pil 26×3px, gradasi emas, scaleX 0 + opacity 0 saat tidak aktif)
 //       dan .bottom-nav-item.active::before mengembang ke scaleX(1) +
