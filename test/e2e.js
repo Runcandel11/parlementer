@@ -5068,7 +5068,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
+  check('API /api/world: versi 6.0.43', r.data.version === '6.0.43', `version=${r.data.version}`);  const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
   check('Server: /sw.js TANPA fetch handler (tanpa caching)', !swText.includes("addEventListener('fetch'"));
@@ -5547,7 +5547,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 6.0.39', r.version === '6.0.39', `version=${r.version}`);  // Daftar awal kosong.
+  check('Versi dunia 6.0.43', r.version === '6.0.43', `version=${r.version}`);  // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
   // Validasi permintaan.
@@ -6202,8 +6202,8 @@ async function main() {
   check('Tick: Dapur T2 → 6× Makanan T2 dari stok sisa (12÷2)', inv59(com59('Makanan').id, 2) === 6, `Makanan T2=${inv59(com59('Makanan').id, 2)}`);
   check('Tick: stok Gandum T2 Dapur habis', stock59(dapur59Id, gandum59.id, 2) === 0, `stok=${stock59(dapur59Id, gandum59.id, 2)} (sebelum tick ${dapurStockBefore59})`);
   db59.close();
-  // [60] v6.0.25 — Buku Panduan masif: database 222 panduan terverifikasi dari kode.
-  console.log('\n[60] v6.0.25 — Buku Panduan masif (222 entri, 16 kategori, pencarian + chip)');
+  // [60] v6.0.25 — Buku Panduan masif: database 223 panduan terverifikasi dari kode.
+  console.log('\n[60] v6.0.25 — Buku Panduan masif (223 entri, 16 kategori, pencarian + chip)');
   {
     const gRes = await fetch(BASE + '/js/guide-data.js');
     const gText = await gRes.text();
@@ -6542,11 +6542,11 @@ async function main() {
     check(`${name64}: regen tetap 2,0 (50 + 10 mnt = 70)`, c64.energy === 70 && c64.regenPerMin === 2, `energi=${c64.energy} regenPerMin=${c64.regenPerMin}`);
     delConvoy64(b64);
   }
-  // Migrasi: kolom energy_frac_milli ada + skema 48.
+  // Migrasi: kolom energy_frac_milli ada + skema 50.
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 49 setelah migrasi', Number(ver64?.value) === 49, `schema=${ver64?.value}`);
+  check('Skema 50 setelah migrasi', Number(ver64?.value) === 50, `schema=${ver64?.value}`);
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
   // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
@@ -6780,7 +6780,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 6.0.39', w64.version === '6.0.39', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
+  check('[69] /api/world tanpa login: version 6.0.43', w64.version === '6.0.43', `version=${w64.version}`);  check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
   check('[69] /api/world tanpa login: tanpa data pemain (tanpa users/me/leaderboard)', !('users' in w64) && !('me' in w64) && !('leaderboard' in w64) && !('citizens' in w64));
@@ -6806,13 +6806,132 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 222 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 222,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 223 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 223,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 6.0.39', r.data.version === '6.0.39', `version=${r.data.version}`);
+  check('i18n: /api/world versi 6.0.43', r.data.version === '6.0.43', `version=${r.data.version}`);
+
+  console.log('\n[70] v6.0.43 — Leaderboard Chat harian: hitung anti-spam + hadiah 300/200/100 otomatis');
+  const LBA = new Client();
+  LBA.extraHeaders = { 'X-Forwarded-For': '203.0.113.61' };
+  const LBB = new Client();
+  LBB.extraHeaders = { 'X-Forwarded-For': '203.0.113.62' };
+  r = await LBA.post('/api/auth/register', { email: 'chatlb_a@test.local', password: 'rahasia123', username: 'chatlb_a' });
+  check('Daftar chatlb_a berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await LBB.post('/api/auth/register', { email: 'chatlb_b@test.local', password: 'rahasia123', username: 'chatlb_b' });
+  check('Daftar chatlb_b berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const lbDb = new DatabaseSync(DB_PATH);
+  const lbMeA = (await LBA.get('/api/me')).data;
+  const lbMeB = (await LBB.get('/api/me')).data;
+  const lbAUid = lbMeA.user.id;
+  const lbBUid = lbMeB.user.id;
+  const lbACid = lbMeA.citizen.id;
+  const lbBCid = lbMeB.citizen.id;
+  const wibDay = (ts = Date.now()) => new Date(ts + 7 * 3600_000).toISOString().slice(0, 10);
+  const lbToday = wibDay();
+  const lbCount = (uid) => lbDb.prepare('SELECT count FROM chat_day_counts WHERE user_id = ? AND day_start = ?').get(uid, lbToday)?.count || 0;
+  const lbSend = (c, text) => c.post('/api/chat/global', { content: text });
+  const lbClear = (cid) => lbDb.prepare('UPDATE citizens SET last_chat_at = 0 WHERE id = ?').run(cid);
+  const lbRewind = (uid) => lbDb.prepare('UPDATE chat_day_counts SET last_counted_at = ? WHERE user_id = ? AND day_start = ?').run(Date.now() - 31000, uid, lbToday);
+  // Pesan pertama terhitung (cek duplikat mengecualikan pesan yang baru
+  // dimasukkan — tanpanya pesan pertama menemukan dirinya sendiri).
+  r = await lbSend(LBA, 'halo dunia chat global');
+  check('Kirim pesan pertama lolos (200)', r.status === 200, `status=${r.status}`);
+  check('Pesan pertama terhitung (count A = 1)', lbCount(lbAUid) === 1, `count=${lbCount(lbAUid)}`);
+  lbClear(lbACid);
+  r = await lbSend(LBA, 'hi');
+  check('Kirim "hi" lolos (200)', r.status === 200, `status=${r.status}`);
+  check('Pesan < 5 karakter tidak dihitung (tetap 1)', lbCount(lbAUid) === 1, `count=${lbCount(lbAUid)}`);
+  lbClear(lbACid);
+  r = await lbSend(LBA, 'pesan kedua yang panjang');
+  check('Kirim pesan kedua lolos (200)', r.status === 200, `status=${r.status}`);
+  check('Pesan < 30 detik tidak dihitung (tetap 1)', lbCount(lbAUid) === 1, `count=${lbCount(lbAUid)}`);
+  lbClear(lbACid);
+  lbRewind(lbAUid);
+  r = await lbSend(LBA, 'halo dunia chat global');
+  check('Kirim duplikat lolos (200)', r.status === 200, `status=${r.status}`);
+  check('Duplikat 1 jam tidak dihitung (tetap 1)', lbCount(lbAUid) === 1, `count=${lbCount(lbAUid)}`);
+  lbClear(lbACid);
+  r = await lbSend(LBA, 'pesan ketiga yang berbeda');
+  check('Kirim teks berbeda lolos (200)', r.status === 200, `status=${r.status}`);
+  check('Teks berbeda dihitung (count A = 2)', lbCount(lbAUid) === 2, `count=${lbCount(lbAUid)}`);
+  lbClear(lbBCid);
+  r = await lbSend(LBB, 'salam dari pemain kedua');
+  check('Kirim B lolos (200)', r.status === 200, `status=${r.status}`);
+  check('Pesan B terhitung (count B = 1)', lbCount(lbBUid) === 1, `count=${lbCount(lbBUid)}`);
+  r = await LBA.get('/api/chat-leaderboard');
+  const lbTopA = r.data.top?.find((x) => x.name === 'chatlb_a');
+  const lbSorted = r.data.top?.every((x, i, arr) => i === 0 || arr[i - 1].count >= x.count);
+  // B (count 1, terkirim paling akhir) kalah tie-break dari 8 pemain
+  // count-1 yang lebih dulu — di luar Top 10 (LIMIT 10). Hitungan B sudah
+  // dicek langsung via DB di atas; di sini cukup A + urutan DESC.
+  check('Endpoint publik: Top 10 memuat A (2), terurut jumlah DESC', r.status === 200 && lbTopA?.count === 2 && lbSorted && r.data.top.length <= 10, `status=${r.status} top=${JSON.stringify(r.data.top)}`);
+  // Hadiah harian via tick: seed hitungan KEMARIN (WIB) lalu picu tick.
+  // A=30 (08:00), B=20 (09:00), C=20 (10:00, tie-break kalah dari B),
+  // D=5 (<10, tidak dapat), E=50 tapi admin (tidak dapat),
+  // F=40 tapi ter-ban (tidak dapat).
+  const LBC = new Client();
+  LBC.extraHeaders = { 'X-Forwarded-For': '203.0.113.63' };
+  const LBD = new Client();
+  LBD.extraHeaders = { 'X-Forwarded-For': '203.0.113.64' };
+  const LBE = new Client();
+  LBE.extraHeaders = { 'X-Forwarded-For': '203.0.113.65' };
+  const LBF = new Client();
+  LBF.extraHeaders = { 'X-Forwarded-For': '203.0.113.66' };
+  r = await LBC.post('/api/auth/register', { email: 'chatlb_c@test.local', password: 'rahasia123', username: 'chatlb_c' });
+  check('Daftar chatlb_c berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await LBD.post('/api/auth/register', { email: 'chatlb_d@test.local', password: 'rahasia123', username: 'chatlb_d' });
+  check('Daftar chatlb_d berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await LBE.post('/api/auth/register', { email: 'chatlb_e@test.local', password: 'rahasia123', username: 'chatlb_e' });
+  check('Daftar chatlb_e berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await LBF.post('/api/auth/register', { email: 'chatlb_f@test.local', password: 'rahasia123', username: 'chatlb_f' });
+  check('Daftar chatlb_f berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const lbMeC = (await LBC.get('/api/me')).data;
+  const lbMeD = (await LBD.get('/api/me')).data;
+  const lbMeE = (await LBE.get('/api/me')).data;
+  const lbMeF = (await LBF.get('/api/me')).data;
+  const lbCUid = lbMeC.user.id;
+  const lbDUid = lbMeD.user.id;
+  const lbEUid = lbMeE.user.id;
+  const lbFUid = lbMeF.user.id;
+  const lbCCid = lbMeC.citizen.id;
+  const lbDCid = lbMeD.citizen.id;
+  const lbECid = lbMeE.citizen.id;
+  const lbFCid = lbMeF.citizen.id;
+  const lbYesterday = wibDay(Date.now() - 86400_000);
+  const lbAtHour = (h) => Date.parse(lbYesterday + 'T00:00:00+07:00') + h * 3600_000;
+  const lbSeedDay = lbDb.prepare('INSERT INTO chat_day_counts (user_id, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?)');
+  lbDb.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(lbEUid);
+  lbDb.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').run(lbFUid);
+  lbSeedDay.run(lbAUid, lbYesterday, 30, lbAtHour(8), lbAtHour(8));
+  lbSeedDay.run(lbBUid, lbYesterday, 20, lbAtHour(9), lbAtHour(9));
+  lbSeedDay.run(lbCUid, lbYesterday, 20, lbAtHour(10), lbAtHour(10));
+  lbSeedDay.run(lbDUid, lbYesterday, 5, lbAtHour(11), lbAtHour(11));
+  lbSeedDay.run(lbEUid, lbYesterday, 50, lbAtHour(7), lbAtHour(7));
+  lbSeedDay.run(lbFUid, lbYesterday, 40, lbAtHour(6), lbAtHour(6));
+  const lbGoldOf = (cid) => lbDb.prepare('SELECT gold FROM citizens WHERE id = ?').get(cid)?.gold;
+  const lbGoldBefore = { a: lbGoldOf(lbACid), b: lbGoldOf(lbBCid), c: lbGoldOf(lbCCid), d: lbGoldOf(lbDCid), e: lbGoldOf(lbECid), f: lbGoldOf(lbFCid) };
+  r = await LBA.get('/api/world'); // picu tick
+  const lbRewards = lbDb.prepare('SELECT COUNT(*) AS n FROM chat_day_rewards WHERE day_start = ?').get(lbYesterday)?.n;
+  check('Tick memberi 3 hadiah untuk kemarin', lbRewards === 3, `n=${lbRewards}`);
+  check('Juara 1 = A +300 emas', lbGoldOf(lbACid) === lbGoldBefore.a + 300, `gold A=${lbGoldOf(lbACid)} (sebelum ${lbGoldBefore.a})`);
+  check('Juara 2 = B +200 emas (tie-break: B lebih dulu dari C)', lbGoldOf(lbBCid) === lbGoldBefore.b + 200, `gold B=${lbGoldOf(lbBCid)} (sebelum ${lbGoldBefore.b})`);
+  check('Juara 3 = C +100 emas', lbGoldOf(lbCCid) === lbGoldBefore.c + 100, `gold C=${lbGoldOf(lbCCid)} (sebelum ${lbGoldBefore.c})`);
+  check('D (<10 pesan) tidak dapat hadiah', lbGoldOf(lbDCid) === lbGoldBefore.d, `gold D=${lbGoldOf(lbDCid)}`);
+  check('E (admin, 50 pesan) tidak dapat hadiah', lbGoldOf(lbECid) === lbGoldBefore.e, `gold E=${lbGoldOf(lbECid)}`);
+  check('F (ter-ban, 40 pesan) tidak dapat hadiah', lbGoldOf(lbFCid) === lbGoldBefore.f, `gold F=${lbGoldOf(lbFCid)}`);
+  const lbNotifs = lbDb.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id IN (?,?,?) AND category = 'HADIAH' AND content LIKE '%chat global%'").get(lbACid, lbBCid, lbCCid)?.n;
+  check('Notifikasi HADIAH terkirim ke 3 juara', lbNotifs === 3, `n=${lbNotifs}`);
+  r = await LBA.get('/api/world'); // tick kedua
+  const lbRewards2 = lbDb.prepare('SELECT COUNT(*) AS n FROM chat_day_rewards WHERE day_start = ?').get(lbYesterday)?.n;
+  check('Tick kedua tidak mendobel hadiah (tetap 3 baris)', lbRewards2 === 3, `n=${lbRewards2}`);
+  check('Emas juara tidak bertambah di tick kedua', lbGoldOf(lbACid) === lbGoldBefore.a + 300 && lbGoldOf(lbBCid) === lbGoldBefore.b + 200 && lbGoldOf(lbCCid) === lbGoldBefore.c + 100, `A=${lbGoldOf(lbACid)} B=${lbGoldOf(lbBCid)} C=${lbGoldOf(lbCCid)}`);
+  r = await LBA.get('/api/chat-leaderboard');
+  check('Endpoint: juara kemarin tampil (A 300, B 200, C 100)', r.status === 200 && r.data.yesterday?.winners?.length === 3 && r.data.yesterday.winners[0]?.name === 'chatlb_a' && r.data.yesterday.winners[0].gold === 300 && r.data.yesterday.winners[1]?.name === 'chatlb_b' && r.data.yesterday.winners[1].gold === 200 && r.data.yesterday.winners[2]?.name === 'chatlb_c' && r.data.yesterday.winners[2].gold === 100, `status=${r.status} winners=${JSON.stringify(r.data.yesterday?.winners)}`);
+  lbDb.close();
 
   dbS6.close();
 

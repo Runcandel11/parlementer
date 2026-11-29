@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-admin-overview-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.39';
+const EXPECTED_VERSION = '6.0.43';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;let failed = 0;
 function check(name, cond, detail = '') {

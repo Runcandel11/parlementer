@@ -2592,3 +2592,77 @@ ada pilihan bahasa Inggris.
   kerja-13 menyebut beli dari ADMIN. Total panduan 219 → 221.
 - Tes: `test/mode-brutal-dom.js` (port 3502), e2e [68],
   pg-verify [49] (+ kaskade asersi skema 48 → 49).
+## Leaderboard Chat Harian (v6.0.43, skema 50)
+
+Perintah pemilik 29 Nov 2026 14:36 WIB: "tambahkan leaderboard chat,
+yang chat paling banyak (bukan spam) dapet 300 gold, 200 gold dan 100
+gold (juara 1, 2, 3)".
+
+**KOREKSI DESAIN (pemilik, 29 Nov 2026 14:39 WIB — "harian bro itu,
+gada batas pesan, asal pesan nya real"):** periode MINGGUAN →
+**HARIAN** (reset 00:00 WIB); **cap 100 pesan/hari DIHAPUS** (tidak ada
+batas atas jumlah pesan); hadiah 300/200/100 emas diberikan SETIAP HARI
+untuk juara hari kemarin; syarat juara minimal **10 pesan
+terhitung/hari** (bukan 20/minggu). Anti-spam lain tetap.
+
+- **Cakupan:** v1 = chat global (`room='global'`, route `#/chat`) saja.
+  Chat partai/DM tidak dihitung (follow-up).
+- **Penghitungan (`countChatForLeaderboard` di
+  `src/chat-leaderboard.js`, dipanggil di dalam transaksi kirim pesan
+  yang sama di `src/api-civic.js` — atomik):** pesan terhitung bila ≥5
+  karakter (setelah trim), ≥30 detik sejak pesan terhitung sebelumnya
+  dari pemain yang sama, teks yang sama persis dari pemain yang sama
+  dalam 1 jam TIDAK dihitung lagi, admin (`users.is_admin`) dan pemain
+  ter-ban (`users.is_banned`) tidak dihitung. Pesan tetap terkirim
+  normal — hanya penghitungannya yang disaring. Tanpa batas jumlah
+  pesan.
+  - **Perangkap self-duplikat (bug yang ditemukan saat debug):** cek
+    duplikat MENCARI di `chat_messages` — pesan yang baru dimasukkan
+    dalam tx ini punya `created_at` < `now` helper (Date.now()
+    dipanggil milidetik setelah INSERT) sehingga menemukan dirinya
+    sendiri sebagai duplikat dan pesan pertama TIDAK PERNAH terhitung.
+    Perbaikan: cek duplikat mengecualikan id pesan yang baru dimasukkan
+    (`excludeId`, `AND id <> ?`).
+  - **Perangkap kolom banned:** `is_banned` ada di tabel `users`,
+    BUKAN `citizens` — query leaderboard yang memakai `c.is_banned`
+    500 di DB segar. Semua cek banned/admin membaca dari `users`.
+- **Data (skema 49 → 50, `migrateChatLeaderboard` di `src/db.js`):**
+  `chat_day_counts` (user_id, day_start DATE WIB, count,
+  first_counted_at, last_counted_at, UNIQUE(user_id, day_start)) +
+  `chat_day_rewards` (day_start, user_id, rank, gold, granted_at,
+  UNIQUE(day_start, rank) + UNIQUE(day_start, user_id)). Tie-break:
+  count DESC, first_counted_at ASC (yang lebih dulu mencapai jumlah itu
+  menang).
+- **Hadiah (`grantChatDayRewards` di `src/chat-leaderboard.js`,
+  dipanggil dari `maybeTick` di `src/tick.js` — BUKAN dari
+  `runDailyTick`):** tiap request `/api/` memicu maybeTick; bila ada
+  hari yang sudah berakhir dan belum ada baris hadiahnya, top 3 hari itu
+  (syarat ≥10 pesan) dapat 300/200/100 emas + notifikasi HADIAH ("🏆
+  Juara #N Chat Kemarin!") dalam SATU transaksi per hari. Idempotent
+  lewat `chat_day_rewards` (tick kedua tidak grant lagi; UNIQUE ganda
+  sebagai pengaman kedua). Hari tanpa yang memenuhi syarat: tidak ada
+  hadiah, tidak ada baris. Peringkat kosong tidak diisi.
+  - **Kenapa di maybeTick, bukan runDailyTick:** tick harian hanya jalan
+    1×/hari-game — bila sudah jalan hari ini, hadiah kemarin tidak akan
+    pernah diberikan sampai rollover berikutnya (ketahuan di e2e: seksi
+    [70] gagal 9 cek karena tick harian sudah jalan sebelum seed).
+    Grant ini ringan + idempotent, jadi aman dipanggil tiap request —
+    pemenang diganjar sedekat mungkin dengan 00:00 WIB.
+- **Tampilan (`ROUTES.chat`, `#/chat`):** seksi "🏆 LEADERBOARD CHAT —
+  HARI INI" di atas daftar pesan: Top 10 hari berjalan (medali
+  🥇🥈🥉, nama + gelar, jumlah pesan), teks aturan singkat (harian,
+  reset 00:00 WIB, hadiah 300/200/100, anti-spam), juara kemarin (nama
+  + peringkat + hadiah). Bila kosong: "Belum ada chat hari ini" yang
+  jujur. Endpoint `GET /api/chat-leaderboard` (butuh login, bukan
+  admin-only): `{ day, top[10], yesterday: { day, winners[3] } }` —
+  hanya nama/gelar/jumlah yang memang tampil publik di chat.
+- **Rute (koreksi audit):** brief awal menyebut `#/global` — itu
+  halaman Pasar Global. Chat global adalah route `#/chat` (room
+  `'global'`).
+- **Panduan:** entri baru `sosial-16` (cara kerja + aturan anti-spam +
+  hadiah) — total panduan 222 → 223.
+- **Tes:** `test/chat-leaderboard-dom.js` (port 3506, 47 cek: hitung
+  anti-spam, grant + idempotensi + tie-break, admin/banned, tampilan +
+  state kosong) + e2e seksi [70] (30 cek) + pg-verify seksi [50]
+  (migrasi 49→50, UNIQUE, idempotensi — Postgres lokal hilang dari VM,
+  dicover CI) + guide-massive-dom 30/30.
