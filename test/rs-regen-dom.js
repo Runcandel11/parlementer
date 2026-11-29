@@ -19,8 +19,9 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3500;
 const DB_PATH = '/tmp/parlementer-rs-regen-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.39';
-const EXPECTED_ENTRIES = 222;
+const EXPECTED_VERSION = '6.0.44';
+const EXPECTED_ENTRIES = 223;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -120,7 +121,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.39', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.44', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarP = makeJar();
     let r = await api(jarP, '/api/auth/register', { email: 'rsdom@test.local', password: 'rahasia123', username: 'warga_rsdom' });
@@ -195,7 +196,7 @@ async function main() {
 
     // Panduan: jumlah tetap 219 + isi kerja-10/kerja-11/travel-10 baru.
     await goto(dom, '#/book');
-    check('GUIDE_DATA termuat (222 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
+    check('GUIDE_DATA termuat (223 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
     const k10 = window.eval('GUIDE_DATA.find((e) => e.id === "kerja-10")?.body || ""');
     check('Panduan kerja-10: RS menaikkan jadi 2,2/menit', k10.includes('2,2/menit') && k10.includes('Rumah Sakit Lapangan'));
     const k11 = window.eval('GUIDE_DATA.find((e) => e.id === "kerja-11")?.body || ""');
