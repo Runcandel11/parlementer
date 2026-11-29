@@ -22,11 +22,6 @@ const fmtRp = (usd) => fmtIDR(Math.round(Number(usd || 0) * RP_PER_USD));
 const rpToUsd = (rp) => Number(rp || 0) / RP_PER_USD;
 const fmtTime = (ts) => { const d = toDate(ts); return d ? d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '—'; };
 const fmtDate = (ts) => { const d = toDate(ts); return d ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; };
-// Tanggal + jam lengkap WIB (daftar klik ambassador, v6.0.35):
-// "29 Nov 2026 · 13:42:07". Tanggal dan jam diformat dengan zona
-// Asia/Jakarta yang sama supaya konsisten — fmtDate/fmtTime memakai zona
-// lokal browser dan tidak punya detik. hourCycle h23: jam 00–23
-// (hour12:false bisa menghasilkan 24:xx tengah malam di sebagian runtime).
 const fmtDateTime = (ts) => {
   const d = toDate(ts);
   if (!d) return '—';
@@ -37,6 +32,15 @@ const fmtDateTime = (ts) => {
   const parts = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(d);
   const get = (t) => parts.find((p) => p.type === t)?.value || '00';
   return `${date} · ${get('hour')}:${get('minute')}:${get('second')}`;
+};
+// Jam WIB lengkap dengan detik (v6.0.37, cap "Diperbarui" landing): zona
+// eksplisit Asia/Jakarta — jangan pakai jam lokal perangkat (bisa beda zona).
+// toLocaleTimeString('id-ID') memakai titik ("14.08.08"), jadi rakit dari
+// formatToParts dengan pemisah ':' agar tampil "14:08:08" (HH:MM:SS).
+const wibTime = (ts) => {
+  const parts = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ts || Date.now()));
+  const p = (t) => parts.find((x) => x.type === t)?.value || '00';
+  return `${p('hour')}:${p('minute')}:${p('second')}`;
 };
 // Normalisasi timestamp ke Date — menerima number MAUPUN string angka
 // (driver Postgres mengembalikan BIGINT sebagai string; tanpa Number() di
@@ -1326,6 +1330,19 @@ function renderLandingWorld(w) {
   set('ls-regions-total', fmt(w.regions));
   set('ls-fronts', fmt(w.activeFronts));
   set('ls-tx', fmt(w.tx24h));
+  // KEADAAN DUNIA (v6.0.37): hari, populasi, negara, wilayah, online, event.
+  // Hanya agregat dunia — tanpa data pemain. Cap "Diperbarui" diatur oleh
+  // refreshLandingWorld (bukan di sini) supaya gagal refresh tidak menimpa
+  // cap terakhir yang berhasil.
+  set('lw-day', fmt(w.day));
+  set('lw-population', fmt(w.population));
+  set('lw-countries', fmt(w.countries));
+  set('lw-regions', fmt(w.regions));
+  set('lw-online', fmt(w.onlineCount));
+  if (w.event) {
+    set('lw-event', `${w.event.icon || '🌍'} ${w.event.name || ''}`.trim());
+    set('lw-event-effect', w.event.effect || w.event.desc || '');
+  }
   // Front live: perang aktif paling sengit, atau keadaan damai yang jujur.
   const body = document.getElementById('landing-front-body');
   const peace = document.getElementById('landing-front-peace');
@@ -1364,6 +1381,48 @@ function renderLandingWorld(w) {
   set('landing-war-quote', (w.warsTotal || 0) > 0 ? `“${fmt(w.warsTotal)} PERANG SUDAH TERJADI DI DUNIA INI.”` : '“BELUM ADA PERANG YANG PERNAH TERJADI.”');
 }
 
+// KEADAAN DUNIA landing (v6.0.37): refresh otomatis tiap 60 detik + saat tab
+// kembali terlihat, supaya angka selalu mencerminkan dunia sekarang.
+// Gagal fetch: JANGAN kosongkan seksi dan JANGAN sentuh CTA — data terakhir
+// yang berhasil tetap tampil; bila belum pernah berhasil, tampilkan pesan
+// jujur dan coba lagi di refresh berikutnya.
+const LANDING_WORLD_INTERVAL_MS = 60 * 1000;
+let landingWorldTimer = null;
+let landingWorldLoaded = false;
+let landingWorldLastAt = 0;
+async function refreshLandingWorld() {
+  const updated = document.getElementById('lw-updated');
+  try {
+    const w = await api('/api/world');
+    setVersion(w.version);
+    renderLandingWorld(w);
+    landingWorldLoaded = true;
+    landingWorldLastAt = Date.now();
+    if (updated) updated.textContent = '● Diperbarui ' + wibTime() + ' WIB';
+  } catch {
+    if (updated) {
+      updated.textContent = landingWorldLoaded
+        ? '● Data terakhir ' + wibTime(landingWorldLastAt) + ' WIB — gagal memperbarui, coba lagi otomatis'
+        : 'Data dunia tidak bisa dimuat saat ini — akan dicoba lagi otomatis.';
+    }
+  }
+}
+function onLandingWorldVisible() {
+  if (document.visibilityState === 'visible' && !document.getElementById('auth-view')?.hidden) refreshLandingWorld();
+}
+function startLandingWorldRefresh() {
+  stopLandingWorldRefresh();
+  refreshLandingWorld();
+  landingWorldTimer = setInterval(refreshLandingWorld, LANDING_WORLD_INTERVAL_MS);
+  window.landingWorldTimer = landingWorldTimer; // tes: bisa dihentikan manual
+  document.addEventListener('visibilitychange', onLandingWorldVisible);
+}
+function stopLandingWorldRefresh() {
+  if (landingWorldTimer) { clearInterval(landingWorldTimer); landingWorldTimer = null; }
+  if (window.landingWorldTimer) { window.landingWorldTimer = null; }
+  document.removeEventListener('visibilitychange', onLandingWorldVisible);
+}
+
 function showAuth() {
   hideLoading();
   $('#app').hidden = true;
@@ -1392,8 +1451,9 @@ function showAuth() {
   wire('landing-closing-register', goRegister);
   wire('landing-closing-login', goLogin);
   $('#auth-back').onclick = showLanding;
-  // Versi game + angka/kabar dunia untuk landing (endpoint publik, tanpa login).
-  api('/api/world').then((w) => { setVersion(w.version); renderLandingWorld(w); }).catch(() => {});
+  // Versi game + KEADAAN DUNIA live untuk landing (endpoint publik, tanpa
+  // login) — refresh tiap 60 detik + saat tab kembali terlihat (v6.0.37).
+  startLandingWorldRefresh();
   // Link referral ?ref=CODE: isi otomatis field kode dan buka tab DAFTAR.
   const refParam = new URLSearchParams(location.search).get('ref');
   if (refParam) {
@@ -1697,6 +1757,7 @@ async function claimDaily() {
 
 async function showApp() {
   hideLoading();
+  stopLandingWorldRefresh(); // landing tidak terlihat lagi — hentikan refresh dunia
   $('#auth-view').hidden = true;
   $('#app').hidden = false;
   await refreshMe(); // dulu, supaya buildNav tahu apakah warga ini admin

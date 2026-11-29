@@ -3,7 +3,7 @@
 // TERAKHIR hanya menampilkan tanggal ("29 NOV 2026") tanpa jam — harus
 // "29 NOV 2026 · 13:42:07" (tanggal sama + HH:MM:SS WIB).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 6.0.36;
+//   (1) /api/world melaporkan versi 6.0.37;
 //   (2) API TIDAK berubah: GET /api/admin/ambassadors tetap mengembalikan
 //       timestamp mentah (lastClickAt + recentClicks[].createdAt, ms epoch)
 //       — yang diperbaiki hanya format tampilannya di klien;
@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3503;
 const DB_PATH = '/tmp/parlementer-ambclick-time-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.36';
+const EXPECTED_VERSION = '6.0.37';
 
 // Klik pada waktu TETAP (bukan Date.now) supaya string yang diharapkan
 // bisa ditulis eksplisit: 29 Nov 2026 · 13:42:07 dan 29 Nov 2026 · 09:05:33.
@@ -100,7 +100,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.36', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarADM = makeJar(BASE);
     let r = await api(jarADM, '/api/auth/register', { email: 'admin@ambclick.local', password: 'rahasia123', username: 'ac_admin', admin_code: 'ambclick-time-dom-bootstrap' });

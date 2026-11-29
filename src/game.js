@@ -95,7 +95,9 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '6.0.36';// --- Gelar Pemain / name tag (v6.0.26) ---// Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
+export const VERSION = '6.0.37';
+// --- Gelar Pemain / name tag (v6.0.26) ---
+// Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
 // Preset cepat di panel admin; input bebas tetap dibatasi 30 karakter.
 export const TITLE_MAX_LEN = 30;

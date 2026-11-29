@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Mode Brutal (v6.0.32).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 6.0.36;
+//   (1) /api/world melaporkan versi 6.0.37;
 //   (2) #/jobs: pemilih mode Normal / 🔥 Brutal ada di panel PEKERJAANMU,
 //       lengkap dengan label "Beli dari ADMIN" + stok kaleng;
 //   (3) klik 🔥 Brutal (Premium) → /api/me autoWork.mode = 'brutal' dan
@@ -21,7 +21,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3502;
 const DB_PATH = '/tmp/parlementer-mode-brutal-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '6.0.36';
+const EXPECTED_VERSION = '6.0.37';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -87,7 +87,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 6.0.36', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 6.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jar = makeJar(BASE);
     const r = await api(jar, '/api/auth/register', { email: 'domBrutal@test.local', password: 'rahasia123', username: 'warga_brutal' });
