@@ -845,7 +845,6 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .crate-btn { position: relative; width: 40px; height: 40px; border-radius: 50%; background: #0a0f1c; border: 2px solid var(--gold); color: var(--gold-bright); font-size: 19px; display: flex; align-items: center; justify-content: center; flex: none; line-height: 1; }
 .crate-btn .badge { background: #e8821e; top: -4px; right: -4px; }
 .crate-btn.claimed { border-color: var(--line); color: var(--muted2); }
-.crate-btn:disabled { opacity: .45; cursor: default; }
 .hud-shield-big { font-size: 24px; }
 
 /* Avatar bulat HUD (UI batch 2): foto profil bila ada, huruf awal bila

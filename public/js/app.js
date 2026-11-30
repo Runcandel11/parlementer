@@ -2101,7 +2101,14 @@ function renderHUD() {
   const crate = $('#btn-crate');
   if (crate) {
     const canClaim = c.last_claim_date !== new Date().toISOString().slice(0, 10);
-    crate.disabled = !canClaim;
+    // v7.0.27 (bug peti): peti TIDAK PERNAH disabled. Tombol mati
+    // (opacity .45, abu-abu) tampak seperti "peti tidak muncul" di header
+    // gelap dan tidak memberi umpan balik saat ditekan, sehingga quest
+    // Kronik 'claim' terasa macet — panduan pun menunjuk panah ke tombol
+    // mati itu. Peti yang sudah diklaim tetap bisa ditekan: server menolak
+    // dengan 400 dan toast menjelaskan "Pasokan hari ini sudah diambil.
+    // Kembali besok." (claimDaily juga men-disable SEMENTARA saat request
+    // berjalan sebagai penjaga klik ganda, lalu mengaktifkan lagi di finally.)
     crate.classList.toggle('ready', canClaim);
     crate.classList.toggle('claimed', !canClaim);
     const cb = $('#badge-crate');
@@ -2529,7 +2536,7 @@ const CHRONICLE_QUOTES = {
   5: 'Sejarah ditulis oleh mereka yang berani maju ke garis depan.',
 };
 const TASK_HINTS = {
-  claim: 'Tekan peti yang bersinar di tab kecil di bawah header, kiri atas. Peti terisi sekali sehari.',
+  claim: 'Ketuk ikon peti di kiri atas, di samping tombol menu — peti berdenyut emas bila pasokan hari ini belum diambil. Peti terisi sekali sehari.',
   job: 'Buka halaman Pekerjaan dari menu dan ambil lowongan yang tersedia di wilayahmu.',
   shift: 'Kerjakan satu shift penuh di pekerjaanmu — butuh 100 energi penuh. Shift sebagian tetap memberi XP dan gaji sebanding, tapi TIDAK menyelesaikan tugas ini.',
   train: 'Latih satu atribut di bawah ini — biayanya beberapa emas.',

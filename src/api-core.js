@@ -700,13 +700,23 @@ export function registerCore(app) {
       const streakGold = claimStreakGold(streak);
       const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ?, claim_streak = ? WHERE id = ? AND last_claim_date <> ?', [streakGold + bonus, DAILY_CLAIM.usd, today, streak, req.citizen.id, today]);
       if (!upd.changes) throw Object.assign(new Error('Pasokan hari ini sudah diambil. Kembali besok.'), { status: 400 });
+      // v7.0.27 (bug peti): tandai tugas Kronik 'claim' DI DALAM transaksi
+      // yang sama dengan pemberian pasokan. Dulu chronicleDone dipanggil
+      // SETELAH tx commit (bersama addXp); bila addXp melempar, hadiah
+      // sudah cair + last_claim_date sudah tercatat tapi tugas TIDAK
+      // tertandai — dan klaim ulang hari itu ditolak server, jadi quest
+      // macet seharian dengan peti abu-abu yang tidak bisa ditekan
+      // (laporan prabodohsubantolol, 30 Nov 2026). UNIQUE(citizen,ckey)
+      // membuat INSERT ini aman diulang (ON CONFLICT DO NOTHING).
+      await t.run('INSERT INTO chronicle_done (citizen_id, ckey, done_at) VALUES (?,?,?) ON CONFLICT DO NOTHING', [req.citizen.id, 'claim', Date.now()]);
       // v7.0.1 (Dirjen Pajak): hadiah pasokan kena pajak penghasilan
       // (emas + Rupiah) — dipotong dari hadiahnya sendiri, masuk kas negara.
       const tax = await applyIncomeTax(t, row, { usd: DAILY_CLAIM.usd, gold: streakGold + bonus }, 'Pajak pasokan harian');
       return { row, bonus, streak, streakGold, tax };
     });
     const xpRes = await addXp(locked.row, DAILY_CLAIM.xp);
-    await chronicleDone(locked.row, 'claim');
+    // v7.0.27: penanda tugas 'claim' sudah ditulis DI DALAM transaksi di
+    // atas (bukan lagi chronicleDone pasca-commit) — lihat komentar di sana.
     res.json({ ok: true, reward: { gold: locked.streakGold + locked.bonus - locked.tax.goldTax, usd: DAILY_CLAIM.usd - locked.tax.usdTax, xp: xpRes.granted }, tax: locked.tax, budgetBonus: locked.bonus > 0, claimStreak: locked.streak, streakDay: Math.min(7, locked.streak) });
   }));
 
