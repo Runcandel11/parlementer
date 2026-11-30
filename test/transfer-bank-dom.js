@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Transfer Rupiah & Emas lewat bank (v7.0.32, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 09:36 WIB — prioritas):
-//   (1) /api/world melaporkan versi 7.0.32;
+//   (1) /api/world melaporkan versi 7.0.33;
 //   (2) GET /api/transfer/banks: 3 bank (Kilat instan 5%, Parlementer 1 jam 2%,
 //       Rakyat 6 jam 0,5%) + batas harian Rp5.000.000 / 500 emas;
 //   (3) Cari penerima: nama + PL-ID ketemu, diri sendiri dikecualikan;
@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3524;
 const DB_PATH = '/tmp/parlementer-transfer-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.32';
+const EXPECTED_VERSION = '7.0.33';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -120,7 +120,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.32', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.33', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // (1b) Skema 56: tabel transfers ada + db_meta = 55.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 56: db_meta schema_version = 56', schemaRow?.value === '56', `schema=${schemaRow?.value}`);
