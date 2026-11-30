@@ -19,8 +19,8 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3500;
 const DB_PATH = '/tmp/parlementer-rs-regen-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.31';
-const EXPECTED_ENTRIES = 241;
+const EXPECTED_VERSION = '7.0.32';
+const EXPECTED_ENTRIES = 242;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -196,7 +196,7 @@ async function main() {
 
     // Panduan: jumlah tetap 219 + isi kerja-10/kerja-11/travel-10 baru.
     await goto(dom, '#/book');
-    check('GUIDE_DATA termuat (241 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
+    check('GUIDE_DATA termuat (242 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
     const k10 = window.eval('GUIDE_DATA.find((e) => e.id === "kerja-10")?.body || ""');
     check('Panduan kerja-10: RS menaikkan jadi 2,2/menit', k10.includes('2,2/menit') && k10.includes('Rumah Sakit Lapangan'));
     const k11 = window.eval('GUIDE_DATA.find((e) => e.id === "kerja-11")?.body || ""');

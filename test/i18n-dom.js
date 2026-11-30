@@ -19,7 +19,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3505;
 const DB_PATH = '/tmp/parlementer-i18n-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.31';
+const EXPECTED_VERSION = '7.0.32';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -109,11 +109,11 @@ async function main() {
     const usedHtml = [...new Set([...html.matchAll(/data-i18n(?:-html|-ph|-title|-aria)?="([a-z][a-z0-9]*(?:\.[a-z0-9_]+)+)"/g)].map((m) => m[1]))];
     const missingHtml = usedHtml.filter((k) => !idKeys.has(k) || !enKeys.has(k));
     check(`semua data-i18n* di index.html ada di kedua kamus (${usedHtml.length} kunci)`, missingHtml.length === 0, missingHtml.join(','));
-    // Panduan: entri bahasa baru ada, total 240.
+    // Panduan: entri bahasa baru ada, total 242.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check("panduan: entri mulai-11 'Ganti bahasa game' ada", guideText.includes("id: 'mulai-11'") && guideText.includes('Ganti bahasa game'));
-    check('panduan: total 241 entri', guideCount === 241, `count=${guideCount}`);
+    check('panduan: total 242 entri', guideCount === 242, `count=${guideCount}`);
 
     // --- (c) Default = ID ---
     dom = await bootDom(BASE + '/');

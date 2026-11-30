@@ -1762,7 +1762,7 @@ const NAV = [
   ]},
   { group: 'nav.group.economy', items: [
     ['market', 'nav.market', 'store'], ['global', 'nav.global', 'globe'], ['fx', 'nav.fx', 'swap'],
-    ['jobs', 'nav.jobs', 'briefcase'], ['companies', 'nav.companies', 'factory'], ['contracts', 'nav.contracts', 'receipt'],
+    ['transfer', 'nav.transfer', 'coins'], ['jobs', 'nav.jobs', 'briefcase'], ['companies', 'nav.companies', 'factory'], ['contracts', 'nav.contracts', 'receipt'],
     ['ads', 'nav.ads', 'clapper'], ['share', 'nav.share', 'link'],
     ['freelance', 'nav.freelance', 'coins'],
   ]},
@@ -2268,6 +2268,7 @@ const PAGE_BG = {
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
   law: 'parliament',
   freelance: 'market',
+  transfer: 'market',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
@@ -5748,6 +5749,98 @@ ROUTES.fx = async () => {
     try { await post('/api/fx/cancel', { offer_id: Number(b.dataset.fxCancel) }); toast('Penawaran dibatalkan, dana dikembalikan.'); route(); }
     catch (e) { toast(e.message); }
   });
+};
+
+// Transfer Kekayaan antar pemain lewat bank (v7.0.32): penerima yang
+// dipilih lewat pencarian disimpan di variabel modul (bukan DOM) supaya
+// tidak bisa dipalsukan lewat inspect — server tetap memvalidasi ulang
+// receiver_id, saldo, dan batas harian.
+let transferRecipient = null;
+ROUTES.transfer = async () => {
+  const banksRes = await api('/api/transfer/banks');
+  const histRes = await api('/api/transfer/history');
+  const banks = banksRes.banks || [];
+  const limits = banksRes.limits || { idrRp: 5000000, gold: 500 };
+  const bankById = Object.fromEntries(banks.map((b) => [b.id, b]));
+  const me = ME?.citizen || {};
+  transferRecipient = null;
+  const fmtAmt = (cur, amt) => (cur === 'idr' ? fmtRp(amt) : `${fmt(amt, 2)} emas`);
+  const fmtDate = (ms) => new Date(ms).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('#page').innerHTML = page(t('transfer.title'), t('transfer.sub'), `
+  <div class="stat-grid">
+    <div class="stat-cell"><div class="stat-label">💰 Rupiahmu</div><div class="stat-num">${fmtRp(me.usd)}</div><div class="stat-sub">saldo Rupiah (USD × Rp18.300)</div></div>
+    <div class="stat-cell"><div class="stat-label">💎 Emasmu</div><div class="stat-num gold">${fmt(me.gold, 2)}</div><div class="stat-sub">saldo emas</div></div>
+    <div class="stat-cell"><div class="stat-label">🏦 Batas harian</div><div class="stat-num">${fmtRp(limits.idrRp)} / ${fmt(limits.gold)} emas</div><div class="stat-sub">per pengirim, per hari — reset 00:00 WIB</div></div>
+  </div>
+  <div class="panel"><h3>💸 ${t('transfer.send')} — TRANSFER BARU</h3>
+    <p class="muted small">Biaya admin ditambah di atas jumlah — penerima menerima jumlah penuh. Transfer bank butuh kewarganegaraan (punya negara). Transfer masuk tidak kena pajak.</p>
+    <div class="row">
+      <label>${t('transfer.currency')}<select id="tr-cur"><option value="idr">Rupiah (Rp)</option><option value="gold">Emas</option></select></label>
+      <label>${t('transfer.amount')} <span id="tr-amt-unit">(Rp)</span><input id="tr-amount" type="number" min="1" step="any" placeholder="cth: 100000"></label>
+    </div>
+    <h4 style="margin:10px 0 6px">${t('transfer.bank')}</h4>
+    ${banks.map((b, i) => `<label class="kv" style="cursor:pointer"><span class="k"><input type="radio" name="tr-bank" value="${b.id}" ${i === 0 ? 'checked' : ''}> <b>${esc(b.name)}</b> — ${b.delayLabel} · biaya ${Math.round(b.feePct * 1000) / 10}%</span></label>`).join('')}
+    <h4 style="margin:10px 0 6px">${t('transfer.recipient')}</h4>
+    <div class="row"><input id="tr-q" placeholder="Nama pemain atau PL-ID (cth: PL-000123)" style="flex:2"><button class="btn-gold" id="btn-tr-search">${t('transfer.search')}</button></div>
+    <div id="tr-results"></div>
+    <p class="muted small" id="tr-chosen">Belum ada penerima dipilih.</p>
+    <div class="panel" style="margin-top:10px"><div id="tr-preview" class="muted small">Isi jumlah untuk melihat biaya + total.</div></div>
+    <button class="btn-gold" id="btn-tr-send" style="margin-top:10px">${t('transfer.send')}</button>
+  </div>
+  <div class="panel"><h3>🧾 ${t('transfer.history')}</h3>
+    ${histRes.transfers.length ? histRes.transfers.map((x) => `<div class="kv"><span class="k">${x.direction === 'out' ? '⬆️' : '⬇️'} ${x.direction === 'out' ? t('transfer.sent') : t('transfer.received')} — ${esc(x.other_name)} (${x.other_plId}) · ${fmtAmt(x.currency, x.amount)} · biaya ${fmtAmt(x.currency, x.fee)} · ${esc(bankById[x.bank]?.name || x.bank)}</span>
+      <span class="v">${x.status === 'done' ? '✅ ' + t('transfer.done') : '⏳ ' + t('transfer.pending') + ' · ' + t('transfer.arrives') + ' ' + fmtDate(x.deliver_at)}<br><span class="muted small">${fmtDate(x.created_at)}</span></span></div>`).join('')
+      : '<p class="muted">Belum ada transfer.</p>'}
+  </div>`);
+  const selBank = () => banks.find((b) => b.id === (document.querySelector('input[name="tr-bank"]:checked') || {}).value) || banks[0];
+  const updPreview = () => {
+    const cur = $('#tr-cur').value;
+    const raw = Number($('#tr-amount').value);
+    const bank = selBank();
+    if (!bank) return;
+    if (!raw || raw <= 0) { $('#tr-preview').textContent = 'Isi jumlah untuk melihat biaya + total.'; return; }
+    const amtUsd = cur === 'idr' ? rpToUsd(raw) : raw;
+    const fee = Math.round(amtUsd * bank.feePct * 100) / 100;
+    const total = amtUsd + fee;
+    $('#tr-preview').innerHTML = `Bank: <b>${esc(bank.name)}</b> · ${t('transfer.arrives')}: <b>${bank.delayLabel}</b><br>${t('transfer.fee')}: <b>${fmtAmt(cur, fee)}</b> · Total dipotong dari saldomu: <b>${fmtAmt(cur, total)}</b> · Penerima terima: <b>${fmtAmt(cur, amtUsd)}</b>`;
+  };
+  $('#tr-cur').onchange = () => {
+    $('#tr-amt-unit').textContent = $('#tr-cur').value === 'idr' ? '(Rp)' : '(emas)';
+    $('#tr-amount').placeholder = $('#tr-cur').value === 'idr' ? 'cth: 100000' : 'cth: 10';
+    updPreview();
+  };
+  $('#tr-amount').oninput = updPreview;
+  $$('input[name="tr-bank"]').forEach((r) => r.onchange = updPreview);
+  $('#btn-tr-search').onclick = async () => {
+    const q = $('#tr-q').value.trim();
+    if (!q) { toast('Tulis nama pemain atau PL-ID dulu.'); return; }
+    try {
+      const r = await api('/api/transfer/search?q=' + encodeURIComponent(q));
+      $('#tr-results').innerHTML = r.results.length
+        ? r.results.map((x) => `<div class="kv"><span class="k">${esc(x.username)} (${x.plId}) · Level ${x.level}</span><span class="v"><button class="btn-gold btn-sm" data-tr-pick="${x.id}" data-tr-name="${esc(x.username)}" data-tr-pl="${x.plId}">PILIH</button></span></div>`).join('')
+        : '<p class="muted">Tidak ditemukan.</p>';
+      $$('[data-tr-pick]').forEach((b) => b.onclick = () => {
+        transferRecipient = { id: Number(b.dataset.trPick), username: b.dataset.trName, plId: b.dataset.trPl };
+        $('#tr-chosen').innerHTML = `Penerima: <b>${esc(transferRecipient.username)} (${transferRecipient.plId})</b>`;
+      });
+    } catch (e) { toast(e.message); }
+  };
+  $('#btn-tr-send').onclick = async () => {
+    const cur = $('#tr-cur').value;
+    const raw = Number($('#tr-amount').value);
+    const bank = selBank();
+    if (!transferRecipient) { toast('Pilih penerima dulu (cari nama / PL-ID).'); return; }
+    if (!raw || raw <= 0) { toast('Jumlah harus lebih dari 0.'); return; }
+    if (!bank) { toast('Pilih bank dulu.'); return; }
+    const amtUsd = cur === 'idr' ? rpToUsd(raw) : raw;
+    const fee = Math.round(amtUsd * bank.feePct * 100) / 100;
+    if (!confirm(`Kirim ${fmtAmt(cur, amtUsd)} ke ${transferRecipient.username} (${transferRecipient.plId}) via ${bank.name}?\nBiaya admin ${fmtAmt(cur, fee)} — total dipotong ${fmtAmt(cur, amtUsd + fee)}.`)) return;
+    try {
+      const r = await post('/api/transfer', { currency: cur, bank: bank.id, receiver_id: transferRecipient.id, amount: amtUsd });
+      toast(r.status === 'done' ? `Transfer terkirim — dana sudah masuk ke ${transferRecipient.username}.` : `Transfer dibuat — dana tiba ${bank.delayLabel} (${fmtDate(r.deliverAt)}).`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  };
 };
 
 // Label upah lowongan: ADMIN dibayar bahan mentah, perusahaan bayar Rupiah
