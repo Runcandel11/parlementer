@@ -1590,6 +1590,7 @@ export async function initDb() {
     await migrateChatRoomCounts(t);
     await migrateAmbassadorClickRp(t);
     await migrateChatLeaderboard(t);
+    await migrateVehicleTax(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1693,7 +1694,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 54;
+const SCHEMA_VERSION = 55;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3087,6 +3088,34 @@ export async function migrateChatLeaderboard(t) {
   UNIQUE(day_start, user_id)
 )`);
   }
+  return { ok: true };
+}
+
+// Pajak kendaraan mingguan (v7.0.21, skema 54 → 55): jatuh tempo pajak per
+// kendaraan (epoch ms; 0 = belum diatur) + jam notifikasi jatuh tempo
+// terakhir per kendaraan (epoch ms; 0 = belum pernah — supaya notifikasi
+// malas di GET /api/law/status hanya terkirim sekali per periode jatuh
+// tempo). Backfill: pemilik lama mendapat masa tenggang 7 hari sejak
+// migrasi (bukan langsung terkunci saat update live) — pemilik baru
+// mendapat minggu pertama dari endpoint beli (api-law.js).
+// CATATAN: transfer-bank (7.0.20) juga menaikkan skema 54 → 55 di
+// branch-nya sendiri — parent yang menyelesaikan benturan nomor saat merge.
+export async function migrateVehicleTax(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('citizens', 'car_tax_until', 'BIGINT NOT NULL DEFAULT 0');
+  await addCol('citizens', 'plane_tax_until', 'BIGINT NOT NULL DEFAULT 0');
+  await addCol('citizens', 'car_tax_notified_at', 'BIGINT NOT NULL DEFAULT 0');
+  await addCol('citizens', 'plane_tax_notified_at', 'BIGINT NOT NULL DEFAULT 0');
+  const graceUntil = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  await t.run('UPDATE citizens SET car_tax_until = ? WHERE has_car = 1 AND car_tax_until = 0', [graceUntil]);
+  await t.run('UPDATE citizens SET plane_tax_until = ? WHERE has_plane = 1 AND plane_tax_until = 0', [graceUntil]);
   return { ok: true };
 }
 export async function migrateV5710ParliamentFirstElection(t) {
