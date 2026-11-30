@@ -25,7 +25,7 @@
 process.env.PG_MEM_TEST = '1';
 process.env.JWT_SECRET = 'pg-test-secret';
 
-const { initDb, sql, one, run, tx, closeDb } = await import('../src/db.js');
+const { initDb, sql, one, run, tx, closeDb, migrateTransfers, migrateDeposits } = await import('../src/db.js');
 
 let passed = 0;
 let failed = 0;
@@ -174,7 +174,7 @@ const tPar = Date.now() - t0;
 r = await one('SELECT COUNT(*) AS n FROM regions');
 check('initDb 10× paralel: seed tetap 17 (tidak terduplikasi)', Number(r.n) === 17, `n=${r.n}, ${tPar}ms`);
 const ver = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-check('Penanda versi skema tersimpan (= 57)', ver?.value === '57', `value=${ver?.value}`);const t1 = Date.now();
+check('Penanda versi skema tersimpan (= 58)', ver?.value === '58', `value=${ver?.value}`);const t1 = Date.now();
 await initDb();
 const tFast = Date.now() - t1;
 r = await one('SELECT COUNT(*) AS n FROM announcements');
@@ -217,6 +217,49 @@ catch { badSystem = true; }
 check('Sistem di luar daftar ditolak CHECK', badSystem);
 const okCountry = await run("INSERT INTO country (name, ideology, system, capital, founded) VALUES ('Negara Tes','Sosialisme','parlementer','Jakarta','2026-11-27') RETURNING id");
 check('Negara valid bisa dibuat (Sosialisme + parlementer)', typeof okCountry.id === 'number', `id=${okCountry.id}`);
+
+console.log('\n[11] Regresi id tanpa identity (deposito/transfer/inspeksi, v7.0.36)');
+// Bug kritis 30 Nov 2026 (laporan Vincent PL-000038): deposits, transfers,
+// account_inspections dibuat `id INTEGER PRIMARY KEY` tanpa identity di
+// Postgres → INSERT tanpa id 500 di live ("null value in column \"id\"").
+// Di SQLite bug ini tidak terlihat (rowid auto-generate) — karena itu
+// regresinya di pg-mem, memakai INSERT persis API (tanpa id). Sebelum
+// fix, ketiga INSERT di bawah gagal; sesudah fix hijau.
+const userReg = await run(
+  'INSERT INTO users (email, username, pass_hash, referred_by, created_at) VALUES (?,?,?,?,?) RETURNING id',
+  ['pg3@test.local', 'warga_pg3', 'hash-palsu', null, now]);
+check('INSERT user ke-2 mengembalikan id', typeof userReg.id === 'number' && userReg.id > 0, `id=${userReg.id}`);
+const citizenReg = await run(
+  'INSERT INTO citizens (user_id, level, xp, energy, gold, usd, region_id, home_region_id, created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id',
+  [userReg.id, 1, 0, 100, 50, 500, 1, 1, now]);
+check('INSERT citizen ke-2 mengembalikan id', typeof citizenReg.id === 'number' && citizenReg.id > 0, `id=${citizenReg.id}`);
+// Deposito — INSERT persis src/api-deposit.js (tanpa id).
+const dep = await run(`INSERT INTO deposits (citizen_id, currency, amount, bank, term_days, rate, interest, status, created_at, mature_at, closed_at)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+  [citizen.id, 'idr', 50000, 'parlementer', 7, 0.025, 1250, 'active', now, now + 7 * 86400000, 0]);
+check('INSERT deposits tanpa id berhasil (regresi bug live)', typeof dep.id === 'number' && dep.id > 0, `id=${dep.id}`);
+const dep2 = await run(`INSERT INTO deposits (citizen_id, currency, amount, bank, term_days, rate, interest, status, created_at, mature_at, closed_at)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+  [citizen.id, 'idr', 60000, 'parlementer', 3, 0.01, 600, 'active', now, now + 3 * 86400000, 0]);
+check('INSERT deposits ke-2: id naik (sequence identity jalan)', typeof dep2.id === 'number' && dep2.id > dep.id, `id=${dep2.id} > ${dep.id}`);
+// Transfer — INSERT persis src/api-transfer.js (tanpa id).
+const tr = await run(`INSERT INTO transfers (sender_id, receiver_id, currency, amount, fee, bank, status, day_key, created_at, deliver_at, delivered_at)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+  [citizen.id, citizenReg.id, 'idr', 10000, 0, 'parlementer', 'done', '2026-11-30', now, now, now]);
+check('INSERT transfers tanpa id berhasil (regresi bug live)', typeof tr.id === 'number' && tr.id > 0, `id=${tr.id}`);
+// Inspeksi rekening — INSERT persis src/api-law.js (tanpa id; RETURNING
+// id hanya di tes, untuk menegaskan id ter-generate).
+const ins = await run('INSERT INTO account_inspections (inspector_id, inspector_kind, target_id, created_at) VALUES (?,?,?,?) RETURNING id',
+  [citizen.id, 'kpk', citizenReg.id, now]);
+check('INSERT account_inspections tanpa id berhasil (regresi bug live)', typeof ins.id === 'number' && ins.id > 0, `id=${ins.id}`);
+// Idempotensi migrasi: jalankan migrateTransfers + migrateDeposits untuk
+// kedua kalinya (simulasi initDb ulang jalur lambat) — ALTER identity
+// kedua tidak boleh merusak apa pun, INSERT tetap berhasil.
+await tx(async (t) => { await migrateTransfers(t); await migrateDeposits(t); });
+const dep3 = await run(`INSERT INTO deposits (citizen_id, currency, amount, bank, term_days, rate, interest, status, created_at, mature_at, closed_at)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+  [citizenReg.id, 'idr', 50000, 'rakyat', 30, 0.125, 6250, 'active', now, now + 30 * 86400000, 0]);
+check('Migrasi diulang: INSERT deposits tetap berhasil', typeof dep3.id === 'number' && dep3.id > dep2.id, `id=${dep3.id}`);
 
 await closeDb();
 console.log(`\n[pg-test] SELESAI: ${passed} lolos, ${failed} gagal`);
