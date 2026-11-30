@@ -1,11 +1,11 @@
-// Parlementer — tes DOM toast "3 langkah awal selesai" hanya SEKALI (v7.0.26, jsdom + server sungguhan).
+// Parlementer — tes DOM toast "3 langkah awal selesai" hanya SEKALI (v7.0.24, jsdom + server sungguhan).
 // Membuktikan (laporan pemilik 30 Nov 2026 12:38 WIB + screenshot — toast muncul BERKALI-KALI):
 //   Akar masalah: langkah roti render-time memakai bread_today harian
 //   (reset tiap hari dunia), sedangkan cek live di fillInventory memakai
 //   isi inventaris — selama pemain masih punya Makanan tapi bread_today
 //   masih 0, kondisi pemicu toast tidak pernah berubah sendiri, jadi
 //   toast(t('dash.starter.done')) terpanggil di SETIAP render dashboard.
-//   (1) /api/world melaporkan versi 7.0.26;
+//   (1) /api/world melaporkan versi 7.0.27;
 //   (2) Kontrol negatif — warga baru 1/3 live (roti paket awal saja):
 //       toast TIDAK muncul, flag parlementer_starter_done_shown TIDAK ada;
 //   (3) Penyelesaian pertama — warga 2/3 di render (kerja + partai, roti
@@ -34,7 +34,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3532;
 const DB_PATH = '/tmp/parlementer-toast-sekali-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.26';
+const EXPECTED_VERSION = '7.0.27';
 const STARTER_FLAG = 'parlementer_starter_done_shown';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -150,7 +150,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.26', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.27', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Kontrol negatif — warga baru U (roti paket awal saja, 1/3 live):
     // toast TIDAK muncul, flag TIDAK ada.

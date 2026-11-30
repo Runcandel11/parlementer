@@ -578,10 +578,12 @@ async function main() {
     check('Banner UU tampil saat ada 2 UU divoting (jumlah + sisa waktu)', !lawBanner.hidden && lawBanner.textContent.includes('2 undang-undang sedang dibahas') && /sisa \d+j \d+ mnt/.test(lawBanner.textContent), lawBanner.textContent);
     const crate = document.querySelector('#btn-crate');
     check('Peti: aktif + berdenyut + badge tampil saat pasokan belum diambil', !crate.disabled && crate.classList.contains('ready') && !document.querySelector('#badge-crate').hidden, `disabled=${crate.disabled} class=${crate.className}`);
-    // Pasokan sudah diambil hari ini → peti mati + badge hilang.
+    // Pasokan sudah diambil hari ini → peti jadi 'claimed' + badge hilang,
+    // TAPI tetap aktif + opacity penuh (v7.0.27, bug peti): peti disabled +
+    // opacity .45 tampak seperti "peti tidak muncul" dan tidak bisa ditekan.
     window.eval(`ME.citizen.last_claim_date = '${new Date().toISOString().slice(0, 10)}'`);
     window.eval('renderHUD()');
-    check('Peti: mati + badge hilang saat pasokan hari ini sudah diambil', crate.disabled && crate.classList.contains('claimed') && document.querySelector('#badge-crate').hidden);
+    check('Peti: claimed + badge hilang + TETAP aktif & terlihat saat pasokan hari ini sudah diambil', !crate.disabled && crate.classList.contains('claimed') && document.querySelector('#badge-crate').hidden && window.getComputedStyle(crate).opacity === '1', `disabled=${crate.disabled} class=${crate.className} opacity=${window.getComputedStyle(crate).opacity}`);
     window.eval("ME.citizen.last_claim_date = '2000-01-01'");
     window.eval('renderHUD()');
     // Dashboard baru.
