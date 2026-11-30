@@ -15,7 +15,7 @@
 //       penyitaan ditolak (403).
 //   (6) DOM: halaman #/law memuat panel kendaraan + bahan bakar + tombol
 //       beli; halaman #/jobs menampilkan lowongan hukum (⚖️ + 'Gaji negara').
-//   (7) Statis: 9 entri panduan hukum-* (total panduan 237); kunci i18n
+//   (7) Statis: 9 entri panduan hukum-* (total panduan 238); kunci i18n
 //       nav.law + law.* ada di id + en; ROUTES.law + data-travel-mode ada.
 // Jalankan: node test/law-dom.js  (atau: npm run test:law-dom)
 import { spawn } from 'node:child_process';
@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-law-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.14';
+const EXPECTED_VERSION = '7.0.15';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -268,7 +268,7 @@ async function main() {
     const guideIds = guideSrc.match(/id: '[a-z]+-\d+'/g) || [];
     const hukumIds = guideIds.filter((x) => x.includes("'hukum-"));
     check('Panduan: 9 entri hukum-* (hukum-01..09)', hukumIds.length === 9, `ditemukan ${hukumIds.length}`);
-    check('Panduan: total 237 entri (223 + 9 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay)', guideIds.length === 237, `total=${guideIds.length}`);
+    check('Panduan: total 238 entri (223 + 9 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik)', guideIds.length === 238, `total=${guideIds.length}`);
     const i18nSrc = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check("i18n: kunci 'nav.law' ada di id + en", (i18nSrc.match(/'nav\.law'/g) || []).length >= 2);
     check("i18n: kunci 'law.title' + 'law.buyCar' + 'law.buyPlane' ada di id + en",

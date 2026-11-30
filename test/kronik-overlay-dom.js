@@ -1,11 +1,11 @@
 // Parlementer — tes DOM overlay Kronik di dashboard (v7.0.10, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.14;
+//   (1) /api/world melaporkan versi 7.0.15;
 //   (2) Bila masih ada babak Kronik yang belum selesai/diklaim: kartu overlay
 //       tampil di ATAS dashboard (sebelum #dash-starter) — judul "KRONIKMU
 //       WAJIB DISELESAIKAN", babak aktif pertama (Babak I "Roti dan Kerja"),
-//       progres "0/8 tugas", hadiah "+10 emas", tombol "Lanjutkan Kronik"
-//       (data-goto="#/chronicle");
+//       progres "0/8 tugas", hadiah "+10 emas", tombol "Selesaikan Kronikmu"
+//       (data-kronik-guide — memulai Panduan Panah Kronik, v7.0.15);
 //   (3) Tombol X menutup overlay untuk sesi itu;
 //   (4) Setelah reload (boot jsdom baru, babak masih belum selesai): overlay
 //       muncul LAGI (tutup hanya sesi ini — bukan flag permanen);
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3513;
 const DB_PATH = '/tmp/parlementer-kronik-overlay-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.14';
+const EXPECTED_VERSION = '7.0.15';
 
 // Semua kunci tugas Kronik (Babak 1–5, 20 tugas) — untuk menandai selesai via DB.
 const ALL_TASK_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country',
@@ -123,7 +123,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.14', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar(BASE);
     const ra = await api(jarA, '/api/auth/register', { email: 'domKroA@test.local', password: 'rahasia123', username: 'warga_kro_a' });
@@ -145,8 +145,8 @@ async function main() {
     check('Overlay: judul "KRONIKMU WAJIB DISELESAIKAN"', txtA.includes('KRONIKMU WAJIB DISELESAIKAN'), txtA.slice(0, 60));
     check('Overlay: babak aktif Babak I "Roti dan Kerja"', txtA.includes('Roti dan Kerja'), txtA.slice(0, 80));
     check('Overlay: progres "0/8 tugas" + hadiah "+10 emas"', txtA.includes('0/8 tugas') && txtA.includes('+10 emas'), txtA.slice(0, 120));
-    const cta = docA.querySelector('#kronik-overlay [data-goto="#/chronicle"]');
-    check('Overlay: tombol "Lanjutkan Kronik" ke #/chronicle ada', !!cta && (cta.textContent || '').includes('Lanjutkan Kronik'), cta?.textContent || '');
+    const cta = docA.querySelector('#kronik-overlay [data-kronik-guide]');
+    check('Overlay: tombol "Selesaikan Kronikmu" (memulai panduan) ada', !!cta && (cta.textContent || '').includes('Selesaikan Kronikmu'), cta?.textContent || '');
     const slot = docA.querySelector('#kronik-overlay-slot');
     const starter = docA.querySelector('#dash-starter');
     // Slot overlay pemilu (#election-overlay-slot, v6.0.40) juga tinggal di
@@ -170,9 +170,9 @@ async function main() {
     // (5) Bahasa Inggris: judul + CTA overlay berbahasa Inggris.
     domEn = await bootDom(BASE + '/#/dashboard', jarA, { lang: 'en' });
     const ovEn = await waitFor(() => domEn.window.document.querySelector('#kronik-overlay'));
-    const ctaEn = domEn.window.document.querySelector('#kronik-overlay [data-goto="#/chronicle"]');
-    check('EN: overlay berbahasa Inggris (YOUR CHRONICLE MUST BE FINISHED + Continue Chronicle)',
-      !!ovEn && (ovEn.textContent || '').includes('YOUR CHRONICLE MUST BE FINISHED') && (ctaEn?.textContent || '').includes('Continue Chronicle'),
+    const ctaEn = domEn.window.document.querySelector('#kronik-overlay [data-kronik-guide]');
+    check('EN: overlay berbahasa Inggris (YOUR CHRONICLE MUST BE FINISHED + Finish Your Chronicle)',
+      !!ovEn && (ovEn.textContent || '').includes('YOUR CHRONICLE MUST BE FINISHED') && (ctaEn?.textContent || '').includes('Finish Your Chronicle'),
       ovEn?.textContent?.slice(0, 60) || '');
 
     // (6) Kartu disembunyikan via LEWATI: kartu hilang, overlay TETAP muncul.
