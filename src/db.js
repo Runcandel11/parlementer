@@ -1590,6 +1590,7 @@ export async function initDb() {
     await migrateChatRoomCounts(t);
     await migrateAmbassadorClickRp(t);
     await migrateChatLeaderboard(t);
+    await migrateTransfers(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1676,7 +1677,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'transfers', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -1693,7 +1694,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 54;
+const SCHEMA_VERSION = 55;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3087,6 +3088,47 @@ export async function migrateChatLeaderboard(t) {
   UNIQUE(day_start, user_id)
 )`);
   }
+  return { ok: true };
+}
+
+// Transfer antar pemain lewat bank (v7.0.20, skema 54 -> 55): antrean
+// transfer tertunda (bank 1 jam / 6 jam) + jejak semua transfer (termasuk
+// instan, status langsung 'done'). Dana pengirim dipotong saat transfer
+// DIBUAT (bukan saat tiba) — jadi saldo tidak bisa dipakai dua kali selama
+// menunggu. Pola migrateChatLeaderboard: periksa dulu keberadaan tabel
+// (pg-mem melempar NotSupported bila CREATE TABLE IF NOT EXISTS jalan
+// saat tabel sudah ada). Idempotent; tidak ada DROP tabel/data.
+// CATATAN TABRAKAN SKEMA: branch paralel pajak-kendaraan (7.0.21) dan KTP
+// (7.0.22) kemungkinan juga menaikkan skema ke 55 — parent menyelesaikan
+// penomoran akhir saat merge (skema bisa jadi 56/57 di master).
+export async function migrateTransfers(t) {
+  const hasTable = async (name) => {
+    if (isPg) {
+      const r = await t.one('SELECT 1 AS x FROM information_schema.tables WHERE table_schema = ? AND table_name = ?', ['public', name]);
+      return !!r;
+    }
+    const r = await t.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", [name]);
+    return !!r;
+  };
+  if (!(await hasTable('transfers'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS transfers (
+  id INTEGER PRIMARY KEY,
+  sender_id INTEGER NOT NULL REFERENCES citizens(id),
+  receiver_id INTEGER NOT NULL REFERENCES citizens(id),
+  currency TEXT NOT NULL,
+  amount REAL NOT NULL CHECK (amount > 0),
+  fee REAL NOT NULL CHECK (fee >= 0),
+  bank TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  day_key TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  deliver_at BIGINT NOT NULL,
+  delivered_at BIGINT NOT NULL DEFAULT 0
+)`);
+  }
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_transfers_sender_day ON transfers(sender_id, day_key)');
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_transfers_pending ON transfers(status, deliver_at)');
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_transfers_receiver ON transfers(receiver_id, created_at DESC)');
   return { ok: true };
 }
 export async function migrateV5710ParliamentFirstElection(t) {

@@ -3,7 +3,7 @@
 // T2 buat apa? Kan udah ada T1"): bahan 1 tingkat di atas bisa menggantikan
 // bahan setingkat di produksi — 1 unit T+1 = 2 unit setingkat (T+2 = 4×).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.18;
+//   (1) /api/world melaporkan versi 7.0.20;
 //   (2) Helper murni: nilai substitusi T+1=2/T+2=4/T+3=8, setingkat dulu,
 //       unit utuh (kelebihan hangus), stok tidak cukup → covered=false;
 //   (3) Tick Pabrik T1 stok 0× T1 + 5× Besi T2 → +5 Bahan Bangunan, stok T2 0,
@@ -17,7 +17,7 @@
 //   (8) Bonus shift ikut substitusi: Dapur stok 5× Gandum T2 → bonus 10× Makanan;
 //   (9) TIDAK berlaku untuk naik tingkat: upgrade dengan bahan T2 saja → 400;
 //  (10) Teks input produksi (API + halaman #/companies) menyebut substitusi;
-//  (11) Entri panduan ekonomi-21 ada di #/book (total 239).
+//  (11) Entri panduan ekonomi-21 ada di #/book (total 240).
 // Jalankan: node test/bahan-tier-diskon-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3521;
 const DB_PATH = '/tmp/parlementer-bahan-tier-diskon-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.18';
+const EXPECTED_VERSION = '7.0.20';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -112,7 +112,7 @@ async function main() {
 
     // (1) Versi.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.18', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.20', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Helper murni (tanpa server).
     check('tierSubstitutionValue: T+1=2, T+2=4, T+3=8, setingkat=1',
@@ -298,7 +298,7 @@ async function main() {
     const bookTxt = domBook.window.document.body.textContent || '';
     check('#/book: entri ekonomi-21 "Bahan tingkat atas = produksi lebih murah" tampil',
       bookTxt.includes('Bahan tingkat atas = produksi lebih murah'), bookTxt.slice(0, 120));
-    check('#/book: penghitung 239 panduan', bookTxt.includes('239 panduan'), bookTxt.slice(0, 200));
+    check('#/book: penghitung 240 panduan', bookTxt.includes('240 panduan'), bookTxt.slice(0, 200));
     domCo = await bootDom(BASE + '/#/companies', jarO);
     const coTxt = await waitFor(() => {
       const t = domCo.window.document.body.textContent || '';

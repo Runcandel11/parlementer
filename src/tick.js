@@ -5,6 +5,7 @@ import { sql, one, run, getParliamentOpensAt, recomputeAllRegionEducation } from
 import { declareCountryWar, parliamentPetitionNeeded, notifyCountry } from './api-civic.js';
 import { grantChatDayRewards } from './chat-leaderboard.js';
 import { settleChatMissionFines } from './chat-missions.js';
+import { processDueTransfers } from './api-transfer.js';
 import { fmtRp } from './util.js';
 import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution } from './game.js';
 
@@ -671,6 +672,8 @@ export async function maybeTick() {
     // idempotent lewat chat_day_rewards (aman dipanggil tiap request),
     // jadi pemenang kemarin diganjar sedekat mungkin dengan 00:00 WIB.
     await grantChatDayRewards();
+    // Transfer bank tertunda (v7.0.20): cairkan yang sudah jatuh tempo.
+    await processDueTransfers();
   } catch (e) { console.error('[tick] gagal:', e.message); }
   finally { ticking = false; }
 }

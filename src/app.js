@@ -22,6 +22,7 @@ import { registerLaw } from './api-law.js';
 import { registerFreelance } from './freelance.js';
 import { registerIssues } from './api-issues.js';
 import { registerPush } from './api-push.js';
+import { registerTransfer } from './api-transfer.js';
 import { getUserIdFromReq } from './util.js';
 import { maybeTick, ensureElections } from './tick.js';
 import { maybeAutoWork } from './auto-work.js';
@@ -168,6 +169,7 @@ export function createApp() {
   registerFreelance(app);
   registerIssues(app);
   registerPush(app);
+  registerTransfer(app);
 
   // Mode SQLite (tes + lokal): jangan sajikan skrip iklan eksternal ke jsdom.
   // Suite DOM memuat index.html lewat jsdom (resources: 'usable',
