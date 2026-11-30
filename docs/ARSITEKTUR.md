@@ -2820,7 +2820,8 @@ ada pilihan bahasa Inggris.
   tempuh ×0,75, `carTravelMinutes` + `PERTAMAX_SPEED_MULT` di
   `src/game.js`; perintah pemilik 14:17 WIB 30 Nov 2026, v7.0.26).
   Pesawat (`POST /api/shop/plane`, 2000 emas — `PLANE_PRICE_GOLD`,
-  4× mobil): bepergian KELUAR PULAU tanpa tiket, hanya Avtur (Rp8/unit,
+  4× mobil): bepergian KELUAR PULAU tanpa tiket, hanya Avtur (Rp23.315/unit,
+  1 liter, harga dunia nyata per 1 Nov 2026 — Kemenhub,
   `FUEL_AVTUR_PRICE_RP`). Bahan bakar dibeli pakai Rupiah via
   `POST /api/shop/fuel {kind, qty}` (kind bensin/pertamax/avtur, 1–1000
   unit), masuk inventaris tier 1. Konsumsi 1 unit per 5 menit perjalanan
@@ -2835,7 +2836,7 @@ ada pilihan bahasa Inggris.
   di peta + halaman wilayah. Alasan harga: mobil ≈ 5 hari Premium
   (barang mewah yang masuk akal untuk pemain aktif); pesawat barang
   termahal di game; Bensin Rp10.000–60.000/trip, Pertamax
-  Rp18.000–108.000/trip (bayar kecepatan), Avtur Rp8–48/trip membayar
+  Rp18.000–108.000/trip (bayar kecepatan), Avtur Rp23.315–139.890/trip membayar
   kemudahan antar-pulau. Catatan tampilan: bilah progres perjalanan di
   `/api/me` (totalMs) dihitung dari rumus Bensin, jadi progres Pertamax
   mulai dari ~25% — jam tiba tetap benar; disengaja, tanpa migrasi skema.
@@ -2851,7 +2852,7 @@ ada pilihan bahasa Inggris.
   requester_id, country_id, corruption_act_id, amount_usd, reason,
   status menunggu/disetujui/ditolak, decided_at/by); kolom citizens
   `has_car`, `has_plane`, `jailed_until`; kolom jobs `kind`;
-  komoditas Bensin (Rp10.000) + Pertamax (Rp18.000) + Avtur (Rp8)
+  komoditas Bensin (Rp10.000) + Pertamax (Rp18.000) + Avtur (Rp23.315)
   kategori Perjalanan (seed + `runDataFixups` tiap boot untuk DB lama).
   CHECK constraints law_requests kind/status + corruption_acts amount di
   `CHECK_CONSTRAINTS`.
@@ -3130,3 +3131,10 @@ terhitung/hari** (bukan 20/minggu). Anti-spam lain tetap.
 - AKTIF HARI INI — angka asli, tanpa boost: `countActiveToday()` (`src/api-core.js`, di samping `countOnline()`), `SELECT COUNT(*) FROM citizens JOIN users ... WHERE last_seen_at >= <00:00 WIB hari ini> AND is_banned = 0`. Definisi "hari ini" = hari kalender WIB (00:00 WIB = 17:00 UTC hari sebelumnya, dihitung dari `Date.now()`); sumber data = heartbeat `last_seen_at` yang sudah ada (ditulis tiap `/api/me`, throttle 60 detik) — jadi "aktif" = memanggil `/api/me` hari ini. Tanpa kolom/skema baru (skema tetap 55). Diekspos sebagai `activeToday` di `/api/me` + `/api/world` (worldCache, cache 30 detik yang sama; TIDAK masuk `Promise.all` dingin `/api/world` — `loading-retry-dom.js:134` menegaskan daftarnya — melainkan dipanggil di literal cache seperti `onlineCount`). Tampil: sub-baris `#lw-active-today` di bawah ONLINE SEKARANG di landing (`public/index.html`, gaya `.landing-stat-sub` di `public/css/style.css`) + subjudul dashboard + sub kartu statistik dashboard ("Y aktif hari ini").
 - SENGAJA TIDAK di-boost: status online per warga (lencana "● Online" / "Terakhir online ..." di profil, daftar teman, statistik — boolean per warga, bukan angka total); `topOnline`/daftar warga; angka populasi/negara/wilayah; semua logika yang memakai jumlah online (tidak ada — hanya tampilan).
 - Tes: `test/landing-glass-dom.js` (asersi ONLINE landing kini `onlineCount × 5` + cek baru `#lw-active-today` cocok dengan API) + e2e [22q] (cek baru: `/api/me` `activeToday ≥ 1` + `/api/world` memuat `activeToday ≥ 1`; cek lama `onlineCount` API tetap menegaskan angka ASLI 1/2) + sapu EXPECTED_VERSION → 7.0.29 di semua test/ (termasuk `.mjs`).
+
+## Harga Avtur Mengikuti Dunia Nyata — Rp23.315/liter (v7.0.30, perintah pemilik 30 Nov 2026 14:40 WIB)
+
+- Perintah pemilik ("oi avtur ikutin dunia nyata lah harga per 1 unit (1 liter)"): Avtur Rp8 → **Rp23.315/liter** (1 unit = 1 liter) — rata-rata nasional per 1 Nov 2026, publikasi resmi Kemenhub Ditjen Perhubungan Udara, Kepmenhub KM 1041/2026 (rentang Rp21.950–25.900/liter; angka Pertamina Patra Niaga Sep 2026 Rp20.190 lebih lama — dipakai angka Kemenhub). `FUEL_AVTUR_PRICE_RP = 23315` (`src/game.js`); ref_usd 23315/18300, ref_gold 0,13 (≈Rp23.790). Bensin Rp10.000 + Pertamax Rp18.000 TIDAK berubah; kecepatan/konsumsi TIDAK berubah.
+- Dampak gameplay: trip pesawat 60 mnt = 12 unit = **Rp279.780** (dulu Rp96). Tampilan #/law Rp23.315/unit; panduan hukum-09 diperbarui (total panduan tetap 240); harga Avtur di bagian kendaraan dokumen ini diperbarui (dulu Rp8).
+- Tanpa migrasi skema (tetap 55): seed komoditas Avtur + `runDataFixups` (`src/db.js`) dipetakan ke 23315/18300 + ref_gold 0,05 → 0,13 (termasuk pemetaan nilai lama 8.00 dan 8/18300 untuk DB yang sempat menjalankan kode sebelum revisi).
+- Tes lokal pasca-merge: bahan-bakar-dom 60/60 (cek baru: sumbang 10 Avtur = +12,74 USD ≈Rp233.150; beli 100 Avtur = Rp2.331.500) + law-dom 69/69 + e2e 2333/2333 ([72] beli 5 Avtur = Rp116.575) — total 2462 cek, 0 gagal. CI menyusul di GitHub Actions.

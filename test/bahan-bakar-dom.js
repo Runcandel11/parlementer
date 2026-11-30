@@ -1,27 +1,31 @@
-// Parlementer — tes DOM toko bahan bakar: harga Bensin/Pertamax/Avtur (v7.0.26, jsdom + server sungguhan).
+// Parlementer — tes DOM toko bahan bakar: harga Bensin/Pertamax/Avtur (v7.0.26 + Avtur v7.0.30, jsdom + server sungguhan).
 // Membuktikan (tiket Vincent PL-000038, 30 Nov 2026 + perintah pemilik
-// 14:17 WIB 30 Nov 2026 — Bensin Rp3 → Rp10.000, Pertamax BARU Rp18.000):
-//   (1) /api/world melaporkan versi 7.0.29, skema tetap 55 (tanpa migrasi).
+// 14:17 WIB 30 Nov 2026 — Bensin Rp3 → Rp10.000, Pertamax BARU Rp18.000
+// + perintah pemilik 14:40 WIB 30 Nov 2026 — Avtur Rp8 → Rp23.315/liter,
+// harga dunia nyata rata-rata nasional per 1 Nov 2026, Kemenhub):
+//   (1) /api/world melaporkan versi 7.0.30, skema tetap 55 (tanpa migrasi).
 //   (2) ref_usd seed Bensin/Pertamax/Avtur = harga Rupiah ÷ 18300
-//       (10000/18300, 18000/18300, 8/18300), BUKAN 3.00/8.00 USD;
-//       ref_gold Bensin 0,02 / Pertamax 0,10 / Avtur 0,05.
+//       (10000/18300, 18000/18300, 23315/18300), BUKAN 3.00/8.00 USD;
+//       ref_gold Bensin 0,02 / Pertamax 0,10 / Avtur 0,13.
 //   (3) Beli 10 Bensin → tagihan Rp100.000; saldo usd berkurang persis
 //       100000/18300; beli 1000 Bensin (kasus Vincent) → Rp10.000.000,
 //       BUKAN Rp54,9 jt.
 //   (4) Beli 100 Pertamax → Rp1.800.000; saldo berkurang persis
 //       1800000/18300.
-//   (5) Beli 100 Avtur → Rp800; saldo berkurang persis 800/18300.
+//   (5) Beli 100 Avtur → Rp2.331.500; saldo berkurang persis 2331500/18300.
 //   (6) Validasi: kind tidak dikenal / qty 0 / qty 1001 ditolak 400;
 //       saldo tidak cukup → 400 + pesan error menampilkan Rp10.000.000.
 //   (7) Arbitrase sumbangan TERTUTUP: sumbang 1000 Bensin → kas negara
-//       +546,45 USD (≈Rp10.000.000), BUKAN +3000 USD (Rp54,9 jt).
+//       +546,45 USD (≈Rp10.000.000), BUKAN +3000 USD (Rp54,9 jt);
+//       sumbang 10 Avtur → +12,74 USD (≈Rp233.150, harga dunia nyata).
 //   (8) Travel mobil: Bensin = waktu dasar, Pertamax = 75% waktu dasar
 //       + bahan bakar Pertamax ikut waktu aktual; tanpa fuel = Bensin;
 //       fuel tidak dikenal → 400.
 //   (9) DOM: halaman #/law menampilkan Rp10.000/unit + Rp18.000/unit +
-//       Rp8/unit; panduan hukum-08 (Bensin Rp10.000 / Pertamax Rp18.000)
-//       + ekonomi-02 (19 komoditas); konstanta game.js _RP + Pertamax;
-//       halaman #/regions/:id tampil tombol MOBIL + MOBIL · PERTAMAX.
+//       Rp23.315/unit; panduan hukum-08 (Bensin Rp10.000 / Pertamax Rp18.000)
+//       + hukum-09 (Avtur Rp23.315/liter, harga dunia nyata 1 Nov 2026 —
+//       Kemenhub) + ekonomi-02 (19 komoditas); konstanta game.js _RP +
+//       Pertamax; halaman #/regions/:id tampil tombol MOBIL + MOBIL · PERTAMAX.
 // Jalankan: node test/bahan-bakar-dom.js  (atau: npm run test:bahan-bakar)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -34,7 +38,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3533);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-bakar-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.29';
+const EXPECTED_VERSION = '7.0.30';
 const RP_PER_USD = 18300;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -110,7 +114,7 @@ async function main() {
     if (!up) { console.log('[bahan-bakar-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.29', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.30', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
     check('Skema 55: db_meta schema_version = 55 (tanpa migrasi)',
@@ -125,10 +129,10 @@ async function main() {
       refBensin && Math.abs(refBensin.ref_usd - 10000 / RP_PER_USD) < 1e-12, `ref_usd=${refBensin?.ref_usd}`);
     check('Seed: komoditas Pertamax ADA, ref_usd = 18000/18300 USD (≈Rp18.000)',
       refPertamax && Math.abs(refPertamax.ref_usd - 18000 / RP_PER_USD) < 1e-12, `ref_usd=${refPertamax?.ref_usd}`);
-    check('Seed: ref_usd Avtur = 8/18300 USD (≈Rp8)',
-      refAvtur && Math.abs(refAvtur.ref_usd - 8 / RP_PER_USD) < 1e-12, `ref_usd=${refAvtur?.ref_usd}`);
-    check('Seed: ref_gold (Bensin 0,02 / Pertamax 0,10 / Avtur 0,05)',
-      refBensin?.ref_gold === 0.02 && refPertamax?.ref_gold === 0.10 && refAvtur?.ref_gold === 0.05,
+    check('Seed: ref_usd Avtur = 23315/18300 USD (≈Rp23.315)',
+      refAvtur && Math.abs(refAvtur.ref_usd - 23315 / RP_PER_USD) < 1e-12, `ref_usd=${refAvtur?.ref_usd}`);
+    check('Seed: ref_gold (Bensin 0,02 / Pertamax 0,10 / Avtur 0,13)',
+      refBensin?.ref_gold === 0.02 && refPertamax?.ref_gold === 0.10 && refAvtur?.ref_gold === 0.13,
       `gold=${refBensin?.ref_gold}/${refPertamax?.ref_gold}/${refAvtur?.ref_gold}`);
 
     // --- Setup warga ---
@@ -143,7 +147,7 @@ async function main() {
     // Saldo awal diketahui persis (1000 USD = Rp18.300.000) supaya delta
     // saldo bisa ditegaskan sampai 9 desimal — bukan sekadar "berkurang".
     // Cukup untuk 1000 Bensin Rp10.000.000 + 100 Pertamax Rp1.800.000 +
-    // 100 Avtur Rp800, plus perjalanan tes.
+    // 100 Avtur Rp2.331.500, plus perjalanan tes.
     db.prepare('UPDATE citizens SET level = 10, gold = 3000, usd = 1000 WHERE id = ?').run(meId);
 
     // --- (3) Beli Bensin: 10 unit = Rp100.000, 1000 unit = Rp10.000.000 (kasus Vincent) ---
@@ -177,14 +181,14 @@ async function main() {
     check('GET /api/law/status: stok pertamax = 100',
       r.status === 200 && r.data.pertamax === 100, `pertamax=${r.data.pertamax}`);
 
-    // --- (5) Avtur: 100 unit = Rp800 ---
+    // --- (5) Avtur: 100 unit = Rp2.331.500 ---
     before = usdOf(db, meId);
     r = await api(jar, '/api/shop/fuel', { kind: 'avtur', qty: 100 });
-    check('Beli 100 Avtur = Rp800 (bukan 800 USD)',
-      r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 800) < 0.01,
+    check('Beli 100 Avtur = Rp2.331.500 (bukan 2331500 USD)',
+      r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 2331500) < 0.01,
       `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * RP_PER_USD)})`);
-    check('Saldo usd berkurang persis 800/18300 setelah 100 Avtur',
-      Math.abs(usdOf(db, meId) - (before - 800 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
+    check('Saldo usd berkurang persis 2331500/18300 setelah 100 Avtur',
+      Math.abs(usdOf(db, meId) - (before - 2331500 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
     check('Stok Avtur = 100 setelah beli 100', stockOf(db, meId, 'Avtur') === 100, `stok=${stockOf(db, meId, 'Avtur')}`);
 
     // --- (6) Validasi + saldo tidak cukup (pesan error ber-Rupiah yang benar) ---
@@ -219,6 +223,16 @@ async function main() {
     check('Kas negara bertambah 546,45 USD saja',
       Math.abs(treasuryAfter - treasuryBefore - 546.45) < 0.011, `sebelum=${treasuryBefore} sesudah=${treasuryAfter}`);
     check('Stok Bensin berkurang 1000 setelah disumbang', stockOf(db, meId, 'Bensin') === 10, `stok=${stockOf(db, meId, 'Bensin')}`);
+    // Sumbang Avtur ikut harga baru: 10 × 23315/18300 = 12,74 USD.
+    const treasuryBeforeAvtur = Number(db.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(country.id).treasury_usd);
+    r = await api(jar, '/api/country/donate', { type: 'item', commodity: 'Avtur', qty: 10 });
+    check('Sumbang 10 Avtur: nilai ≈Rp233.150 (harga dunia nyata)',
+      r.status === 200 && r.data.ok && Math.abs(Number(r.data.amount) - 12.74) < 0.011,
+      `amount=${r.data.amount} status=${r.status} ${r.data.error || ''}`);
+    const treasuryAfterAvtur = Number(db.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(country.id).treasury_usd);
+    check('Kas negara bertambah 12,74 USD saja (Avtur)',
+      Math.abs(treasuryAfterAvtur - treasuryBeforeAvtur - 12.74) < 0.011, `sebelum=${treasuryBeforeAvtur} sesudah=${treasuryAfterAvtur}`);
+    check('Stok Avtur berkurang 10 setelah disumbang', stockOf(db, meId, 'Avtur') === 90, `stok=${stockOf(db, meId, 'Avtur')}`);
 
     // --- (8) Travel mobil: Bensin = waktu dasar, Pertamax = 75% waktu dasar ---
     // Beli mobil dulu (500 emas; emas tersisa 3000 − 100 negara = 2900).
@@ -294,18 +308,18 @@ async function main() {
     const lawTxt = pageText(domLaw);
     check('Halaman #/law: Bensin Rp10.000/unit tampil', lawTxt.includes('Rp10.000/unit'), lawTxt.slice(0, 400));
     check('Halaman #/law: Pertamax Rp18.000/unit tampil', lawTxt.includes('Rp18.000/unit'), lawTxt.slice(0, 400));
-    check('Halaman #/law: Avtur Rp8/unit tampil', lawTxt.includes('Rp8/unit'), lawTxt.slice(0, 400));
+    check('Halaman #/law: Avtur Rp23.315/unit tampil', lawTxt.includes('Rp23.315/unit'), lawTxt.slice(0, 400));
     check('Halaman #/law: tombol Beli Pertamax tampil', lawTxt.includes('Beli Pertamax'), lawTxt.slice(0, 400));
     const guideSrc = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
     check('Panduan hukum-08: Bensin Rp10.000 + Pertamax Rp18.000 25% lebih cepat',
       guideSrc.includes('Bensin (Rp10.000/unit)') && guideSrc.includes('Pertamax (Rp18.000/unit, 25% lebih cepat'));
-    check('Panduan hukum-09: Avtur Rp8/unit', guideSrc.includes('Avtur (Rp8/unit'));
+    check('Panduan hukum-09: Avtur Rp23.315/unit', guideSrc.includes('Avtur (Rp23.315/unit'));
     check('Panduan ekonomi-02: 19 komoditas, tambah Pertamax',
       guideSrc.includes('19 komoditas yang diperdagangkan') && guideSrc.includes('Bensin, Pertamax, Avtur'));
     const gameSrc = fs.readFileSync(ROOT + 'src/game.js', 'utf8');
     check('game.js: konstanta harga bahan bakar _RP (bukan _USD) + Pertamax 25% lebih cepat',
       gameSrc.includes('FUEL_BENSIN_PRICE_RP = 10000') && gameSrc.includes('FUEL_PERTAMAX_PRICE_RP = 18000')
-      && gameSrc.includes('FUEL_AVTUR_PRICE_RP = 8') && gameSrc.includes('PERTAMAX_SPEED_MULT = 0.75')
+      && gameSrc.includes('FUEL_AVTUR_PRICE_RP = 23315') && gameSrc.includes('PERTAMAX_SPEED_MULT = 0.75')
       && gameSrc.includes('carTravelMinutes') && !gameSrc.includes('FUEL_BENSIN_PRICE_USD')
       && !gameSrc.includes('FUEL_AVTUR_PRICE_USD'));
     // Halaman wilayah asal (pemain sedang di wilayah tujuan setelah trip 3)

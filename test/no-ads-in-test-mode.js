@@ -34,7 +34,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-no-ads.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.29';
+const EXPECTED_VERSION = '7.0.30';
 const AD_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
