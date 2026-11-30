@@ -145,9 +145,9 @@ async function main() {
     const crate = doc.querySelector('#btn-crate');
     check('HUD: tombol peti pasokan #btn-crate ada', !!crate);
     crate.click();
-    const chipSeen = await waitFor(() => !!chip() && (goldEl()?.textContent || '') === '57');
+    const chipSeen = await waitFor(() => !!chip() && (goldEl()?.textContent || '') === '55');
     check('Klaim: #hud-gold langsung 55 (nilai akhir, sinkron)',
-      (goldEl()?.textContent || '') === '57', goldEl()?.textContent);
+      (goldEl()?.textContent || '') === '55', goldEl()?.textContent);
     check('Klaim: chip selisih muncul', !!chip(), chip()?.textContent || '(tidak ada)');
     check('Klaim: chip berisi "+5" (class plus)',
       (chip()?.textContent || '') === '+5' && chip()?.classList.contains('plus'), chip()?.textContent || '(tidak ada)');
@@ -170,7 +170,7 @@ async function main() {
     check('Beli minuman: chip berisi "-0,1" (class minus)',
       (chip()?.textContent || '') === '-0,1' && chip()?.classList.contains('minus'), chip()?.textContent || '(tidak ada)');
     check('Beli minuman: #hud-gold tetap 55 (54,9 dibulatkan fmt)',
-      (goldEl()?.textContent || '') === '57', goldEl()?.textContent);
+      (goldEl()?.textContent || '') === '55', goldEl()?.textContent);
     void minusSeen;
 
     // --- (5) prefers-reduced-motion: nilai berubah, tanpa animasi.
@@ -182,9 +182,9 @@ async function main() {
     const goldEl2 = () => doc2.querySelector('#hud-gold');
     check('Reduced-motion: emas awal 50', (goldEl2()?.textContent || '') === '50', goldEl2()?.textContent);
     doc2.querySelector('#btn-crate').click();
-    await waitFor(() => (goldEl2()?.textContent || '') === '57');
+    await waitFor(() => (goldEl2()?.textContent || '') === '55');
     check('Reduced-motion: emas tetap berubah ke 55',
-      (goldEl2()?.textContent || '') === '57', goldEl2()?.textContent);
+      (goldEl2()?.textContent || '') === '55', goldEl2()?.textContent);
     await sleep(400);
     check('Reduced-motion: TIDAK ada chip selisih', !doc2.querySelector('.gold-delta'));
     check('Reduced-motion: TIDAK ada class gold-bump',

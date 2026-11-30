@@ -3232,8 +3232,8 @@ export async function migrateTransfers(t) {
 // Pengawasan rekening: setiap pemeriksaan rekening oleh Agen KPK / Petugas
 // Pajak / ADMIN dicatat di account_inspections (audit log anti-intip).
 // CATATAN TABRAKAN SKEMA: branch paralel pajak-kendaraan (7.0.21) dan KTP
-// (7.0.22) kemungkinan juga menaikkan skema ke 55 — parent menyelesaikan
-// penomoran akhir saat merge (skema bisa jadi 57/58 di master).
+// (7.0.22) kemungkinan juga menaikkan skema ke 55 — penomoran akhir
+// diselesaikan saat merge: deposito jadi skema 57 (v7.0.33).
 // Idempotent (pola migrateTransfers: hasTable-guard + addCol); tidak ada
 // DROP tabel/data.
 export async function migrateDeposits(t) {
