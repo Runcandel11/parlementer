@@ -20,6 +20,14 @@ const fmtIDR = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
 const RP_PER_USD = 18300;
 const fmtRp = (usd) => fmtIDR(Math.round(Number(usd || 0) * RP_PER_USD));
 const rpToUsd = (rp) => Number(rp || 0) / RP_PER_USD;
+// Mata uang daerah (v7.0.23): format jumlah USD dalam mata uang daerah
+// wilayahnya (cur = { code, rate }; kurs = Rupiah per 1 unit lokal;
+// Rupiah tampilan = USD × 18300, lalu dibagi kurs).
+const fmtLocal = (usd, cur) => {
+  if (!cur || !cur.code) return '—';
+  const v = (Number(usd || 0) * RP_PER_USD) / (Number(cur.rate) || 1);
+  return fmt(v, 2) + ' ' + cur.code;
+};
 const fmtTime = (ts) => { const d = toDate(ts); return d ? d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '—'; };
 const fmtDate = (ts) => { const d = toDate(ts); return d ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; };
 const fmtDateTime = (ts) => {
@@ -3155,6 +3163,7 @@ ROUTES.dashboard = async () => {
       <div class="stat-head"><span class="lbl">${t('dash.wallet')}</span><button class="btn-text gold" type="button" data-goto="#/shop">${t('dash.wallet.topup')}</button></div>
       <div class="kv"><span class="k">${t('dash.wallet.gold')}</span><span class="v gold-text">◈ ${fmt(c.gold)}</span></div>
       <div class="kv"><span class="k">${t('dash.wallet.rupiah')}</span><span class="v">${fmtRp(c.usd)}</span></div>
+      ${ME.regionCurrency ? `<div class="kv"><span class="k">${t('dash.wallet.local', { code: esc(ME.regionCurrency.code) })}</span><span class="v">${fmt(ME.regionCurrency.balanceLocal, 2)} ${esc(ME.regionCurrency.code)}</span></div>` : ''}
     </div>
   </div>
   ${ME.job ? `<div class="panel" id="dash-shift">
@@ -5378,6 +5387,7 @@ function marketPage(scope) {
         <label>HARGA / UNIT (${curLabel})<input id="sell-price" type="number" step="0.01" placeholder="cth: ${scope === 'global' ? '10.80' : '197.640'}"></label>
       </div>
       <p class="muted small" id="sell-own"></p>
+      <p class="muted small" id="sell-local-hint"></p>
       <p class="muted small">Pajak penghasilan ${data.taxRate ?? 2}% dipotong saat barang terjual dan masuk kas negara (lihat halaman Negara). Contoh: jual ${money(10)} → diterima ${money(10 * (1 - (data.taxRate ?? 2) / 100))}.</p>
       <button class="btn-gold" id="btn-sell">PAJANG PENAWARAN</button>
     </div>
@@ -5422,6 +5432,7 @@ function marketPage(scope) {
             <div class="offer-price">
               <div class="big">${scope === 'global' ? fmt(unit, 2) + ' <small>g</small>' : fmtRp(unit)}</div>
               <div class="detail">${money(o.price)}/unit${scope === 'global' ? ` · +pajak impor 2%<span class="tax">+${money(o.price * IMPORT_TAX)} pajak/unit</span>` : ''}</div>
+              ${scope === 'local' && o.seller_currency_code ? `<div class="detail">≈ ${fmtLocal(o.price, { code: o.seller_currency_code, rate: o.seller_exchange_rate })} · mata uang ${esc(o.seller_currency_code)} penjual</div>` : ''}
             </div>
           </div>
           <div class="offer-actions">
@@ -5502,9 +5513,21 @@ function marketPage(scope) {
     const updateSellOwn = () => {
       const el = $('#sell-own');
       if (el) el.textContent = `Milikmu: ${fmt(own(Number($('#sell-com').value), Number($('#sell-tier').value)))} (T${$('#sell-tier').value}) — bisa dijual bila ≥ 10.`;
+      // Mata uang daerah (v7.0.23): harga yang diketik (Rupiah) tampil
+      // juga dalam mata uang daerah pemain — diperbarui tiap ketikan.
+      const hint = $('#sell-local-hint');
+      if (hint) {
+        if (scope === 'local' && ME.regionCurrency) {
+          const rp = Number($('#sell-price').value || 0);
+          hint.textContent = rp > 0
+            ? `≈ ${fmtLocal(rpToUsd(rp), ME.regionCurrency)} dalam mata uang daerahmu (${ME.regionCurrency.code}) — kurs 1 ${ME.regionCurrency.code} = Rp${fmt(ME.regionCurrency.rate, 2)}.`
+            : `Harga tampil juga dalam mata uang daerahmu (${ME.regionCurrency.code}) — kurs 1 ${ME.regionCurrency.code} = Rp${fmt(ME.regionCurrency.rate, 2)}.`;
+        } else hint.textContent = '';
+      }
     };
     $('#sell-com').onchange = updateSellOwn;
     $('#sell-tier').onchange = updateSellOwn;
+    $('#sell-price').oninput = updateSellOwn;
     updateSellOwn();
     $('#btn-sell').onclick = async () => {
       try {
@@ -6547,6 +6570,13 @@ ROUTES.regions = async (id) => {
       <div class="stat-cell"><div class="stat-label">🏭 Perusahaan</div><div class="stat-num">${fmt(r.companies)}</div></div>
       <div class="stat-cell"><div class="stat-label">🔥 Pemberontakan</div><div class="stat-num">${r.rebellion}/5</div><div class="stat-sub">${r.resource_bonus ? 'Bonus: ' + esc(r.resource_bonus) : ''}</div></div>
     </div>
+    <div class="panel"><h3>💱 MATA UANG DAERAH</h3>
+      <p class="muted small">Wilayah ini punya mata uang sendiri — ${esc(r.currency_code || '—')}. Kurs dihitung tiap hari dari keadaan kota (populasi, produksi, kas negara, aktivitas pasar, pendidikan, skor kota): kota yang ramai → mata uangnya kuat. Saldo dan harga otomatis ditampilkan dalam mata uang wilayahmu.</p>
+      <div class="kv"><span class="k">Kode mata uang</span><span class="v">${esc(r.currency_code || '—')}</span></div>
+      <div class="kv"><span class="k">Kurs</span><span class="v">1 ${esc(r.currency_code || '')} = Rp${fmt(Number(r.exchange_rate) || 1, 2)}</span></div>
+      <div class="kv"><span class="k">Indeks kota</span><span class="v">${fmt(Number(r.city_index) || 100, 2)} <small class="muted">(100 = paritas dengan Rupiah)</small></span></div>
+      ${(() => { let f = {}; try { f = JSON.parse(r.currency_factors || '{}'); } catch { f = {}; } return Object.keys(f).length ? `<div class="kv"><span class="k">Faktor kurs</span><span class="v"><small>populasi ${fmt(f.pop ?? 100, 0)} · produksi ${fmt(f.production ?? 100, 0)} · kas ${fmt(f.treasury ?? 100, 0)} · pasar ${fmt(f.market ?? 100, 0)} · pendidikan ${fmt(f.education ?? 100, 0)} · skor kota ${fmt(f.cityScore ?? 100, 0)}</small></span></div>` : ''; })()}
+    </div>
     <div class="panel"><h3>🏙️ KOTA</h3>
       <div class="kv"><span class="k">Kesehatan</span><span class="v">${r.health}/10</span></div>
       <div class="kv"><span class="k">Pendidikan</span><span class="v">${r.education}/10${Number(r.population) > 0 ? ` <small class="muted">(rata-rata ${fmt(r.population)} warga)</small>` : ' <small class="muted">(nilai awal — belum ada warga)</small>'}</span></div>
@@ -6801,9 +6831,16 @@ ROUTES.country = async () => {
     </select></label>
     <button class="btn-gold" id="btn-found-country">DIRIKAN NEGARA · ${rules.costGold} EMAS</button>
   </div>`;
+  // Mata uang daerah (v7.0.23): kurs semua wilayah — kode, kurs (1 unit =
+  // Rp sekian), dan indeks kota; ★ = wilayah anggota negaraku. Tampil di
+  // kedua keadaan (bernegara / merdeka) karena kurs berlaku untuk semua.
+  const currencyPanel = `<div class="panel"><h3>💱 MATA UANG DAERAH</h3>
+    <p class="muted small">Tiap wilayah punya mata uang sendiri — kursnya dihitung tiap hari dari keadaan kota (populasi, produksi, kas negara, aktivitas pasar, pendidikan, skor kota). Rupiahmu otomatis dikonversi ke mata uang wilayahmu; harga pasar lokal ditampilkan dalam mata uang daerah penjual. ★ = wilayah negaramu.</p>
+    ${(regionsData.regions || []).map((r) => `<div class="kv"><span class="k">${esc(r.name)}${c && r.country_id === c.id ? ' ★' : ''}</span><span class="v">${esc(r.currency_code || '—')} · 1 ${esc(r.currency_code || '')} = Rp${fmt(Number(r.exchange_rate) || 1, 2)} · indeks ${fmt(Number(r.city_index) || 100, 2)}</span></div>`).join('') || '<p class="muted">Memuat kurs…</p>'}
+  </div>`;
   // page() mengembalikan <h2> judul + sub + body — judul/sub dihitung di
   // atas supaya kedua keadaan (bernegara / merdeka) memakai pola yang sama.
-  $('#page').innerHTML = page(title, sub, body);
+  $('#page').innerHTML = page(title, sub, body + currencyPanel);
   // Sumbang ke kas negara (v4.6.0, saran LIO): emas / Rupiah / bahan.
   $('#btn-donate-gold')?.addEventListener('click', async () => {
     try { const r = await post('/api/country/donate', { type: 'gold', amount: Number($('#donate-gold').value) }); toast(`Sumbangan ${fmt(r.amount)} emas diterima. Kas negara kini ${fmt(r.treasury)} emas.`); await refreshMe(); route(); }

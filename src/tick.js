@@ -6,7 +6,7 @@ import { declareCountryWar, parliamentPetitionNeeded, notifyCountry } from './ap
 import { grantChatDayRewards } from './chat-leaderboard.js';
 import { settleChatMissionFines } from './chat-missions.js';
 import { fmtRp } from './util.js';
-import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution } from './game.js';
+import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE } from './game.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
 
@@ -129,6 +129,59 @@ async function applyLawEffect(law) {
   await run('UPDATE laws SET effect_applied = 1 WHERE id = ?', [law.id]);
 }
 
+// Mata uang daerah (v7.0.23): kurs tiap wilayah dihitung ulang tiap tick
+// harian dari KEADAAN KOTA — populasi (domisili), produksi harian
+// perusahaan, kas negara pemilik wilayah, aktivitas pasar 7 hari
+// (transaksi selesai), pendidikan, dan skor kota bawaan. Rumus lengkap
+// (bobot + normalisasi terhadap rata-rata seluruh wilayah) ada di
+// game.js (computeCityIndex / regionRateFromIndex / normalizeCityFactor).
+// Dijalankan SETELAH pendidikan wilayah dihitung ulang (langkah 1b)
+// supaya faktor pendidikan segar. Dibungkus try/catch oleh pemanggil —
+// kegagalan kurs tidak boleh menggagalkan tick (produksi/pemilu/perang).
+export async function applyRegionCurrencyRates(now = Date.now()) {
+  const regions = await sql('SELECT id, name, city_score, education, country_id FROM regions ORDER BY id');
+  if (!regions.length) return { updated: 0 };
+  const popRows = await sql('SELECT home_region_id AS region_id, COUNT(*) AS n FROM citizens WHERE home_region_id IS NOT NULL GROUP BY home_region_id');
+  const popMap = Object.fromEntries(popRows.map((r) => [r.region_id, Number(r.n) || 0]));
+  const companies = await sql('SELECT region_id, type, level FROM companies');
+  const prodMap = {};
+  for (const co of companies) {
+    prodMap[co.region_id] = (prodMap[co.region_id] || 0) + companyDailyOutput(co.type, companyLevelOf(co));
+  }
+  const since = now - 7 * DAY_MS;
+  const txRows = await sql(
+    `SELECT sc.home_region_id AS region_id, COUNT(*) AS n FROM market_tx t
+     JOIN citizens sc ON sc.id = t.seller_id
+     WHERE t.created_at > ? AND sc.home_region_id IS NOT NULL GROUP BY sc.home_region_id`, [since]);
+  const txMap = Object.fromEntries(txRows.map((r) => [r.region_id, Number(r.n) || 0]));
+  const treasuryRows = await sql('SELECT id, treasury_usd FROM country');
+  const treasuryMap = Object.fromEntries(treasuryRows.map((r) => [r.id, Number(r.treasury_usd) || 0]));
+  const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
+  const avgPop = avg(regions.map((r) => popMap[r.id] || 0));
+  const avgProd = avg(regions.map((r) => prodMap[r.id] || 0));
+  const avgTr = avg(regions.map((r) => (r.country_id ? (treasuryMap[r.country_id] || 0) : 0)));
+  const avgMk = avg(regions.map((r) => txMap[r.id] || 0));
+  const avgEdu = avg(regions.map((r) => Number(r.education) || 0));
+  const avgSc = avg(regions.map((r) => Number(r.city_score) || 0));
+  let updated = 0;
+  for (const r of regions) {
+    const factors = {
+      pop: normalizeCityFactor(popMap[r.id] || 0, avgPop),
+      production: normalizeCityFactor(prodMap[r.id] || 0, avgProd),
+      treasury: r.country_id ? normalizeCityFactor(treasuryMap[r.country_id] || 0, avgTr) : NO_COUNTRY_TREASURY_SCORE,
+      market: normalizeCityFactor(txMap[r.id] || 0, avgMk),
+      education: normalizeCityFactor(Number(r.education) || 0, avgEdu),
+      cityScore: normalizeCityFactor(Number(r.city_score) || 0, avgSc),
+    };
+    const cityIndex = Math.round(computeCityIndex(factors) * 100) / 100;
+    const rate = regionRateFromIndex(cityIndex);
+    await run('UPDATE regions SET exchange_rate = ?, city_index = ?, currency_factors = ? WHERE id = ?',
+      [rate, cityIndex, JSON.stringify(factors), r.id]);
+    updated += 1;
+  }
+  return { updated };
+}
+
 export async function runDailyTick() {
   const world = await one('SELECT * FROM world WHERE id = 1');
   const today = todayStr();
@@ -177,6 +230,14 @@ export async function runDailyTick() {
   // Satu query ringan per wilayah (17 wilayah); wilayah tanpa warga
   // mempertahankan nilai terakhirnya.
   await recomputeAllRegionEducation({ one, run, sql });
+
+  // 1d) Mata uang daerah (v7.0.23): kurs tiap wilayah dihitung ulang
+  // dari keadaan kota (lihat applyRegionCurrencyRates). Dibungkus
+  // try/catch: kegagalan kurs tidak boleh menggagalkan tick.
+  try {
+    const cur = await applyRegionCurrencyRates(now);
+    console.log(`[tick] kurs mata uang daerah: ${cur.updated} wilayah`);
+  } catch (e) { console.error('[tick] kurs mata uang daerah gagal:', e.message); }
 
   // 2) Produksi perusahaan -> inventaris pemilik.
   const industryOwners = new Set((await sql(

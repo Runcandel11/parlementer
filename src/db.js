@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { ACHIEVEMENTS, ADMIN_JOB_SEATS, PARLIAMENT_OPENS_AT_DEFAULT, ELECTION_VOTE_MS, LAW_JOBS, LAW_JOB_MIN_LEVEL, LAW_JOB_SEATS } from './game.js';
+import { ACHIEVEMENTS, ADMIN_JOB_SEATS, PARLIAMENT_OPENS_AT_DEFAULT, ELECTION_VOTE_MS, LAW_JOBS, LAW_JOB_MIN_LEVEL, LAW_JOB_SEATS, regionCurrencyCode } from './game.js';
 
 // Email yang menjadi admin otomatis (satu-satunya admin; tidak ada endpoint
 // promosi admin). Dibandingkan case-insensitive (email selalu disimpan lowercase).
@@ -533,7 +533,17 @@ CREATE TABLE IF NOT EXISTS regions (
   industry INTEGER NOT NULL DEFAULT 7,
   electricity INTEGER NOT NULL DEFAULT 10,
   resource_bonus TEXT NOT NULL DEFAULT '',
-  description TEXT NOT NULL DEFAULT ''
+  description TEXT NOT NULL DEFAULT '',
+  -- Mata uang daerah (v7.0.23): kode (mis. RRp/JRp/JWRp, dihitung dari
+  -- nama wilayah — lihat regionCurrencyCode di game.js), kurs (Rupiah
+  -- per 1 unit mata uang daerah; 1 = paritas), indeks kota (100 =
+  -- paritas), dan rincian faktor penentu kurs (JSON, untuk transparansi
+  -- di halaman wilayah). Kurs dihitung ulang tiap tick harian dari
+  -- keadaan kota; ledger tetap Rupiah.
+  currency_code TEXT NOT NULL DEFAULT '',
+  exchange_rate REAL NOT NULL DEFAULT 1,
+  city_index REAL NOT NULL DEFAULT 100,
+  currency_factors TEXT NOT NULL DEFAULT '{}'
 );
 CREATE TABLE IF NOT EXISTS commodities (
   id ${id},
@@ -1590,6 +1600,7 @@ export async function initDb() {
     await migrateChatRoomCounts(t);
     await migrateAmbassadorClickRp(t);
     await migrateChatLeaderboard(t);
+    await migrateRegionCurrencyColumns(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1693,7 +1704,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 54;
+const SCHEMA_VERSION = 55;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -1802,6 +1813,45 @@ async function migrateTahap4Columns(t) {
     const citizenCols = await t.sql('PRAGMA table_info(citizens)');
     if (!citizenCols.some((c) => c.name === 'energy_updated_at')) {
       await t.exec('ALTER TABLE citizens ADD COLUMN energy_updated_at BIGINT NOT NULL DEFAULT 0');
+    }
+  }
+}
+
+// Migrasikan kolom mata uang daerah (v7.0.23) untuk database yang sudah
+// ada: regions.currency_code / exchange_rate / city_index /
+// currency_factors. Idempotent. Kode di-backfill deterministik dari nama
+// wilayah (id menaik — yang lebih dulu mendapat kode dasar; lihat
+// regionCurrencyCode di game.js). Kurs/indeks dibiarkan default sampai
+// tick harian pertama menghitungnya dari keadaan kota.
+// CATATAN: skema 55 juga diklaim cabang paralel lain (transfer-bank,
+// pajak-kendaraan, ktp — semuanya 54→55 dari master yang sama); parent
+// yang menyelesaikan benturan nomor skema saat merge.
+async function migrateRegionCurrencyColumns(t) {
+  const cols = [
+    ['currency_code', "TEXT NOT NULL DEFAULT ''"],
+    ['exchange_rate', 'REAL NOT NULL DEFAULT 1'],
+    ['city_index', 'REAL NOT NULL DEFAULT 100'],
+    ['currency_factors', "TEXT NOT NULL DEFAULT '{}'"],
+  ];
+  if (isPg) {
+    for (const [name, def] of cols) {
+      await t.exec(`ALTER TABLE regions ADD COLUMN IF NOT EXISTS ${name} ${def}`);
+    }
+  } else {
+    const regionCols = await t.sql('PRAGMA table_info(regions)');
+    for (const [name, def] of cols) {
+      if (!regionCols.some((c) => c.name === name)) {
+        await t.exec(`ALTER TABLE regions ADD COLUMN ${name} ${def}`);
+      }
+    }
+  }
+  const rows = await t.sql('SELECT id, name, currency_code FROM regions ORDER BY id');
+  const taken = new Set();
+  for (const r of rows) {
+    const code = regionCurrencyCode(r.name, taken);
+    taken.add(code);
+    if (r.currency_code !== code) {
+      await t.run('UPDATE regions SET currency_code = ? WHERE id = ?', [code, r.id]);
     }
   }
 }
@@ -3643,10 +3693,15 @@ async function seed(t = { one, run }) {
   const now = Date.now();
   const regionCount = await t.one('SELECT COUNT(*) AS c FROM regions');
   if (Number(regionCount.c) === 0) {
+    // Kode mata uang daerah dihitung deterministik dari nama (id menaik —
+    // yang lebih dulu mendapat kode dasar; lihat regionCurrencyCode).
+    const takenCodes = new Set();
     for (const r of REGIONS) {
+      const code = regionCurrencyCode(r.name, takenCodes);
+      takenCodes.add(code);
       await t.run(
-        'INSERT INTO regions (name, type, city_score, capacity, health, education, military, industry, electricity, resource_bonus) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id',
-        [r.name, r.type, r.score, 100, 7, 7, 7, 7, 10, r.bonus],
+        'INSERT INTO regions (name, type, city_score, capacity, health, education, military, industry, electricity, resource_bonus, currency_code) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id',
+        [r.name, r.type, r.score, 100, 7, 7, 7, 7, 10, r.bonus, code],
       );
     }
   }
