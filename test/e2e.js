@@ -4686,16 +4686,33 @@ async function main() {
     elPres1OrigStatus = elPres1.status;
     if (elPres1OrigStatus !== 'open') dbE.prepare("UPDATE elections SET status = 'open' WHERE id = ?").run(elPres1.id);
     dbE.prepare('INSERT INTO election_candidates (election_id, citizen_id, party_id, votes) VALUES (?,?,?,0)').run(elPres1.id, kickIds.anggota_kick, kickPartyId);
+    // Deterministik soal kewarganegaraan KX: pendaratan saat registrasi
+    // acak — KX bisa mendarat di luar negara 1 sehingga vote di pemilu
+    // presiden negara 1 ditolak 403 "Pemilu ini bukan dari negaramu"
+    // (getMyCountry mengikuti home_region_id; di CI run #46346018088
+    // KX mendarat di luar negara 1). Pindahkan KX via DB ke wilayah
+    // negara 1 (pola yang sama seperti [81] — UPDATE home_region_id +
+    // region_id) supaya vote 200 dan dissolve mencapai logika 400.
+    const c1Region43 = dbE.prepare('SELECT id FROM regions WHERE country_id = 1 ORDER BY id ASC LIMIT 1').get();
+    check('Ada wilayah negara 1 untuk KX (deterministik)', !!c1Region43, `region=${c1Region43 && c1Region43.id}`);
+    if (c1Region43) dbE.prepare('UPDATE citizens SET home_region_id = ?, region_id = ? WHERE id = ?').run(c1Region43.id, c1Region43.id, kickIds.ketua_kick);
     dbE.close();
+  }
+  {
+    const dbV43 = new DatabaseSync(DB_PATH);
+    const kxCountry43 = dbV43.prepare('SELECT r.country_id AS c FROM citizens ci JOIN regions r ON r.id = ci.home_region_id WHERE ci.id = ?').get(kickIds.ketua_kick);
+    dbV43.close();
+    check('KX kini warga negara 1 (deterministik)', kxCountry43 && kxCountry43.c === 1, `country=${kxCountry43 && kxCountry43.c}`);
   }
   // Pemilu Wajib (v7.0.17): pemilu presiden negara 1 (id elPres1, sistem
   // presidensial) sedang OPEN dan KX belum memilih — middleware memblokir
   // POST dissolve (403 must-vote) sebelum logika dissolve tercapai. KX
-  // memilih dulu via API (kandidat yang baru didaftarkan di atas; warga
-  // negara 1 boleh memilih presiden di sistem presidensial), supaya
-  // dissolve mencapai logika dissolve dan mengembalikan 400. Suara KX
-  // dibiarkan (tidak dihapus di cleanup) supaya (d) juga lolos bila
-  // pemilu aslinya memang sudah 'open'.
+  // memilih dulu via API (kandidat yang baru didaftarkan di atas; KX
+  // sudah dipindah ke wilayah negara 1 di atas, dan warga negara 1 boleh
+  // memilih presiden di sistem presidensial), supaya dissolve mencapai
+  // logika dissolve dan mengembalikan 400. Suara KX dibiarkan (tidak
+  // dihapus di cleanup) supaya (d) juga lolos bila pemilu aslinya memang
+  // sudah 'open'.
   r = await KX.post(`/api/elections/${elPres1.id}/vote`, { candidate_id: kickIds.anggota_kick });
   check('KX memilih di pemilu presiden yang terbuka (200, lolos blokir pemilu-wajib)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await KX.post(`/api/parties/${kickPartyId}/dissolve`, {});
