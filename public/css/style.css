@@ -301,7 +301,7 @@ label input, label select, label textarea { margin-top: 6px; text-transform: non
 .hud-actions { display: flex; gap: 6px; flex: none; }
 
 /* ---------- drawer ---------- */
-.drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(320px, 88vw); background: #0a0f1c; border-right: 1px solid var(--line); z-index: 60; transform: translateX(-105%); transition: transform .25s ease; overflow-y: auto; padding: 16px 14px 90px; }
+.drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(320px, 88vw); background: #0a0f1c; border-right: 1px solid var(--line); z-index: 60; transform: translateX(-105%); transition: transform .25s ease; overflow-y: hidden; padding: 16px 14px 12px; }
 .drawer.open { transform: translateX(0); }
 .drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 55; opacity: 0; pointer-events: none; transition: opacity .25s; }
 .drawer-overlay.open { opacity: 1; pointer-events: auto; }
@@ -1775,11 +1775,11 @@ h2 { letter-spacing: .02em; }
    reflow); tanpa blur/filter baru (lag scroll sedang ditangani
    cabang lag-kompresi secara paralel).
    ============================================================ */
-/* Scroll halus: window (html) + drawer + modal + strip tab.
+/* Scroll halus: window (html) + daftar menu drawer + modal + strip tab.
    .chat-list SENGAJA tidak smooth: auto-scroll pesan baru memakai
    scrollTop langsung dan harus tetap instan; .cs-list juga tidak. */
 html { scroll-behavior: smooth; }
-.drawer, .modal-card, .tabs, .chat-tabs { scroll-behavior: smooth; }
+#drawer-nav, .modal-card, .tabs, .chat-tabs { scroll-behavior: smooth; }
 /* Transisi antar tab/bagian: #page memudar + naik tipis saat konten
    baru masuk. Class .page-enter dipasang route() di app.js SETELAH
    konten render (bukan sebelum — supaya skeleton tetap terlihat
@@ -1789,7 +1789,7 @@ html { scroll-behavior: smooth; }
 #page { transition: opacity var(--motion-hover) ease, transform var(--motion-hover) var(--motion-ease-out); }
 #page.page-enter { opacity: 0; transform: translateY(6px); }
 @media (prefers-reduced-motion: reduce) {
-  html, .drawer, .modal-card, .tabs, .chat-tabs { scroll-behavior: auto; }
+  html, #drawer-nav, .modal-card, .tabs, .chat-tabs { scroll-behavior: auto; }
   #page { transition: none; }
   #page.page-enter { opacity: 1; transform: none; }
 }
@@ -1831,14 +1831,25 @@ html { scroll-behavior: smooth; }
 /* Garis kilau emas di atas nav bawah (di atas border putih v7). */
 .bottom-nav::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, rgba(255,233,168,.85) 20%, rgba(242,193,78,.95) 50%, rgba(255,233,168,.85) 80%, transparent); }
 
-/* Footer drawer: kolom flex supaya footer terdorong ke bawah saat isi
-   pendek, dan sticky supaya tetap terlihat saat isi panjang di-scroll.
-   Anak-anak flex:none supaya tinggi isi tidak berubah (seperti block).
-   backdrop-filter diulang di sini supaya aturan TERAKHIR .drawer tetap
-   membawa blur 18px v7 (ui-overhaul-dom mengecek via lastRule). */
+/* Footer drawer (v7.0.22, perbaikan tiket LIO 30 Nov 2026 — footer
+   kredit TIDAK DIAM di bawah Pengaturan/Akun): footer BUKAN LAGI
+   sticky di dalam drawer yang ikut di-scroll. Penyebabnya: footer
+   lama memakai `position: sticky; bottom: 0` + `margin-top: auto`
+   di dalam `.drawer` yang jadi scroll container — kombinasi itu
+   menempelkan footer 90px di atas tepi bawah drawer (padding bawah
+   90px), melayang dengan celah kosong di bawahnya, dan bergantung
+   pada perilaku sticky yang rapuh. Struktur baru: `.drawer` kolom
+   flex yang TIDAK di-scroll; `#drawer-nav` yang jadi scroll container
+   (flex: 1, min-height: 0, overflow-y auto); `.drawer-footer` sibling
+   tetap di bawah — tidak pernah bergerak dalam keadaan apa pun, dan
+   saat menu di-scroll mentok, footer duduk tepat di bawah Pengaturan/
+   Akun (Keluar). Anak-anak flex:none supaya tinggi isi tidak berubah
+   (seperti block). backdrop-filter diulang di sini supaya aturan
+   TERAKHIR .drawer tetap membawa blur 18px v7 (ui-overhaul-dom
+   mengecek via lastRule). */
 .drawer { display: flex; flex-direction: column; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
-#drawer-nav { flex: none; }
-.drawer-footer { position: sticky; bottom: 0; margin-top: auto; flex: none; padding: 12px 10px 14px; background: linear-gradient(180deg, rgba(20,26,44,.88), rgba(26,18,6,.92)); border: 1px solid rgba(242,193,78,.35); border-radius: 12px; box-shadow: 0 -6px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.14); overflow: hidden; }
+#drawer-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
+.drawer-footer { flex: none; padding: 12px 10px 14px; background: linear-gradient(180deg, rgba(20,26,44,.88), rgba(26,18,6,.92)); border: 1px solid rgba(242,193,78,.35); border-radius: 12px; box-shadow: 0 -6px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.14); overflow: hidden; }
 .drawer-footer::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.12) 50%, transparent 60%); transform: translateX(-130%) skewX(-20deg); animation: drawerSheen 5s ease-in-out infinite; pointer-events: none; }
 @keyframes drawerSheen { 0% { transform: translateX(-130%) skewX(-20deg); } 30% { transform: translateX(130%) skewX(-20deg); } 100% { transform: translateX(130%) skewX(-20deg); } }
 .drawer-footer .drawer-version { padding: 0; }

@@ -1,7 +1,7 @@
 // Parlementer — tes DOM smooth transisi + smooth scroll (v7.0.3, jsdom + server sungguhan).
 // Membuktikan, dari file yang benar-benar disajikan server:
 //   (1) /api/world melaporkan versi 7.0.3 (tanpa migrasi skema);
-//   (2) Scroll halus: html + drawer + modal + strip tab (scroll-behavior: smooth);
+//   (2) Scroll halus: html + daftar menu drawer + modal + strip tab (scroll-behavior: smooth);
 //   (3) Transisi antar tab/bagian: #page memudar + naik tipis (opacity +
 //       transform saja, token --motion-hover 200ms) lewat class .page-enter
 //       yang dipasang route() SETELAH konten render lalu dilepas via rAF;
@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3518;
 const DB_PATH = '/tmp/parlementer-smooth-ui-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.19';
+const EXPECTED_VERSION = '7.0.22';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -114,14 +114,14 @@ async function main() {
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
     check('seksi v7.0.1 smooth ada di CSS', css.includes('v7.0.1 — SMOOTH TRANSISI'));
     check('html: scroll-behavior smooth', css.includes('html { scroll-behavior: smooth; }'));
-    check('drawer/modal/tab: scroll-behavior smooth',
-      css.includes('.drawer, .modal-card, .tabs, .chat-tabs { scroll-behavior: smooth; }'));
+    check('drawer-nav/modal/tab: scroll-behavior smooth',
+      css.includes('#drawer-nav, .modal-card, .tabs, .chat-tabs { scroll-behavior: smooth; }'));
     check('#page: transisi opacity + transform (token motion)',
       css.includes('#page { transition: opacity var(--motion-hover) ease, transform var(--motion-hover) var(--motion-ease-out); }'));
     check('#page.page-enter: opacity 0 + naik 6px',
       css.includes('#page.page-enter { opacity: 0; transform: translateY(6px); }'));
     check('reduced-motion: scroll-behavior auto',
-      css.includes('html, .drawer, .modal-card, .tabs, .chat-tabs { scroll-behavior: auto; }'));
+      css.includes('html, #drawer-nav, .modal-card, .tabs, .chat-tabs { scroll-behavior: auto; }'));
     check('reduced-motion: transisi #page dimatikan',
       css.includes('#page { transition: none; }'));
     check('reduced-motion: .page-enter netral (opacity 1, tanpa geser)',

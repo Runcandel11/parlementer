@@ -9,8 +9,12 @@
 //       .bn-ico svg" (v7 sempat salah ketik ".bottom-nav .bn-item.active
 //       .bn-ico" — kelas .bn-item tidak ada — jadi bingkai emas aktif
 //       tidak pernah tampil); nav bawah punya garis kilau emas ::before;
-//   (4) Footer drawer: kolom flex + sticky di bawah + blok glass-gold +
-//       sapuan drawerSheen 5 dtk; "#drawer-version" teks gradasi emas;
+//   (4) Footer drawer (v7.0.22): footer BUKAN LAGI sticky di dalam drawer
+//       yang ikut di-scroll — #drawer-nav yang jadi scroll container dan
+//       .drawer-footer sibling tetap di bawah (tiket LIO 30 Nov 2026:
+//       footer kredit tidak diam di bawah Pengaturan/Akun); blok
+//       glass-gold + sapuan drawerSheen 5 dtk tetap; "#drawer-version"
+//       teks gradasi emas;
 //   (5) Badge level header: hexagon emas metalik (bukan emas datar) +
 //       sorot diagonal + angka ber-glow; pil XP gradasi emas + sapuan
 //       goldShine; angka level + "XP/total" tetap tampil (fungsi utuh);
@@ -29,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-drawer-redesign-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.19';
+const EXPECTED_VERSION = '7.0.22';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -135,11 +139,15 @@ async function main() {
     check('nav bawah: garis kilau emas ::before',
       lastRule(css, '.bottom-nav::before').includes('linear-gradient(90deg, transparent, rgba(255,233,168,.85)'));
 
-    // --- (4) Footer drawer ---
+    // --- (4) Footer drawer (v7.0.22): nav yang scroll, footer sibling tetap ---
     check('drawer: kolom flex (footer bisa terdorong ke bawah)',
       lastRule(css, '.drawer').includes('display: flex; flex-direction: column;'));
-    check('footer drawer: sticky di bawah + margin-top auto',
-      lastRule(css, '.drawer-footer').includes('position: sticky') && lastRule(css, '.drawer-footer').includes('margin-top: auto'));
+    check('drawer: TIDAK lagi jadi scroll container (overflow-y hidden, padding bawah 12px)',
+      css.includes('overflow-y: hidden; padding: 16px 14px 12px;'));
+    check('#drawer-nav: scroll container (flex 1 + min-height 0 + overflow-y auto)',
+      lastRule(css, '#drawer-nav').includes('flex: 1 1 auto') && lastRule(css, '#drawer-nav').includes('min-height: 0') && lastRule(css, '#drawer-nav').includes('overflow-y: auto'));
+    check('footer drawer: BUKAN sticky lagi (tanpa position sticky / margin-top auto)',
+      !lastRule(css, '.drawer-footer').includes('position: sticky') && !lastRule(css, '.drawer-footer').includes('margin-top: auto') && lastRule(css, '.drawer-footer').includes('flex: none'));
     check('footer drawer: blok glass-gold + border emas',
       lastRule(css, '.drawer-footer').includes('rgba(26,18,6,.92)') && lastRule(css, '.drawer-footer').includes('rgba(242,193,78,.35)'));
     check('footer drawer: sapuan kilau drawerSheen 5 dtk',
@@ -229,6 +237,8 @@ async function main() {
       !!document.querySelector('.drawer-footer #drawer-version') && !!document.querySelector('.drawer-footer #drawer-credits'));
     check('footer drawer: versi tampil "Parlementer"',
       (document.querySelector('#drawer-version')?.textContent || '').includes('Parlementer'));
+    check('footer drawer: .drawer-footer saudara SETELAH #drawer-nav (di luar area scroll)',
+      (() => { const kids = [...document.querySelectorAll('#drawer > *')]; const navI = kids.findIndex((el) => el.id === 'drawer-nav'); const footI = kids.findIndex((el) => el.classList.contains('drawer-footer')); return navI >= 0 && footI > navI; })());
 
     // --- Fungsi utuh: pindah route dari drawer tetap jalan ---
     dom.window.location.hash = '#/ads';
