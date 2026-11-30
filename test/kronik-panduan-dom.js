@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Panduan Panah Kronik (v7.0.15, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.38;
+//   (1) /api/world melaporkan versi 7.0.39;
 //   (2) CTA overlay Kronik kini "Selesaikan Kronikmu" (data-kronik-guide,
 //       BUKAN "Lanjutkan Kronik" lagi); menekannya MEMULAI panduan: lapisan
 //       panduan muncul, panah berdenyut menunjuk #btn-crate (tugas pertama
@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3520;
 const DB_PATH = '/tmp/parlementer-kronik-panduan-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.38';
+const EXPECTED_VERSION = '7.0.39';
 
 const ALL_TASK_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country',
   'travel', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
@@ -137,7 +137,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.38', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.39', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9a) Statis: panduan + i18n + CSS + kode mesin panduan.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();

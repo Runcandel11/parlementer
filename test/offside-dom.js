@@ -11,6 +11,11 @@
 //   (5) Halaman Pekerjaan: tombol #btn-autowork ada untuk warga Premium
 //       yang sudah bekerja; warga non-Premium hanya melihat catatan
 //       "khusus Premium".
+//   (6) Warga baru tidak kena spam pengumuman lama (v7.0.39): pengumuman
+//       terbit sebelum akun dibuat dianggap sudah dibaca — unreadCount 0,
+//       /api/me unread = 1 (hanya sambutan), NOL tombol [data-ann-read],
+//       modal pengumuman hidden; pengumuman baru setelah daftar tetap
+//       muncul belum dibaca (warga baru maupun lama 0 → 1 → 0).
 // Jalankan: node test/offside-dom.js  (atau: npm run test:offside)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -21,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3472;
 const DB_PATH = '/tmp/parlementer-offside-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.38';
+const EXPECTED_VERSION = '7.0.39';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -86,7 +91,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.39', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- Warga Premium (P) + admin untuk grant premium.
     const jarP = makeJar();
     const rp = await api(jarP, '/api/auth/register', { email: 'domOffP@test.local', password: 'rahasia123', username: 'warga_offp' });
@@ -147,6 +152,62 @@ async function main() {
     check('Notifikasi: span "Dibaca" punya white-space:nowrap + flex-shrink:0',
       readStyle.includes('white-space:nowrap') && readStyle.includes('flex-shrink:0'), readStyle);
     dom.window.close(); dom = null;
+
+    // --- (6) Warga baru tidak kena spam pengumuman lama (v7.0.39).
+    // Aturan baru: pengumuman terbit SEBELUM akun dibuat dianggap sudah
+    // dibaca — lencana 🔔, panel "APA YANG BARU", dan modal login diam
+    // sampai ada pengumuman yang terbit SETELAH warga itu terdaftar.
+    // (a) Warga baru (daftar SETELAH seed): semua pengumuman lama read.
+    const jarB = makeJar();
+    const rb = await api(jarB, '/api/auth/register', { email: 'domOffB@test.local', password: 'rahasia123', username: 'warga_offb' });
+    check('Daftar warga_offb (baru, API)', rb.status === 200 && rb.data.ok, `status=${rb.status}`);
+    const annsB = await api(jarB, '/api/announcements');
+    const listB = annsB.data.announcements || [];
+    check('Warga baru: semua pengumuman lama sudah Dibaca', listB.length >= 1 && listB.every((a) => a.read === true), `n=${listB.length} unread=${annsB.data.unreadCount}`);
+    check('Warga baru: unreadCount = 0', annsB.data.unreadCount === 0, `unread=${annsB.data.unreadCount}`);
+    const meB = await api(jarB, '/api/me');
+    check('Warga baru: /api/me unread = 1 (hanya notifikasi sambutan)', meB.data.unread === 1, `unread=${meB.data.unread}`);
+    // (c-awal) Warga lama (warga_offp): unreadCount juga 0 sebelum terbit baru.
+    const annsP0 = await api(jarP, '/api/announcements');
+    check('Warga lama: unreadCount = 0 sebelum pengumuman baru', annsP0.data.unreadCount === 0, `unread=${annsP0.data.unreadCount}`);
+    // DOM: halaman Notifikasi warga baru — NOL tombol "Tandai Dibaca".
+    dom = await bootDom(BASE + '/#/notifications', jarB);
+    check('Notifikasi warga baru: NOL tombol [data-ann-read]', dom.window.document.querySelectorAll('[data-ann-read]').length === 0,
+      `tombol=${dom.window.document.querySelectorAll('[data-ann-read]').length}`);
+    dom.window.close(); dom = null;
+    // DOM: dashboard warga baru — modal pengumuman tetap tersembunyi.
+    dom = await bootDom(BASE + '/#/dashboard', jarB);
+    check('Dashboard warga baru: #announce-modal tetap hidden', dom.window.document.querySelector('#announce-modal')?.hidden === true);
+    dom.window.close(); dom = null;
+    // (b) Admin terbitkan pengumuman BARU setelah warga baru terdaftar.
+    const pub = await api(jarA, '/api/admin/announcements', { title: 'Update Tes Offside', body: 'Isi tes offside.' });
+    check('Admin membuat pengumuman tes offside', pub.status === 200 && !!pub.data.id, `status=${pub.status}`);
+    const annOffId = pub.data.id;
+    const annsB2 = await api(jarB, '/api/announcements');
+    const freshB = (annsB2.data.announcements || []).find((a) => a.id === annOffId);
+    check('Warga baru: pengumuman baru belum dibaca', !!freshB && freshB.read === false, `read=${freshB?.read}`);
+    check('Warga baru: unreadCount = 1 setelah pengumuman baru', annsB2.data.unreadCount === 1, `unread=${annsB2.data.unreadCount}`);
+    const meB2 = await api(jarB, '/api/me');
+    check('Warga baru: /api/me unread = 2 (sambutan + pengumuman baru)', meB2.data.unread === 2, `unread=${meB2.data.unread}`);
+    // (c) Warga lama: unreadCount 0 → 1 saat pengumuman baru terbit.
+    const annsP2 = await api(jarP, '/api/announcements');
+    check('Warga lama: unreadCount = 1 setelah pengumuman baru', annsP2.data.unreadCount === 1, `unread=${annsP2.data.unreadCount}`);
+    // DOM: halaman Notifikasi warga baru kini punya 1 tombol "Tandai Dibaca".
+    dom = await bootDom(BASE + '/#/notifications', jarB);
+    check('Notifikasi warga baru: 1 tombol [data-ann-read] setelah pengumuman baru', dom.window.document.querySelectorAll('[data-ann-read]').length === 1,
+      `tombol=${dom.window.document.querySelectorAll('[data-ann-read]').length}`);
+    dom.window.close(); dom = null;
+    // Tandai dibaca → kembali 0 untuk keduanya.
+    const rdB = await api(jarB, '/api/announcements/read', { id: annOffId });
+    check('Warga baru: tandai pengumuman baru dibaca', rdB.status === 200, `status=${rdB.status}`);
+    const annsB3 = await api(jarB, '/api/announcements');
+    check('Warga baru: unreadCount kembali 0', annsB3.data.unreadCount === 0, `unread=${annsB3.data.unreadCount}`);
+    const rdP = await api(jarP, '/api/announcements/read', { id: annOffId });
+    check('Warga lama: tandai pengumuman baru dibaca', rdP.status === 200, `status=${rdP.status}`);
+    const annsP3 = await api(jarP, '/api/announcements');
+    check('Warga lama: unreadCount kembali 0', annsP3.data.unreadCount === 0, `unread=${annsP3.data.unreadCount}`);
+    const delOff = await api(jarA, `/api/admin/announcements/${annOffId}/delete`, {});
+    check('Admin menghapus pengumuman tes offside', delOff.status === 200, `status=${delOff.status}`);
 
     // --- (5) Halaman Pekerjaan: toggle auto-kerja.
     // Premium + bekerja → tombol ada.

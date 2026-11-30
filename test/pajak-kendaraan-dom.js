@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Pajak Kendaraan mingguan (v7.0.38, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.38; skema 59 (kolom car_tax_until,
+//   (1) /api/world melaporkan versi 7.0.39; skema 59 (kolom car_tax_until,
 //       plane_tax_until, car_tax_notified_at, plane_tax_notified_at ada).
 //   (2) Beli mobil/pesawat SUDAH termasuk minggu pertama pajak: jatuh tempo
 //       ≈ sekarang + 7 hari (GET /api/law/status: carTaxUntil/planeTaxUntil).
@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-pajak-kendaraan-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.38';
+const EXPECTED_VERSION = '7.0.39';
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -110,7 +110,7 @@ async function main() {
     if (!up) { console.log('[pajak-kendaraan-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.38', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.39', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
     check('Skema 59: db_meta schema_version = 55',
