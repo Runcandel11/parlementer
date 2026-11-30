@@ -119,8 +119,8 @@ const GUIDE_DATA = [
 
   // --- POLITIK & PARTAI ---
   // Sumber: src/api-civic.js (dirikan partai 1104-1119: Level 10 + 50
-  // emas); src/game.js PARTY_RENAME_COST_GOLD (296), PARLIAMENT_MAJORITY
-  // (1082), PARLIAMENT_PETITION_* (1095-1096), PARLIAMENT_OPENS_AT_DEFAULT,
+  // emas); src/game.js PARTY_RENAME_COST_GOLD (296), hasParliamentMajority
+  // (v7.0.20), PARLIAMENT_PETITION_* (1095-1096), PARLIAMENT_OPENS_AT_DEFAULT,
   // PARLIAMENT_ELECTION_CYCLE_DAYS, ELECTION_VOTE_DAYS (1163),
   // MOTION_COST_GOLD (1108), LAW_KINDS (1179).
   { id: 'politik-01', cat: 'politik', title: 'Dirikan partai: Level 10 + 50 emas', body: 'Mendirikan partai butuh Level 10 dan 50 emas. Kamu menjadi ketua (pendiri) partai itu. Partai adalah kendaraanmu menuju parlemen — tanpa partai, kamu tidak bisa ikut pemilu parlemen.' },
@@ -132,12 +132,12 @@ const GUIDE_DATA = [
   { id: 'politik-07', cat: 'politik', title: 'Ganti nama partai: 50 emas', body: 'Ketua bisa mengganti nama partai (dan/atau singkatan) seharga 50 emas per perubahan — satu panggilan rename = satu perubahan, nama dan singkatan sekaligus tetap dihitung 1×.' },
   { id: 'politik-08', cat: 'politik', title: 'Medali Pendiri Partai: +50 emas', body: 'Mendirikan sebuah partai menyelesaikan pencapaian "Pendiri Partai" — klaim hadiah 50 emas sekali saja di halaman Pencapaian.', route: '#/achievements' },
   { id: 'politik-09', cat: 'politik', title: 'Obrolan partai', body: 'Tiap partai punya ruang obrolan sendiri di halaman Obrolan — hanya anggota partai yang bisa membaca dan menulis di sana. Cocok untuk koordinasi pemilu dan perang.' },
-  { id: 'politik-10', cat: 'politik', title: 'Parlemen: 60 kursi, mayoritas 31', body: 'Parlemen punya 60 kursi. Mayoritas (31 kursi) dibutuhkan untuk mosi nama negara dan mosi perang. UU biasa lolos bila suara YA lebih banyak dari TIDAK.' },
+  { id: 'politik-10', cat: 'politik', title: 'Parlemen: 60 kursi, mayoritas 51% suara', body: 'Parlemen punya 60 kursi. Mosi nama negara dan mosi perang lolos bila suara YA lebih dari 50% dari suara yang masuk (minimal 51% suara) — bukan angka tetap 31. UU biasa lolos bila suara YA lebih banyak dari TIDAK.' },
   { id: 'politik-11', cat: 'politik', title: 'Petisi pemilu parlemen', body: 'Supaya pemilu parlemen bisa digelar, tiap wilayah di negara itu butuh petisi minimal 5 warga pendukung (Level 5+, usia akun 3+ hari). Pemilu parlemen PERTAMA sebuah negara hanya butuh 1 pendukung per wilayah. Begitu petisi terpenuhi dan waktunya tiba, pemilu langsung dibuka — tidak perlu menunggu pergantian hari.' },
   { id: 'politik-12', cat: 'politik', title: 'Pemilu parlemen: pilih partai, bukan orang', body: 'Warga memilih PARTAI — bukan orang — dan kursi dibagi proporsional menurut suara partai. Masa voting 3 hari. Setelah satu pemilu parlemen ditutup, pemilu berikutnya dijadwalkan 30 hari kemudian (siklus 30 hari).' },
   { id: 'politik-13', cat: 'politik', title: 'Parlemen dibuka 28 Nov 2026 pukul 20:00 WIB', body: 'Parlemen resmi dibuka 28 November 2026 pukul 20:00 WIB. Sebelum itu, presiden bisa mendeklarasikan perang langsung (perang aktif 24 jam setelah deklarasi) dan menetapkan nama negara.' },
   { id: 'politik-14', cat: 'politik', title: 'Apa yang bisa dilakukan anggota parlemen (MP)', body: 'MP bisa mengusulkan UU (pajak, anggaran, nama negara, ideologi, sistem), mengusulkan anggaran negara, dan memvoting mosi — termasuk mosi perang. Mengusulkan UU menyelesaikan pencapaian dan tugas Kronik Babak 4.' },
-  { id: 'politik-15', cat: 'politik', title: 'Mosi: nama negara dan perang', body: 'Mosi nama negara divoting 7 hari dan butuh mayoritas 31 suara. Mosi perang divoting 3 hari dan butuh mayoritas 31 suara. Biaya notaris tiap mosi: 5 emas, seperti UU.' },
+  { id: 'politik-15', cat: 'politik', title: 'Mosi: nama negara dan perang', body: 'Mosi nama negara divoting 7 hari dan lolos bila YA lebih dari 50% suara yang masuk. Mosi perang divoting 3 hari dan lolos bila YA lebih dari 50% suara yang masuk. Biaya notaris tiap mosi: 5 emas, seperti UU.' },
   { id: 'politik-16', cat: 'politik', title: '7 jenis UU yang bisa diusulkan', body: 'Pajak Penghasilan (1–5%), Pajak Impor (1–5%), Upah Lowongan ADMIN (80–120% dari upah dasar), Biaya Perjalanan (1 atau 2 Tiket), Ideologi Negara (0–3), Sistem Pemerintahan (0–3), dan UU Umum (tanpa efek angka).' },
   { id: 'politik-17', cat: 'politik', title: 'Overlay pemilu di dashboard', body: 'Saat ada pemilu yang sedang dibuka di negaramu, kartu pengingat muncul di atas dashboard: jenis pemilu, nama negara, sisa waktu sampai ditutup, dan tombol "Lihat & Pilih" ke halaman Pemilu. Kartu bisa ditutup (X), tapi muncul lagi saat halaman dimuat ulang selama pemilu masih aktif.' },
 
@@ -150,7 +150,7 @@ const GUIDE_DATA = [
   // BUDGET_KINDS (1213), MOBILIZE/HOLIDAY (1226-1231), PACT_KINDS (1238).
   { id: 'negara-01', cat: 'negara', title: 'Dirikan negara: Level 10 + 100 emas', body: 'Mendirikan negara butuh Level 10 dan 100 emas. Wilayah asalmu (kewarganegaraan) harus masih merdeka — belum bernegara — dan menjadi ibu kota + wilayah pertama negaramu.' },
   { id: 'negara-02', cat: 'negara', title: 'Pendiri BUKAN otomatis presiden', body: 'Pendiri negara TIDAK otomatis menjadi presiden — kecuali sistemnya Diktator. Presiden pertama dipilih lewat pemilu yang dibuka 7 hari setelah negara berdiri.' },
-  { id: 'negara-03', cat: 'negara', title: 'Nama negara ditetapkan parlemen', body: 'Negara baru dibuat TANPA nama (tampil "Belum Dinamai"). Nama ditetapkan parlemen lewat mosi: nama 3–40 karakter, voting 7 hari, butuh mayoritas 31 suara. Pendiri tidak lagi memilih nama saat mendirikan.' },
+  { id: 'negara-03', cat: 'negara', title: 'Nama negara ditetapkan parlemen', body: 'Negara baru dibuat TANPA nama (tampil "Belum Dinamai"). Nama ditetapkan parlemen lewat mosi: nama 3–40 karakter, voting 7 hari, lolos bila YA lebih dari 50% suara yang masuk. Pendiri tidak lagi memilih nama saat mendirikan.' },
   { id: 'negara-04', cat: 'negara', title: 'Ideologi: Konservatisme (netral)', body: 'Konservatisme netral — tanpa efek angka. Ini ideologi dasar bila negara belum memilih ideologi lain.' },
   { id: 'negara-05', cat: 'negara', title: 'Ideologi: Sosialisme', body: 'Pasokan harian warga +2 emas, dan upah lowongan ADMIN +10%. Dipilih presiden atau lewat UU jenis ideologi.' },
   { id: 'negara-06', cat: 'negara', title: 'Ideologi: Liberalisme', body: 'Pajak penghasilan −1 poin (minimal 0%). Dipilih presiden atau lewat UU jenis ideologi.' },
@@ -175,7 +175,7 @@ const GUIDE_DATA = [
   // unitDamageMult (943), WAR_DECLARE_NOTICE_MS (1100),
   // MOBILIZE/BUDGET/PACT mult (1226-1244), WORLD_EVENTS (967).
   { id: 'perang-01', cat: 'perang', title: 'Perang hanya lewat jalur resmi', body: 'Tidak ada tombol "serang negara" sembarangan. Perang hanya bisa dimulai lewat mosi perang di parlemen, deklarasi presiden (saat 0 kursi parlemen), atau pemberontakan di wilayah dijajah.' },
-  { id: 'perang-02', cat: 'perang', title: 'Mosi perang: butuh 31 suara', body: 'Mosi perang diusulkan anggota parlemen (biaya notaris 5 emas), divoting 3 hari, dan lolos bila YA mencapai mayoritas 31 dari 60 kursi.' },
+  { id: 'perang-02', cat: 'perang', title: 'Mosi perang: butuh 51% suara', body: 'Mosi perang diusulkan anggota parlemen (biaya notaris 5 emas), divoting 3 hari, dan lolos bila YA lebih dari 50% dari suara yang masuk.' },
   { id: 'perang-03', cat: 'perang', title: 'Deklarasi perang presiden', body: 'Selagi 0 kursi parlemen terisi, presiden bisa mendeklarasikan perang langsung. Perang berstatus "dideklarasikan" dan baru AKTIF 24 jam setelah deklarasi.' },
   { id: 'perang-04', cat: 'perang', title: 'Pemberontakan: 50 emas (100 ibu kota)', body: 'Pemberontakan HANYA bisa di wilayah yang DIJAJAH negara lain — wilayah merdeka atau bernegara yang damai tidak bisa diberontak. Biayanya 50 emas, atau 100 emas bila wilayahnya ibu kota (Jakarta).' },
   { id: 'perang-05', cat: 'perang', title: '5 pendukung menyulut pemberontakan', body: 'Bila sudah terkumpul 5 pendukung, perang pemberontakan menyala. Pemberontak yang menang membebaskan wilayah ke negara ASALNYA (bukan menjadi negara baru).' },

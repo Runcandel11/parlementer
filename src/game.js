@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.19';
+export const VERSION = '7.0.20';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -1409,9 +1409,20 @@ export function parliamentCountdownText(now = Date.now(), opensAt = PARLIAMENT_O
 }
 
 // --- Perang antar-negara + pendudukan + mosi parlemen (v5.7.0) ---
-// Mayoritas parlemen = 31 dari 60 kursi — dipakai mosi nama negara +
-// mosi perang (UU biasa tetap lolos bila YA > TIDAK, lihat tick.js).
-export const PARLIAMENT_MAJORITY = 31;
+// Mayoritas mosi parlemen (v7.0.20, koreksi pemilik 30 Nov 2026:
+// "pemilihan parlemen itu butuh 51% suara, ga harus 31/60") — mosi
+// nama negara + mosi perang lolos bila YA > 50% dari suara yang masuk
+// (minimal 51% suara), dihitung dinamis dari suara yang benar-benar
+// masuk — BUKAN angka tetap 31 dari 60 kursi, karena kursi bisa kosong.
+// 0 suara masuk = tidak lolos. (UU biasa tetap lolos bila YA > TIDAK,
+// lihat tick.js. Garis mayoritas KURSI hemicycle tetap 31 dari 60.)
+export function hasParliamentMajority(yesVotes, noVotes) {
+  const yes = Number(yesVotes) || 0;
+  const no = Number(noVotes) || 0;
+  const total = yes + no;
+  if (total <= 0) return false;
+  return yes * 2 > total;
+}
 // Mosi perang divoting 3 hari (seperti anggaran/pemakzulan — perang itu
 // mendesak); mosi nama negara divoting 7 hari (seperti UU).
 export const WAR_MOTION_VOTE_DAYS = 3;

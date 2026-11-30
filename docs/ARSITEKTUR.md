@@ -419,7 +419,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   Menteri Pertahanan (`POST /api/wars/declare`, role 'defense') atau lewat
   **mosi perang** parlemen (`POST /api/parliament/war-motion`, Level 5 +
   5 emas, satu mosi aktif per negara, voting anggota parlemen 3 hari,
-  lolos bila YA ≥ 31 = `PARLIAMENT_MAJORITY`, lalu tick mendeklarasikan
+  lolos bila YA > 50% dari suara yang masuk (mayoritas 51%+, `hasParliamentMajority`, v7.0.20), lalu tick mendeklarasikan
   perang dengan validasi ulang target). **Aliansi** minimal antar-negara
   (`country_alliances`, pasangan terurut a < b + UNIQUE, status
   pending/active): presiden mengusulkan (`POST
@@ -440,7 +440,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   'Belum Dinamai'); pendirian negara tidak lagi menerima nama; **mosi
   nama** (`POST /api/parliament/name`, Level 5 + 5 emas, nama 3–40
   karakter unik, satu mosi aktif per negara, voting anggota parlemen 7
-  hari, lolos bila YA ≥ 31) — bila nama sudah dipakai negara lain saat
+  hari, lolos bila YA > 50% dari suara yang masuk) — bila nama sudah dipakai negara lain saat
   tick menutup, mosi gagal. Perhatian migrasi: `UPDATE country SET
   name = NULL` hanya jalan bila kolom sudah nullable — setelah ALTER
   DROP NOT NULL, flag-nya harus diset true (bug ini sempat lolos: nama
