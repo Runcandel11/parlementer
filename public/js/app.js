@@ -5759,27 +5759,40 @@ let transferRecipient = null;
 ROUTES.transfer = async () => {
   const banksRes = await api('/api/transfer/banks');
   const histRes = await api('/api/transfer/history');
+  let depBanksRes = { banks: [], myBank: null, limits: {} };
+  let depRes = { deposits: [] };
+  try { depBanksRes = await api('/api/deposit/banks'); } catch { /* bukan warga: panel deposito kosong */ }
+  try { depRes = await api('/api/deposit'); } catch { /* abaikan */ }
   const banks = banksRes.banks || [];
   const limits = banksRes.limits || { idrRp: 5000000, gold: 500 };
   const bankById = Object.fromEntries(banks.map((b) => [b.id, b]));
+  const myBank = bankById[banksRes.myBank?.id] || bankById[depBanksRes.myBank?.id] || banks[1] || banks[0];
+  const depBanks = depBanksRes.banks || [];
+  const depBankById = Object.fromEntries(depBanks.map((b) => [b.id, b]));
+  const depLimits = depBanksRes.limits || { minIdrRp: 50000, minGold: 5, maxTotalIdrRp: 50000000, maxTotalGold: 5000 };
+  const deposits = depRes.deposits || [];
   const me = ME?.citizen || {};
   transferRecipient = null;
   const fmtAmt = (cur, amt) => (cur === 'idr' ? fmtRp(amt) : `${fmt(amt, 2)} emas`);
   const fmtDate = (ms) => new Date(ms).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const depStatusLabel = (s) => s === 'active' ? t('deposit.active') : s === 'matured' ? t('deposit.matured') : t('deposit.withdrawn');
   $('#page').innerHTML = page(t('transfer.title'), t('transfer.sub'), `
   <div class="stat-grid">
-    <div class="stat-cell"><div class="stat-label">💰 Rupiahmu</div><div class="stat-num">${fmtRp(me.usd)}</div><div class="stat-sub">saldo Rupiah (USD × Rp18.300)</div></div>
-    <div class="stat-cell"><div class="stat-label">💎 Emasmu</div><div class="stat-num gold">${fmt(me.gold, 2)}</div><div class="stat-sub">saldo emas</div></div>
+    <div class="stat-cell"><div class="stat-label">💰 Rupiahmu</div><div class="stat-num">${fmtRp(me.usd)}</div><div class="stat-sub">saldo Rupiah (USD × Rp18.300) · 🏦 ${esc(myBank?.name || '')}</div></div>
+    <div class="stat-cell"><div class="stat-label">💎 Emasmu</div><div class="stat-num gold">${fmt(me.gold, 2)}</div><div class="stat-sub">saldo emas · 🏦 ${esc(myBank?.name || '')}</div></div>
     <div class="stat-cell"><div class="stat-label">🏦 Batas harian</div><div class="stat-num">${fmtRp(limits.idrRp)} / ${fmt(limits.gold)} emas</div><div class="stat-sub">per pengirim, per hari — reset 00:00 WIB</div></div>
   </div>
+  <div class="panel"><h3>🏦 ${t('transfer.myBank')}</h3>
+    <p class="muted small">Saldomu berada di <b>${esc(myBank?.name || '')}</b>. Transfer memakai bank ini (biaya + kecepatan bank ini). Ganti bank = saldo pindah ke bank baru — gratis, instan. Deposito lama tetap di bank asal sampai jatuh tempo.</p>
+    ${banks.map((b) => `<label class="kv" style="cursor:pointer"><span class="k"><input type="radio" name="my-bank" value="${b.id}" ${myBank && b.id === myBank.id ? 'checked' : ''}> <b>${esc(b.name)}</b> — ${b.delayLabel} · biaya ${Math.round(b.feePct * 1000) / 10}% · deposito 3/7/30 hari: ${depBankById[b.id] ? `${(depBankById[b.id].rates[3] * 100).toLocaleString('id-ID')}% / ${(depBankById[b.id].rates[7] * 100).toLocaleString('id-ID')}% / ${(depBankById[b.id].rates[30] * 100).toLocaleString('id-ID')}%` : ''}</span></label>`).join('')}
+    <button class="btn-gold btn-sm" id="btn-change-bank" style="margin-top:8px">${t('transfer.changeBank')}</button>
+  </div>
   <div class="panel"><h3>💸 ${t('transfer.send')} — TRANSFER BARU</h3>
-    <p class="muted small">Biaya admin ditambah di atas jumlah — penerima menerima jumlah penuh. Transfer bank butuh kewarganegaraan (punya negara). Transfer masuk tidak kena pajak.</p>
+    <p class="muted small">Biaya admin ditambah di atas jumlah — penerima menerima jumlah penuh. Transfer bank butuh kewarganegaraan (punya negara). Transfer masuk tidak kena pajak. Transfer memakai bank pilihanmu: <b>${esc(myBank?.name || '')}</b> (${myBank ? myBank.delayLabel : ''} · biaya ${myBank ? Math.round(myBank.feePct * 1000) / 10 : ''}%).</p>
     <div class="row">
       <label>${t('transfer.currency')}<select id="tr-cur"><option value="idr">Rupiah (Rp)</option><option value="gold">Emas</option></select></label>
       <label>${t('transfer.amount')} <span id="tr-amt-unit">(Rp)</span><input id="tr-amount" type="number" min="1" step="any" placeholder="cth: 100000"></label>
     </div>
-    <h4 style="margin:10px 0 6px">${t('transfer.bank')}</h4>
-    ${banks.map((b, i) => `<label class="kv" style="cursor:pointer"><span class="k"><input type="radio" name="tr-bank" value="${b.id}" ${i === 0 ? 'checked' : ''}> <b>${esc(b.name)}</b> — ${b.delayLabel} · biaya ${Math.round(b.feePct * 1000) / 10}%</span></label>`).join('')}
     <h4 style="margin:10px 0 6px">${t('transfer.recipient')}</h4>
     <div class="row"><input id="tr-q" placeholder="Nama pemain atau PL-ID (cth: PL-000123)" style="flex:2"><button class="btn-gold" id="btn-tr-search">${t('transfer.search')}</button></div>
     <div id="tr-results"></div>
@@ -5787,12 +5800,26 @@ ROUTES.transfer = async () => {
     <div class="panel" style="margin-top:10px"><div id="tr-preview" class="muted small">Isi jumlah untuk melihat biaya + total.</div></div>
     <button class="btn-gold" id="btn-tr-send" style="margin-top:10px">${t('transfer.send')}</button>
   </div>
+  <div class="panel"><h3>💰 ${t('deposit.title')}</h3>
+    <p class="muted small">Simpan Rupiah/emas berjangka di bank pilihanmu (<b>${esc(myBank?.name || '')}</b>). Dana terkunci sampai jatuh tempo, lalu pokok + bunga kembali otomatis. Tarik dini = pokok kembali, bunga hangus. Deposito tidak kena pajak. Min ${fmtRp(depLimits.minIdrRp)} / ${depLimits.minGold} emas · maks total aktif ${fmtRp(depLimits.maxTotalIdrRp)} / ${depLimits.maxTotalGold} emas.</p>
+    <div class="row">
+      <label>${t('transfer.currency')}<select id="dep-cur"><option value="idr">Rupiah (Rp)</option><option value="gold">Emas</option></select></label>
+      <label>${t('deposit.term')}<select id="dep-term">${[3, 7, 30].map((d) => `<option value="${d}">${d} hari — ${myBank && depBankById[myBank.id] ? (depBankById[myBank.id].rates[d] * 100).toLocaleString('id-ID') : '?'}%</option>`).join('')}</select></label>
+      <label>${t('deposit.amount')} <span id="dep-amt-unit">(Rp)</span><input id="dep-amount" type="number" min="1" step="any" placeholder="cth: 100000"></label>
+    </div>
+    <div class="panel" style="margin-top:10px"><div id="dep-preview" class="muted small">Isi jumlah untuk melihat bunga.</div></div>
+    <button class="btn-gold" id="btn-dep-create" style="margin-top:10px">${t('deposit.create')}</button>
+    <h4 style="margin:14px 0 6px">${t('deposit.mine')}</h4>
+    ${deposits.length ? deposits.map((d) => `<div class="kv"><span class="k">💰 ${fmtAmt(d.currency, d.amount)} · ${esc(d.bankName || d.bank)} · ${d.term_days} hari · ${t('deposit.rate')} ${(d.rate * 100).toLocaleString('id-ID')}% · ${t('deposit.interest')} ${fmtAmt(d.currency, d.interest)}</span>
+      <span class="v">${d.status === 'active' ? '⏳ ' + depStatusLabel(d.status) + ' · ' + t('deposit.matures') + ' ' + fmtDate(d.mature_at) : '✅ ' + depStatusLabel(d.status) + ' · ' + fmtDate(d.closed_at || d.mature_at)}<br><span class="muted small">${fmtDate(d.created_at)}</span></span></div>${d.status === 'active' ? `<div class="row"><button class="btn-ghost btn-sm" data-dep-withdraw="${d.id}">${t('deposit.withdraw')} (bunga hangus)</button></div>` : ''}`).join('')
+      : '<p class="muted">Belum ada deposito.</p>'}
+  </div>
   <div class="panel"><h3>🧾 ${t('transfer.history')}</h3>
     ${histRes.transfers.length ? histRes.transfers.map((x) => `<div class="kv"><span class="k">${x.direction === 'out' ? '⬆️' : '⬇️'} ${x.direction === 'out' ? t('transfer.sent') : t('transfer.received')} — ${esc(x.other_name)} (${x.other_plId}) · ${fmtAmt(x.currency, x.amount)} · biaya ${fmtAmt(x.currency, x.fee)} · ${esc(bankById[x.bank]?.name || x.bank)}</span>
       <span class="v">${x.status === 'done' ? '✅ ' + t('transfer.done') : '⏳ ' + t('transfer.pending') + ' · ' + t('transfer.arrives') + ' ' + fmtDate(x.deliver_at)}<br><span class="muted small">${fmtDate(x.created_at)}</span></span></div>`).join('')
       : '<p class="muted">Belum ada transfer.</p>'}
   </div>`);
-  const selBank = () => banks.find((b) => b.id === (document.querySelector('input[name="tr-bank"]:checked') || {}).value) || banks[0];
+  const selBank = () => myBank;
   const updPreview = () => {
     const cur = $('#tr-cur').value;
     const raw = Number($('#tr-amount').value);
@@ -5804,13 +5831,39 @@ ROUTES.transfer = async () => {
     const total = amtUsd + fee;
     $('#tr-preview').innerHTML = `Bank: <b>${esc(bank.name)}</b> · ${t('transfer.arrives')}: <b>${bank.delayLabel}</b><br>${t('transfer.fee')}: <b>${fmtAmt(cur, fee)}</b> · Total dipotong dari saldomu: <b>${fmtAmt(cur, total)}</b> · Penerima terima: <b>${fmtAmt(cur, amtUsd)}</b>`;
   };
+  const updDepPreview = () => {
+    const cur = $('#dep-cur').value;
+    const raw = Number($('#dep-amount').value);
+    const term = Number($('#dep-term').value);
+    const rate = myBank && depBankById[myBank.id] ? depBankById[myBank.id].rates[term] : 0;
+    if (!raw || raw <= 0) { $('#dep-preview').textContent = 'Isi jumlah untuk melihat bunga.'; return; }
+    const amtUsd = cur === 'idr' ? rpToUsd(raw) : raw;
+    const interest = Math.round(amtUsd * rate * 100) / 100;
+    $('#dep-preview').innerHTML = `Bank: <b>${esc(myBank?.name || '')}</b> · ${term} hari · ${t('deposit.rate')}: <b>${(rate * 100).toLocaleString('id-ID')}%</b><br>${t('deposit.interest')}: <b>${fmtAmt(cur, interest)}</b> · Kembali saat jatuh tempo: <b>${fmtAmt(cur, amtUsd + interest)}</b>`;
+  };
   $('#tr-cur').onchange = () => {
     $('#tr-amt-unit').textContent = $('#tr-cur').value === 'idr' ? '(Rp)' : '(emas)';
     $('#tr-amount').placeholder = $('#tr-cur').value === 'idr' ? 'cth: 100000' : 'cth: 10';
     updPreview();
   };
   $('#tr-amount').oninput = updPreview;
-  $$('input[name="tr-bank"]').forEach((r) => r.onchange = updPreview);
+  $('#dep-cur').onchange = () => {
+    $('#dep-amt-unit').textContent = $('#dep-cur').value === 'idr' ? '(Rp)' : '(emas)';
+    $('#dep-amount').placeholder = $('#dep-cur').value === 'idr' ? 'cth: 100000' : 'cth: 10';
+    updDepPreview();
+  };
+  $('#dep-term').onchange = updDepPreview;
+  $('#dep-amount').oninput = updDepPreview;
+  $('#btn-change-bank').onclick = async () => {
+    const picked = (document.querySelector('input[name="my-bank"]:checked') || {}).value;
+    if (!picked) { toast('Pilih bank dulu.'); return; }
+    if (myBank && picked === myBank.id) { toast(`Bank pilihanmu sudah ${myBank.name}.`); return; }
+    try {
+      const r = await post('/api/transfer/bank', { bank: picked });
+      toast(`Bank pilihanmu kini ${r.bank.name} — saldo pindah ke bank itu (gratis, instan).`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  };
   $('#btn-tr-search').onclick = async () => {
     const q = $('#tr-q').value.trim();
     if (!q) { toast('Tulis nama pemain atau PL-ID dulu.'); return; }
@@ -5836,11 +5889,33 @@ ROUTES.transfer = async () => {
     const fee = Math.round(amtUsd * bank.feePct * 100) / 100;
     if (!confirm(`Kirim ${fmtAmt(cur, amtUsd)} ke ${transferRecipient.username} (${transferRecipient.plId}) via ${bank.name}?\nBiaya admin ${fmtAmt(cur, fee)} — total dipotong ${fmtAmt(cur, amtUsd + fee)}.`)) return;
     try {
-      const r = await post('/api/transfer', { currency: cur, bank: bank.id, receiver_id: transferRecipient.id, amount: amtUsd });
+      const r = await post('/api/transfer', { currency: cur, receiver_id: transferRecipient.id, amount: amtUsd });
       toast(r.status === 'done' ? `Transfer terkirim — dana sudah masuk ke ${transferRecipient.username}.` : `Transfer dibuat — dana tiba ${bank.delayLabel} (${fmtDate(r.deliverAt)}).`);
       await refreshMe(); route();
     } catch (e) { toast(e.message); }
   };
+  $('#btn-dep-create').onclick = async () => {
+    const cur = $('#dep-cur').value;
+    const raw = Number($('#dep-amount').value);
+    const term = Number($('#dep-term').value);
+    if (!raw || raw <= 0) { toast('Jumlah harus lebih dari 0.'); return; }
+    const amtUsd = cur === 'idr' ? rpToUsd(raw) : raw;
+    const rate = myBank && depBankById[myBank.id] ? depBankById[myBank.id].rates[term] : 0;
+    if (!confirm(`Buka deposito ${fmtAmt(cur, amtUsd)} di ${myBank?.name || ''} — ${term} hari, bunga ${(rate * 100).toLocaleString('id-ID')}%?\nDana terkunci sampai jatuh tempo; tarik dini = bunga hangus.`)) return;
+    try {
+      const r = await post('/api/deposit', { currency: cur, term_days: term, amount: amtUsd });
+      toast(`Deposito dibuka di ${r.bank.name} — jatuh tempo ${fmtDate(r.mature_at)}, bunga ${fmtAmt(cur, r.interest)}.`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  };
+  $$('[data-dep-withdraw]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Tarik dini deposito ini? Pokok kembali, BUNGA HANGUS.')) return;
+    try {
+      const r = await post(`/api/deposit/${b.dataset.depWithdraw}/withdraw`, {});
+      toast(r.message || 'Deposito ditarik.');
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  }));
 };
 
 // Label upah lowongan: ADMIN dibayar bahan mentah, perusahaan bayar Rupiah
@@ -6322,6 +6397,15 @@ ROUTES.law = async () => {
     <div class="row"><input id="seize-user" placeholder="Nama pemain target" aria-label="Nama pemain target"><input id="seize-amount" type="number" min="1" max="100000" placeholder="Jumlah Rupiah" style="width:150px" aria-label="Jumlah sitaan"></div>
     <div class="row"><input id="seize-reason" placeholder="Alasan penyitaan (min. 10 karakter)" style="flex:1" aria-label="Alasan penyitaan"><button class="btn-gold btn-sm" id="btn-seize">AJUKAN</button></div>
   </div>` : ''}
+  ${(d.jobKind === 'kpk' || d.jobKind === 'pajak' || isAdmin) ? `<div class="panel"><h3>🔍 ${t('law.inspect')}</h3>
+    <p class="muted small">Agen KPK / Petugas Pajak memeriksa rekening warga NEGARAMU (admin: siapa saja). Lihat saldo, bank pilihan, deposito, dan riwayat transfer (dari siapa ke siapa). Setiap pemeriksaan dicatat di audit log.</p>
+    <div class="row"><input id="inspect-user" placeholder="Nama pemain atau PL-ID (cth: PL-000123)" style="flex:1" aria-label="Nama pemain target"><button class="btn-gold btn-sm" id="btn-inspect">PERIKSA</button></div>
+    <div id="inspect-result"></div>
+  </div>` : ''}
+  ${isAdmin ? `<div class="panel"><h3>📋 ${t('law.inspectLog')}</h3>
+    <p class="muted small">Jejak pemeriksaan rekening (siapa memeriksa siapa, kapan).</p>
+    <div id="inspect-log"><p class="muted">Memuat…</p></div>
+  </div>` : ''}
   ${d.myRequests?.length ? `<div class="panel"><h3>📋 ${t('law.requests')} — PENGAJUANMU</h3>${d.myRequests.map((q) => `<div class="kv"><span class="k">${q.kind === 'tangkap' ? 'Penangkapan' : `Penyitaan ${fmtRp(q.amount_usd || 0)}`} → ${esc(q.target_name)}</span><span class="v">${reqChip(q.status)}</span></div><p class="muted small">${esc(q.reason || '')} · ${fmtDate(q.created_at)}</p>`).join('')}</div>` : ''}
   ${isAdmin ? `<div class="panel"><h3>👑 ANTREAN ADMIN — PENANGKAPAN & PENYITAAN</h3>
     <p class="muted small">Hanya admin yang memberlakukan penangkapan/penyitaan. Setujui tangkap → target dipenjara 24 jam. Setujui sita → uang (maks saldo target) masuk kas negara pemohon.</p>
@@ -6371,6 +6455,35 @@ ROUTES.law = async () => {
     try { const targetId = await resolveTarget($('#release-user')?.value || ''); await post('/api/admin/law/release', { citizen_id: targetId }); toast('Tahanan dibebaskan.'); await reload(); }
     catch (e) { toast(e.message); }
   });
+  const renderInspect = (x) => {
+    const tg = x.target;
+    const fmtAmt = (cur, amt) => (cur === 'idr' ? fmtRp(amt) : `${fmt(amt, 2)} emas`);
+    return `<div class="panel" style="margin-top:10px"><h4>👤 ${esc(tg.username)} (${tg.plId}) · Level ${tg.level} · ${esc(tg.country || 'Tanpa negara')}</h4>
+    <div class="kv"><span class="k">🏦 Bank pilihan</span><span class="v">${esc(tg.bank.name)}</span></div>
+    <div class="kv"><span class="k">💰 Saldo Rupiah</span><span class="v">${fmtRp(tg.usd)}</span></div>
+    <div class="kv"><span class="k">💎 Saldo emas</span><span class="v">${fmt(tg.gold, 2)} emas</span></div>
+    <h4>Deposito</h4>${x.deposits.length ? x.deposits.map((d) => `<div class="kv"><span class="k">${fmtAmt(d.currency, d.amount)} · ${esc(d.bankName)} · ${d.term_days} hari · bunga ${(d.rate * 100).toLocaleString('id-ID')}%</span><span class="v">${d.status === 'active' ? '⏳ Aktif · jatuh tempo ' + fmtDate(d.mature_at) : d.status === 'matured' ? '✅ Jatuh Tempo' : '↩️ Ditarik Dini'}</span></div>`).join('') : '<p class="muted">Tidak ada deposito.</p>'}
+    <h4>Riwayat transfer</h4>${x.transfers.length ? x.transfers.map((tr) => `<div class="kv"><span class="k">${tr.direction === 'out' ? '⬆️ ke' : '⬇️ dari'} ${esc(tr.other_name)} (${tr.other_plId}) · ${fmtAmt(tr.currency, tr.amount)} · biaya ${fmtAmt(tr.currency, tr.fee)} · ${esc(tr.bank)}</span><span class="v">${tr.status === 'done' ? '✅ Selesai' : '⏳ Menunggu'} · ${fmtDate(tr.created_at)}</span></div>`).join('') : '<p class="muted">Tidak ada transfer.</p>'}</div>`;
+  };
+  $('#btn-inspect')?.addEventListener('click', async () => {
+    const q = ($('#inspect-user')?.value || '').trim();
+    if (!q) { toast('Tulis nama pemain atau PL-ID dulu.'); return; }
+    try {
+      let id = null;
+      const pl = q.match(/^PL-?0*(\d+)$/i);
+      if (pl) id = Number(pl[1]);
+      else id = await resolveTarget(q);
+      const x = await api('/api/law/inspect/' + id);
+      $('#inspect-result').innerHTML = renderInspect(x);
+    } catch (e) { toast(e.message); }
+  });
+  if (isAdmin) {
+    try {
+      const log = await api('/api/law/inspections');
+      const el = $('#inspect-log');
+      if (el) el.innerHTML = (log.inspections || []).length ? log.inspections.map((i) => `<div class="kv"><span class="k">${esc(i.inspector_name)} (${i.inspector_plId}) [${esc(i.inspector_kind)}] → ${esc(i.target_name)} (${i.target_plId})</span><span class="v">${fmtDate(i.created_at)}</span></div>`).join('') : '<p class="muted">Belum ada pemeriksaan.</p>';
+    } catch { const el = $('#inspect-log'); if (el) el.innerHTML = '<p class="muted">Gagal memuat log.</p>'; }
+  }
 };
 
 // Waktu tempuh mobil dengan Pertamax = 75% Bensin — cerminkan

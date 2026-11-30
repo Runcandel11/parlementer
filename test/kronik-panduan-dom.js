@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Panduan Panah Kronik (v7.0.15, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.32;
+//   (1) /api/world melaporkan versi 7.0.33;
 //   (2) CTA overlay Kronik kini "Selesaikan Kronikmu" (data-kronik-guide,
 //       BUKAN "Lanjutkan Kronik" lagi); menekannya MEMULAI panduan: lapisan
 //       panduan muncul, panah berdenyut menunjuk #btn-crate (tugas pertama
@@ -21,7 +21,7 @@
 //       ucapan selesai (dipanggil langsung karena tidak ada tombol mulai
 //       bila tidak ada pekerjaan tersisa);
 //   (8) Bahasa Inggris: CTA overlay "Finish Your Chronicle";
-//   (9) Statis: entri panduan harian-15 ada (total 242); kunci i18n
+//   (9) Statis: entri panduan harian-15 ada (total 243); kunci i18n
 //       dash.kronikGuide.* ada di kamus id + en; CSS panduan ada;
 //       halaman #/chronicle punya tombol "Selesaikan Kronikmu" saat
 //       masih ada pekerjaan tersisa.
@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3520;
 const DB_PATH = '/tmp/parlementer-kronik-panduan-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.32';
+const EXPECTED_VERSION = '7.0.33';
 
 const ALL_TASK_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country',
   'travel', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
@@ -137,13 +137,13 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.32', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.33', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9a) Statis: panduan + i18n + CSS + kode mesin panduan.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan harian-15 'Panduan Panah Kronik' ada (total 242 entri)",
-      guideText.includes("id: 'harian-15'") && guideCount === 242, `count=${guideCount}`);
+    check("Panduan harian-15 'Panduan Panah Kronik' ada (total 243 entri)",
+      guideText.includes("id: 'harian-15'") && guideCount === 243, `count=${guideCount}`);
     const i18nText = await (await fetch(BASE + '/js/i18n.js')).text();
     const idBlock = i18nText.slice(i18nText.indexOf('id: {'), i18nText.indexOf('en: {'));
     const enBlock = i18nText.slice(i18nText.indexOf('en: {'));

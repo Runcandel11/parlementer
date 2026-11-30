@@ -1619,6 +1619,7 @@ export async function initDb() {
     await migrateChatLeaderboard(t);
     await migrateRegionCurrencyColumns(t);
     await migrateTransfers(t);
+    await migrateDeposits(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1724,7 +1725,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'transfers', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'transfers', 'deposits', 'account_inspections', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -1741,7 +1742,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 56;
+const SCHEMA_VERSION = 57;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3186,8 +3187,9 @@ export async function migrateChatLeaderboard(t) {
 // (pg-mem melempar NotSupported bila CREATE TABLE IF NOT EXISTS jalan
 // saat tabel sudah ada). Idempotent; tidak ada DROP tabel/data.
 // CATATAN TABRAKAN SKEMA: branch paralel pajak-kendaraan (7.0.21) dan KTP
-// (7.0.22) kemungkinan juga menaikkan skema ke 55 — parent menyelesaikan
-// penomoran akhir saat merge (skema bisa jadi 56/57 di master).
+// (7.0.22) kemungkinan juga menaikkan skema ke 55 — penomoran akhir
+// diselesaikan saat merge: transfer akhirnya 56 di master (v7.0.32),
+// deposito jadi 57 (v7.0.33).
 export async function migrateTransfers(t) {
   const hasTable = async (name) => {
     if (isPg) {
@@ -3216,6 +3218,74 @@ export async function migrateTransfers(t) {
   await t.exec('CREATE INDEX IF NOT EXISTS idx_transfers_sender_day ON transfers(sender_id, day_key)');
   await t.exec('CREATE INDEX IF NOT EXISTS idx_transfers_pending ON transfers(status, deliver_at)');
   await t.exec('CREATE INDEX IF NOT EXISTS idx_transfers_receiver ON transfers(receiver_id, created_at DESC)');
+  return { ok: true };
+}
+// ---------- DEPOSITO BANK + PENGAWASAN REKENING (v7.0.33, skema 56 -> 57) ----------
+// Deposito: simpanan berjangka di bank pilihan pemain — dana terkunci sampai
+// jatuh tempo, lalu pokok + bunga kembali otomatis (processDueDeposits,
+// dipanggil maybeTick tiap request — pola processDueTransfers).
+// Bank pilihan pemain: kolom citizens.bank_code (default 'parlementer' —
+// bank tengah, netral). Saldo Rupiah + emas pemain "berada" di bank itu:
+// ganti bank hanya memindahkan catatan (UPDATE bank_code), gratis + instan,
+// tanpa biaya admin. Deposito yang sudah berjalan TETAP di bank tempat
+// deposito itu dibuat sampai jatuh tempo (kolom deposits.bank sendiri).
+// Pengawasan rekening: setiap pemeriksaan rekening oleh Agen KPK / Petugas
+// Pajak / ADMIN dicatat di account_inspections (audit log anti-intip).
+// CATATAN TABRAKAN SKEMA: branch paralel pajak-kendaraan (7.0.21) dan KTP
+// (7.0.22) kemungkinan juga menaikkan skema ke 55 — parent menyelesaikan
+// penomoran akhir saat merge (skema bisa jadi 57/58 di master).
+// Idempotent (pola migrateTransfers: hasTable-guard + addCol); tidak ada
+// DROP tabel/data.
+export async function migrateDeposits(t) {
+  const hasTable = async (name) => {
+    if (isPg) {
+      const r = await t.one('SELECT 1 AS x FROM information_schema.tables WHERE table_schema = ? AND table_name = ?', ['public', name]);
+      return !!r;
+    }
+    const r = await t.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", [name]);
+    return !!r;
+  };
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  // Bank pilihan pemain (default Parlementer untuk pemain lama + baru —
+  // kolom DEFAULT menangani keduanya: baris lama terisi 'parlementer'
+  // saat ALTER, baris baru mewarisi default saat INSERT).
+  await addCol('citizens', 'bank_code', "TEXT NOT NULL DEFAULT 'parlementer'");
+  if (!(await hasTable('deposits'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS deposits (
+  id INTEGER PRIMARY KEY,
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  currency TEXT NOT NULL,
+  amount REAL NOT NULL CHECK (amount > 0),
+  bank TEXT NOT NULL,
+  term_days INTEGER NOT NULL,
+  rate REAL NOT NULL CHECK (rate >= 0),
+  interest REAL NOT NULL CHECK (interest >= 0),
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at BIGINT NOT NULL,
+  mature_at BIGINT NOT NULL,
+  closed_at BIGINT NOT NULL DEFAULT 0
+)`);
+  }
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_deposits_citizen ON deposits(citizen_id, created_at DESC)');
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_deposits_due ON deposits(status, mature_at)');
+  if (!(await hasTable('account_inspections'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS account_inspections (
+  id INTEGER PRIMARY KEY,
+  inspector_id INTEGER NOT NULL REFERENCES citizens(id),
+  inspector_kind TEXT NOT NULL,
+  target_id INTEGER NOT NULL REFERENCES citizens(id),
+  created_at BIGINT NOT NULL
+)`);
+  }
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_inspections_target ON account_inspections(target_id, created_at DESC)');
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_inspections_inspector ON account_inspections(inspector_id, created_at DESC)');
   return { ok: true };
 }
 export async function migrateV5710ParliamentFirstElection(t) {
