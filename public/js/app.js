@@ -6632,6 +6632,13 @@ ROUTES.region = ROUTES.regions;
 // + ideologi/sistem + wewenang presiden) atau wilayah merdeka (daftar semua
 // negara + form dirikan negara + usulan unifikasi untuk wilayahku).
 ROUTES.country = async () => {
+  // Tandai tugas kronik 'country' (Kunjungi halaman negara) — gagal
+  // diam-diam bila sesi habis. Cerminkan pola 'map' di ROUTES.map (v5.7.3):
+  // sebelum v7.0.17 tidak ada penanda kunjungan sama sekali (BUG #12) —
+  // satu-satunya penanda ada di POST /api/countries (mendirikan negara),
+  // jadi Babak I stuck 7/8 untuk warga biasa. Berlaku untuk halaman negara
+  // apa pun kondisinya (punya negara maupun "BELUM BERNEGARA").
+  post('/api/chronicle/visit', { key: 'country' }).catch(() => {});
   const d = await api('/api/country');
   let regionsData = { regions: [] };
   try { regionsData = await api('/api/regions'); } catch (e) { /* tetap tampil tanpa daftar wilayah */ }

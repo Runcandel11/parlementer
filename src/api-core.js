@@ -1312,13 +1312,18 @@ export function registerCore(app) {
     res.json({ ok: true, reward: ch.reward - chronicleTax.goldTax, tax: chronicleTax.goldTax });
   }));
 
-  // Kunjungan halaman (v2.5.0 'map', v5.7.3 'market'): menandai tugas
-  // kronik selesai. Hanya kunci yang dikenal yang diterima; idempotent
-  // (chronicleDone sudah memeriksa duplikat). 'market' yatim sebelum
-  // v5.7.3 — tidak ada penanda, jadi Babak I stuck 7/8 untuk semua pemain.
+  // Kunjungan halaman (v2.5.0 'map', v5.7.3 'market', v7.0.17 'country'):
+  // menandai tugas kronik selesai. Hanya kunci yang dikenal yang diterima;
+  // idempotent (chronicleDone sudah memeriksa duplikat). 'market' yatim
+  // sebelum v5.7.3 — tidak ada penanda, jadi Babak I stuck 7/8 untuk semua
+  // pemain. 'country' yatim sampai v7.0.17 (BUG #12, laporan KENZZ):
+  // satu-satunya penanda ada di POST /api/countries — MENDIRIKAN negara
+  // (Level 10 + 100 emas), bukan mengunjungi halaman negara — jadi tugas
+  // "Kunjungi halaman negara" mustahil selesai untuk warga biasa. TIDAK
+  // ada backfill (pola 'market' v5.7.3): pemain tinggal buka #/country sekali.
   app.post('/api/chronicle/visit', authRequired, citizenRequired, r(async (req, res) => {
     const { key } = req.body || {};
-    if (key !== 'map' && key !== 'market') return res.status(400).json({ error: 'Kunjungan tidak dikenal.' });
+    if (key !== 'map' && key !== 'market' && key !== 'country') return res.status(400).json({ error: 'Kunjungan tidak dikenal.' });
     await chronicleDone(req.citizen, key);
     res.json({ ok: true });
   }));
