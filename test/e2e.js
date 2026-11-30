@@ -4688,6 +4688,16 @@ async function main() {
     dbE.prepare('INSERT INTO election_candidates (election_id, citizen_id, party_id, votes) VALUES (?,?,?,0)').run(elPres1.id, kickIds.anggota_kick, kickPartyId);
     dbE.close();
   }
+  // Pemilu Wajib (v7.0.17): pemilu presiden negara 1 (id elPres1, sistem
+  // presidensial) sedang OPEN dan KX belum memilih — middleware memblokir
+  // POST dissolve (403 must-vote) sebelum logika dissolve tercapai. KX
+  // memilih dulu via API (kandidat yang baru didaftarkan di atas; warga
+  // negara 1 boleh memilih presiden di sistem presidensial), supaya
+  // dissolve mencapai logika dissolve dan mengembalikan 400. Suara KX
+  // dibiarkan (tidak dihapus di cleanup) supaya (d) juga lolos bila
+  // pemilu aslinya memang sudah 'open'.
+  r = await KX.post(`/api/elections/${elPres1.id}/vote`, { candidate_id: kickIds.anggota_kick });
+  check('KX memilih di pemilu presiden yang terbuka (200, lolos blokir pemilu-wajib)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await KX.post(`/api/parties/${kickPartyId}/dissolve`, {});
   check('Dissolve DITOLAK saat partai punya kandidat di pemilu berjalan (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
   {
