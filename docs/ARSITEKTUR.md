@@ -1904,6 +1904,26 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   kritik/bug tombol "Ajukan untuk Persetujuan", daftar usulanku);
   form draf pengumuman moderator ("Ajukan Draf", bukan "Terbitkan").
   Moderator TIDAK melihat tombol grant/ban langsung.
+  **Menu Moderator v7.0.33 (30 Nov 2026, perintah pemilik 18:00 WIB —
+  "moderator harus punya menu untuk tinjau saran, ban, dan laporan
+  pemain"):** grup "🛡️ MODERATOR" di sidebar (`buildNav`,
+  `nav.group.mod` di i18n) tampil HANYA bila is_moderator dan bukan
+  admin — 5 item: 📥 Laporan & Saran (#/admin/inbox), 🚩 Usulkan Ban
+  (#/admin/mod-ban, halaman baru), 📣 Draf Pengumuman
+  (#/admin/announcements), 📬 Usulanku (#/admin/mod-requests, halaman
+  baru: status usulan + catatan admin), 🔧 Daftar Perbaikan
+  (#/admin/mod-fix-queue, halaman baru). Rute baru masuk `modAllowed`
+  di ROUTES.admin + guard `modPageGuard()` (pemain biasa dialihkan
+  ke dashboard). **Daftar Perbaikan BACA SAJA:** endpoint baru
+  `GET /api/mod/fix-queue` (guard `moderatorOrAdmin`, kolom sama
+  seperti endpoint admin, tanpa field sensitif) + halaman tanpa form
+  tambah / dropdown status / tombol edit-hapus. CS TIDAK dibuka
+  untuk moderator (chat privat pemain — tetap admin + agen CS saja,
+  guard api-cs.js tidak diubah). Kuasa moderator TIDAK berubah: tetap
+  tidak bisa grant, ban langsung, terbitkan pengumuman, atau ubah
+  data pemain. Tes: `test/mod-menu-dom.js` (grup menu per peran,
+  halaman ban + usulan, fix-queue read-only + 403 pemain biasa,
+  redirect rute admin).
   **Brand Ambassador — link, klik, rupiah:** memakai link berbagi
   yang SUDAH ADA (`citizens.share_code`, route /s/:code) — link
   ditampilkan di dashboard + #/share (tombol salin). Saat /s/:code

@@ -120,6 +120,16 @@ export function registerMod(app) {
     res.json({ players: rows.map((p) => ({ ...p, publicId: publicId(p.id) })) });
   }));
 
+  // GET /api/mod/fix-queue — Daftar Perbaikan BACA SAJA untuk moderator
+  // (v7.0.33, menu moderator). Kolom sama seperti endpoint admin; tidak
+  // ada field sensitif di tabel fix_queue. Menambah / mengubah status /
+  // mengedit / menghapus item tetap adminOnly (endpoint
+  // /api/admin/fix-queue-* di src/api-admin.js).
+  app.get('/api/mod/fix-queue', authRequired, mod, r(async (req, res) => {
+    const rows = await sql(`SELECT id, queue_no, kind, title, detail, status, version, source_thread_id, created_at, updated_at FROM fix_queue ORDER BY CASE status WHEN 'dikerjakan' THEN 0 WHEN 'antrean' THEN 1 ELSE 2 END, queue_no ASC, id ASC`);
+    res.json({ items: rows });
+  }));
+
   // ---------- BRAND AMBASSADOR ----------
   // GET /api/ambassador/me — statistik + penarikan ambassador sendiri.
   app.get('/api/ambassador/me', authRequired, citizenRequired, r(async (req, res) => {

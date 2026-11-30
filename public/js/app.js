@@ -1810,6 +1810,20 @@ function buildNav() {
   const csGroup = (!ME?.citizen?.is_admin && ME?.citizen?.is_cs_agent) ? `
     <div class="nav-group">${t('nav.group.cs')}</div>
     <div class="nav-grid"><button class="nav-item" data-route="admin/cs" type="button"><span class="ico">${navIcon('headset')}</span>${t('nav.cs')}</button></div>` : '';
+  // Moderator (bukan admin) — grup menu sendiri (v7.0.33, perintah
+  // pemilik 30 Nov 2026 18:00 WIB). Sebelumnya moderator tidak punya
+  // tombol apa pun dan harus mengetik URL #/admin/inbox manual.
+  // CS TIDAK dibuka untuk moderator (chat privat pemain — tetap admin
+  // + agen CS); Daftar Perbaikan di sini hanya baca saja.
+  const modGroup = (!ME?.citizen?.is_admin && (ME?.user?.is_moderator || ME?.citizen?.is_moderator)) ? `
+    <div class="nav-group">${t('nav.group.mod')}</div>
+    <div class="nav-grid">
+      <button class="nav-item" data-route="admin/inbox" type="button"><span class="ico">${navIcon('envelope')}</span>📥 Laporan &amp; Saran</button>
+      <button class="nav-item" data-route="admin/mod-ban" type="button"><span class="ico">${navIcon('shield')}</span>🚩 Usulkan Ban</button>
+      <button class="nav-item" data-route="admin/announcements" type="button"><span class="ico">${navIcon('newspaper')}</span>📣 Draf Pengumuman</button>
+      <button class="nav-item" data-route="admin/mod-requests" type="button"><span class="ico">${navIcon('clipboard')}</span>📬 Usulanku</button>
+      <button class="nav-item" data-route="admin/mod-fix-queue" type="button"><span class="ico">${navIcon('wrench')}</span>🔧 Daftar Perbaikan</button>
+    </div>` : '';
   $('#drawer-nav').innerHTML = NAV.map((g) => `
     <div class="nav-group">${t(g.group)}</div>
     <div class="nav-grid">${g.items.map(([slug, label, ico, href]) => href ? `
@@ -1818,7 +1832,7 @@ function buildNav() {
       </a>` : `
       <button class="nav-item" data-route="${slug}" type="button">
         <span class="ico">${navIcon(ico)}</span>${t(label)}
-      </button>`).join('')}</div>`).join('') + adminGroup + csGroup + `
+      </button>`).join('')}</div>`).join('') + adminGroup + csGroup + modGroup + `
     <div class="nav-group">${t('nav.group.account')}</div>
     <div class="nav-grid">
       <button class="nav-item" data-route="settings" type="button"><span class="ico">${navIcon('gear')}</span>${t('nav.settings')}</button>
@@ -4129,8 +4143,13 @@ ROUTES.admin = async (q) => {
   // menolaknya dengan 403 bila diakses langsung).
   const isAdminTop = ME?.user?.is_admin || ME?.citizen?.is_admin;
   const isModTop = ME?.user?.is_moderator || ME?.citizen?.is_moderator;
-  const modAllowed = q === 'inbox' || (q && q.startsWith('inbox?')) || q === 'announcements';
+  const modAllowed = q === 'inbox' || (q && q.startsWith('inbox?')) || q === 'announcements' || q === 'mod-ban' || q === 'mod-requests' || q === 'mod-fix-queue';
   if (!isAdminTop && isModTop && !modAllowed) { location.hash = '#/admin/inbox'; return; }
+  // Halaman khusus menu moderator (v7.0.33) — guard peran ada di tiap
+  // render-nya (pemain biasa dialihkan ke dashboard).
+  if (q === 'mod-ban') return renderModBan();
+  if (q === 'mod-requests') return renderModRequests();
+  if (q === 'mod-fix-queue') return renderModFixQueue();
   if (q === 'appeals') return renderAdminAppeals();
   if (q && q.startsWith('appeal-')) return renderAdminAppealDetail(Number(q.slice(7)));
   if (q === 'gift-all') return renderAdminGiftAll();
@@ -4691,10 +4710,7 @@ async function renderModAnnouncements() {
   const [pub, myReqs] = await Promise.all([api('/api/announcements'), api('/api/mod/requests')]);
   const drafts = myReqs.requests.filter((r) => r.type === 'announcement');
   $('#page').innerHTML = page('🛡️ PANEL MODERATOR', 'Draf pengumumanmu harus disetujui admin sebelum terbit.', `
-  <div class="tabs">
-    <button class="tab" data-goto="#/admin/inbox">📥 Laporan &amp; Saran</button>
-    <button class="tab active">📣 Pengumuman (Draf)</button>
-  </div>
+  ${modTabs('announcements')}
   <div class="panel"><h3>📣 AJUKAN DRAF PENGUMUMAN</h3>
     <p class="muted small">Draf TIDAK langsung terbit — admin meninjau dan menyetujuinya di antrean Moderator &amp; Ambassador.</p>
     <label>JUDUL<input id="ann-title" placeholder="cth: Update Pasar & Perbaikan Bug"></label>
@@ -4996,10 +5012,7 @@ async function renderModInbox(statusFilter) {
   const statusChip = (s) => s === 'baru' ? '🆕 BARU' : s === 'dibaca' ? '👁 DIBACA' : '✅ SELESAI';
   const reqChip = (s) => s === 'pending' ? '⏳ MENUNGGU ADMIN' : s === 'approved' ? '✅ DISETUJUI' : '❌ DITOLAK';
   $('#page').innerHTML = page('🛡️ PANEL MODERATOR', 'Balas saran langsung. Balasan kritik, usulan ban, dan draf pengumuman harus disetujui admin dulu.', `
-  <div class="tabs">
-    <button class="tab active">📥 Laporan &amp; Saran</button>
-    <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman (Draf)</button>
-  </div>
+  ${modTabs('inbox')}
   <div class="panel"><h3>🚫 USULKAN BAN</h3>
     <p class="muted small">Ban TIDAK langsung jalan — usulanmu masuk antrean dan baru dieksekusi bila admin menyetujui.</p>
     <div class="row"><input id="mod-ban-q" placeholder="Nama / email / ID pemain" style="flex:2"><button class="btn-gold" id="btn-mod-ban-search" type="button">Cari</button></div>
@@ -5063,6 +5076,93 @@ async function renderModInbox(statusFilter) {
       };
     });
   });
+}
+
+// ---------- MENU MODERATOR (v7.0.33) ----------
+// Tab navigasi antar-halaman moderator — dipakai semua halaman moderator
+// supaya moderator selalu bisa pindah tanpa mengetik URL manual.
+function modTabs(active) {
+  const tabs = [
+    ['inbox', '📥 Laporan & Saran', '#/admin/inbox'],
+    ['mod-ban', '🚩 Usulkan Ban', '#/admin/mod-ban'],
+    ['announcements', '📣 Pengumuman (Draf)', '#/admin/announcements'],
+    ['mod-requests', '📬 Usulanku', '#/admin/mod-requests'],
+    ['mod-fix-queue', '🔧 Daftar Perbaikan', '#/admin/mod-fix-queue'],
+  ];
+  return `<div class="tabs">${tabs.map(([k, label, href]) => `<button class="tab${k === active ? ' active' : ''}" data-goto="${href}">${label}</button>`).join('')}</div>`;
+}
+
+// Penjaga halaman moderator: hanya moderator / admin. Pemain biasa
+// dialihkan ke dashboard (server tetap menolak API-nya dengan 403).
+function modPageGuard() {
+  const ok = ME?.user?.is_admin || ME?.citizen?.is_admin || ME?.user?.is_moderator || ME?.citizen?.is_moderator;
+  if (!ok) { location.hash = '#/dashboard'; return false; }
+  return true;
+}
+
+// Halaman khusus usulan ban (panel yang sama juga ada di kotak masuk).
+// Moderator hanya MENGUSULKAN — ban dieksekusi admin lewat antrean.
+async function renderModBan() {
+  if (!modPageGuard()) return;
+  $('#page').innerHTML = page('🛡️ PANEL MODERATOR', 'Ban TIDAK langsung jalan — usulanmu masuk antrean dan baru dieksekusi bila admin menyetujui.', `
+  ${modTabs('mod-ban')}
+  <div class="panel"><h3>🚫 USULKAN BAN</h3>
+    <p class="muted small">Cari pemain berdasarkan nama / email / ID, lalu isi alasan. Usulanmu bisa dipantau di 📬 Usulanku.</p>
+    <div class="row"><input id="mod-ban-q" placeholder="Nama / email / ID pemain" style="flex:2"><button class="btn-gold" id="btn-mod-ban-search" type="button">Cari</button></div>
+    <div id="mod-ban-results" style="margin-top:10px"></div>
+  </div>`);
+  $('#btn-mod-ban-search').onclick = async () => {
+    const q = $('#mod-ban-q').value.trim();
+    if (!q) { toast('Tulis nama / email / ID dulu.'); return; }
+    try {
+      const data = await api('/api/mod/players?q=' + encodeURIComponent(q));
+      $('#mod-ban-results').innerHTML = data.players.length ? data.players.map((p) => `
+        <div class="kv"><span class="k"><b>${esc(p.username)}</b> <small class="muted">${esc(p.publicId)}${p.is_banned ? ' · ⛔ SUDAH DIBANNED' : ''}</small></span></div>
+        <div class="row" style="margin-bottom:10px"><input class="mod-ban-reason" data-user-id="${p.id}" placeholder="Alasan ban (wajib)" style="flex:2">
+        <button class="btn-gold btn-sm" data-ban-propose="${p.id}" type="button" ${p.is_banned ? 'disabled' : ''}>Ajukan Usulan Ban</button></div>`).join('') : '<p class="muted">Pemain tidak ditemukan.</p>';
+      $$('#page [data-ban-propose]').forEach((b) => {
+        b.onclick = async () => {
+          const reason = b.closest('#mod-ban-results').querySelector(`.mod-ban-reason[data-user-id="${b.dataset.banPropose}"]`).value.trim();
+          if (!reason) { toast('Alasan ban wajib diisi.'); return; }
+          try { await post('/api/mod/request', { type: 'ban', target_user_id: Number(b.dataset.banPropose), body: reason }); toast('Usulan ban diajukan — menunggu persetujuan admin.'); route(); }
+          catch (e) { toast(e.message); }
+        };
+      });
+    } catch (e) { toast(e.message); }
+  };
+}
+
+// Halaman khusus daftar usulan moderator sendiri beserta statusnya.
+async function renderModRequests() {
+  if (!modPageGuard()) return;
+  const myReqs = await api('/api/mod/requests');
+  const reqChip = (s) => s === 'pending' ? '⏳ MENUNGGU ADMIN' : s === 'approved' ? '✅ DISETUJUI' : '❌ DITOLAK';
+  const reqLabel = (r) => r.type === 'ban' ? '🚫 Ban ' + esc(r.target_name || '?') : r.type === 'announcement' ? '📣 ' + esc(r.title || '') : '💬 Balasan kritik #' + r.ticket_id;
+  $('#page').innerHTML = page('🛡️ PANEL MODERATOR', 'Semua usulanmu ke admin beserta status putusannya.', `
+  ${modTabs('mod-requests')}
+  <div class="panel"><h3>📬 USULANKU (${myReqs.requests.length})</h3>
+    ${myReqs.requests.length ? myReqs.requests.map((r) => `
+      <div class="kv"><span class="k"><b>${reqLabel(r)}</b><br><small class="muted">${esc((r.body || '').slice(0, 120))} · ${fmtDate(r.created_at)}</small>${r.admin_note ? `<br><small>Catatan admin: ${esc(r.admin_note)}</small>` : ''}</span>
+      <span class="v">${reqChip(r.status)}</span></div>`).join('') : '<p class="muted">Belum ada usulan.</p>'}
+  </div>`);
+}
+
+// Daftar Perbaikan BACA SAJA untuk moderator (v7.0.33). Tanpa form
+// tambah, tanpa dropdown status, tanpa tombol edit/hapus — semua itu
+// tetap admin (endpoint /api/admin/fix-queue-* adminOnly).
+async function renderModFixQueue() {
+  if (!modPageGuard()) return;
+  const data = await api('/api/mod/fix-queue');
+  const items = data.items || [];
+  $('#page').innerHTML = page('🛡️ PANEL MODERATOR', 'Daftar perbaikan — BACA SAJA. Status hanya bisa diubah admin.', `
+  ${modTabs('mod-fix-queue')}
+  <div class="panel"><h3>🔧 DAFTAR PERBAIKAN (${items.length})</h3>
+    <p class="muted small">Kamu bisa meninjau laporan bug pemain di sini. Menambah, mengubah status, mengedit, atau menghapus item hanya bisa dilakukan admin.</p>
+    ${items.length ? items.map((it) => `
+      <div class="kv"><span class="k"><b>#${it.queue_no} — ${esc(it.title)}</b><br><small class="muted">${it.kind === 'fitur' ? '✨ Penambahan' : '🐞 Bug'} · ${it.version ? 'v' + esc(it.version) : 'versi menyusul'} · ${fmtDate(it.created_at)}</small><br><small>${esc(it.detail || '')}</small></span>
+      <span class="v">${it.status === 'antrean' ? '📋 Antrean' : it.status === 'dikerjakan' ? '🔧 Dikerjakan' : '✅ Selesai'}</span></div>`).join('')
+      : '<p class="muted">Daftar masih kosong.</p>'}
+  </div>`);
 }
 
 async function renderAdminInbox(statusFilter) {
