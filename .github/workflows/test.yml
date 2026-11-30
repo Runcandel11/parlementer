@@ -17,7 +17,7 @@
 #     menunggu durability. Sumber pola: https://flakytest.dev/guides/fast-test-database-server/
 #   - Suite DOM berbagi port (3471 dipakai 3 suite, 3472 dipakai 2 suite),
 #     jadi di dalam satu runner harus BERURUTAN; matrix 6 shard membagi
-#     33 suite ke 6 runner terpisah supaya cepat tanpa tabrakan.
+#     88 suite (per Nov 2026) ke 6 runner terpisah supaya cepat tanpa tabrakan.
 #     (Maksimalkan 28 Nov 2026 20:36 WIB — perintah pemilik "maksimalkan":
 #     shard 3 -> 6; 20:40 WIB — "habisin aja": shard 6 -> 17, total
 #     20 job/run = batas maksimal akun GitHub Free; npm cache sudah aktif
@@ -38,16 +38,21 @@ on:
 permissions:
   contents: read
 
-# Push baru membatalkan run lama di branch yang sama (hemat menit runner).
+# Push baru membatalkan run lama di branch yang sama (hemat slot runner).
+# Pengecualian: run di master TIDAK PERNAH dibatalkan — run master adalah
+# sinyal konfirmasi pasca-merge (satu push merge = satu run hijau yang
+# utuh); bila dua merge mendarat berdekatan, run master kedua antre di
+# belakang run pertama, bukan membatalkannya.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   e2e:
     name: e2e (SQLite, port 3456)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Baseline Nov 2026: ~4 mnt/run. Timeout 12 mnt = 3× normal (dulu 30).
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,7 +67,8 @@ jobs:
   pg:
     name: Postgres (pg-test + pg-verify + pg-concurrency)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Baseline Nov 2026: ~50 dtk/run. Timeout 5 mnt = 6× normal (dulu 30).
+    timeout-minutes: 5
     services:
       postgres:
         image: postgres:16
@@ -101,7 +107,9 @@ jobs:
   dom:
     name: DOM shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Baseline Nov 2026: shard paling lambat ~4 mnt 17 dtk. Timeout 12 mnt
+    # = ~3× shard terlambat (dulu 30).
+    timeout-minutes: 12
     strategy:
       # fail-fast hanya di run BUKAN master (umpan balik cepat saat branch merah);
       # di master tetap false supaya gambaran kegagalan lengkap.
@@ -134,7 +142,8 @@ jobs:
   misc:
     name: misc (xp-rollback + ssl + health)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Baseline Nov 2026: ~12 dtk/run. Timeout 5 mnt = lantai aman (dulu 30).
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
