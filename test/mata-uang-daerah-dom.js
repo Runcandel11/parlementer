@@ -1,6 +1,6 @@
-// Parlementer — tes DOM Mata Uang Daerah (v7.0.25, jsdom + server sungguhan).
+// Parlementer — tes DOM Mata Uang Daerah (v7.0.25, tampilan v7.0.28, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.27;
+//   (1) /api/world melaporkan versi 7.0.28;
 //   (2) Statis (fungsi murni src/game.js): aturan kode mata uang —
 //       Riau→RRp, Jakarta→JRp, Jawa Barat→JWRp (contoh pemilik), peta
 //       lengkap 17 wilayah, tabrakan diperpanjang (Jawa Timur→JaTRp,
@@ -28,6 +28,12 @@
 //       menampilkan kurs semua 17 wilayah;
 //   (9) Statis: entri panduan ekonomi-22 ada (total 240); kunci i18n
 //       dash.wallet.local ada di kamus id + en.
+// (10) Tampilan mata uang daerah (v7.0.28): pill dompet header (#hud-usd)
+//   tampil dalam mata uang daerah domisili (kode + saldo lokal, fallback
+//   Rp bila regionCurrency tidak ada); harga BESAR kartu pasar lokal =
+//   mata uang daerah penjual, Rupiah hanya catatan kecil (Rp…/unit),
+//   tanpa baris "mata uang … penjual" yang duplikat; nama penjual tampil
+//   utuh + CSS .offer-top membungkus supaya tidak terhimpit vertikal.
 // Murni tampilan + konversi — suite ini tidak mengubah saldo, pajak,
 // atau aturan pasar apa pun (ledger tetap Rupiah).
 // Jalankan: node test/mata-uang-daerah-dom.js
@@ -45,7 +51,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3523;
 const DB_PATH = '/tmp/parlementer-mata-uang-daerah-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.27';
+const EXPECTED_VERSION = '7.0.28';
 
 // Peta kode yang diharapkan (aturan regionCurrencyCode, id menaik).
 const EXPECTED_CODES = {
@@ -198,7 +204,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.27', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.28', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9) Statis: panduan + i18n + penanda client.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
@@ -368,11 +374,13 @@ async function main() {
     const docM = domM.window.document;
     await waitFor(() => docM.querySelector(`[data-com="${besiId}"]`));
     docM.querySelector(`[data-com="${besiId}"]`)?.click();
+    // (v7.0.28) Harga besar kartu kini = mata uang daerah penjual, jadi
+    // tunggu string harga lokalnya (bukan lagi frasa "mata uang").
+    const localPriceStr = (1.10 * 18300 / Number(newMine.rate)).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' ' + otherRegion.code;
     const offerTxt = await waitFor(() => {
       const t = docM.querySelector('#offer-detail')?.textContent || '';
-      return t.includes('mata uang') ? t : null;
+      return t.includes(localPriceStr) ? t : null;
     }, 8000);
-    const localPriceStr = (1.10 * 18300 / Number(newMine.rate)).toLocaleString('id-ID', { maximumFractionDigits: 2 }) + ' ' + otherRegion.code;
     check('DOM #/market: kartu penawaran menampilkan harga dalam mata uang daerah penjual',
       !!offerTxt && offerTxt.includes(otherRegion.code) && offerTxt.includes(localPriceStr),
       offerTxt ? offerTxt.slice(0, 200) : 'tidak ada harga lokal');
@@ -386,6 +394,32 @@ async function main() {
     check('DOM #/market: form jual menampilkan konversi live harga ketikan ke mata uang daerah',
       !!hintTxt && hintTxt.includes(otherRegion.code),
       hintTxt || 'hint kosong');
+
+    // (10) Tampilan mata uang daerah (v7.0.28).
+    const hudUsdM = docM.querySelector('#hud-usd')?.textContent || '';
+    check('DOM header (v7.0.28): pill #hud-usd tampil dalam mata uang daerah domisili (kode + saldo lokal)',
+      hudUsdM === otherRegion.code + localFmt,
+      `pill=${hudUsdM} harap=${otherRegion.code + localFmt}`);
+    const bigEl = docM.querySelector('.offer-price .big');
+    const bigTxt = bigEl?.textContent || '';
+    check('DOM #/market (v7.0.28): harga BESAR kartu lokal = mata uang daerah penjual, bukan Rp',
+      bigTxt.trim() === localPriceStr && !bigTxt.startsWith('Rp'),
+      `big=${bigTxt}`);
+    const detailTxt = [...docM.querySelectorAll('.offer-price .detail')].map((e) => e.textContent).join(' | ');
+    check('DOM #/market (v7.0.28): Rupiah hanya catatan kecil (Rp…/unit), tanpa baris duplikat "mata uang … penjual"',
+      detailTxt.includes('Rp') && detailTxt.includes('/unit') && !(offerTxt || '').includes('mata uang ' + otherRegion.code + ' penjual'),
+      detailTxt || 'tidak ada .detail');
+    const sellerEl = docM.querySelector('.offer-seller');
+    check('DOM #/market (v7.0.28): nama penjual tampil utuh dalam satu elemen',
+      !!sellerEl && sellerEl.textContent.includes('warga_matauang'),
+      sellerEl?.textContent || 'tidak ada .offer-seller');
+    const cssText = await (await fetch(BASE + '/css/style.css')).text();
+    check('CSS (v7.0.28): .offer-top boleh membungkus + .offer-mid punya lebar minimum (nama penjual tidak terhimpit)',
+      /\.offer-top\s*\{[^}]*flex-wrap:\s*wrap/.test(cssText) && /\.offer-mid\s*\{[^}]*min-width:\s*80px/.test(cssText),
+      'offer-top/offer-mid');
+    check('app.js (v7.0.28): pill header punya fallback Rp bila regionCurrency tidak ada',
+      appText.includes("$('#hud-usd').textContent = ME.regionCurrency") && appText.includes(': fmtRp(c.usd)'),
+      'fallback Rp ada');
 
     db.close();
   } finally {

@@ -184,7 +184,14 @@ async function main() {
     check('HUD: avatar bulat berisi inisial U', !!avatar && avatar.textContent.trim() === 'U', avatar?.textContent);
     check('HUD: perisai menampilkan LEVEL 1 besar', document.querySelector('#hud-lv')?.textContent === '1', document.querySelector('#hud-lv')?.textContent);
     check('HUD: lencana perisai menampilkan progres XP', /^\d+\/\d+$/.test(document.querySelector('#hud-xp')?.textContent || ''), document.querySelector('#hud-xp')?.textContent);
-    check('HUD: saldo tampil sebagai Rupiah Rp9.150.000 (500 USD)', (document.querySelector('#hud-usd')?.textContent || '').includes('Rp9.150.000'), document.querySelector('#hud-usd')?.textContent);
+    // (v7.0.28) Pill uang tampil dalam mata uang daerah domisili
+    // (kode + saldo lokal); warga baru 500 USD = Rp9.150.000, kurs seed 1.
+    const meB2 = await (await jarFetch(BASE + '/api/me')).json();
+    const rcB2 = meB2.regionCurrency;
+    const expectedPillB2 = rcB2
+      ? rcB2.code + Number(rcB2.balanceLocal).toLocaleString('id-ID', { maximumFractionDigits: 2 })
+      : 'Rp9.150.000';
+    check('HUD: saldo tampil dalam mata uang daerah domisili (500 USD, v7.0.28)', (document.querySelector('#hud-usd')?.textContent || '') === expectedPillB2, document.querySelector('#hud-usd')?.textContent);
     check('HUD: emas 50', document.querySelector('#hud-gold')?.textContent === '50', document.querySelector('#hud-gold')?.textContent);
     const pcd = document.querySelector('#parliament-countdown');
     // Parlemen dibuka 28 Nov 2026 20:00 WIB (epoch 1795870800000): sebelum

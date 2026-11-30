@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3473;
 const DB_PATH = '/tmp/parlementer-topbar-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.27';
+const EXPECTED_VERSION = '7.0.28';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -148,8 +148,15 @@ async function main() {
       !!pills[0]?.querySelector('#hud-usd'));
     check('Dompet: pill kedua memuat #hud-gold',
       !!pills[1]?.querySelector('#hud-gold'));
-    check('Dompet: pill uang berisi Rupiah warga baru (Rp9.150.000)',
-      (doc.querySelector('#hud-usd')?.textContent || '').includes('Rp9.150.000'),
+    // (v7.0.28) Pill uang tampil dalam mata uang daerah domisili
+    // (kode + saldo lokal); warga baru 500 USD = Rp9.150.000, kurs seed 1.
+    const meTop = (await api(jar, '/api/me')).data;
+    const rcTop = meTop.regionCurrency;
+    const expectedPillTop = rcTop
+      ? rcTop.code + Number(rcTop.balanceLocal).toLocaleString('id-ID', { maximumFractionDigits: 2 })
+      : 'Rp9.150.000';
+    check('Dompet: pill uang berisi saldo dalam mata uang daerah domisili (v7.0.28)',
+      (doc.querySelector('#hud-usd')?.textContent || '') === expectedPillTop,
       doc.querySelector('#hud-usd')?.textContent);
     check('Dompet: pill emas berisi 50',
       (doc.querySelector('#hud-gold')?.textContent || '') === '50',
