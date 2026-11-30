@@ -177,7 +177,7 @@ async function main() {
       lastRule(css, '.hud').includes('backdrop-filter: blur(18px) saturate(1.4);')
       && lastRule(css, '.modal-overlay').includes('backdrop-filter: blur(8px) saturate(1.2);'));
     check('lag-kompresi: preload latar dibatasi 3 inti di layar kecil (app.js)',
-      appJs.includes('smallScreen') && appJs.includes('innerWidth <= 570') && appJs.includes('(slow || smallScreen)'));
+      appJs.includes('smallScreen') && appJs.includes('innerWidth <= 560') && appJs.includes('(slow || smallScreen)'));
   } finally {
     stop();
   }
