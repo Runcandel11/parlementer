@@ -1138,8 +1138,9 @@ export function registerAdmin(app) {
   }));
 
   // ---------- TANDA PASAR (Tahap 4) ----------
-  // Daftar heuristik harga di luar batas wajar + pola wash trading, terbaru
-  // dulu. Hanya log untuk ditinjau — bukan bukti pelanggaran otomatis.
+  // Daftar pola wash trading, terbaru dulu. Hanya log untuk ditinjau —
+  // bukan bukti pelanggaran otomatis. (v7.0.19: tanda 'price_band' tidak
+  // lagi dibuat — band median harga pasar dihapus, harga sepenuhnya bebas.)
   app.get('/api/admin/market-flags', authRequired, admin, r(async (req, res) => {
     const rows = await sql(
       `SELECT f.*, c.name AS commodity_name,
