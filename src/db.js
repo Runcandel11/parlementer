@@ -691,6 +691,59 @@ CREATE TABLE IF NOT EXISTS company_stock (
   tier INTEGER NOT NULL DEFAULT 1 CHECK (tier >= 1 AND tier <= 5),
   UNIQUE(company_id, commodity_id, tier)
 );
+-- Saham publik + dividen (v7.0.26, perintah pemilik 30 Nov 2026).
+-- company_shares = SATU baris per perusahaan yang go public (IPO):
+-- total_shares = lembar diterbitkan, price_usd = harga/lembar (kolom usd =
+-- Rupiah, tampil fmtRp), dividend_pct = % nilai produksi harian yang
+-- dibagikan sebagai dividen (default 30, pemilik boleh ubah 0–50).
+-- Maksimal 49% lembar boleh dimiliki publik (SHARE_MAX_PUBLIC_PCT) —
+-- pemilik tetap pegang kendali; dicegah di API, bukan CHECK.
+CREATE TABLE IF NOT EXISTS company_shares (
+  id ${id},
+  company_id INTEGER NOT NULL UNIQUE REFERENCES companies(id),
+  total_shares INTEGER NOT NULL CHECK (total_shares >= 100 AND total_shares <= 10000),
+  price_usd REAL NOT NULL CHECK (price_usd > 0),
+  dividend_pct INTEGER NOT NULL DEFAULT 30 CHECK (dividend_pct >= 0 AND dividend_pct <= 50),
+  created_at BIGINT NOT NULL
+);
+-- Kepemilikan saham: satu baris per (perusahaan, warga). Pemilik perusahaan
+-- TIDAK punya baris di sini — dia memegang sisa lembar (total − publik)
+-- secara implisit; dividen pemilik dihitung dari sisa itu.
+CREATE TABLE IF NOT EXISTS share_holdings (
+  id ${id},
+  company_id INTEGER NOT NULL REFERENCES companies(id),
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  shares INTEGER NOT NULL DEFAULT 0 CHECK (shares >= 0),
+  UNIQUE(company_id, citizen_id)
+);
+-- Order jual sekunder: pemegang saham menjual ke pemain lain lewat bursa.
+-- Lemparan (shares) DIKUNCI saat order dibuat (dikurangi dari holding) dan
+-- kembali bila order dibatalkan; order dibeli UTUH (tanpa partial fill).
+-- Harga jual 50–200% harga IPO (dicegah di API). Status: open/filled/cancelled.
+CREATE TABLE IF NOT EXISTS share_orders (
+  id ${id},
+  company_id INTEGER NOT NULL REFERENCES companies(id),
+  seller_id INTEGER NOT NULL REFERENCES citizens(id),
+  shares INTEGER NOT NULL CHECK (shares > 0),
+  price_usd REAL NOT NULL CHECK (price_usd > 0),
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'filled', 'cancelled')),
+  created_at BIGINT NOT NULL,
+  filled_at BIGINT NOT NULL DEFAULT 0
+);
+-- Riwayat dividen: satu baris per (perusahaan, pemegang, hari dunia).
+-- day = world.day saat dibagikan; production_value = nilai produksi hari
+-- itu (usd); per_share = pool ÷ total lembar; amount = yang diterima.
+CREATE TABLE IF NOT EXISTS share_dividends (
+  id ${id},
+  company_id INTEGER NOT NULL,
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  day INTEGER NOT NULL,
+  per_share REAL NOT NULL DEFAULT 0,
+  shares INTEGER NOT NULL DEFAULT 0,
+  amount REAL NOT NULL DEFAULT 0,
+  production_value REAL NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL
+);
 -- Jejak klik link share (v4.6.0): satu baris per (pemilik link, IP, hari)
 -- — IP yang sama di hari yang sama untuk link yang sama TIDAK dihitung
 -- lagi (UNIQUE). gold_given = 10 bila klik terhitung & kuota harian
@@ -1693,7 +1746,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 54;
+const SCHEMA_VERSION = 55;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {

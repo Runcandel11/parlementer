@@ -1734,7 +1734,7 @@ const NAV = [
   ]},
   { group: 'nav.group.economy', items: [
     ['market', 'nav.market', 'store'], ['global', 'nav.global', 'globe'], ['fx', 'nav.fx', 'swap'],
-    ['jobs', 'nav.jobs', 'briefcase'], ['companies', 'nav.companies', 'factory'], ['contracts', 'nav.contracts', 'receipt'],
+    ['jobs', 'nav.jobs', 'briefcase'], ['companies', 'nav.companies', 'factory'], ['shares', 'nav.shares', 'chart'], ['contracts', 'nav.contracts', 'receipt'],
     ['ads', 'nav.ads', 'clapper'], ['share', 'nav.share', 'link'],
     ['freelance', 'nav.freelance', 'coins'],
   ]},
@@ -5790,7 +5790,7 @@ ROUTES.companies = async () => {
     <p class="small">• <b>Karyawan:</b> setiap shift karyawan menambah produk ke inventaris pemilik — 2,5× produksi harian per shift penuh (1 energi = 0,5 barang: Tambang T1 +50 bahan, T2 25, T3 17,5, T4 12,5, T5 10; Pabrik +25, Industri Ringan +20, Industri Berat +7,5). Produk kecil langsung masuk; produk pecahan seperti Drone terakumulasi beberapa shift.</p>
     <p class="small">• <b>Gaji:</b> gaji karyawan <b>DIPOTONG dari uangmu</b> (Rupiah) tiap shift — bukan dicetak sistem. Gaji maksimal = uang yang sedang kamu pegang; bila uangmu tidak cukup, shift karyawan gagal dan mereka tidak digaji. Gantinya, tiap shift karyawan menambah produk ke inventarismu (bonus shift di atas). Pemilik yang bekerja di perusahaannya sendiri tidak digaji (net nol).</p>
     <p class="small">• <b>Bahan baku:</b> semua perusahaan (kecuali Pabrik Sumber Daya) butuh bahan baku dari <b>STOK perusahaan</b> — pemilik mengisi stok dulu lewat ISI BAHAN di kartu perusahaannya (bahan pindah dari inventaris ke stok). Tingkat 1: Pabrik 2× Besi Mentah per Bahan Bangunan; Industri Ringan 1× Gandum Mentah per Makanan; Industri Berat 1× Besi Mentah + 1× Minyak Mentah per Drone — resep naik × tingkat perusahaan (lihat bullet Tingkat perusahaan). Produksi maupun bonus shift berhenti bila stok habis (pemilik &amp; pekerja diberi tahu).</p>
-    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — 50 emas + 10× Besi Mentah + 10× Kayu + 10× Batu Bara (tingkat 1) per tingkat — atau langsung dirikan di tingkat 1–5 dari form di bawah (harga emas +50 per tingkat, bahan 10× per tingkat). Mendirikan perusahaan juga butuh bahan konstruksi dari inventarismu (tingkat 1). Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan, Senjata, atau Minuman Energi (dari Gandum Mentah).</p>    <p class="small">• <b>Milikmu:</b> pemilik bisa mengubah nama, tentang, dan bahan yang diproduksi, serta memasang foto perusahaan. Pemilik juga bisa <b>menghapus</b> perusahaannya (tombol HAPUS di kartu PERUSAHAANKU) — karyawan dilepas dan diberi tahu, stok bahan kembali ke inventarismu, biaya pendirian tidak kembali.</p>
+    <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — 50 emas + 10× Besi Mentah + 10× Kayu + 10× Batu Bara (tingkat 1) per tingkat — atau langsung dirikan di tingkat 1–5 dari form di bawah (harga emas +50 per tingkat, bahan 10× per tingkat). Mendirikan perusahaan juga butuh bahan konstruksi dari inventarismu (tingkat 1). Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan, Senjata, atau Minuman Energi (dari Gandum Mentah).</p>    <p class="small">• <b>Milikmu:</b> pemilik bisa mengubah nama, tentang, dan bahan yang diproduksi, serta memasang foto perusahaan. Pemilik juga bisa <b>menghapus</b> perusahaannya (tombol HAPUS di kartu PERUSAHAANKU) — karyawan dilepas dan diberi tahu, stok bahan kembali ke inventarismu, biaya pendirian tidak kembali. Perusahaan tingkat 2+ bisa <b>go public</b> di <a href="#/shares">Bursa Saham</a> — sahamnya dibeli pemain lain dan pemegang saham menerima dividen harian dari nilai produksi.</p>
   </div>
   <div class="panel"><h3>➕ DIRIKAN PERUSAHAAN</h3>
     <div class="grid2">
@@ -9296,6 +9296,126 @@ ROUTES.freelance = async () => {
       } catch (e) { toast(e.message); }
     };
   }
+};
+
+// ---------- BURSA SAHAM (v7.0.26) ----------
+ROUTES.shares = async () => {
+  const d = await api('/api/shares');
+  const divs = await api('/api/shares/dividends');
+  const L = d.limits || {};
+  $('#page').innerHTML = page(t('saham.title'), t('saham.subtitle'), `
+  <div class="panel"><h3>📖 CARA KERJA BURSA</h3>
+    <p class="small">• <b>IPO:</b> perusahaan tingkat ${L.ipoMinLevel}+ bisa go public — pemilik menetapkan total saham (${fmt(L.totalMin)}–${fmt(L.totalMax)} lembar) + harga per lembar. Maksimal <b>${L.maxPublicPct}%</b> lembar dijual ke publik; pemilik tetap pegang kendali.</p>
+    <p class="small">• <b>Beli saham:</b> siapa saja bisa membeli saham perusahaan publik seharga IPO — uangnya langsung masuk ke pemilik perusahaan (dana IPO).</p>
+    <p class="small">• <b>Jual kembali:</b> pasang order jual di bursa — harga ${L.sellPriceMinPct}–${L.sellPriceMaxPct}% harga IPO; order dibeli utuh oleh pemain lain. Batalkan kapan saja sebelum laku.</p>
+    <p class="small">• <b>Dividen:</b> tiap pergantian hari dunia, perusahaan publik yang berproduksi membagikan <b>dividen</b> — porsi keuntungan (default ${L.defaultDividendPct}%, diatur pemilik, maks ${L.dividendPctMax}%) dari nilai produksi hari itu dibagi rata per lembar. Perusahaan yang tidak berproduksi (stok bahan habis) tidak membagikan dividen.</p>
+    <p class="small">• <b>Hapus perusahaan:</b> perusahaan publik yang dihapus wajib membeli kembali semua saham publik seharga IPO — saldo pemilik harus cukup, kalau tidak hapus ditolak.</p>
+    <p class="muted small">Saldo Rupiahmu: <b>${fmtRp(ME.citizen?.usd || 0)}</b> · Total dividen yang pernah kamu terima: <b>${fmtRp(d.myDividendTotalRp || 0)}</b></p>
+  </div>
+  <div class="panel"><h3>🏢 ${t('saham.listings')}</h3>
+    ${d.listings.length ? d.listings.map((c) => `
+      <div class="card">
+        <h4>${esc(c.companyName)}</h4>
+        <p class="muted small">${esc(c.ownerName)} · ${esc(c.companyType)} · TINGKAT ${c.companyLevel} · Dividen ${c.dividendPct}% dari nilai produksi</p>
+        <p class="small">Harga: <b>${fmtRp(c.priceRp)}</b>/lembar · Tersedia IPO: <b>${fmt(c.available)}</b> dari maks ${fmt(c.maxPublic)} lembar publik · Terjual: ${fmt(c.soldPublic)} · Pemegang: ${fmt(c.holders)}</p>
+        <div class="row"><input placeholder="Jumlah lembar" type="number" min="1" max="${c.available}" id="buy-qty-${c.companyId}" style="max-width:130px">
+        <button class="btn-gold btn-sm" data-buyshare="${c.companyId}" ${c.available <= 0 ? 'disabled' : ''}>${t('saham.buy')} IPO</button></div>
+        ${c.orders.length ? `<p class="muted small" style="margin-top:8px">🛒 Order jual pemain lain:</p>` + c.orders.map((o) => `
+          <div class="row"><span class="small" style="flex:1">${esc(o.sellerName)} · ${fmt(o.shares)} lembar @ ${fmtRp(o.priceRp)} = <b>${fmtRp(o.totalRp)}</b></span>
+          <button class="btn-gold btn-sm" data-buyorder="${o.id}">BELI ORDER</button></div>`).join('') : ''}
+      </div>`).join('')
+      : `<p class="muted">${t('saham.noListings')}</p>`}
+  </div>
+  <div class="panel"><h3>💼 ${t('saham.holdings')}</h3>
+    ${d.holdings.length ? d.holdings.map((h) => `
+      <div class="card">
+        <h4>${esc(h.companyName)}</h4>
+        <p class="small">Memegang <b>${fmt(h.shares)} lembar</b> (${h.pct}% perusahaan) · Nilai sekarang: <b>${fmtRp(h.valueRp)}</b> (@ ${fmtRp(h.priceRp)}/lembar) · Dividen ${h.dividendPct}%</p>
+        <div class="row"><input placeholder="Lembar dijual" type="number" min="1" max="${h.shares}" id="sell-qty-${h.companyId}" style="max-width:120px">
+        <input placeholder="Harga/lembar (Rp)" type="number" min="1" id="sell-price-${h.companyId}" style="max-width:150px">
+        <button class="btn-gold btn-sm" data-sellshare="${h.companyId}">${t('saham.sell')}</button></div>
+      </div>`).join('')
+      : `<p class="muted">${t('saham.noHoldings')}</p>`}
+  </div>
+  <div class="panel"><h3>🧾 ${t('saham.orders')}</h3>
+    ${d.myOrders.length ? d.myOrders.map((o) => `
+      <div class="kv"><span class="k">${esc(o.companyName)} · ${fmt(o.shares)} lembar @ ${fmtRp(o.priceRp)} = <b>${fmtRp(o.totalRp)}</b></span>
+      <span class="v"><button class="btn-gold btn-sm" data-cancelorder="${o.id}">${t('saham.cancel')}</button></span></div>`).join('')
+      : `<p class="muted">${t('saham.noOrders')}</p>`}
+  </div>
+  <div class="panel"><h3>🏭 ${t('saham.myCompanies')}</h3>
+    ${d.myCompanies.length ? d.myCompanies.map((c) => `
+      <div class="card"><h4>${esc(c.name)}</h4>
+        <p class="muted small">${esc(c.type)} · TINGKAT ${c.level}</p>
+        ${c.listed
+          ? `<p class="small">✅ Sudah go public — ${fmt(c.totalShares)} lembar @ ${fmtRp(c.priceRp)} · Dividen ${c.dividendPct}%</p>
+             <div class="row"><input placeholder="Porsi dividen baru (0–${L.dividendPctMax}%)" type="number" min="0" max="${L.dividendPctMax}" id="div-pct-${c.id}" style="max-width:170px">
+             <button class="btn-gold btn-sm" data-divpct="${c.id}">SIMPAN % DIVIDEN</button></div>`
+          : c.ipoEligible
+            ? `<p class="small">Perusahaan ini bisa go public.</p>
+               <div class="row"><input placeholder="Total saham (${fmt(L.totalMin)}–${fmt(L.totalMax)})" type="number" min="${L.totalMin}" max="${L.totalMax}" value="1000" id="ipo-total-${c.id}" style="max-width:170px">
+               <input placeholder="Harga/lembar (Rp)" type="number" min="${L.priceRpMin}" max="${L.priceRpMax}" value="10000" id="ipo-price-${c.id}" style="max-width:150px">
+               <input placeholder="% dividen (0–${L.dividendPctMax})" type="number" min="0" max="${L.dividendPctMax}" value="${L.defaultDividendPct}" id="ipo-div-${c.id}" style="max-width:120px">
+               <button class="btn-gold btn-sm" data-ipo="${c.id}">${t('saham.ipo')}</button></div>`
+            : `<p class="muted small">Naikkan ke tingkat ${L.ipoMinLevel} dulu untuk go public.</p>`}
+      </div>`).join('')
+      : '<p class="muted">Kamu belum punya perusahaan — dirikan dulu di #/companies.</p>'}
+  </div>
+  <div class="panel"><h3>💰 ${t('saham.dividends')}</h3>
+    ${divs.dividends?.length ? divs.dividends.map((x) => `
+      <div class="kv"><span class="k">${esc(x.companyName)} · Hari dunia ${x.day} · ${fmt(x.shares)} lembar × ${fmtRp(x.perShareRp)}</span>
+      <span class="v gold-text"><b>+${fmtRp(x.amountRp)}</b></span></div>`).join('')
+      : `<p class="muted">${t('saham.noDividends')}</p>`}
+  </div>`);
+  $$('[data-buyshare]').forEach((b) => b.onclick = async () => {
+    try {
+      const qty = Number($('#buy-qty-' + b.dataset.buyshare).value);
+      const r = await post(`/api/shares/${b.dataset.buyshare}/buy`, { shares: qty });
+      toast(`Berhasil membeli ${r.shares} lembar saham seharga ${fmtRp(r.costRp)}.`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-sellshare]').forEach((b) => b.onclick = async () => {
+    try {
+      const qty = Number($('#sell-qty-' + b.dataset.sellshare).value);
+      const price = Number($('#sell-price-' + b.dataset.sellshare).value);
+      await post(`/api/shares/${b.dataset.sellshare}/sell`, { shares: qty, priceRp: price });
+      toast('Order jual dipasang di bursa.');
+      route();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-buyorder]').forEach((b) => b.onclick = async () => {
+    try {
+      const r = await post(`/api/shares/orders/${b.dataset.buyorder}/buy`, {});
+      toast(`Berhasil membeli ${r.shares} lembar saham ${r.companyName} seharga ${fmtRp(r.costRp)}.`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-cancelorder]').forEach((b) => b.onclick = async () => {
+    try {
+      await post(`/api/shares/orders/${b.dataset.cancelorder}/cancel`, {});
+      toast('Order jual dibatalkan — saham kembali ke tanganmu.');
+      route();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-ipo]').forEach((b) => b.onclick = async () => {
+    try {
+      const r = await post(`/api/shares/${b.dataset.ipo}/ipo`, {
+        totalShares: Number($('#ipo-total-' + b.dataset.ipo).value),
+        priceRp: Number($('#ipo-price-' + b.dataset.ipo).value),
+        dividendPct: Number($('#ipo-div-' + b.dataset.ipo).value),
+      });
+      toast(`🎉 ${r.companyName} go public! ${r.totalShares} lembar @ ${fmtRp(r.priceRp)} — maks ${r.maxPublic} lembar untuk publik.`);
+      route();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-divpct]').forEach((b) => b.onclick = async () => {
+    try {
+      const r = await patch(`/api/shares/${b.dataset.divpct}/dividend-pct`, { dividendPct: Number($('#div-pct-' + b.dataset.divpct).value) });
+      toast(`Porsi dividen diubah menjadi ${r.dividendPct}%.`);
+      route();
+    } catch (e) { toast(e.message); }
+  });
 };
 
 // ---------- MEJA BANTUAN / KONTAK / BUKU ----------
