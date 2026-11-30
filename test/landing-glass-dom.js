@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3462;
 const DB_PATH = '/tmp/parlementer-landing-glass-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.33';
+const EXPECTED_VERSION = '7.0.34';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -196,7 +196,7 @@ async function main() {
     // --- v6.0.34: KEADAAN DUNIA live di-render dari /api/world ---
     check('tamu: KEADAAN DUNIA HARI cocok dengan /api/world', (document.querySelector('#lw-day')?.textContent || '') === fmtId(world.day), document.querySelector('#lw-day')?.textContent);
     check('tamu: KEADAAN DUNIA WARGA + NEGARA + WILAYAH cocok dengan API', (document.querySelector('#lw-population')?.textContent || '') === fmtId(world.population) && (document.querySelector('#lw-countries')?.textContent || '') === fmtId(world.countries) && (document.querySelector('#lw-regions')?.textContent || '') === fmtId(world.regions), `${document.querySelector('#lw-population')?.textContent} / ${document.querySelector('#lw-countries')?.textContent} / ${document.querySelector('#lw-regions')?.textContent}`);
-    check('tamu: KEADAAN DUNIA ONLINE tampil 5× jumlah asli (boost v7.0.29)', (document.querySelector('#lw-online')?.textContent || '') === fmtId(world.onlineCount * 5), document.querySelector('#lw-online')?.textContent);
+    check('tamu: KEADAAN DUNIA ONLINE tampil angka REAL (boost dihapus 30 Nov 2026 17:56 WIB)', (document.querySelector('#lw-online')?.textContent || '') === fmtId(world.onlineCount), document.querySelector('#lw-online')?.textContent);
     check('tamu: KEADAAN DUNIA AKTIF HARI INI cocok dengan API (angka asli, tanpa boost)', (document.querySelector('#lw-active-today')?.textContent || '') === fmtId(world.activeToday) + ' aktif hari ini', document.querySelector('#lw-active-today')?.textContent);
     check('tamu: KEADAAN DUNIA EVENT menampilkan ikon + nama + efek dari API', (document.querySelector('#lw-event')?.textContent || '').includes(world.event.icon) && (document.querySelector('#lw-event')?.textContent || '').includes(world.event.name) && (document.querySelector('#lw-event-effect')?.textContent || '') === world.event.effect, `${document.querySelector('#lw-event')?.textContent} — ${document.querySelector('#lw-event-effect')?.textContent}`);
     check('tamu: KEADAAN DUNIA cap "Diperbarui HH:MM:SS WIB" tampil', /^● Diperbarui \d{2}:\d{2}:\d{2} WIB$/.test(document.querySelector('#lw-updated')?.textContent || ''), document.querySelector('#lw-updated')?.textContent);
