@@ -3,7 +3,7 @@
 // 14:17 WIB 30 Nov 2026 — Bensin Rp3 → Rp10.000, Pertamax BARU Rp18.000
 // + perintah pemilik 14:40 WIB 30 Nov 2026 — Avtur Rp8 → Rp23.315/liter,
 // harga dunia nyata rata-rata nasional per 1 Nov 2026, Kemenhub):
-//   (1) /api/world melaporkan versi 7.0.30, skema tetap 55 (tanpa migrasi).
+//   (1) /api/world melaporkan versi 7.0.32, skema tetap 55 (tanpa migrasi).
 //   (2) ref_usd seed Bensin/Pertamax/Avtur = harga Rupiah ÷ 18300
 //       (10000/18300, 18000/18300, 23315/18300), BUKAN 3.00/8.00 USD;
 //       ref_gold Bensin 0,02 / Pertamax 0,10 / Avtur 0,13.
@@ -38,7 +38,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3533);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-bakar-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.30';
+const EXPECTED_VERSION = '7.0.32';
 const RP_PER_USD = 18300;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -114,7 +114,7 @@ async function main() {
     if (!up) { console.log('[bahan-bakar-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.30', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.32', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
     check('Skema 55: db_meta schema_version = 55 (tanpa migrasi)',
