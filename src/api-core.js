@@ -7,7 +7,7 @@ import {
   signToken, cookieOptions, COOKIE_NAME, authRequired, citizenRequired,
   loadCitizen, isValidEmail, isValidUsername, todayStr, publicId,
   getUserIdFromReq, bootstrapCodeMatches, fmtRp, parseImageDataUrl,
-  isHeicDataUrl, HEIC_ERROR_MESSAGE,
+  isHeicDataUrl, HEIC_ERROR_MESSAGE, RP_PER_USD,
   requireCredit, creditScoreSettled,
 } from './util.js';
 import { dbRateLimit } from './rate-limit.js';
@@ -29,6 +29,7 @@ import {
   MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor, worldEventEndsDay, worldEventNext,
   DAY_MS, FX_OFFER_TTL_MS, REBEL_COST, REBEL_COST_CAPITAL, REBEL_CAPITAL_NAME, WAR_DURATION_MS,
   ONLINE_WINDOW_MS, onlineStatus, INACTIVE_AFTER_MS,
+  regionCurrencyCode, rupiahToLocal,
   ADINPLAY_PROPERTY_ID, AD_REWARD_GOLD, AD_TOKEN_TTL_MS, AD_MIN_INTERVAL_MS,
   ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_VIEW_MS, MONETAG_BANNER_ZONE,
   PREMIUM_GOLD_PER_DAY, PREMIUM_MAX_TOTAL_DAYS, ADS_FREE_MIN_DAYS,
@@ -430,6 +431,19 @@ export function registerCore(app) {
   }
 
   // ---------- DASHBOARD / WARGA ----------
+  // Mata uang daerah (v7.0.25): tampilan konversi saldo Rupiah ke mata
+  // uang wilayah — { regionId, regionName, code, rate, cityIndex,
+  // balanceLocal }. Saldo disimpan dalam USD internal; Rupiah tampilan =
+  // USD × 18300 (RP_PER_USD), lalu dibagi kurs (Rupiah per 1 unit mata
+  // uang daerah). Konversi hanya tampilan — ledger tetap USD/Rupiah.
+  // Kode kosong (baris lama sebelum migrasi) dihitung ulang dari nama
+  // wilayah sebagai pengaman.
+  function regionCurrencyView(r, usd) {
+    const code = r.currency_code || regionCurrencyCode(r.name);
+    const rate = Number(r.exchange_rate) || 1;
+    return { regionId: r.id, regionName: r.name, code, rate, cityIndex: Number(r.city_index) || 100, balanceLocal: rupiahToLocal(Number(usd || 0) * RP_PER_USD, rate) };
+  }
+
   app.get('/api/me', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
     // Heartbeat online: sentuh last_seen_at bila sudah >60 detik sejak
@@ -616,6 +630,11 @@ export function registerCore(app) {
       tradeReputation: tradeReputation(c.trades_completed || 0),
       referral,
       region, homeRegion: homeRegion ? { id: homeRegion.id, name: homeRegion.name, type: homeRegion.type, country_id: homeRegion.country_id, country_name: homeRegion.country_name } : null,
+      // Mata uang daerah (v7.0.25): saldo Rupiah pemain dikonversi ke
+      // mata uang wilayah domisili (kewarganegaraan) + wilayah saat ini
+      // — tampilan saja, ledger tetap Rupiah (lihat regionCurrencyView).
+      regionCurrency: homeRegion ? regionCurrencyView(homeRegion, c.usd) : null,
+      currentRegionCurrency: region ? regionCurrencyView(region, c.usd) : null,
       travel, country: countrySummary(country),
       // Parlemen: status buka + tanggal buka (untuk countdown di HUD).
       parliamentOpen: Date.now() >= parliamentOpensAt,
@@ -2625,15 +2644,18 @@ export function registerCore(app) {
     // ia anggota organisasi (untuk tampilan kartu penawaran gaya Parlamentum)
     // + reputasi dagang penjual (Tahap 6: tier dari transaksi selesai).
     const offers = await sql(
-      `SELECT o.*, u.username AS seller, c.name AS commodity_name, og.tag AS seller_org, sc.trades_completed AS seller_trades FROM market_offers o
+      `SELECT o.*, u.username AS seller, c.name AS commodity_name, og.tag AS seller_org, sc.trades_completed AS seller_trades,
+        hr.currency_code AS seller_currency_code, hr.exchange_rate AS seller_exchange_rate FROM market_offers o
        JOIN citizens sc ON sc.id = o.seller_id JOIN users u ON u.id = sc.user_id
        JOIN commodities c ON c.id = o.commodity_id
+       LEFT JOIN regions hr ON hr.id = sc.home_region_id
        LEFT JOIN org_members om ON om.citizen_id = o.seller_id
        LEFT JOIN organizations og ON og.id = om.org_id
        WHERE o.scope = ? ORDER BY o.price ASC LIMIT 100`,
       [scope]);
     const mine = await sql(
-      `SELECT o.*, c.name AS commodity_name FROM market_offers o JOIN commodities c ON c.id = o.commodity_id
+      `SELECT o.*, c.name AS commodity_name, hr.currency_code AS seller_currency_code, hr.exchange_rate AS seller_exchange_rate FROM market_offers o JOIN commodities c ON c.id = o.commodity_id
+       JOIN citizens sc ON sc.id = o.seller_id LEFT JOIN regions hr ON hr.id = sc.home_region_id
        WHERE o.seller_id = ? AND o.scope = ? ORDER BY o.created_at DESC`,
       [req.citizen.id, scope]);
     const recentTx = await sql(
@@ -3121,6 +3143,31 @@ export function registerCore(app) {
     const extra = worldEvent.key === 'badai' ? 5 : 0;
     const regions = rows.map((r) => ({ ...r, coords: REGION_COORDS[r.name] || null, island: regionIslandOf(r.name), travelMinutes: r.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, r.name) + extra }));
     res.json({ regions, mine: req.citizen.region_id, home: req.citizen.home_region_id, travelTickets: getTravelTickets({ one }, myCountry), worldEvent });
+  }));
+
+  // Mata uang daerah (v7.0.25): daftar kurs semua wilayah — kode, kurs
+  // (Rupiah per 1 unit mata uang daerah), indeks kota, rincian faktor,
+  // populasi, dan negara pemilik. `mine` = wilayah domisili pemanggil.
+  app.get('/api/currencies', authRequired, citizenRequired, r(async (req, res) => {
+    const rows = await sql(
+      `SELECT r.id, r.name, r.currency_code, r.exchange_rate, r.city_index, r.currency_factors, r.country_id,
+        CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
+        (SELECT COUNT(*) FROM citizens WHERE home_region_id = r.id) AS population,
+        (SELECT COUNT(*) FROM companies WHERE region_id = r.id) AS companies
+       FROM regions r LEFT JOIN country c ON c.id = r.country_id ORDER BY r.id`);
+    const currencies = rows.map((r) => {
+      let factors = {};
+      try { factors = JSON.parse(r.currency_factors || '{}'); } catch { factors = {}; }
+      return {
+        regionId: r.id, regionName: r.name,
+        code: r.currency_code || regionCurrencyCode(r.name),
+        rate: Number(r.exchange_rate) || 1,
+        cityIndex: Number(r.city_index) || 100,
+        factors, population: Number(r.population) || 0, companies: Number(r.companies) || 0,
+        countryId: r.country_id, countryName: r.country_name,
+      };
+    });
+    res.json({ currencies, mine: req.citizen.home_region_id, current: req.citizen.region_id });
   }));
 
   app.get('/api/regions/:id', authRequired, citizenRequired, r(async (req, res) => {

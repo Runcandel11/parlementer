@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.24';
+export const VERSION = '7.0.25';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -360,6 +360,89 @@ export function shiftSalary(baseSalary, economyAttr, fatigue, taxRate = INCOME_T
   const gross = baseSalary * (1 + 0.03 * economyAttr) * mult;
   return { gross, net: gross * (1 - taxRate), tax: gross * taxRate };
 }
+
+// ---------- MATA UANG DAERAH (v7.0.25) ----------
+// Tiap WILAYAH punya mata uang sendiri. Kode = inisial nama wilayah +
+// "Rp". Aturan penentuan kode (deterministik, dihitung dari nama wilayah
+// di DB — dipakai seed + migrasi + tes):
+//   1. Pecah nama jadi kata-kata; abaikan kata generik "Kepulauan"
+//      (awalan geografis yang tidak membedakan wilayah — hanya
+//      Kepulauan Riau yang memakainya; pemilik menyebutnya "Riau" → RRp).
+//   2. Kode dasar = huruf pertama tiap kata (kapital) + "Rp".
+//      Riau → RRp, Jakarta → JRp, Jawa Barat → JWRp.
+//   3. Bila kode dasar bertabrakan antar wilayah (diurutkan id menaik,
+//      yang lebih dulu mendapat kode dasar), wilayah berikutnya
+//      memperpanjang huruf pertama dengan huruf berikutnya dari kata
+//      pertama sampai unik: Jawa Timur → JaTRp (bentrok JTRp milik
+//      Jawa Tengah), Sulawesi Selatan → SuSRp (bentrok SSRp milik
+//      Sumatera Selatan), Sulawesi Utara → SuURp (bentrok SURp milik
+//      Sumatera Utara).
+//   Pengecualian: "Jawa Barat" → JWRp DITETAPKAN LANGSUNG oleh pemilik
+//   (bukan JBRp dari inisial) — lihat REGION_CURRENCY_OVERRIDES.
+// Daftar akhir 17 wilayah (lihat docs/ARSITEKTUR.md): RRp, JRp, JWRp,
+// JTRp, JaTRp, SURp, SBRp, SSRp, KBRp, KTRp, KSRp, SuSRp, SuURp, BRp,
+// NTBRp, NTTRp, PRp.
+export const CURRENCY_CODE_SKIP_WORDS = ['Kepulauan'];
+// Kode yang ditetapkan langsung oleh pemilik (mengalahkan aturan inisial).
+export const REGION_CURRENCY_OVERRIDES = { 'Jawa Barat': 'JWRp' };
+export function regionCurrencyCode(name, taken = new Set()) {
+  const override = REGION_CURRENCY_OVERRIDES[name];
+  if (override) return override;
+  const words = String(name || '').split(/\s+/).filter(Boolean)
+    .filter((w) => !CURRENCY_CODE_SKIP_WORDS.includes(w));
+  if (!words.length) return 'Rp';
+  const initials = words.map((w) => w[0].toUpperCase()).join('');
+  let code = initials + 'Rp';
+  let k = 1;
+  while (taken.has(code) && k < words[0].length) {
+    k += 1;
+    code = words[0].slice(0, k) + initials.slice(1) + 'Rp';
+  }
+  return code;
+}
+// NILAI TUKAR (kurs): 1 unit mata uang daerah = rate Rupiah. Kurs
+// dihitung dari KEADAAN KOTA — kondisi kota itulah nilai inflasinya:
+// kota yang ramai/produktif/kaya → mata uangnya KUAT (rate tinggi,
+// harga lokal lebih murah dalam Rupiah); kota sepi → mata uang LEMAH
+// (rate rendah = inflasi lokal tinggi, butuh lebih banyak unit lokal
+// untuk nilai Rupiah yang sama).
+//   indeks_kota = Σ bobot × faktor_ternormalisasi
+//   rate = indeks_kota / 100, dijepit [0,20 ... 3,00]
+// Faktor (ternormalisasi terhadap RATA-RATA seluruh wilayah, ×100,
+// dijepit [0, 200]; rata-rata 0 → netral 100):
+//   - populasi (domisili, 25%), produksi harian perusahaan (20%),
+//     kas negara pemilik wilayah (20%; tanpa negara → 50),
+//     aktivitas pasar 7 hari (transaksi selesai, 15%),
+//     pendidikan wilayah (10%), skor kota bawaan (10%).
+export const CITY_INDEX_WEIGHTS = { pop: 0.25, production: 0.20, treasury: 0.20, market: 0.15, education: 0.10, cityScore: 0.10 };
+export const CITY_INDEX_MIN = 20;
+export const CITY_INDEX_MAX = 300;
+export const REGION_RATE_MIN = 0.20; // = CITY_INDEX_MIN / 100
+export const REGION_RATE_MAX = 3.00; // = CITY_INDEX_MAX / 100
+export const NO_COUNTRY_TREASURY_SCORE = 50;
+export function normalizeCityFactor(value, avg) {
+  if (!(avg > 0)) return 100;
+  return Math.max(0, Math.min(200, ((Number(value) || 0) / avg) * 100));
+}
+export function computeCityIndex(f) {
+  const w = CITY_INDEX_WEIGHTS;
+  const idx = w.pop * (f.pop ?? 100) + w.production * (f.production ?? 100)
+    + w.treasury * (f.treasury ?? 100) + w.market * (f.market ?? 100)
+    + w.education * (f.education ?? 100) + w.cityScore * (f.cityScore ?? 100);
+  return Math.max(CITY_INDEX_MIN, Math.min(CITY_INDEX_MAX, idx));
+}
+export function regionRateFromIndex(cityIndex) {
+  return Math.round(Math.max(REGION_RATE_MIN, Math.min(REGION_RATE_MAX, cityIndex / 100)) * 10000) / 10000;
+}
+// Konversi Rupiah ↔ mata uang daerah. "Rupiah" di sini = Rupiah tampilan
+// (saldo USD internal × Rp18.300 — RP_PER_USD). Ledger tetap Rupiah
+// (TIDAK ada saldo per mata uang daerah — fragmentasi saldo dihindari);
+// mata uang daerah adalah SATUAN TAMPILAN & HARGA LOKAL: saldo
+// ditampilkan dalam mata uang wilayah domisili, harga pasar lokal
+// ditampilkan dalam mata uang daerah penjual; transaksi tetap dibukukan
+// dalam Rupiah.
+export function rupiahToLocal(rupiah, rate) { return Math.round(((Number(rupiah) || 0) / (rate || 1)) * 100) / 100; }
+export function localToRupiah(local, rate) { return Math.round((Number(local) || 0) * (rate || 1) * 100) / 100; }
 
 // Latihan: biaya = level atribut saat ini + 1 emas.
 export function trainCost(level) { return level + 1; }
