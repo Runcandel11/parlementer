@@ -435,6 +435,10 @@ async function main() {
     // countdown bila belum dibuka). Cek lama yang menegaskan tanggal
     // hardcode itu ikut diubah karena batch ini mengubah barisnya.
     const starter = document.querySelector('#dash-starter')?.textContent || '';
+    // v7.0.19: baris parlemen PINDAH ke luar kartu #dash-starter
+    // (jadi #dash-parliament-note) supaya infonya tidak hilang saat
+    // kartu auto-hilang 3/3 — cek di teks dashboard, bukan teks kartu.
+    const pageTxt = document.querySelector('#page')?.textContent || '';
     check('dashboard: kartu MULAI DI SINI tampil di atas', starter.includes('MULAI DI SINI') && starter.includes('3 LANGKAH PERTAMA'), starter.slice(0, 120));
     check('dashboard: tombol CARA MAIN ada', !!document.querySelector('#dash-starter [data-goto="#/book"]'), starter.slice(0, 120));
     check('dashboard: checklist menampilkan 3 langkah (kerja/roti/partai)', starter.includes('1. Kerja') && starter.includes('2. Makan roti') && starter.includes('3. Gabung partai'), starter.slice(0, 300));
@@ -446,8 +450,8 @@ async function main() {
     check('dashboard: checklist punya label progres "1 dari 3 langkah selesai"', starter.includes('1 dari 3 langkah selesai'), starter.slice(0, 200));
     check('dashboard: checklist punya bilah progres emas 33%', document.querySelector('#starter-progress-fill')?.style.width === '33%' && !!document.querySelector('.starter-progress.bar.gold'), document.querySelector('#starter-progress-fill')?.outerHTML || 'tidak ada');
     check('dashboard: bilah progres punya role progressbar + aria 1/3', document.querySelector('.starter-progress')?.getAttribute('role') === 'progressbar' && document.querySelector('.starter-progress')?.getAttribute('aria-valuenow') === '1', document.querySelector('.starter-progress')?.outerHTML || 'tidak ada');
-    check('dashboard: baris parlemen dinamis — tanpa tanggal kedaluwarsa "malam ini 28 Nov" / "2 Des"', !starter.includes('malam ini 28 Nov') && !starter.includes('2 Des'), starter.slice(0, 200));
-    check('dashboard: baris parlemen dinamis — "sudah dibuka" (parlemen buka 28 Nov 20.00 WIB) atau countdown bila belum', starter.includes('Parlemen sudah dibuka') || starter.includes('Parlemen dibuka'), starter.slice(0, 200));
+    check('dashboard: baris parlemen dinamis — tanpa tanggal kedaluwarsa "malam ini 28 Nov" / "2 Des"', !pageTxt.includes('malam ini 28 Nov') && !pageTxt.includes('2 Des'), pageTxt.slice(0, 200));
+    check('dashboard: baris parlemen dinamis — "sudah dibuka" (parlemen buka 28 Nov 20.00 WIB) atau countdown bila belum', pageTxt.includes('Parlemen sudah dibuka') || pageTxt.includes('Parlemen dibuka'), pageTxt.slice(0, 200));
 
     // [N] v5.7.1 — Clueless: FAQ di atas Obrolan Global + kartu ajakan
     // partai + penjelasan partai ≠ pindah wilayah (halaman Partai & Peta).

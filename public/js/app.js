@@ -1178,6 +1178,16 @@ document.addEventListener('click', (e) => {
   // route() lagi, TANPA reload halaman penuh (sesi/state tetap utuh).
   if (e.target?.closest?.('[data-retry]')) { route(); return; }
   if (e.target?.closest?.('[data-reload]')) location.reload();
+  // v7.0.19 (fix onboarding): tombol ✕ di kartu "Mulai di Sini" —
+  // sembunyikan kartu untuk pemain ini (persisten via localStorage, pola
+  // flag Kronik); route() merender ulang dashboard tanpa kartu.
+  const sc = e.target?.closest?.('[data-starter-close]');
+  if (sc) {
+    try { localStorage.setItem('parlementer_starter_hide', '1'); } catch { /* abaikan */ }
+    toast(t('dash.starter.closed'));
+    route();
+    return;
+  }
 });
 // Tiap ketukan pada elemen interaktif membunyikan tap — tombol utama /
 // konfirmasi (emas, BELI, submit form) memakai thock yang lebih dalam.
@@ -3059,8 +3069,16 @@ ROUTES.dashboard = async () => {
   // yang terkubur di bawah dashboard. Checklist 1-2-3 dari DATA NYATA:
   // sudah kerja (punya pekerjaan / shifts > 0), sudah punya roti
   // (bread_today > 0 atau Makanan di inventaris — dicek ulang saat
-  // inventaris termuat), sudah berpartai. Semua selesai → panel mengecil
-  // jadi ucapan selamat, tombol CARA MAIN tetap ada.
+  // inventaris termuat), sudah berpartai.
+  // v7.0.19 (fix onboarding, perintah pemilik 30 Nov 2026): kartu
+  // HILANG dari dashboard begitu 3/3 selesai (dulu hanya mengecil jadi
+  // ucapan selamat tapi panel tetap memenuhi dashboard). Auto-hilang ini
+  // diturunkan dari state tiap render — bila satu langkah tercopot
+  // sesudahnya (mis. keluar partai), kartu muncul lagi. Tutup manual
+  // (tombol ✕) persisten per pemain via localStorage, pola yang sama
+  // seperti flag Kronik `parlementer_kronik_hide`.
+  let starterHidden = false;
+  try { starterHidden = localStorage.getItem('parlementer_starter_hide') === '1'; } catch { /* abaikan */ }
   const stepWorkDone = !!ME.job || (c.shifts || 0) > 0;
   const stepBreadDone = (c.bread_today || 0) > 0;
   const stepPartyDone = !!ME.party;
@@ -3073,6 +3091,8 @@ ROUTES.dashboard = async () => {
   // DATA NYATA yang sama seperti centang langkahnya.
   const starterDoneCount = (stepWorkDone ? 1 : 0) + (stepBreadDone ? 1 : 0) + (stepPartyDone ? 1 : 0);
   const starterPct = Math.round((starterDoneCount / 3) * 100);
+  // v7.0.19: kartu tampil hanya bila belum 3/3 DAN belum ditutup manual.
+  const showStarter = !starterHidden && !starterAllDone;
 // v5.7.5 ("Event Dunia Hidup"): progres minggu event dunia — hari ke-x
   // dari 7 + hitung mundur sampai berganti + pratinjau event berikutnya.
   // Semua angka dari server (/api/me: endsDay + next); klien hanya hitung
@@ -3086,20 +3106,18 @@ ROUTES.dashboard = async () => {
   $('#page').innerHTML = page('DASHBOARD', `${t('dash.sub.day')} ${ME.world.day} · ${t('dash.sub.pop')}: ${fmt(ME.population)} ${t('dash.sub.citizens')} · <span title="Pemain aktif dalam 5 menit terakhir">🟢 ${fmt(ME.onlineCount ?? 0)} online</span>`, `
   <div id="kronik-overlay-slot"></div>
   <div id="election-overlay-slot"></div>
-  <div class="panel" id="dash-starter">
-    <div class="panel-head"><h3>${t('dash.starter.title')}</h3><button class="btn-gold btn-sm" type="button" data-goto="#/book">${t('dash.starter.howto')}</button></div>
-    ${starterAllDone
-      ? `<p class="teal-text" style="margin:6px 0">${t('dash.starter.done')}</p>`
-      : `<p class="muted small" style="margin:6px 0">${t('dash.starter.intro')}</p>
+  ${showStarter ? `<div class="panel" id="dash-starter">
+    <div class="panel-head"><h3>${t('dash.starter.title')}</h3><span style="display:flex;gap:6px;align-items:center"><button class="btn-gold btn-sm" type="button" data-goto="#/book">${t('dash.starter.howto')}</button><button class="btn-ghost btn-sm" type="button" data-starter-close="1" aria-label="${t('dash.starter.close')}" title="${t('dash.starter.close')}">✕</button></span></div>
+    <p class="muted small" style="margin:6px 0">${t('dash.starter.intro')}</p>
     <p class="muted small" style="margin:6px 0 4px"><span id="starter-progress-label">${t('dash.starter.progress', { n: starterDoneCount })}</span></p>
     <div class="bar gold starter-progress" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${starterDoneCount}" aria-label="Progres langkah awal"><i id="starter-progress-fill" style="width:${starterPct}%"></i></div>
     <div class="kv"><span class="k">${stepWorkDone ? '✅' : '⬜'} ${t('dash.starter.step1')}</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/jobs">${t('dash.starter.step1.btn')}</button></span></div>
     <div class="kv"><span class="k"><span id="step-bread-ico">${stepBreadDone ? '✅' : '⬜'}</span> ${t('dash.starter.step2')}</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/inventory">${t('dash.starter.step2.btn')}</button></span></div>
-    <div class="kv"><span class="k">${stepPartyDone ? '✅' : '⬜'} ${t('dash.starter.step3')}</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parties">${t('dash.starter.step3.btn')}</button></span></div>`}
-    ${ME.parliamentOpen
-      ? `<p class="muted small" style="margin:8px 0 0">${t('dash.starter.parliament.open')}</p>`
-      : `<p class="muted small" style="margin:8px 0 0">${t('dash.starter.parliament.soon', { when: fmtCountdown(Number(ME.parliamentOpensAt) - Date.now()) })}</p>`}
-  </div>
+    <div class="kv"><span class="k">${stepPartyDone ? '✅' : '⬜'} ${t('dash.starter.step3')}</span><span class="v"><button class="btn-ghost btn-sm" type="button" data-goto="#/parties">${t('dash.starter.step3.btn')}</button></span></div>
+  </div>` : ''}
+  ${ME.parliamentOpen
+    ? `<p id="dash-parliament-note" class="muted small" style="margin:8px 0 0">${t('dash.starter.parliament.open')}</p>`
+    : `<p id="dash-parliament-note" class="muted small" style="margin:8px 0 0">${t('dash.starter.parliament.soon', { when: fmtCountdown(Number(ME.parliamentOpensAt) - Date.now()) })}</p>`}
   <div id="push-card"></div>
   ${ME.activeWars.length ? `<div class="panel"><h3>${t('dash.wars.title')}</h3>
     ${ME.activeWars.map((w) => `<div class="kv"><span class="k">${esc(w.name)}</span><span class="v">${fmt(w.score_a)} vs ${fmt(w.score_d)}</span></div>`).join('')}
@@ -3406,15 +3424,22 @@ ROUTES.dashboard = async () => {
     // tercoret bila inventaris sudah berisi Makanan (roti).
     // v5.7.5: bilah progres ikut bergerak live (label + lebar isi + aria).
     if (foods.some((f) => (f.qty || 0) > 0) && !stepBreadDone) {
-      const ico = $('#step-bread-ico');
-      if (ico) ico.textContent = '✅';
       const newCount = starterDoneCount + 1;
-      const lbl = $('#starter-progress-label');
-      if (lbl) lbl.textContent = `${newCount} dari 3 langkah selesai`;
-      const fill = $('#starter-progress-fill');
-      if (fill) fill.style.width = `${Math.round((newCount / 3) * 100)}%`;
-      const bar = document.querySelector('.starter-progress');
-      if (bar) bar.setAttribute('aria-valuenow', String(newCount));
+      if (newCount >= 3) {
+        // v7.0.19: roti ini melengkapi 3/3 → kartu langsung hilang
+        // (perilaku yang sama seperti render ulang saat 3/3 selesai).
+        document.querySelector('#dash-starter')?.remove();
+        toast(t('dash.starter.done'));
+      } else {
+        const ico = $('#step-bread-ico');
+        if (ico) ico.textContent = '✅';
+        const lbl = $('#starter-progress-label');
+        if (lbl) lbl.textContent = `${newCount} dari 3 langkah selesai`;
+        const fill = $('#starter-progress-fill');
+        if (fill) fill.style.width = `${Math.round((newCount / 3) * 100)}%`;
+        const bar = document.querySelector('.starter-progress');
+        if (bar) bar.setAttribute('aria-valuenow', String(newCount));
+      }
     }
     el.innerHTML = [1, 2, 3, 4, 5].map((t) => {
       const q = foodQty(t);

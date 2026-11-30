@@ -493,7 +493,10 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   roti (`bread_today` > 0 atau Makanan di inventaris — dicek ulang saat
   inventaris termuat), sudah berpartai — + tombol 📖 CARA MAIN (→
   `#/book`) + baris "Parlemen dibuka malam ini 28 Nov jam 20.00 WIB";
-  semua selesai → panel jadi ucapan selamat. **Kartu ajakan partai di
+  semua selesai → panel HILANG dari dashboard (v7.0.19, perintah pemilik
+  30 Nov 2026 — dulu hanya mengecil jadi ucapan selamat tapi panel tetap
+  memenuhi dashboard); baris parlemen pindah ke luar kartu (jadi
+  `#dash-parliament-note`) supaya infonya tidak hilang. **Kartu ajakan partai di
   chat:** `chat_messages.party_id` (nullable; `POST /api/chat/:room`
   menerima `party_id`, yang tidak dikenal ditolak 400 seperti
   `article_id` v5.0.1); `GET /api/chat/:room` mengembalikan
@@ -916,9 +919,13 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   effect; sumber: fullstory.com/blog/user-onboarding-checklist/ dan
   kompassify.com/blog/onboarding-progress-bar-guide). Bilah ikut
   bergerak live saat inventaris termuat dan roti ditemukan
-  (`fillInventory` memperbarui label + lebar isi + aria; panel tetap
-  mengecil jadi ucapan selamat saat 3/3 — peralihan itu terjadi saat
-  route berikutnya, sama seperti pola centang roti v5.7.1). Animasi
+  (`fillInventory` memperbarui label + lebar isi + aria; bila roti itu
+  melengkapi 3/3, kartu langsung dihapus dari DOM + toast ucapan selamat
+  — v7.0.19. Bila 3/3 sudah tercapai saat render, kartu tidak dirender
+  sama sekali; tutup manual (✕) persisten via localStorage
+  `parlementer_starter_hide`, pola flag Kronik. Bila satu langkah
+  tercopot sesudahnya dan kartu tidak ditutup manual, kartu muncul
+  lagi). Animasi
   lebar 0,5 dtk, diam bila `prefers-reduced-motion`. Sekalian diperbaiki
   di panel yang sama: baris parlemen hardcode "malam ini 28 Nov jam
   20.00 WIB" sudah kedaluwarsa sejak parlemen dibuka — kini dinamis
