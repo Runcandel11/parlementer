@@ -5190,7 +5190,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.20', r.data.version === '7.0.20', `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.20', r.data.version === '7.0.24', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5671,7 +5671,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.20', r.version === '7.0.20', `version=${r.version}`);
+  check('Versi dunia 7.0.20', r.version === '7.0.24', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6680,7 +6680,7 @@ async function main() {
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 55 setelah migrasi', Number(ver64?.value) === 55, `schema=${ver64?.value}`);
+  check('Skema 56 setelah migrasi', Number(ver64?.value) === 56, `schema=${ver64?.value}`);
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
   // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
@@ -6914,7 +6914,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.20', w64.version === '7.0.20', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.20', w64.version === '7.0.24', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6941,13 +6941,13 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 240 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 240,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 241 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 241,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.20', r.data.version === '7.0.20', `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.20', r.data.version === '7.0.24', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -7010,7 +7010,7 @@ async function main() {
   check('[70] i18n: kunci overlay ada di id + en',
     i18n70.includes("'dash.election.title'") && i18n70.includes("'dash.election.cta'") && i18n70.includes("'dash.election.closes'"),
     'kunci dash.election.*');
-  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 240 entri)",
+  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 241 entri)",
     guideJsText.includes("id: 'politik-17'") && guideJsText.includes('Overlay pemilu di dashboard'),
     'politik-17');
   db70.close();
@@ -7274,7 +7274,7 @@ async function main() {
   // (h) Statis: panduan + i18n + route.
   const guide72 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds72 = guide72.match(/id: '[a-z]+-\d+'/g) || [];
-  check('[72] Panduan: 9 entri hukum-* (total 240)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 240, `total=${guideIds72.length}`);
+  check('[72] Panduan: 9 entri hukum-* (total 241)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 241, `total=${guideIds72.length}`);
   const i18n72 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[72] i18n: 'nav.law' + 'law.title' ada di id + en",
     (i18n72.match(/'nav\.law'/g) || []).length >= 2 && (i18n72.match(/'law\.title'/g) || []).length >= 2);
@@ -7331,7 +7331,7 @@ async function main() {
   // Statis: panduan + klien.
   const guide73 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds73 = guide73.match(/id: '[a-z]+-\d+'/g) || [];
-  check("[73] Panduan: entri perusahaan-15 ada (total 240)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 240, `total=${guideIds73.length}`);
+  check("[73] Panduan: entri perusahaan-15 ada (total 241)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 241, `total=${guideIds73.length}`);
   const app73 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
   check('[73] app.js: data-delco + endpoint delete ada', app73.includes('data-delco') && app73.includes('/api/companies/${id}/delete'));
   console.log('\n[74] v7.0.6 — Menu Freelance Brand Ambassador: apply + approve/reject + penjaga diri-sendiri');
@@ -7396,7 +7396,7 @@ async function main() {
   // (e) Statis: panduan + i18n + route.
   const guide74 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds74 = guide74.match(/id: '[a-z]+-\d+'/g) || [];
-  check("[74] Panduan: entri sosial-16 'Freelance' ada (total 240)", guide74.includes("id: 'sosial-16'") && guideIds74.length === 240, `total=${guideIds74.length}`);
+  check("[74] Panduan: entri sosial-16 'Freelance' ada (total 241)", guide74.includes("id: 'sosial-16'") && guideIds74.length === 241, `total=${guideIds74.length}`);
   const i18n74 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[74] i18n: 'nav.freelance' ada di id + en", (i18n74.match(/'nav\.freelance'/g) || []).length >= 2);
   const app74 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
@@ -7643,8 +7643,8 @@ async function main() {
     const cssKoText = await (await fetch(BASE + '/css/style.css')).text();
     check('[76] CSS .kronik-overlay ada', cssKoText.includes('.kronik-overlay'), '.kronik-overlay ada');
     const guideKoText = await (await fetch(BASE + '/js/guide-data.js')).text();
-    check("[76] Panduan harian-14 'Overlay Kronik: wajib diselesaikan' ada (total 240 entri)",
-      guideKoText.includes("id: 'harian-14'") && (guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length === 240,
+    check("[76] Panduan harian-14 'Overlay Kronik: wajib diselesaikan' ada (total 241 entri)",
+      guideKoText.includes("id: 'harian-14'") && (guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length === 241,
       `count=${(guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   }
 
@@ -7963,8 +7963,8 @@ async function main() {
     && appJs79.includes("kronikGuideWaitFor('#/war', '[data-goto^=\"#/war/\"]'"),
     'pemetaan kunci ada');
   const guideJs79 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[80] (c) Panduan harian-15 'Panduan Panah Kronik' ada (total 240 entri)",
-    guideJs79.includes("id: 'harian-15'") && (guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length === 240,
+  check("[80] (c) Panduan harian-15 'Panduan Panah Kronik' ada (total 241 entri)",
+    guideJs79.includes("id: 'harian-15'") && (guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length === 241,
     `count=${(guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18n79 = await (await fetch(BASE + '/js/i18n.js')).text();
   check("[80] (c) i18n: dash.kronikGuide.cta '🧭 Selesaikan Kronikmu' (id) + '🧭 Finish Your Chronicle' (en)",
@@ -8003,7 +8003,7 @@ async function main() {
   check('[80] (e) Klaim Babak 1 kedua kali ditolak (sudah diklaim)', r.status === 400, `status=${r.status}`);
   // (f) Versi dunia 7.0.20.
   const w79 = await (await fetch(BASE + '/api/world')).json();
-  check('[80] (f) /api/world: versi 7.0.20', w79.version === '7.0.20', `version=${w79.version}`);
+  check('[80] (f) /api/world: versi 7.0.20', w79.version === '7.0.24', `version=${w79.version}`);
   console.log('\n[81] v7.0.16 — Bahan tingkat atas = produksi lebih murah (1× T+1 = 2× setingkat)');
   // (a) Tick Pabrik T1 stok 0× T1 + 5× Besi T2 → +5 Bahan Bangunan (nilai 10, 2/unit).
   const TD = new Client();
@@ -8103,18 +8103,18 @@ async function main() {
   r = await TD.post(`/api/companies/${pabrik80}/upgrade`, {});
   check('[81] (e) Naik tingkat dengan bahan T2 saja → 400 (tetap butuh T1)',
     r.status === 400 && String(r.data.error || '').includes('Bahan kurang'), `status=${r.status} ${r.data.error || ''}`);
-  // (f) Teks + panduan: input_text menyebut substitusi; ekonomi-21 ada (total 240).
+  // (f) Teks + panduan: input_text menyebut substitusi; ekonomi-21 ada (total 241).
   const cos80 = await TD.get('/api/companies');
   const pabrikApi80 = (cos80.data.companies || []).find((x) => x.id === pabrik80);
   check('[81] (f) GET /api/companies: input_text menyebut substitusi',
     String(pabrikApi80?.input_text || '').includes('1× Besi Mentah T2 = 2× Besi Mentah'), String(pabrikApi80?.input_text || ''));
   const guide80 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[81] (f) Panduan ekonomi-21 'Bahan tingkat atas' ada (total 240)",
-    guide80.includes("id: 'ekonomi-21'") && (guide80.match(/\{ id: '[^']+', cat: '/g) || []).length === 240,
+  check("[81] (f) Panduan ekonomi-21 'Bahan tingkat atas' ada (total 241)",
+    guide80.includes("id: 'ekonomi-21'") && (guide80.match(/\{ id: '[^']+', cat: '/g) || []).length === 241,
     `total=${(guide80.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   db80.close();
 
-  console.log('\n[82] v7.0.20 — Transfer Rupiah & Emas antar pemain lewat bank');
+  console.log('\n[82] v7.0.24 — Transfer Rupiah & Emas antar pemain lewat bank');
   // (a) Daftar bank + batas harian.
   const TT = new Client();
   TT.extraHeaders = { 'X-Forwarded-For': '127.0.113.82' }; // IP sendiri — hindari limit daftar (429) di akhir suite
@@ -8150,6 +8150,8 @@ async function main() {
     bank82.kilat?.delayMs === 0 && bank82.kilat?.feePct === 0.05
     && bank82.parlementer?.delayMs === 3600_000 && bank82.parlementer?.feePct === 0.02
     && bank82.rakyat?.delayMs === 6 * 3600_000 && bank82.rakyat?.feePct === 0.005, JSON.stringify(bl82.map((b) => [b.id, b.feePct, b.delayMs])));
+  check('[82] (a) Bank pilihan default = Parlementer',
+    banks82.data.myBank?.id === 'parlementer', JSON.stringify(banks82.data.myBank));
   // (b) Cari penerima.
   const srch82 = await TT.get('/api/transfer/search?q=transfer_82_r');
   check('[82] (b) Cari penerima by nama: ketemu',
@@ -8160,18 +8162,22 @@ async function main() {
   // (c) Validasi.
   const nc82 = await TN.post('/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: meTR.id, amount: 10 });
   check('[82] (c) Tanpa kewarganegaraan: DITOLAK 400', nc82.status === 400, `status=${nc82.status}`);
-  const zero82 = await TT.post('/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: meTR.id, amount: 0 });
+  const zero82 = await TT.post('/api/transfer', { currency: 'gold', receiver_id: meTR.id, amount: 0 });
   check('[82] (c) Jumlah 0: DITOLAK 400', zero82.status === 400, `status=${zero82.status}`);
-  const badBank82 = await TT.post('/api/transfer', { currency: 'gold', bank: 'bank_palsu', receiver_id: meTR.id, amount: 10 });
-  check('[82] (c) Bank tidak dikenal: DITOLAK 400', badBank82.status === 400, `status=${badBank82.status}`);
-  const self82 = await TT.post('/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: meTT.id, amount: 10 });
+  const self82 = await TT.post('/api/transfer', { currency: 'gold', receiver_id: meTT.id, amount: 10 });
   check('[82] (c) Ke diri sendiri: DITOLAK 400', self82.status === 400, `status=${self82.status}`);
-  const noRecv82 = await TT.post('/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: 999999, amount: 10 });
+  const noRecv82 = await TT.post('/api/transfer', { currency: 'gold', receiver_id: 999999, amount: 10 });
   check('[82] (c) Penerima tidak ada: 404', noRecv82.status === 404, `status=${noRecv82.status}`);
-  const poor82 = await TT.post('/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: meTR.id, amount: 99999 });
+  const poor82 = await TT.post('/api/transfer', { currency: 'gold', receiver_id: meTR.id, amount: 99999 });
   check('[82] (c) Saldo tidak cukup: DITOLAK 400', poor82.status === 400, `status=${poor82.status}`);
-  // (d) Transfer instan emas (Kilat, 10 emas, biaya 0,5).
-  r = await TT.post('/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: meTR.id, amount: 10 });
+  // (d) Transfer instan emas (bank pilihan Kilat, 10 emas, biaya 0,5).
+  // Field `bank` di body DIABAIKAN (v7.0.24) — buktinya: kirim dengan bank
+  // palsu, tetap sukses memakai bank pilihan (Kilat).
+  r = await TT.post('/api/transfer/bank', { bank: 'kilat' });
+  check('[82] (d) Ganti bank pilihan ke Kilat: ok', r.status === 200 && r.data.bank?.id === 'kilat', `status=${r.status}`);
+  const swBad82 = await TT.post('/api/transfer/bank', { bank: 'bank_palsu' });
+  check('[82] (d) Ganti bank tidak dikenal: DITOLAK 400', swBad82.status === 400, `status=${swBad82.status}`);
+  r = await TT.post('/api/transfer', { currency: 'gold', bank: 'bank_palsu', receiver_id: meTR.id, amount: 10 });
   check('[82] (d) Transfer instan emas: ok, done, fee 0,5', r.status === 200 && r.data.status === 'done' && Math.abs(r.data.fee - 0.5) < 0.01, `status=${r.status} fee=${r.data.fee}`);
   const sD82 = (await TT.get('/api/me')).data.citizen;
   const rD82 = (await TR.get('/api/me')).data.citizen;
@@ -8180,8 +8186,10 @@ async function main() {
   const notif82 = await TR.get('/api/notifications');
   check('[82] (d) Instan: penerima dapat notifikasi TRANSFER',
     (notif82.data.notifications || []).some((n) => n.category === 'TRANSFER'), `n=${(notif82.data.notifications || []).length}`);
-  // (e) Transfer tertunda emas (Parlementer, 20 emas, biaya 0,4).
-  r = await TT.post('/api/transfer', { currency: 'gold', bank: 'parlementer', receiver_id: meTR.id, amount: 20 });
+  // (e) Transfer tertunda emas (bank pilihan Parlementer, 20 emas, biaya 0,4).
+  r = await TT.post('/api/transfer/bank', { bank: 'parlementer' });
+  check('[82] (e) Ganti bank pilihan ke Parlementer: ok', r.status === 200 && r.data.bank?.id === 'parlementer', `status=${r.status}`);
+  r = await TT.post('/api/transfer', { currency: 'gold', receiver_id: meTR.id, amount: 20 });
   check('[82] (e) Transfer tertunda emas: ok, pending', r.status === 200 && r.data.status === 'pending', `status=${r.status}`);
   const sE82 = (await TT.get('/api/me')).data.citizen;
   const rE82 = (await TR.get('/api/me')).data.citizen;
@@ -8192,26 +8200,210 @@ async function main() {
   await sleep(300);
   const rE82b = (await TR.get('/api/me')).data.citizen;
   check('[82] (e) Setelah jatuh tempo + tick: penerima emas 110 + 20 = 130', Math.abs(rE82b.gold - 130) < 0.01, `gold=${rE82b.gold}`);
-  // (f) Transfer Rupiah instan (Kilat, 10 USD, biaya 0,5 USD).
-  r = await TT.post('/api/transfer', { currency: 'idr', bank: 'kilat', receiver_id: meTR.id, amount: 10 });
+  // (f) Transfer Rupiah instan (bank pilihan Kilat, 10 USD, biaya 0,5 USD).
+  r = await TT.post('/api/transfer/bank', { bank: 'kilat' });
+  check('[82] (f) Ganti bank pilihan ke Kilat lagi: ok', r.status === 200 && r.data.bank?.id === 'kilat', `status=${r.status}`);
+  r = await TT.post('/api/transfer', { currency: 'idr', receiver_id: meTR.id, amount: 10 });
   check('[82] (f) Transfer Rupiah instan: ok, done', r.status === 200 && r.data.status === 'done', `status=${r.status}`);
   const sF82 = (await TT.get('/api/me')).data.citizen;
   const rF82 = (await TR.get('/api/me')).data.citizen;
   check('[82] (f) Rupiah: pengirim usd 5000 − 10,5 = 4989,5', Math.abs(sF82.usd - 4989.5) < 0.01, `usd=${sF82.usd}`);
   check('[82] (f) Rupiah: penerima usd 1000 + 10 = 1010', Math.abs(rF82.usd - 1010) < 0.01, `usd=${rF82.usd}`);
   // (g) Batas harian emas 500/hari (terpakai: 10 + 20 = 30).
-  r = await TT.post('/api/transfer', { currency: 'gold', bank: 'parlementer', receiver_id: meTR.id, amount: 300 });
+  r = await TT.post('/api/transfer/bank', { bank: 'parlementer' });
+  check('[82] (g) Ganti bank pilihan ke Parlementer lagi: ok', r.status === 200, `status=${r.status}`);
+  r = await TT.post('/api/transfer', { currency: 'gold', receiver_id: meTR.id, amount: 300 });
   check('[82] (g) Batas harian: 300 emas ok (30 + 300 = 330 ≤ 500)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-  r = await TT.post('/api/transfer', { currency: 'gold', bank: 'parlementer', receiver_id: meTR.id, amount: 300 });
+  r = await TT.post('/api/transfer', { currency: 'gold', receiver_id: meTR.id, amount: 300 });
   check('[82] (g) Batas harian: 300 emas lagi DITOLAK 400 (330 + 300 > 500)', r.status === 400, `status=${r.status}`);
   // (h) Panduan + versi.
   const guide82 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[82] (h) Panduan ekonomi-22 'Transfer Rupiah & Emas' ada (total 240)",
-    guide82.includes("id: 'ekonomi-22'") && (guide82.match(/\{ id: '[^']+', cat: '/g) || []).length === 240,
+  check("[82] (h) Panduan ekonomi-22 'Transfer Rupiah & Emas' ada (total 241)",
+    guide82.includes("id: 'ekonomi-22'") && (guide82.match(/\{ id: '[^']+', cat: '/g) || []).length === 241,
     `total=${(guide82.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w82 = await (await fetch(BASE + '/api/world')).json();
-  check('[82] (h) /api/world: versi 7.0.20', w82.version === '7.0.20', `version=${w82.version}`);
+  check('[82] (h) /api/world: versi 7.0.20', w82.version === '7.0.24', `version=${w82.version}`);
   db82.close();
+
+  console.log('\n[86] v7.0.24 — Deposito bank + pengawasan rekening KPK & Dirjen Pajak');
+  // (a) Daftar pemain.
+  const D86 = new Client();
+  D86.extraHeaders = { 'X-Forwarded-For': '127.0.113.186' };
+  r = await D86.post('/api/auth/register', { email: 'deposito86@test.local', password: 'rahasia123', username: 'deposito_86' });
+  check('[86] (a) Daftar deposito_86 (penabung)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const R86 = new Client();
+  R86.extraHeaders = { 'X-Forwarded-For': '127.0.113.187' };
+  r = await R86.post('/api/auth/register', { email: 'deposito86r@test.local', password: 'rahasia123', username: 'deposito_86_r' });
+  check('[86] (a) Daftar deposito_86_r (penerima)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const K86 = new Client();
+  K86.extraHeaders = { 'X-Forwarded-For': '127.0.113.188' };
+  r = await K86.post('/api/auth/register', { email: 'deposito86k@test.local', password: 'rahasia123', username: 'kpk_86' });
+  check('[86] (a) Daftar kpk_86', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const P86 = new Client();
+  P86.extraHeaders = { 'X-Forwarded-For': '127.0.113.189' };
+  r = await P86.post('/api/auth/register', { email: 'deposito86p@test.local', password: 'rahasia123', username: 'pajak_86' });
+  check('[86] (a) Daftar pajak_86', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const O86 = new Client();
+  O86.extraHeaders = { 'X-Forwarded-For': '127.0.113.190' };
+  r = await O86.post('/api/auth/register', { email: 'deposito86o@test.local', password: 'rahasia123', username: 'warga_86' });
+  check('[86] (a) Daftar warga_86 (biasa)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const N86 = new Client();
+  N86.extraHeaders = { 'X-Forwarded-For': '127.0.113.191' };
+  r = await N86.post('/api/auth/register', { email: 'deposito86n@test.local', password: 'rahasia123', username: 'tanpanegara_86' });
+  check('[86] (a) Daftar tanpanegara_86', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const X86 = new Client();
+  X86.extraHeaders = { 'X-Forwarded-For': '127.0.113.192' };
+  r = await X86.post('/api/auth/register', { email: 'deposito86x@test.local', password: 'rahasia123', username: 'luar_86' });
+  check('[86] (a) Daftar luar_86 (negara lain)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meD86 = (await D86.get('/api/me')).data.citizen;
+  const meR86 = (await R86.get('/api/me')).data.citizen;
+  const meK86 = (await K86.get('/api/me')).data.citizen;
+  const meP86 = (await P86.get('/api/me')).data.citizen;
+  const meO86 = (await O86.get('/api/me')).data.citizen;
+  const meN86 = (await N86.get('/api/me')).data.citizen;
+  const meX86 = (await X86.get('/api/me')).data.citizen;
+  const db86 = new DatabaseSync(DB_PATH);
+  const owned86 = db86.prepare('SELECT id FROM regions WHERE country_id IS NOT NULL LIMIT 1').get();
+  if (owned86) {
+    // Lamaran kerja mensyaratkan warga BERADA di wilayah lowongan
+    // (region_id, bukan hanya home_region_id — lihat [72] mk72).
+    for (const u of [meD86, meR86, meK86, meP86, meO86]) {
+      db86.prepare('UPDATE citizens SET home_region_id = ?, region_id = ? WHERE id = ?').run(owned86.id, owned86.id, u.id);
+    }
+  }
+  const home86 = db86.prepare('SELECT home_region_id FROM citizens WHERE id = ?').get(meD86.id).home_region_id;
+  const free86a = db86.prepare('SELECT id FROM regions WHERE country_id IS NULL LIMIT 1').get();
+  if (free86a) db86.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(free86a.id, meN86.id);
+  const free86b = db86.prepare('SELECT id FROM regions WHERE country_id IS NULL AND id != ? LIMIT 1').get(free86a?.id || 0);
+  if (free86b) db86.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(free86b.id, meX86.id);
+  db86.prepare('UPDATE citizens SET gold = 5000, usd = 5000 WHERE id = ?').run(meD86.id);
+  db86.prepare('UPDATE citizens SET gold = 100, usd = 1000 WHERE id = ?').run(meR86.id);
+  // (b) Suku bunga + bank pilihan default.
+  const depBanks86 = await D86.get('/api/deposit/banks');
+  const dbk86 = Object.fromEntries((depBanks86.data.banks || []).map((b) => [b.id, b]));
+  check('[86] (b) GET /api/deposit/banks: 3 bank + bank pilihan Parlementer',
+    (depBanks86.data.banks || []).length === 3 && depBanks86.data.myBank?.id === 'parlementer',
+    `n=${(depBanks86.data.banks || []).length} myBank=${depBanks86.data.myBank?.id}`);
+  check('[86] (b) Suku bunga: Kilat 0,5/2/11,5 — Parlementer 1/2,5/12 — Rakyat 1,5/3/12,5',
+    Math.abs(dbk86.kilat?.rates?.[3] - 0.005) < 1e-9 && Math.abs(dbk86.kilat?.rates?.[7] - 0.02) < 1e-9 && Math.abs(dbk86.kilat?.rates?.[30] - 0.115) < 1e-9
+    && Math.abs(dbk86.parlementer?.rates?.[3] - 0.01) < 1e-9 && Math.abs(dbk86.parlementer?.rates?.[7] - 0.025) < 1e-9 && Math.abs(dbk86.parlementer?.rates?.[30] - 0.12) < 1e-9
+    && Math.abs(dbk86.rakyat?.rates?.[3] - 0.015) < 1e-9 && Math.abs(dbk86.rakyat?.rates?.[7] - 0.03) < 1e-9 && Math.abs(dbk86.rakyat?.rates?.[30] - 0.125) < 1e-9,
+    JSON.stringify({ kilat: dbk86.kilat?.rates, parlementer: dbk86.parlementer?.rates, rakyat: dbk86.rakyat?.rates }));
+  // (c) KPK + pajak lamar lowongan hukum di wilayah penabung.
+  for (const u of [meK86, meP86]) db86.prepare('UPDATE citizens SET level = 5 WHERE id = ?').run(u.id);
+  const jobs86 = await K86.get('/api/jobs');
+  const law86 = (jobs86.data.jobs || []).filter((j) => j.region_id === home86 && ['polisi', 'kpk', 'pajak'].includes(j.kind));
+  check('[86] (c) 3 lowongan hukum di wilayah penabung', law86.length === 3, `n=${law86.length}`);
+  const jobId86 = (kind) => law86.find((j) => j.kind === kind).id;
+  r = await K86.post('/api/jobs/apply', { job_id: jobId86('kpk') });
+  check('[86] (c) kpk_86 melamar Agen KPK', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await P86.post('/api/jobs/apply', { job_id: jobId86('pajak') });
+  check('[86] (c) pajak_86 melamar Petugas Pajak', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const stK86 = await K86.get('/api/law/status');
+  check('[86] (c) Status hukum KPK: jobKind kpk', stK86.data.jobKind === 'kpk', `jobKind=${stK86.data.jobKind}`);
+  // (d) Validasi deposito.
+  r = await N86.post('/api/deposit', { currency: 'gold', term_days: 7, amount: 10 });
+  check('[86] (d) Tanpa kewarganegaraan: DITOLAK 400', r.status === 400, `status=${r.status}`);
+  r = await D86.post('/api/deposit', { currency: 'gold', term_days: 5, amount: 10 });
+  check('[86] (d) Jangka 5 hari: DITOLAK 400', r.status === 400, `status=${r.status}`);
+  r = await D86.post('/api/deposit', { currency: 'gold', term_days: 7, amount: 0 });
+  check('[86] (d) Jumlah 0: DITOLAK 400', r.status === 400, `status=${r.status}`);
+  r = await D86.post('/api/deposit', { currency: 'gold', term_days: 7, amount: 1 });
+  check('[86] (d) Di bawah minimum (1 emas < 5): DITOLAK 400', r.status === 400, `status=${r.status}`);
+  r = await D86.post('/api/deposit', { currency: 'gold', term_days: 7, amount: 99999 });
+  check('[86] (d) Saldo tidak cukup: DITOLAK 400', r.status === 400, `status=${r.status}`);
+  // (e) Deposito emas 100, 7 hari (Parlementer, bunga 2,5) + tarik dini.
+  r = await D86.post('/api/deposit', { currency: 'gold', term_days: 7, amount: 100 });
+  check('[86] (e) Deposito emas 100/7 hari: ok, bunga 2,5, bank parlementer',
+    r.status === 200 && r.data.ok && Math.abs(r.data.interest - 2.5) < 0.01 && r.data.bank?.id === 'parlementer' && Math.abs(r.data.rate - 0.025) < 1e-9,
+    `status=${r.status} ${JSON.stringify(r.data)}`);
+  const d86e = r.data.id;
+  const sE86 = (await D86.get('/api/me')).data.citizen;
+  check('[86] (e) Deposito: emas 5000 − 100 = 4900', Math.abs(sE86.gold - 4900) < 0.01, `gold=${sE86.gold}`);
+  r = await D86.post(`/api/deposit/${d86e}/withdraw`, {});
+  check('[86] (e) Tarik dini: ok, bunga hangus, kembali 100',
+    r.status === 200 && r.data.matured === false && Math.abs(r.data.interest) < 0.01 && Math.abs(r.data.returned - 100) < 0.01,
+    `status=${r.status} ${JSON.stringify(r.data)}`);
+  const sE86b = (await D86.get('/api/me')).data.citizen;
+  check('[86] (e) Tarik dini: emas kembali 5000', Math.abs(sE86b.gold - 5000) < 0.01, `gold=${sE86b.gold}`);
+  // (f) Jatuh tempo + tick: deposito 50 emas 3 hari (bunga 0,5).
+  r = await D86.post('/api/deposit', { currency: 'gold', term_days: 3, amount: 50 });
+  check('[86] (f) Deposito emas 50/3 hari: ok, bunga 0,5', r.status === 200 && Math.abs(r.data.interest - 0.5) < 0.01, `status=${r.status}`);
+  const d86f = r.data.id;
+  db86.prepare('UPDATE deposits SET mature_at = ? WHERE id = ?').run(Date.now() - 1000, d86f);
+  await D86.get('/api/me'); // picu maybeTick -> processDueDeposits
+  await sleep(500);
+  const sF86 = (await D86.get('/api/me')).data.citizen;
+  check('[86] (f) Setelah jatuh tempo + tick: emas 4950 + 50,5 = 5000,5', Math.abs(sF86.gold - 5000.5) < 0.01, `gold=${sF86.gold}`);
+  const deps86 = await D86.get('/api/deposit');
+  check('[86] (f) Deposito jatuh tempo berstatus matured',
+    (deps86.data.deposits || []).some((x) => x.id === d86f && x.status === 'matured'));
+  const notif86 = await D86.get('/api/notifications');
+  check('[86] (f) Jatuh tempo: pemilik dapat notifikasi DEPOSIT',
+    (notif86.data.notifications || []).some((n) => n.category === 'DEPOSIT'), `n=${(notif86.data.notifications || []).length}`);
+  // (g) Bank pilihan: pindah ke Rakyat — deposito baru berbunga Rakyat,
+  // deposito lama tetap di bank asal; transfer memakai bank pilihan.
+  r = await D86.post('/api/transfer/bank', { bank: 'rakyat' });
+  check('[86] (g) Ganti bank pilihan ke Rakyat: ok', r.status === 200 && r.data.bank?.id === 'rakyat', `status=${r.status}`);
+  r = await D86.post('/api/deposit', { currency: 'gold', term_days: 30, amount: 100 });
+  check('[86] (g) Deposito di Rakyat 30 hari: bunga 12,5% = 12,5',
+    r.status === 200 && Math.abs(r.data.rate - 0.125) < 1e-9 && Math.abs(r.data.interest - 12.5) < 0.01 && r.data.bank?.id === 'rakyat',
+    `status=${r.status} ${JSON.stringify(r.data)}`);
+  const d86g = r.data.id;
+  r = await D86.post('/api/transfer/bank', { bank: 'kilat' });
+  check('[86] (g) Ganti bank pilihan ke Kilat: ok', r.status === 200 && r.data.bank?.id === 'kilat', `status=${r.status}`);
+  const deps86g = await D86.get('/api/deposit');
+  check('[86] (g) Deposito lama TETAP di bank Rakyat walau pemain pindah ke Kilat',
+    (deps86g.data.deposits || []).some((x) => x.id === d86g && x.bank === 'rakyat' && x.status === 'active'));
+  r = await D86.post('/api/transfer', { currency: 'gold', receiver_id: meR86.id, amount: 10 });
+  check('[86] (g) Transfer memakai bank pilihan Kilat: instan, fee 0,5',
+    r.status === 200 && r.data.status === 'done' && Math.abs(r.data.fee - 0.5) < 0.01, `status=${r.status} fee=${r.data.fee}`);
+  const sG86 = (await D86.get('/api/me')).data.citizen;
+  const rG86 = (await R86.get('/api/me')).data.citizen;
+  check('[86] (g) Transfer Kilat: pengirim emas 4900,5 − 10,5 = 4890', Math.abs(sG86.gold - 4890) < 0.01, `gold=${sG86.gold}`);
+  check('[86] (g) Transfer Kilat: penerima emas 100 + 10 = 110', Math.abs(rG86.gold - 110) < 0.01, `gold=${rG86.gold}`);
+  // (h) Pengawasan rekening.
+  r = await K86.get('/api/law/inspect/' + meD86.id);
+  check('[86] (h) KPK memeriksa rekening penabung: ok', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  check('[86] (h) Hasil periksa: bank pilihan Kilat + saldo cocok + negara Belum Dinamai',
+    r.data.target?.username === 'deposito_86' && r.data.target?.bank?.id === 'kilat'
+    && r.data.target?.country === 'Belum Dinamai'
+    && Math.abs(r.data.target?.gold - sG86.gold) < 0.01 && Math.abs(r.data.target?.usd - sG86.usd) < 0.01,
+    JSON.stringify(r.data.target));
+  check('[86] (h) Hasil periksa: deposito Rakyat 30 hari terlihat',
+    (r.data.deposits || []).some((x) => x.id === d86g && x.bank === 'rakyat'), `n=${(r.data.deposits || []).length}`);
+  check('[86] (h) Hasil periksa: riwayat transfer keluar ke deposito_86_r terlihat',
+    (r.data.transfers || []).some((x) => x.direction === 'out' && x.other_name === 'deposito_86_r' && Math.abs(x.amount - 10) < 0.01),
+    `n=${(r.data.transfers || []).length}`);
+  r = await P86.get('/api/law/inspect/' + meD86.id);
+  check('[86] (h) Petugas Pajak memeriksa rekening senegara: ok', r.status === 200, `status=${r.status}`);
+  r = await O86.get('/api/law/inspect/' + meD86.id);
+  check('[86] (h) Warga biasa memeriksa rekening: DITOLAK 403', r.status === 403, `status=${r.status}`);
+  r = await K86.get('/api/law/inspect/' + meX86.id);
+  check('[86] (h) KPK memeriksa warga negara lain: DITOLAK 400', r.status === 400, `status=${r.status}`);
+  r = await K86.get('/api/law/inspect/999999');
+  check('[86] (h) Periksa target tidak ada: 404', r.status === 404, `status=${r.status}`);
+  r = await ADM.get('/api/law/inspect/' + meX86.id);
+  check('[86] (h) ADMIN memeriksa warga negara lain: ok', r.status === 200, `status=${r.status}`);
+  // (i) Audit log.
+  const audit86 = await ADM.get('/api/law/inspections');
+  const logged86 = (audit86.data.inspections || []).filter((x) => x.target_id === meD86.id || x.target_id === meX86.id);
+  check('[86] (i) Audit log: pemeriksaan KPK + pajak + admin tercatat',
+    audit86.status === 200 && logged86.length >= 3
+    && logged86.some((x) => x.inspector_kind === 'kpk' && x.target_id === meD86.id)
+    && logged86.some((x) => x.inspector_kind === 'pajak' && x.target_id === meD86.id)
+    && logged86.some((x) => x.inspector_kind === 'admin' && x.target_id === meX86.id),
+    `n=${logged86.length} ${JSON.stringify(logged86.map((x) => [x.inspector_kind, x.target_id]))}`);
+  r = await O86.get('/api/law/inspections');
+  check('[86] (i) Audit log: warga biasa DITOLAK 403', r.status === 403, `status=${r.status}`);
+  // (j) Panduan + versi.
+  const guide86 = await (await fetch(BASE + '/js/guide-data.js')).text();
+  check("[86] (j) Panduan ekonomi-23 'Deposito Bank & Bank Pilihan' ada (total 241)",
+    guide86.includes("id: 'ekonomi-23'") && (guide86.match(/\{ id: '[^']+', cat: '/g) || []).length === 241,
+    `total=${(guide86.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
+  const w86 = await (await fetch(BASE + '/api/world')).json();
+  check('[86] (j) /api/world: versi 7.0.24', w86.version === '7.0.24', `version=${w86.version}`);
+  db86.close();
 
   dbS6.close();
 

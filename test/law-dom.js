@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-law-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.20';
+const EXPECTED_VERSION = '7.0.24';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -113,10 +113,10 @@ async function main() {
     check('Tandai semua pengumuman dibaca (API)', r.status === 200 && r.data.ok);
     const meId = (await jar('/api/me').then((x) => x.json())).citizen.id;
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 55: tabel corruption_acts + law_requests ada',
+    check('Skema 56: tabel corruption_acts + law_requests ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('corruption_acts','law_requests')").get().n === 2);
-    check('Skema 55: db_meta schema_version = 55',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '55',
+    check('Skema 56: db_meta schema_version = 55',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '56',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     r = await api(jar, '/api/jobs');
     const lawJobs = (r.data.jobs || []).filter((j) => j.kind === 'polisi' || j.kind === 'kpk' || j.kind === 'pajak');
@@ -268,7 +268,7 @@ async function main() {
     const guideIds = guideSrc.match(/id: '[a-z]+-\d+'/g) || [];
     const hukumIds = guideIds.filter((x) => x.includes("'hukum-"));
     check('Panduan: 9 entri hukum-* (hukum-01..09)', hukumIds.length === 9, `ditemukan ${hukumIds.length}`);
-    check('Panduan: total 240 entri (223 + 9 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik + 1 bahan tier diskon + 1 transfer bank)', guideIds.length === 240, `total=${guideIds.length}`);
+    check('Panduan: total 241 entri (223 + 9 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik + 1 bahan tier diskon + 1 transfer bank)', guideIds.length === 241, `total=${guideIds.length}`);
     const i18nSrc = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check("i18n: kunci 'nav.law' ada di id + en", (i18nSrc.match(/'nav\.law'/g) || []).length >= 2);
     check("i18n: kunci 'law.title' + 'law.buyCar' + 'law.buyPlane' ada di id + en",

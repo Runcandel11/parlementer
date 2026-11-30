@@ -4,9 +4,10 @@
 // 'menunggu'; yang memberlakukan hanyalah endpoint admin di bawah
 // (adminOnly + logAction). Pelanggaran aturan ini = gagal total.
 import { sql, one, run, tx, forUpdate } from './db.js';
-import { authRequired, citizenRequired, fmtRp } from './util.js';
+import { authRequired, citizenRequired, fmtRp, publicId } from './util.js';
 import { adminOnly, logAction } from './api-admin.js';
-import { getMyCountry, getIncomeTaxRate, isMpCitizen, officialRole, lawJobKindOf, notify } from './api-civic.js';
+import { TRANSFER_BANKS } from './api-transfer.js';
+import { getMyCountry, getIncomeTaxRate, isMpCitizen, officialRole, lawJobKindOf, notify, countryDisplayName } from './api-civic.js';
 import {
   CAR_PRICE_GOLD, PLANE_PRICE_GOLD, FUEL_BENSIN_PRICE_USD, FUEL_AVTUR_PRICE_USD,
   FUEL_BENSIN_NAME, FUEL_AVTUR_NAME, CORRUPT_MAX_PCT, CORRUPT_MAX_USD,
@@ -255,6 +256,87 @@ export function registerLaw(app) {
        WHERE lr.requester_id = ? OR lr.target_id = ? ORDER BY lr.created_at DESC LIMIT 30`,
       [req.citizen.id, req.citizen.id]);
     res.json({ requests: rows });
+  }));
+
+  // ---------- PERIKSA REKENING (v7.0.24) ----------
+  // Agen KPK + Petugas Pajak ("Dirjen Pajak" = peran pajak) bisa melihat
+  // rekening warga NEGARANYA SENDIRI (pola tangkap/sita: satu negara) —
+  // saldo Rupiah/emas + bank pilihan + deposito + riwayat transfer
+  // (dari siapa ke siapa). ADMIN bisa memeriksa siapa saja (semua negara).
+  // Setiap pemeriksaan DICATAT di account_inspections (audit log) —
+  // bisa dilihat ADMIN di GET /api/law/inspections. Target TIDAK
+  // diberitahu (pengawasan diam-diam; jejak ada di audit log).
+  app.get('/api/law/inspect/:id', authRequired, citizenRequired, r(async (req, res) => {
+    const me = req.citizen;
+    const kind = await lawJobKindOf(me);
+    const isAdmin = !!me.is_admin;
+    if (!isAdmin && kind !== 'kpk' && kind !== 'pajak') {
+      return res.status(403).json({ error: 'Hanya Agen KPK, Petugas Pajak, atau admin yang bisa memeriksa rekening.' });
+    }
+    const targetId = Number(req.params.id);
+    if (!targetId) return res.status(400).json({ error: 'Target tidak dikenal.' });
+    const target = await one('SELECT c.*, u.username FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [targetId]);
+    if (!target) return res.status(404).json({ error: 'Target tidak ditemukan.' });
+    if (!isAdmin) {
+      const myCountry = await getMyCountry({ one }, me);
+      if (!myCountry) return res.status(400).json({ error: 'Kamu tidak punya negara.' });
+      const targetCountry = await getMyCountry({ one }, target);
+      if (!targetCountry || targetCountry.id !== myCountry.id) return res.status(400).json({ error: 'Target bukan warga negaramu.' });
+    }
+    // Catat pemeriksaan (audit log) — SEBELUM mengembalikan data.
+    await run('INSERT INTO account_inspections (inspector_id, inspector_kind, target_id, created_at) VALUES (?,?,?,?)',
+      [me.id, isAdmin ? 'admin' : kind, targetId, Date.now()]);
+    const bank = TRANSFER_BANKS.find((b) => b.id === (target.bank_code || 'parlementer')) || TRANSFER_BANKS[1];
+    const targetCountry = await getMyCountry({ one }, target);
+    const deposits = await sql(`SELECT * FROM deposits WHERE citizen_id = ? ORDER BY
+      CASE WHEN status = 'active' THEN 0 ELSE 1 END, created_at DESC LIMIT 20`, [targetId]);
+    const sent = await sql(`SELECT t.*, u.username AS other_name FROM transfers t
+      JOIN citizens c ON c.id = t.receiver_id JOIN users u ON u.id = c.user_id
+      WHERE t.sender_id = ? ORDER BY t.created_at DESC LIMIT 30`, [targetId]);
+    const received = await sql(`SELECT t.*, u.username AS other_name FROM transfers t
+      JOIN citizens c ON c.id = t.sender_id JOIN users u ON u.id = c.user_id
+      WHERE t.receiver_id = ? ORDER BY t.created_at DESC LIMIT 30`, [targetId]);
+    const transfers = [
+      ...sent.map((x) => ({ ...x, direction: 'out' })),
+      ...received.map((x) => ({ ...x, direction: 'in' })),
+    ].sort((a, b) => b.created_at - a.created_at).slice(0, 30)
+      .map((x) => ({
+        id: x.id, direction: x.direction, currency: x.currency, amount: x.amount,
+        fee: x.fee, bank: x.bank, status: x.status, created_at: x.created_at,
+        deliver_at: x.deliver_at, delivered_at: x.delivered_at,
+        other_name: x.other_name, other_plId: publicId(x.direction === 'out' ? x.receiver_id : x.sender_id),
+      }));
+    res.json({
+      target: {
+        id: target.id, username: target.username, plId: publicId(target.id), level: target.level,
+        country: targetCountry ? countryDisplayName(targetCountry) : null,
+        bank: { id: bank.id, name: bank.name },
+        usd: Number(target.usd), gold: Number(target.gold),
+      },
+      deposits: deposits.map((d) => ({
+        id: d.id, currency: d.currency, amount: d.amount, bank: d.bank,
+        bankName: (TRANSFER_BANKS.find((b) => b.id === d.bank) || {}).name || d.bank,
+        term_days: d.term_days, rate: d.rate, interest: d.interest, status: d.status,
+        created_at: d.created_at, mature_at: d.mature_at, closed_at: d.closed_at,
+      })),
+      transfers,
+    });
+  }));
+
+  // ---------- AUDIT LOG PENGAWASAN REKENING (admin saja) ----------
+  app.get('/api/law/inspections', authRequired, adminOnly, r(async (req, res) => {
+    const rows = await sql(`SELECT ai.*, iu.username AS inspector_name, tu.username AS target_name
+      FROM account_inspections ai
+      JOIN citizens ic ON ic.id = ai.inspector_id JOIN users iu ON iu.id = ic.user_id
+      JOIN citizens tc ON tc.id = ai.target_id JOIN users tu ON tu.id = tc.user_id
+      ORDER BY ai.created_at DESC LIMIT 50`);
+    res.json({
+      inspections: rows.map((x) => ({
+        id: x.id, inspector_id: x.inspector_id, inspector_kind: x.inspector_kind, target_id: x.target_id,
+        created_at: x.created_at, inspector_name: x.inspector_name, target_name: x.target_name,
+        inspector_plId: publicId(x.inspector_id), target_plId: publicId(x.target_id),
+      })),
+    });
   }));
 
   // ---------- KENDARAAN: BELI MOBIL / PESAWAT (emas, sekali beli) ----------

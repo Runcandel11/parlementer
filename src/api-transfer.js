@@ -4,6 +4,9 @@
 //   Bank Kilat Nusantara — instan, biaya 5%.
 //   Bank Parlementer      — 1 jam, biaya 2%.
 //   Bank Rakyat Bersatu   — 6 jam, biaya 0,5%.
+// BANK PILIHAN (v7.0.24): transfer memakai bank pilihan PENGIRIM
+// (citizens.bank_code, default 'parlementer') — ganti bank lewat
+// POST /api/transfer/bank di #/transfer; lihat src/api-deposit.js.
 // Biaya admin DITAMBAHKAN di atas jumlah: pengirim membayar jumlah + biaya,
 // penerima menerima jumlah PENUH. Dana pengirim dipotong saat transfer
 // DIBUAT (bukan saat tiba) — saldo tidak bisa dipakai dua kali selama
@@ -57,10 +60,12 @@ function fmtAmount(currency, amount) {
 export function registerTransfer(app) {
   const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-  // Daftar bank + batas harian (dipakai halaman #/transfer).
+  // Daftar bank + batas harian + bank pilihan pemain (dipakai halaman #/transfer).
   app.get('/api/transfer/banks', authRequired, citizenRequired, r(async (req, res) => {
+    const myBank = TRANSFER_BANKS.find((b) => b.id === (req.citizen.bank_code || 'parlementer')) || TRANSFER_BANKS[1];
     res.json({
       banks: TRANSFER_BANKS.map((b) => ({ id: b.id, name: b.name, feePct: b.feePct, delayMs: b.delayMs, delayLabel: b.delayLabel })),
+      myBank: { id: myBank.id, name: myBank.name },
       limits: { idrRp: TRANSFER_DAILY_LIMIT_IDR_RP, gold: TRANSFER_DAILY_LIMIT_GOLD },
     });
   }));
@@ -84,12 +89,15 @@ export function registerTransfer(app) {
 
   // Buat transfer: potong saldo pengirim sekarang; kredit penerima langsung
   // (instan) atau saat jatuh tempo (tertunda, lewat processDueTransfers).
+  // BANK PILIHAN (v7.0.24): transfer memakai bank pilihan PENGIRIM
+  // (citizens.bank_code) — biaya + kecepatan bank itu yang berlaku. Field
+  // `bank` di body diabaikan (dulu per-transfer; kini ganti bank lewat
+  // POST /api/transfer/bank di halaman #/transfer).
   app.post('/api/transfer', authRequired, citizenRequired, r(async (req, res) => {
-    const { currency, bank: bankId, receiver_id, amount } = req.body || {};
+    const { currency, receiver_id, amount } = req.body || {};
     const c = req.citizen;
     if (!['idr', 'gold'].includes(currency)) return res.status(400).json({ error: 'Mata uang tidak dikenal.' });
-    const bank = TRANSFER_BANKS.find((b) => b.id === bankId);
-    if (!bank) return res.status(400).json({ error: 'Bank tidak dikenal.' });
+    const bank = TRANSFER_BANKS.find((b) => b.id === (c.bank_code || 'parlementer')) || TRANSFER_BANKS[1];
     const amt = Number(amount);
     if (!Number.isFinite(amt) || amt <= 0) return res.status(400).json({ error: 'Jumlah harus lebih dari 0.' });
     const receiver = await one('SELECT c.*, u.username FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [Number(receiver_id)]);

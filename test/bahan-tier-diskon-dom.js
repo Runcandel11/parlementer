@@ -17,7 +17,7 @@
 //   (8) Bonus shift ikut substitusi: Dapur stok 5× Gandum T2 → bonus 10× Makanan;
 //   (9) TIDAK berlaku untuk naik tingkat: upgrade dengan bahan T2 saja → 400;
 //  (10) Teks input produksi (API + halaman #/companies) menyebut substitusi;
-//  (11) Entri panduan ekonomi-21 ada di #/book (total 240).
+//  (11) Entri panduan ekonomi-21 ada di #/book (total 241).
 // Jalankan: node test/bahan-tier-diskon-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3521;
 const DB_PATH = '/tmp/parlementer-bahan-tier-diskon-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.20';
+const EXPECTED_VERSION = '7.0.24';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

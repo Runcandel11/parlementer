@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3517);
 const DB_PATH = testDbPath('/tmp/parlementer-company-delete-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.20';
+const EXPECTED_VERSION = '7.0.24';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -186,7 +186,7 @@ async function main() {
     // --- (6) Statis ---
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/id: '[a-z]+-\d+'/g) || [];
-    check("Panduan: entri perusahaan-15 'Hapus perusahaanmu sendiri' ada (total 240)", guideJs.includes("id: 'perusahaan-15'") && guideIds.length === 240, `total=${guideIds.length}`);
+    check("Panduan: entri perusahaan-15 'Hapus perusahaanmu sendiri' ada (total 241)", guideJs.includes("id: 'perusahaan-15'") && guideIds.length === 241, `total=${guideIds.length}`);
     const appJs = await (await fetch(BASE + '/js/app.js')).text();
     check('app.js: tombol data-delco + endpoint delete ada', appJs.includes('data-delco') && appJs.includes('/api/companies/${id}/delete'));
     check('app.js: konfirmasi hapus menyebut biaya tidak kembali', appJs.includes('TIDAK dikembalikan') || appJs.includes('tidak dikembalikan'));

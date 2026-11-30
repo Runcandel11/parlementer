@@ -1,25 +1,34 @@
 // Parlementer — tes DOM Transfer Rupiah & Emas lewat bank (v7.0.20, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 09:36 WIB — prioritas):
-//   (1) /api/world melaporkan versi 7.0.20;
+//   (1) /api/world melaporkan versi 7.0.24;
 //   (2) GET /api/transfer/banks: 3 bank (Kilat instan 5%, Parlementer 1 jam 2%,
-//       Rakyat 6 jam 0,5%) + batas harian Rp5.000.000 / 500 emas;
+//       Rakyat 6 jam 0,5%) + batas harian Rp5.000.000 / 500 emas + bank
+//       pilihan pemain (default Parlementer, v7.0.24);
 //   (3) Cari penerima: nama + PL-ID ketemu, diri sendiri dikecualikan;
 //   (4) Validasi server: tanpa kewarganegaraan 400, jumlah 0 → 400,
-//       bank tidak dikenal 400, ke diri sendiri 400, penerima tak ada 404,
-//       saldo tidak cukup 400;
-//   (5) Transfer instan (Kilat, emas): saldo pengirim −(jumlah+biaya),
-//       penerima +jumlah penuh, status done, notifikasi penerima;
-//   (6) Transfer tertunda (Parlementer, emas): dana dipotong saat dibuat,
-//       penerima BELUM bertambah, status pending; setelah deliver_at
-//       dilewati + tick, dana masuk + status done;
-//   (7) Transfer Rupiah instan (Kilat, Rp183.000 = 10 USD): usd bergerak;
-//   (8) Batas harian emas 500/hari: 300 ok, 300 lagi ditolak 400;
-//   (9) Statis: ROUTES.transfer + tautan drawer + panduan ekonomi-22
-//       (total 240) + i18n nav.transfer & transfer.* id+en;
-//   (10) Halaman #/transfer ter-render di browser (judul + nama bank).
-// Aturan yang disengaja (lihat src/api-transfer.js): pengirim HARUS
-// berkewarganegaraan (sejalan desain KTP v7.0.22); transfer masuk TIDAK kena
-// pajak penghasilan (uang yang dipindah sudah milikmu — seperti Valas).
+//       ke diri sendiri 400, penerima tak ada 404,
+//       saldo tidak cukup 400; field `bank` di body transfer DIABAIKAN
+//       (bank = bank pilihan pengirim, v7.0.24);
+//   (5) Transfer instan emas (bank pilihan Kilat, 10 emas, biaya 5% = 0,5):
+//       saldo pengirim −(jumlah+biaya), penerima +jumlah penuh, status done,
+//       notifikasi penerima;
+//   (6) Transfer tertunda emas (bank pilihan Parlementer, 20 emas, biaya
+//       2% = 0,4): dana dipotong saat dibuat, penerima BELUM bertambah,
+//       status pending; setelah deliver_at dilewati + tick, dana masuk +
+//       status done;
+//   (7) Transfer Rupiah instan (bank pilihan Kilat, Rp183.000 = 10 USD);
+//   (8) Ganti bank pilihan (POST /api/transfer/bank): saldo pindah gratis +
+//       instan; bank tidak dikenal → 400;
+//   (9) Batas harian emas 500/hari: 300 ok, 300 lagi ditolak 400;
+//   (10) Statis: ROUTES.transfer + tautan drawer + panduan ekonomi-22
+//       (total 241) + i18n nav.transfer & transfer.* id+en;
+//   (11) Halaman #/transfer ter-render di browser (judul + nama bank).
+// Aturan yang disengaja (lihat src/api-transfer.js + src/api-deposit.js):
+// pengirim HARUS berkewarganegaraan (sejalan desain KTP v7.0.22); transfer
+// masuk TIDAK kena pajak penghasilan (uang yang dipindah sudah milikmu —
+// seperti Valas); transfer memakai BANK PILIHAN pengirim (v7.0.24) — ganti
+// bank lewat POST /api/transfer/bank, gratis + instan, deposito lama tetap
+// di bank asal.
 // Jalankan: node test/transfer-bank-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -31,7 +40,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3524;
 const DB_PATH = '/tmp/parlementer-transfer-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.20';
+const EXPECTED_VERSION = '7.0.24';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -121,11 +130,11 @@ async function main() {
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.20', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    // (1b) Skema 55: tabel transfers ada + db_meta = 55.
+    // (1b) Skema 56: tabel transfers ada + db_meta = 55.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 55: db_meta schema_version = 55', schemaRow?.value === '55', `schema=${schemaRow?.value}`);
+    check('Skema 56: db_meta schema_version = 55', schemaRow?.value === '56', `schema=${schemaRow?.value}`);
     const trTable = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'transfers'").get();
-    check('Skema 55: tabel transfers ada', !!trTable);
+    check('Skema 56: tabel transfers ada', !!trTable);
 
     // (2) Daftar bank + batas harian.
     const jarS = makeJar(BASE);
@@ -148,6 +157,8 @@ async function main() {
       byId.rakyat?.name === 'Bank Rakyat Bersatu' && byId.rakyat?.feePct === 0.005 && byId.rakyat?.delayMs === 6 * 3600_000, JSON.stringify(byId.rakyat));
     check('Batas harian: Rp5.000.000 / 500 emas',
       banks.data.limits?.idrRp === 5000000 && banks.data.limits?.gold === 500, JSON.stringify(banks.data.limits));
+    check('Bank pilihan default pemain baru = Parlementer',
+      banks.data.myBank?.id === 'parlementer', JSON.stringify(banks.data.myBank));
 
     // (3) Cari penerima.
     const searchName = await api(jarS, '/api/transfer/search?q=penerima_tr');
@@ -165,8 +176,6 @@ async function main() {
     check('Tanpa kewarganegaraan: transfer DITOLAK 400', noCountry.status === 400, `status=${noCountry.status} ${noCountry.data.error || ''}`);
     const zeroAmt = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: receiver.id, amount: 0 });
     check('Jumlah 0: DITOLAK 400', zeroAmt.status === 400, `status=${zeroAmt.status}`);
-    const badBank = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'bank_palsu', receiver_id: receiver.id, amount: 10 });
-    check('Bank tidak dikenal: DITOLAK 400', badBank.status === 400, `status=${badBank.status}`);
     const selfTx = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: sender.id, amount: 10 });
     check('Transfer ke diri sendiri: DITOLAK 400', selfTx.status === 400, `status=${selfTx.status}`);
     const noRecv = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: 999999, amount: 10 });
@@ -179,11 +188,15 @@ async function main() {
     const afterFound = await me(jarS);
     check('Setelah dirikan negara: emas 900 (100 biaya), usd 1000',
       approx(afterFound.gold, 900) && approx(afterFound.usd, 1000), `gold=${afterFound.gold} usd=${afterFound.usd}`);
-    const poor = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: receiver.id, amount: 5000 });
+    const poor = await api(jarS, '/api/transfer', { currency: 'gold', receiver_id: receiver.id, amount: 5000 });
     check('Saldo tidak cukup: DITOLAK 400', poor.status === 400, `status=${poor.status}`);
 
-    // (6) Transfer instan emas (Kilat, 10 emas, biaya 5% = 0,5).
-    const t1 = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'kilat', receiver_id: receiver.id, amount: 10 });
+    // (6) Transfer instan emas (bank pilihan Kilat, 10 emas, biaya 5% = 0,5).
+    // Field `bank` di body DIABAIKAN — buktinya: kirim dengan bank palsu,
+    // tetap sukses memakai bank pilihan (Kilat).
+    const sw1 = await api(jarS, '/api/transfer/bank', { bank: 'kilat' });
+    check('Ganti bank pilihan ke Kilat: ok', sw1.status === 200 && sw1.data.bank?.id === 'kilat', `status=${sw1.status} ${JSON.stringify(sw1.data.bank)}`);
+    const t1 = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'bank_palsu', receiver_id: receiver.id, amount: 10 });
     check('Transfer instan emas: ok, status done', t1.status === 200 && t1.data.ok && t1.data.status === 'done' && approx(t1.data.fee, 0.5), `status=${t1.status} fee=${t1.data.fee}`);
     const sAfter1 = await me(jarS);
     const rAfter1 = await me(jarR);
@@ -200,8 +213,12 @@ async function main() {
     check('Riwayat penerima: 1 diterima/done',
       (histR1.data.transfers || []).some((x) => x.direction === 'in' && x.status === 'done' && approx(x.amount, 10)), `n=${(histR1.data.transfers || []).length}`);
 
-    // (7) Transfer tertunda emas (Parlementer, 20 emas, biaya 2% = 0,4).
-    const t2 = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'parlementer', receiver_id: receiver.id, amount: 20 });
+    // (7) Transfer tertunda emas (bank pilihan Parlementer, 20 emas, biaya 2% = 0,4).
+    const sw2 = await api(jarS, '/api/transfer/bank', { bank: 'parlementer' });
+    check('Ganti bank pilihan ke Parlementer: ok', sw2.status === 200 && sw2.data.bank?.id === 'parlementer', `status=${sw2.status}`);
+    const swBad = await api(jarS, '/api/transfer/bank', { bank: 'bank_palsu' });
+    check('Ganti bank tidak dikenal: DITOLAK 400', swBad.status === 400, `status=${swBad.status}`);
+    const t2 = await api(jarS, '/api/transfer', { currency: 'gold', receiver_id: receiver.id, amount: 20 });
     check('Transfer tertunda emas: ok, status pending', t2.status === 200 && t2.data.status === 'pending', `status=${t2.status}`);
     const sAfter2 = await me(jarS);
     const rAfter2 = await me(jarR);
@@ -217,8 +234,10 @@ async function main() {
     check('Setelah tick: transfer Parlementer jadi done',
       (histS2.data.transfers || []).some((x) => x.bank === 'parlementer' && x.status === 'done' && approx(x.amount, 20)), JSON.stringify((histS2.data.transfers || []).map((x) => [x.bank, x.status])));
 
-    // (8) Transfer Rupiah instan (Kilat, Rp183.000 = 10 USD, biaya 5% = 0,5 USD).
-    const t3 = await api(jarS, '/api/transfer', { currency: 'idr', bank: 'kilat', receiver_id: receiver.id, amount: 10 });
+    // (8) Transfer Rupiah instan (bank pilihan Kilat, Rp183.000 = 10 USD, biaya 5% = 0,5 USD).
+    const sw3 = await api(jarS, '/api/transfer/bank', { bank: 'kilat' });
+    check('Ganti bank pilihan ke Kilat lagi: ok', sw3.status === 200 && sw3.data.bank?.id === 'kilat', `status=${sw3.status}`);
+    const t3 = await api(jarS, '/api/transfer', { currency: 'idr', receiver_id: receiver.id, amount: 10 });
     check('Transfer Rupiah instan: ok, status done', t3.status === 200 && t3.data.status === 'done' && approx(t3.data.fee, 0.5), `status=${t3.status} fee=${t3.data.fee}`);
     const sAfter3 = await me(jarS);
     const rAfter3 = await me(jarR);
@@ -227,21 +246,27 @@ async function main() {
 
     // (9) Batas harian emas 500/hari (terpakai hari ini: 10 + 20 = 30).
     db.prepare('UPDATE citizens SET gold = 2000 WHERE id = ?').run(sender.id);
-    const lim1 = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'parlementer', receiver_id: receiver.id, amount: 300 });
+    const sw4 = await api(jarS, '/api/transfer/bank', { bank: 'parlementer' });
+    check('Ganti bank pilihan ke Parlementer lagi: ok', sw4.status === 200, `status=${sw4.status}`);
+    const lim1 = await api(jarS, '/api/transfer', { currency: 'gold', receiver_id: receiver.id, amount: 300 });
     check('Batas harian: 300 emas ok (30 + 300 = 330 ≤ 500)', lim1.status === 200, `status=${lim1.status} ${lim1.data.error || ''}`);
-    const lim2 = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'parlementer', receiver_id: receiver.id, amount: 300 });
+    const lim2 = await api(jarS, '/api/transfer', { currency: 'gold', receiver_id: receiver.id, amount: 300 });
     check('Batas harian: 300 emas lagi DITOLAK 400 (330 + 300 > 500)', lim2.status === 400, `status=${lim2.status}`);
 
     // (10) Statis: route + drawer + panduan + i18n.
     const appText = await (await fetch(BASE + '/js/app.js')).text();
     check("Statis: ROUTES.transfer ada + memanggil POST /api/transfer",
       appText.includes('ROUTES.transfer') && appText.includes("post('/api/transfer'"), 'ROUTES.transfer');
+    check("Statis: halaman transfer memanggil POST /api/transfer/bank (ganti bank pilihan)",
+      appText.includes("post('/api/transfer/bank'"), 'change-bank');
+    check("Statis: halaman transfer menampilkan bank pilihan (radio my-bank)",
+      appText.includes('name="my-bank"') && appText.includes("t('transfer.myBank')"), 'my-bank');
     check("Statis: drawer ekonomi berisi ['transfer', 'nav.transfer']",
       appText.includes("['transfer', 'nav.transfer'"), 'nav.transfer');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-22 ada (total 240)",
-      guideJs.includes("id: 'ekonomi-22'") && guideIds.length === 240, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-22 ada (total 241)",
+      guideJs.includes("id: 'ekonomi-22'") && guideIds.length === 241, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("Statis: i18n nav.transfer + transfer.title ada (id+en)",
       (i18nJs.match(/'nav\.transfer'/g) || []).length >= 2 && (i18nJs.match(/'transfer\.title'/g) || []).length >= 2,
