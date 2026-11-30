@@ -1,12 +1,12 @@
 // Parlementer — tes DOM nama studio "Civitas Interactive" (v7.0.18, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.36;
+//   (1) /api/world melaporkan versi 7.0.37;
 //   (2) ketiga baris kredit menampilkan nama studio "Civitas Interactive":
 //       hero landing (#landing-credits), footer landing
 //       (.landing-footer-credits), dan drawer (#drawer-credits);
 //   (3) kredit orangnya TIDAK berubah: tetap Khalid Talal Muhammad Zain
 //       Al-Ghunaim (CEO & Pengembang) & Angelica (Asisten Developer);
-//   (4) label versi tetap "Parlementer v7.0.36" (nama studio tidak
+//   (4) label versi tetap "Parlementer v7.0.37" (nama studio tidak
 //       diduplikasi ke baris versi — baris kredit di sebelahnya sudah
 //       menyebut studio);
 //   (5) kunci i18n landing.credits (id + en) menyebut Civitas Interactive,
@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3522;
 const DB_PATH = '/tmp/parlementer-studio-credit-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.36';
+const EXPECTED_VERSION = '7.0.37';
 const STUDIO = 'Civitas Interactive';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -76,7 +76,7 @@ async function main() {
     if (!up) { console.log('[studio-credit-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.36', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- HTML statis: ketiga baris kredit mengandung nama studio ---
     const html = await (await fetch(BASE + '/')).text();
@@ -101,7 +101,7 @@ async function main() {
     check('tamu: .landing-footer-credits menyebut Civitas Interactive + Khalid', footerCredits.includes(STUDIO) && footerCredits.includes('Khalid Talal Muhammad Zain Al-Ghunaim'), footerCredits);
     const drawerCredits = document.querySelector('#drawer-credits')?.textContent || '';
     check('tamu: #drawer-credits menyebut Civitas Interactive + Angelica', drawerCredits.includes(STUDIO) && drawerCredits.includes('Angelica'), drawerCredits);
-    check('tamu: #landing-version tetap "Parlementer v7.0.36" (tanpa duplikasi studio)', (document.querySelector('#landing-version')?.textContent || '') === 'Parlementer v' + EXPECTED_VERSION, document.querySelector('#landing-version')?.textContent);
+    check('tamu: #landing-version tetap "Parlementer v7.0.37" (tanpa duplikasi studio)', (document.querySelector('#landing-version')?.textContent || '') === 'Parlementer v' + EXPECTED_VERSION, document.querySelector('#landing-version')?.textContent);
   } catch (e) {
     console.log('[studio-credit-dom] ERROR:', e?.stack || e);
     process.exitCode = 1;

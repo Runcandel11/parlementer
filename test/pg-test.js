@@ -261,6 +261,80 @@ const dep3 = await run(`INSERT INTO deposits (citizen_id, currency, amount, bank
   [citizenReg.id, 'idr', 50000, 'rakyat', 30, 0.125, 6250, 'active', now, now + 30 * 86400000, 0]);
 check('Migrasi diulang: INSERT deposits tetap berhasil', typeof dep3.id === 'number' && dep3.id > dep2.id, `id=${dep3.id}`);
 
+console.log('\n[11b] Regresi setval tabel kosong (OUTAGE 30 Nov 2026, v7.0.37)');
+// OUTAGE 22:09 WIB: ensurePgIdentity menjalankan setval(seq, MAX(id))
+// di tabel KOSONG → COALESCE → 0 → setval(seq, 0) melempar "value 0 is
+// out of bounds" (MINVALUE sequence = 1) → boot mati di migrateTransfers
+// (migrasi dalam 1 tx → rollback total → 502 permanen). Fix: setval ke
+// COALESCE(MAX(id),0)+1 dengan is_called=false (kosong → 1, MAX=5 → 6).
+// Simulasi keadaan live: ketiga tabel dibuat ulang dengan pola LAMA
+// (id INTEGER PRIMARY KEY polos, KOSONG — persis v7.0.32/v7.0.33),
+// lalu migrasi dijalankan ulang. CATATAN: baris setval dilewati di
+// pg-mem (PG_MEM_TEST=1 — pg-mem tidak punya pg_get_serial_sequence),
+// jadi yang diuji di sini adalah jalur ALTER-identity di tabel kosong;
+// setval-nya sendiri diuji terhadap Postgres SUNGGUHAN di
+// test/pg-verify.mjs seksi [55].
+await run('DROP TABLE IF EXISTS transfers');
+await run('DROP TABLE IF EXISTS deposits');
+await run('DROP TABLE IF EXISTS account_inspections');
+// CATATAN pg-mem: DROP TABLE tidak membersihkan nama index pkey otomatis
+// (transfers_pkey dkk. tetap terdaftar) sehingga CREATE ulang dengan
+// `id INTEGER PRIMARY KEY` polos gagal "relation already exists". DDL
+// legacy di bawah menamai constraint PK secara eksplisit — skema SAMA
+// (id polos tanpa identity), hanya nama index-nya berbeda.
+await run(`CREATE TABLE transfers (
+  id INTEGER CONSTRAINT transfers_pk_legacy PRIMARY KEY,
+  sender_id INTEGER NOT NULL REFERENCES citizens(id),
+  receiver_id INTEGER NOT NULL REFERENCES citizens(id),
+  currency TEXT NOT NULL,
+  amount REAL NOT NULL CHECK (amount > 0),
+  fee REAL NOT NULL CHECK (fee >= 0),
+  bank TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  day_key TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  deliver_at BIGINT NOT NULL,
+  delivered_at BIGINT NOT NULL DEFAULT 0
+)`);
+await run(`CREATE TABLE deposits (
+  id INTEGER CONSTRAINT deposits_pk_legacy PRIMARY KEY,
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  currency TEXT NOT NULL,
+  amount REAL NOT NULL CHECK (amount > 0),
+  bank TEXT NOT NULL,
+  term_days INTEGER NOT NULL,
+  rate REAL NOT NULL CHECK (rate >= 0),
+  interest REAL NOT NULL CHECK (interest >= 0),
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at BIGINT NOT NULL,
+  mature_at BIGINT NOT NULL,
+  closed_at BIGINT NOT NULL DEFAULT 0
+)`);
+await run(`CREATE TABLE account_inspections (
+  id INTEGER CONSTRAINT inspections_pk_legacy PRIMARY KEY,
+  inspector_id INTEGER NOT NULL REFERENCES citizens(id),
+  inspector_kind TEXT NOT NULL,
+  target_id INTEGER NOT NULL REFERENCES citizens(id),
+  created_at BIGINT NOT NULL
+)`);
+// Migrasi ulang di tabel kosong (simulasi boot live pasca-deploy 7.0.36).
+await tx(async (t) => { await migrateTransfers(t); await migrateDeposits(t); });
+const depEmpty = await run(`INSERT INTO deposits (citizen_id, currency, amount, bank, term_days, rate, interest, status, created_at, mature_at, closed_at)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+  [citizen.id, 'idr', 50000, 'parlementer', 7, 0.025, 1250, 'active', now, now + 7 * 86400000, 0]);
+check('Tabel kosong dimigrasi: INSERT deposits tanpa id berhasil (id = 1)', typeof depEmpty.id === 'number' && depEmpty.id === 1, `id=${depEmpty.id}`);
+const trEmpty = await run(`INSERT INTO transfers (sender_id, receiver_id, currency, amount, fee, bank, status, day_key, created_at, deliver_at, delivered_at)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+  [citizen.id, citizenReg.id, 'idr', 10000, 0, 'parlementer', 'done', '2026-11-30', now, now, now]);
+check('Tabel kosong dimigrasi: INSERT transfers tanpa id berhasil (id = 1)', typeof trEmpty.id === 'number' && trEmpty.id === 1, `id=${trEmpty.id}`);
+const insEmpty = await run('INSERT INTO account_inspections (inspector_id, inspector_kind, target_id, created_at) VALUES (?,?,?,?) RETURNING id',
+  [citizen.id, 'kpk', citizenReg.id, now]);
+check('Tabel kosong dimigrasi: INSERT account_inspections tanpa id berhasil (id = 1)', typeof insEmpty.id === 'number' && insEmpty.id === 1, `id=${insEmpty.id}`);
+const depEmpty2 = await run(`INSERT INTO deposits (citizen_id, currency, amount, bank, term_days, rate, interest, status, created_at, mature_at, closed_at)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+  [citizen.id, 'idr', 60000, 'parlementer', 3, 0.01, 600, 'active', now, now + 3 * 86400000, 0]);
+check('Tabel kosong dimigrasi: INSERT deposits ke-2 id naik (sequence jalan)', typeof depEmpty2.id === 'number' && depEmpty2.id === 2, `id=${depEmpty2.id}`);
+
 await closeDb();
 console.log(`\n[pg-test] SELESAI: ${passed} lolos, ${failed} gagal`);
 process.exit(failed ? 1 : 0);

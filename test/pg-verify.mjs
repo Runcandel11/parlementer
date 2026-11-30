@@ -2192,6 +2192,86 @@ async function main() {
   await pool.query('DELETE FROM citizens WHERE id = 999076');
   await pool.query('DELETE FROM users WHERE id = 999076');
 
+  console.log('\n[55] Regresi setval tabel kosong (OUTAGE 30 Nov 2026, v7.0.37)');
+  // OUTAGE 22:09 WIB: ensurePgIdentity menjalankan setval(seq, MAX(id))
+  // di tabel KOSONG → COALESCE → 0 → setval(seq, 0) melempar "value 0 is
+  // out of bounds" (MINVALUE sequence = 1) → boot mati di migrateTransfers
+  // (migrasi dalam 1 tx → rollback total → 502 permanen). Fix: setval ke
+  // COALESCE(MAX(id),0)+1 dengan is_called=false (kosong → 1, MAX=5 → 6).
+  // Seksi ini MENJALANKAN setval-nya terhadap Postgres SUNGGUHAN (bukan
+  // pg-mem — di pg-test.js baris setval dilewati karena PG_MEM_TEST=1):
+  // simulasi keadaan live — ketiga tabel dibuat ulang pola LAMA (id
+  // INTEGER PRIMARY KEY polos, KOSONG, persis v7.0.32/v7.0.33), lalu
+  // initDb penuh. Sebelum fix, initDb melempar dan seksi ini gagal;
+  // sesudah fix, initDb sukses dan INSERT tanpa id menghasilkan id 1, 2.
+  await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999077, 'w55@test.local', 'w55', 'x', 0)`);
+  await pool.query(`INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, total_salary, region_id, home_region_id, created_at) VALUES (999077, 999077, 1, 0, 100, 0, 0, 0, 2, 2, 0)`);
+  await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999078, 'w55b@test.local', 'w55b', 'x', 0)`);
+  await pool.query(`INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, total_salary, region_id, home_region_id, created_at) VALUES (999078, 999078, 1, 0, 100, 0, 0, 0, 2, 2, 0)`);
+  await pool.query('DROP TABLE IF EXISTS transfers');
+  await pool.query('DROP TABLE IF EXISTS deposits');
+  await pool.query('DROP TABLE IF EXISTS account_inspections');
+  await pool.query(`CREATE TABLE transfers (
+    id INTEGER PRIMARY KEY,
+    sender_id INTEGER NOT NULL REFERENCES citizens(id),
+    receiver_id INTEGER NOT NULL REFERENCES citizens(id),
+    currency TEXT NOT NULL,
+    amount REAL NOT NULL CHECK (amount > 0),
+    fee REAL NOT NULL CHECK (fee >= 0),
+    bank TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    day_key TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    deliver_at BIGINT NOT NULL,
+    delivered_at BIGINT NOT NULL DEFAULT 0
+  )`);
+  await pool.query(`CREATE TABLE deposits (
+    id INTEGER PRIMARY KEY,
+    citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+    currency TEXT NOT NULL,
+    amount REAL NOT NULL CHECK (amount > 0),
+    bank TEXT NOT NULL,
+    term_days INTEGER NOT NULL,
+    rate REAL NOT NULL CHECK (rate >= 0),
+    interest REAL NOT NULL CHECK (interest >= 0),
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at BIGINT NOT NULL,
+    mature_at BIGINT NOT NULL,
+    closed_at BIGINT NOT NULL DEFAULT 0
+  )`);
+  await pool.query(`CREATE TABLE account_inspections (
+    id INTEGER PRIMARY KEY,
+    inspector_id INTEGER NOT NULL REFERENCES citizens(id),
+    inspector_kind TEXT NOT NULL,
+    target_id INTEGER NOT NULL REFERENCES citizens(id),
+    created_at BIGINT NOT NULL
+  )`);
+  let init55ok = false;
+  let init55err = '';
+  try { await resetVersion(); await initDb(); init55ok = true; }
+  catch (e) { init55err = e.message || String(e); }
+  check('initDb penuh di tabel-kosong legacy TIDAK crash (regresi setval 0)', init55ok, init55err);
+  const id55 = await pool.query("SELECT is_identity FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'transfers' AND column_name = 'id'");
+  check('transfers.id kini identity (YES)', id55.rows[0]?.is_identity === 'YES', `is_identity=${id55.rows[0]?.is_identity}`);
+  const now55 = Date.now();
+  const dep55 = await pool.query(`INSERT INTO deposits (citizen_id, currency, amount, bank, term_days, rate, interest, status, created_at, mature_at, closed_at)
+    VALUES (999077, 'idr', 50000, 'parlementer', 7, 0.025, 1250, 'active', $1, $2, 0) RETURNING id`, [now55, now55 + 7 * 86400000]);
+  check('INSERT deposits tanpa id di tabel kosong hasil migrasi (id = 1)', dep55.rows[0]?.id === 1, `id=${dep55.rows[0]?.id}`);
+  const tr55 = await pool.query(`INSERT INTO transfers (sender_id, receiver_id, currency, amount, fee, bank, status, day_key, created_at, deliver_at, delivered_at)
+    VALUES (999077, 999078, 'idr', 10000, 0, 'parlementer', 'done', '2026-11-30', $1, $1, $1) RETURNING id`, [now55]);
+  check('INSERT transfers tanpa id di tabel kosong hasil migrasi (id = 1)', tr55.rows[0]?.id === 1, `id=${tr55.rows[0]?.id}`);
+  const ins55 = await pool.query(`INSERT INTO account_inspections (inspector_id, inspector_kind, target_id, created_at)
+    VALUES (999077, 'kpk', 999078, $1) RETURNING id`, [now55]);
+  check('INSERT account_inspections tanpa id di tabel kosong hasil migrasi (id = 1)', ins55.rows[0]?.id === 1, `id=${ins55.rows[0]?.id}`);
+  const dep55b = await pool.query(`INSERT INTO deposits (citizen_id, currency, amount, bank, term_days, rate, interest, status, created_at, mature_at, closed_at)
+    VALUES (999077, 'idr', 60000, 'parlementer', 3, 0.01, 600, 'active', $1, $2, 0) RETURNING id`, [now55, now55 + 3 * 86400000]);
+  check('INSERT deposits ke-2 di tabel kosong hasil migrasi (id = 2, sequence jalan)', dep55b.rows[0]?.id === 2, `id=${dep55b.rows[0]?.id}`);
+  // Bersihkan seed seksi ini.
+  await pool.query('DELETE FROM account_inspections WHERE inspector_id = 999077');
+  await pool.query('DELETE FROM transfers WHERE sender_id = 999077');
+  await pool.query('DELETE FROM deposits WHERE citizen_id = 999077');
+  await pool.query('DELETE FROM citizens WHERE id IN (999077, 999078)');
+  await pool.query('DELETE FROM users WHERE id IN (999077, 999078)');
 
   await pool.end();
   console.log(`\n[pg-verify] SELESAI: ${passed} lolos, ${failed} gagal`);
