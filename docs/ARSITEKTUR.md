@@ -2815,19 +2815,30 @@ ada pilihan bahasa Inggris.
   ideologi TIDAK diubah.
 - Mobil (`POST /api/shop/car`, 500 emas — `CAR_PRICE_GOLD`): beli sekali,
   selamanya. Bepergian antar wilayah DALAM SATU PULAU tanpa tiket, hanya
-  Bensin (Rp3/unit, `FUEL_BENSIN_PRICE_RP`). Pesawat
-  (`POST /api/shop/plane`, 2000 emas — `PLANE_PRICE_GOLD`, 4× mobil):
-  bepergian KELUAR PULAU tanpa tiket, hanya Avtur (Rp8/unit,
+  Bensin (Rp10.000/unit, `FUEL_BENSIN_PRICE_RP`) atau Pertamax
+  (Rp18.000/unit, `FUEL_PERTAMAX_PRICE_RP` — 25% lebih cepat, waktu
+  tempuh ×0,75, `carTravelMinutes` + `PERTAMAX_SPEED_MULT` di
+  `src/game.js`; perintah pemilik 14:17 WIB 30 Nov 2026, v7.0.26).
+  Pesawat (`POST /api/shop/plane`, 2000 emas — `PLANE_PRICE_GOLD`,
+  4× mobil): bepergian KELUAR PULAU tanpa tiket, hanya Avtur (Rp8/unit,
   `FUEL_AVTUR_PRICE_RP`). Bahan bakar dibeli pakai Rupiah via
-  `POST /api/shop/fuel {kind, qty}` (1–1000 unit), masuk inventaris
-  tier 1. Konsumsi 1 unit per 5 menit perjalanan, dibulatkan ke atas
-  (`fuelUnitsForMinutes`) — perjalanan 2–30 menit = 1–6 unit.
-  Waktu tempuh mengikuti aturan travel yang sudah ada
-  (`travelMinutesFor` + 5 menit bila Badai Besar). Bensin habis = tidak
-  bisa jalan sampai isi lagi. Alasan harga: mobil ≈ 5 hari Premium
+  `POST /api/shop/fuel {kind, qty}` (kind bensin/pertamax/avtur, 1–1000
+  unit), masuk inventaris tier 1. Konsumsi 1 unit per 5 menit perjalanan
+  AKTUAL, dibulatkan ke atas (`fuelUnitsForMinutes`) — perjalanan 2–30
+  menit = 1–6 unit; Pertamax juga menghemat bahan bakar di perjalanan
+  panjang (20 mnt: Bensin 4 unit, Pertamax 15 mnt = 3 unit). Waktu
+  tempuh mengikuti aturan travel yang sudah ada (`travelMinutesFor` +
+  5 menit bila Badai Besar). Bahan bakar habis = tidak bisa jalan sampai
+  isi lagi. Pemilihan bahan bakar: `POST /api/regions/travel
+  {region_id, mode: 'mobil', fuel: 'bensin'|'pertamax'}` (default
+  bensin; fuel tidak dikenal ditolak 400); klien menampilkan dua tombol
+  di peta + halaman wilayah. Alasan harga: mobil ≈ 5 hari Premium
   (barang mewah yang masuk akal untuk pemain aktif); pesawat barang
-  termahal di game; Bensin Rp3–18/trip lebih murah dari 1 Tiket,
-  Avtur Rp8–48/trip membayar kemudahan antar-pulau.
+  termahal di game; Bensin Rp10.000–60.000/trip, Pertamax
+  Rp18.000–108.000/trip (bayar kecepatan), Avtur Rp8–48/trip membayar
+  kemudahan antar-pulau. Catatan tampilan: bilah progres perjalanan di
+  `/api/me` (totalMs) dihitung dari rumus Bensin, jadi progres Pertamax
+  mulai dari ~25% — jam tiba tetap benar; disengaja, tanpa migrasi skema.
 - Pengelompokan pulau (`REGION_ISLAND`, `regionIslandOf` di `src/game.js`
   — satu sumber kebenaran): Jawa (Jakarta, Jabar, Jateng, Jatim),
   Sumatera (Sumut, Sumbar, Sumsel), Kalimantan (Kalbar, Kaltim, Kalsel),
@@ -2840,9 +2851,9 @@ ada pilihan bahasa Inggris.
   requester_id, country_id, corruption_act_id, amount_usd, reason,
   status menunggu/disetujui/ditolak, decided_at/by); kolom citizens
   `has_car`, `has_plane`, `jailed_until`; kolom jobs `kind`;
-  komoditas Bensin (Rp3) + Avtur (Rp8) kategori Perjalanan
-  (seed + `runDataFixups` tiap boot untuk DB lama). CHECK constraints
-  law_requests kind/status + corruption_acts amount di
+  komoditas Bensin (Rp10.000) + Pertamax (Rp18.000) + Avtur (Rp8)
+  kategori Perjalanan (seed + `runDataFixups` tiap boot untuk DB lama).
+  CHECK constraints law_requests kind/status + corruption_acts amount di
   `CHECK_CONSTRAINTS`.
 - API ringkas (`src/api-law.js`, didaftar di `src/app.js` via
   `registerLaw`): `GET /api/law/status`, `POST /api/law/corrupt`,
@@ -2859,7 +2870,7 @@ ada pilihan bahasa Inggris.
   travel 🚗/✈️ di panel peta + detail wilayah (mode dikirim ke travel);
   lowongan hukum di `#/jobs` (chip ⚖️ + label 'Gaji negara'). i18n:
   `nav.law` + `law.*` (id + en). Panduan: kategori baru `hukum`
-  (hukum-01..09); ekonomi-02 (18 komoditas), ekonomi-09 (daftar
+  (hukum-01..09); ekonomi-02 (19 komoditas), ekonomi-09 (daftar
   pemasukan kena pajak), ekonomi-19 (alternatif kendaraan).
   Total panduan 223 → 232.
 - Tes: `test/law-dom.js` (port 3516), e2e [72]. Catatan penomoran:
@@ -3085,9 +3096,10 @@ terhitung/hari** (bukan 20/minggu). Anti-spam lain tetap.
 - TIDAK diubah (sengaja): logika hitung 3 langkah; perilaku sembunyi kartu (tidak tampil di 3/3 render-time; tutup manual ✕ tetap menang); teks toast (kunci i18n `dash.starter.done` id+en); skema (tetap 54, tanpa migrasi); total panduan (tetap 239).
 - Tes: `test/toast-sekali-dom.js` (baru, port 3532 — spy MutationObserver edge-deteksi tampil di `window.__starterToasts`: kontrol negatif 1/3 tanpa toast/flag; penyelesaian pertama toast TEPAT 1 kali + flag tersimpan + kartu hilang; render kedua tanpa toast ulang; reload simulasi dengan flag preset tanpa toast; penyelesaian ulang setelah roti dihapus — flag bersih + kartu muncul lagi — lalu roti dimasukkan lagi — toast 1 kali lagi) + sapu EXPECTED_VERSION 7.0.22 → 7.0.24 di semua test/.
 
-## Harga Bensin/Avtur di Toko Bahan Bakar: Rp3/Rp8 per Unit (v7.0.26 tentatif, tiket Vincent PL-000038, 30 Nov 2026)
+## Harga Bensin/Pertamax/Avtur di Toko Bahan Bakar: Rp10.000/Rp18.000/Rp8 per Unit (v7.0.26 tentatif, tiket Vincent PL-000038 + perintah pemilik 14:17 WIB 30 Nov 2026)
 - Laporan pemain Vincent (PL-000038, tiket 30 Nov 2026): beli 1000 Bensin, "1 bensin kan 3 rupiah, harusnya hanya 3 ribu" — tapi saldo terpotong 50 juta lebih. Vincent BENAR.
 - Akar masalah (diverifikasi di kode): `FUEL_BENSIN_PRICE_USD = 3` / `FUEL_AVTUR_PRICE_USD = 8` (`src/game.js`) — konstanta bernama USD tapi nilainya harga Rupiah yang dijanjikan UI (`public/js/app.js`:6132 "Rp3/unit"), panduan (hukum-08/09), dan komentar kode. Endpoint `POST /api/shop/fuel` (`src/api-law.js`) menghitung `cost = price * qty` lalu memotong langsung dari `citizens.usd` — kolom yang menyimpan Rupiah/18300. Jadi 1000 Bensin ditagih 3000 USD = Rp54.900.000, bukan Rp3.000. Avtur sama parahnya (8 USD = Rp146.400/unit vs janji Rp8). Tes lama ikut mengabadikan bugnya: e2e [72] + law-dom menegaskan `cost === 30` untuk 10 Bensin — angka USD mentah yang disangka Rp30.
 - Perbaikan (hanya matematika harga, tanpa migrasi skema): (a) konstanta diganti nama jadi `FUEL_BENSIN_PRICE_RP = 3` / `FUEL_AVTUR_PRICE_RP = 8` supaya satuannya tidak bisa salah baca lagi; (b) endpoint mengonversi dulu — `cost (USD) = harga Rp × qty ÷ RP_PER_USD` (18300, pola yang sama seperti `fmtRp` di `src/util.js`; respons API tetap bersatuan USD sesuai konvensi "nilai di database & API tetap USD", klien menampilkan `fmtRp(cost)`); (c) `ref_usd` komoditas Bensin/Avtur di seed (`src/db.js` COMMODITIES) + `runDataFixups` diperbaiki dari 3.00/8.00 menjadi 3/18300 dan 8/18300 — angka Rupiah yang sama salah masuk kolom USD; TANPA perbaikan ini, setelah harga toko dibetulkan, muncul arbitrase sumbangan: beli 1000 Bensin Rp3.000 lalu sumbang ke kas negara = +3000 USD (Rp54,9 jt). `ref_gold` TIDAK berubah (0,02/0,05 emas ≈ Rp3.660/Rp9.150 — sudah seorde dengan harga toko). DB lama diperbaiki `runDataFixups` dengan `UPDATE ... WHERE ref_usd = 3.00/8.00` (hanya baris bug, idempotent). Harga pasar pemain TIDAK diubah (harga pasar ditentukan pemain dalam emas; `ref_usd` hanya nilai acuan untuk nilai inventaris + sumbangan barang).
-- TIDAK diubah (sengaja): teks UI/panduan (sudah benar Rp3/Rp8); harga mobil/pesawat (emas); konsumsi bahan bakar (1 unit/5 menit); skema (tetap 54, tanpa migrasi); total panduan (tetap 239). Refund ~Rp54,9 jt ke Vincent BUKAN di kode — keputusan pemilik, aksi admin manual terpisah (sudah dijalankan 14:05 WIB 30 Nov 2026).
-- Tes: `test/bahan-bakar-dom.js` (baru, port 3533 — 10 Bensin = Rp30 + saldo berkurang persis 30/18300; 1000 Bensin = Rp3.000, kasus Vincent; 100 Avtur = Rp800; kind/qty tidak valid ditolak; saldo tidak cukup → 400 + pesan "Rp3.000"; sumbang 1000 Bensin → kas negara +0,16 USD ≈Rp2.928; #/law tampil Rp3/Rp8 per unit) + e2e [72] + law-dom diperbarui (tagihan ditegaskan dalam Rupiah via `cost × 18300`, bukan angka mentah) + sapu EXPECTED_VERSION 7.0.24 → 7.0.26 di semua test/.
+- REVISI HARGA (perintah pemilik 14:17 WIB 30 Nov 2026 — "ulang, bensin 1 unit nya 10 ribu rupiah, ikutin pertalite dan Pertamax 18 ribu rupiah (beda bensin, beda kecepatan mobil)"): Bensin Rp3 → **Rp10.000/unit**; **Pertamax Rp18.000/unit (BARU, untuk mobil)**; Avtur tetap Rp8/unit. Beda bensin, beda kecepatan: Pertamax **25% lebih cepat** (waktu tempuh ×0,75, `PERTAMAX_SPEED_MULT` + `carTravelMinutes` di `src/game.js` — DEFAULT, pemilik bisa koreksi angkanya dengan satu kata). `POST /api/regions/travel {mode: 'mobil', fuel: 'bensin'|'pertamax'}` (default bensin; fuel tidak dikenal 400); waktu tempuh efektif dipakai untuk jam tiba + respons + konsumsi (1 unit/5 menit aktual — Pertamax juga menghemat bahan bakar di trip panjang). Komoditas Pertamax (kategori Perjalanan, ref_usd 18000/18300, ref_gold 0,10 emas ≈ Rp18.300) masuk seed + `runDataFixups` (DB lama dilengkapi tiap boot, tanpa migrasi skema); `ref_usd` Bensin di seed + fixup menjadi 10000/18300 (fixup lama 3.00→3/18300 diganti 3.00→10000/18300 + pemetaan 3/18300→10000/18300 untuk DB yang sempat menjalankan kode sebelum revisi). `ref_gold` Bensin/Avtur TIDAK berubah (0,02/0,05). Panduan: hukum-08 (Bensin Rp10.000 / Pertamax Rp18.000, 25% lebih cepat) + ekonomi-02 (19 komoditas, tambah Pertamax). Total komoditas 18 → **19**. Catatan tampilan: bilah progres perjalanan (`/api/me`, totalMs) dihitung dari rumus Bensin — progres Pertamax mulai ~25%; jam tiba tetap benar.
+- TIDAK diubah (sengaja): harga mobil/pesawat (emas); skema (tetap 54, tanpa migrasi); total panduan (tetap 239 — hanya isi ekonomi-02/hukum-08). Refund ~Rp54,9 jt ke Vincent BUKAN di kode — keputusan pemilik, aksi admin manual terpisah (sudah dijalankan 14:05 WIB 30 Nov 2026, jumlah TIDAK berubah oleh revisi harga ini).
+- Tes: `test/bahan-bakar-dom.js` (port 3533 — 10 Bensin = Rp100.000; 1000 Bensin = Rp10.000.000; 100 Pertamax = Rp1.800.000; 100 Avtur = Rp800; kind/qty tidak valid ditolak; saldo tidak cukup → 400 + pesan "Rp10.000.000"; sumbang 1000 Bensin → kas negara +546,45 USD ≈Rp10.000.000 (nilai wajar, bukan arbitrase); travel mobil: Bensin = waktu dasar, Pertamax = 75% waktu dasar + bahan bakar Pertamax ikut waktu aktual, default tanpa fuel = Bensin, fuel tidak dikenal 400; #/law tampil Rp10.000/Rp18.000/Rp8 per unit + tombol Pertamax di peta/halaman wilayah) + e2e [72] + law-dom diperbarui (10 Bensin = Rp100.000) + pg-test/pg-verify (19 komoditas).

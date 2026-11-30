@@ -1,17 +1,27 @@
-// Parlementer — tes DOM toko bahan bakar: harga Bensin/Avtur (v7.0.26, jsdom + server sungguhan).
-// Membuktikan (tiket Vincent PL-000038, 30 Nov 2026):
+// Parlementer — tes DOM toko bahan bakar: harga Bensin/Pertamax/Avtur (v7.0.26, jsdom + server sungguhan).
+// Membuktikan (tiket Vincent PL-000038, 30 Nov 2026 + perintah pemilik
+// 14:17 WIB 30 Nov 2026 — Bensin Rp3 → Rp10.000, Pertamax BARU Rp18.000):
 //   (1) /api/world melaporkan versi 7.0.26, skema tetap 54 (tanpa migrasi).
-//   (2) ref_usd seed Bensin/Avtur = harga Rupiah ÷ 18300 (3/18300, 8/18300),
-//       BUKAN 3.00/8.00 USD; ref_gold tidak berubah (0,02/0,05).
-//   (3) Beli 10 Bensin → tagihan Rp30; saldo usd berkurang persis 30/18300;
-//       beli 1000 Bensin (kasus Vincent) → Rp3.000, BUKAN Rp54,9 jt.
-//   (4) Beli 100 Avtur → Rp800; saldo berkurang persis 800/18300.
-//   (5) Validasi: kind tidak dikenal / qty 0 / qty 1001 ditolak 400;
-//       saldo tidak cukup → 400 + pesan error menampilkan Rp3.000.
-//   (6) Arbitrase sumbangan TERTUTUP: sumbang 1000 Bensin → kas negara
-//       +0,16 USD (≈Rp2.928), BUKAN +3000 USD (Rp54,9 jt).
-//   (7) DOM: halaman #/law menampilkan Rp3/unit + Rp8/unit; panduan
-//       hukum-08/09 menyebut harga yang sama; konstanta game.js _RP.
+//   (2) ref_usd seed Bensin/Pertamax/Avtur = harga Rupiah ÷ 18300
+//       (10000/18300, 18000/18300, 8/18300), BUKAN 3.00/8.00 USD;
+//       ref_gold Bensin 0,02 / Pertamax 0,10 / Avtur 0,05.
+//   (3) Beli 10 Bensin → tagihan Rp100.000; saldo usd berkurang persis
+//       100000/18300; beli 1000 Bensin (kasus Vincent) → Rp10.000.000,
+//       BUKAN Rp54,9 jt.
+//   (4) Beli 100 Pertamax → Rp1.800.000; saldo berkurang persis
+//       1800000/18300.
+//   (5) Beli 100 Avtur → Rp800; saldo berkurang persis 800/18300.
+//   (6) Validasi: kind tidak dikenal / qty 0 / qty 1001 ditolak 400;
+//       saldo tidak cukup → 400 + pesan error menampilkan Rp10.000.000.
+//   (7) Arbitrase sumbangan TERTUTUP: sumbang 1000 Bensin → kas negara
+//       +546,45 USD (≈Rp10.000.000), BUKAN +3000 USD (Rp54,9 jt).
+//   (8) Travel mobil: Bensin = waktu dasar, Pertamax = 75% waktu dasar
+//       + bahan bakar Pertamax ikut waktu aktual; tanpa fuel = Bensin;
+//       fuel tidak dikenal → 400.
+//   (9) DOM: halaman #/law menampilkan Rp10.000/unit + Rp18.000/unit +
+//       Rp8/unit; panduan hukum-08 (Bensin Rp10.000 / Pertamax Rp18.000)
+//       + ekonomi-02 (19 komoditas); konstanta game.js _RP + Pertamax;
+//       halaman #/regions/:id tampil tombol MOBIL + MOBIL · PERTAMAX.
 // Jalankan: node test/bahan-bakar-dom.js  (atau: npm run test:bahan-bakar)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -109,14 +119,17 @@ async function main() {
 
     // --- (2) ref_usd seed: harga Rupiah ÷ 18300, bukan angka Rupiah mentah ---
     const refBensin = db.prepare("SELECT ref_usd, ref_gold FROM commodities WHERE name = 'Bensin'").get();
+    const refPertamax = db.prepare("SELECT ref_usd, ref_gold FROM commodities WHERE name = 'Pertamax'").get();
     const refAvtur = db.prepare("SELECT ref_usd, ref_gold FROM commodities WHERE name = 'Avtur'").get();
-    check('Seed: ref_usd Bensin = 3/18300 USD (≈Rp3)',
-      refBensin && Math.abs(refBensin.ref_usd - 3 / RP_PER_USD) < 1e-12, `ref_usd=${refBensin?.ref_usd}`);
+    check('Seed: ref_usd Bensin = 10000/18300 USD (≈Rp10.000)',
+      refBensin && Math.abs(refBensin.ref_usd - 10000 / RP_PER_USD) < 1e-12, `ref_usd=${refBensin?.ref_usd}`);
+    check('Seed: komoditas Pertamax ADA, ref_usd = 18000/18300 USD (≈Rp18.000)',
+      refPertamax && Math.abs(refPertamax.ref_usd - 18000 / RP_PER_USD) < 1e-12, `ref_usd=${refPertamax?.ref_usd}`);
     check('Seed: ref_usd Avtur = 8/18300 USD (≈Rp8)',
       refAvtur && Math.abs(refAvtur.ref_usd - 8 / RP_PER_USD) < 1e-12, `ref_usd=${refAvtur?.ref_usd}`);
-    check('Seed: ref_gold TIDAK berubah (Bensin 0,02 / Avtur 0,05)',
-      refBensin?.ref_gold === 0.02 && refAvtur?.ref_gold === 0.05,
-      `gold=${refBensin?.ref_gold}/${refAvtur?.ref_gold}`);
+    check('Seed: ref_gold (Bensin 0,02 / Pertamax 0,10 / Avtur 0,05)',
+      refBensin?.ref_gold === 0.02 && refPertamax?.ref_gold === 0.10 && refAvtur?.ref_gold === 0.05,
+      `gold=${refBensin?.ref_gold}/${refPertamax?.ref_gold}/${refAvtur?.ref_gold}`);
 
     // --- Setup warga ---
     const jar = makeJar(BASE);
@@ -127,29 +140,44 @@ async function main() {
     r = await api(jar, '/api/announcements/read', { all: true });
     check('Tandai semua pengumuman dibaca (API)', r.status === 200 && r.data.ok);
     const meId = (await jar('/api/me').then((x) => x.json())).citizen.id;
-    // Saldo awal diketahui persis (100 USD = Rp1.830.000) supaya delta saldo
-    // bisa ditegaskan sampai 9 desimal — bukan sekadar "berkurang".
-    db.prepare('UPDATE citizens SET level = 10, gold = 3000, usd = 100 WHERE id = ?').run(meId);
+    // Saldo awal diketahui persis (1000 USD = Rp18.300.000) supaya delta
+    // saldo bisa ditegaskan sampai 9 desimal — bukan sekadar "berkurang".
+    // Cukup untuk 1000 Bensin Rp10.000.000 + 100 Pertamax Rp1.800.000 +
+    // 100 Avtur Rp800, plus perjalanan tes.
+    db.prepare('UPDATE citizens SET level = 10, gold = 3000, usd = 1000 WHERE id = ?').run(meId);
 
-    // --- (3) Beli Bensin: 10 unit = Rp30, 1000 unit = Rp3.000 (kasus Vincent) ---
+    // --- (3) Beli Bensin: 10 unit = Rp100.000, 1000 unit = Rp10.000.000 (kasus Vincent) ---
     let before = usdOf(db, meId);
     r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 10 });
-    check('Beli 10 Bensin = Rp30 (bukan 30 USD)',
-      r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 30) < 0.01,
+    check('Beli 10 Bensin = Rp100.000 (bukan 10 USD)',
+      r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 100000) < 0.01,
       `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * RP_PER_USD)})`);
-    check('Saldo usd berkurang persis 30/18300 setelah 10 Bensin',
-      Math.abs(usdOf(db, meId) - (before - 30 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
+    check('Saldo usd berkurang persis 100000/18300 setelah 10 Bensin',
+      Math.abs(usdOf(db, meId) - (before - 100000 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
     check('Stok Bensin = 10 setelah beli 10', stockOf(db, meId, 'Bensin') === 10, `stok=${stockOf(db, meId, 'Bensin')}`);
     before = usdOf(db, meId);
     r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 1000 });
-    check('KASUS VINCENT: beli 1000 Bensin = Rp3.000 (bukan Rp54,9 jt)',
-      r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 3000) < 0.01 && r.data.cost < 1,
+    check('KASUS VINCENT: beli 1000 Bensin = Rp10.000.000 (bukan Rp54,9 jt)',
+      r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 10000000) < 0.01,
       `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * RP_PER_USD)})`);
-    check('Saldo usd berkurang persis 3000/18300 setelah 1000 Bensin',
-      Math.abs(usdOf(db, meId) - (before - 3000 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
+    check('Saldo usd berkurang persis 10000000/18300 setelah 1000 Bensin',
+      Math.abs(usdOf(db, meId) - (before - 10000000 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
     check('Stok Bensin = 1010 setelah beli 1000 lagi', stockOf(db, meId, 'Bensin') === 1010, `stok=${stockOf(db, meId, 'Bensin')}`);
 
-    // --- (4) Avtur: 100 unit = Rp800 ---
+    // --- (4) Pertamax: 100 unit = Rp1.800.000 ---
+    before = usdOf(db, meId);
+    r = await api(jar, '/api/shop/fuel', { kind: 'pertamax', qty: 100 });
+    check('Beli 100 Pertamax = Rp1.800.000 (bukan 100 USD)',
+      r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 1800000) < 0.01,
+      `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * RP_PER_USD)})`);
+    check('Saldo usd berkurang persis 1800000/18300 setelah 100 Pertamax',
+      Math.abs(usdOf(db, meId) - (before - 1800000 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
+    check('Stok Pertamax = 100 setelah beli 100', stockOf(db, meId, 'Pertamax') === 100, `stok=${stockOf(db, meId, 'Pertamax')}`);
+    r = await api(jar, '/api/law/status', undefined);
+    check('GET /api/law/status: stok pertamax = 100',
+      r.status === 200 && r.data.pertamax === 100, `pertamax=${r.data.pertamax}`);
+
+    // --- (5) Avtur: 100 unit = Rp800 ---
     before = usdOf(db, meId);
     r = await api(jar, '/api/shop/fuel', { kind: 'avtur', qty: 100 });
     check('Beli 100 Avtur = Rp800 (bukan 800 USD)',
@@ -159,7 +187,7 @@ async function main() {
       Math.abs(usdOf(db, meId) - (before - 800 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
     check('Stok Avtur = 100 setelah beli 100', stockOf(db, meId, 'Avtur') === 100, `stok=${stockOf(db, meId, 'Avtur')}`);
 
-    // --- (5) Validasi + saldo tidak cukup (pesan error ber-Rupiah yang benar) ---
+    // --- (6) Validasi + saldo tidak cukup (pesan error ber-Rupiah yang benar) ---
     r = await api(jar, '/api/shop/fuel', { kind: 'solar', qty: 10 });
     check('Jenis bahan bakar tidak dikenal DITOLAK (400)', r.status === 400, `status=${r.status}`);
     r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 0 });
@@ -168,30 +196,95 @@ async function main() {
     check('Jumlah 1001 (di atas maks 1000) DITOLAK (400)', r.status === 400, `status=${r.status}`);
     db.prepare('UPDATE citizens SET usd = 0.0001 WHERE id = ?').run(meId); // ≈Rp1,83
     r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 1000 });
-    check('Saldo tidak cukup: beli 1000 Bensin DITOLAK (400) + pesan Rp3.000',
-      r.status === 400 && typeof r.data.error === 'string' && r.data.error.includes('Rp3.000'),
+    check('Saldo tidak cukup: beli 1000 Bensin DITOLAK (400) + pesan Rp10.000.000',
+      r.status === 400 && typeof r.data.error === 'string' && r.data.error.includes('Rp10.000.000'),
       `status=${r.status} error=${r.data.error || ''}`);
     check('Saldo TIDAK berubah setelah pembelian gagal', Math.abs(usdOf(db, meId) - 0.0001) < 1e-9, `usd=${usdOf(db, meId)}`);
     db.prepare('UPDATE citizens SET usd = 100 WHERE id = ?').run(meId);
 
-    // --- (6) Arbitrase sumbangan TERTUTUP (ref_usd ikut diperbaiki) ---
+    // --- (7) Arbitrase sumbangan TERTUTUP (ref_usd ikut diperbaiki) ---
     r = await api(jar, '/api/countries', { ideology: 'Konservatisme', system: 'presidensial' });
     check('Dirikan negara (Level 10, 100 emas) berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
     const country = db.prepare('SELECT id, treasury_usd FROM country').get();
     check('Negara tercatat di DB', !!country, `country_id=${country?.id}`);
     const treasuryBefore = Number(country?.treasury_usd || 0);
     r = await api(jar, '/api/country/donate', { type: 'item', commodity: 'Bensin', qty: 1000 });
-    // Nilai sumbangan = round(1000 × 3/18300 × 100)/100 = 0,16 USD (≈Rp2.928).
-    // Sebelum fix: 1000 × 3.00 = 3000 USD (Rp54,9 jt) masuk kas negara.
-    check('Sumbang 1000 Bensin: nilai ≈Rp2.928 (bukan Rp54,9 jt)',
-      r.status === 200 && r.data.ok && Math.abs(Number(r.data.amount) - 0.16) < 0.011,
+    // Nilai sumbangan = round(1000 × 10000/18300 × 100)/100 = 546,45 USD
+    // (≈Rp10.000.000 — harga wajar). Sebelum fix: 1000 × 3.00 = 3000 USD
+    // (Rp54,9 jt) masuk kas negara.
+    check('Sumbang 1000 Bensin: nilai ≈Rp10.000.000 (bukan Rp54,9 jt)',
+      r.status === 200 && r.data.ok && Math.abs(Number(r.data.amount) - 546.45) < 0.011,
       `amount=${r.data.amount} status=${r.status} ${r.data.error || ''}`);
     const treasuryAfter = Number(db.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(country.id).treasury_usd);
-    check('Kas negara bertambah 0,16 USD saja',
-      Math.abs(treasuryAfter - treasuryBefore - 0.16) < 0.011, `sebelum=${treasuryBefore} sesudah=${treasuryAfter}`);
+    check('Kas negara bertambah 546,45 USD saja',
+      Math.abs(treasuryAfter - treasuryBefore - 546.45) < 0.011, `sebelum=${treasuryBefore} sesudah=${treasuryAfter}`);
     check('Stok Bensin berkurang 1000 setelah disumbang', stockOf(db, meId, 'Bensin') === 10, `stok=${stockOf(db, meId, 'Bensin')}`);
 
-    // --- (7) DOM + statis: yang ditampilkan = yang ditagih ---
+    // --- (8) Travel mobil: Bensin = waktu dasar, Pertamax = 75% waktu dasar ---
+    // Beli mobil dulu (500 emas; emas tersisa 3000 − 100 negara = 2900).
+    r = await api(jar, '/api/shop/car', {});
+    check('Beli mobil (500 emas) berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+    // Isi Bensin lagi (stok tinggal 10 setelah disumbang; dua trip Bensin
+    // butuh sampai 12 unit) — saldo 100 USD cukup (20 × Rp10.000).
+    r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 20 });
+    check('Isi 20 Bensin untuk travel (Rp200.000)', r.status === 200 && r.data.ok, `status=${r.status}`);
+    // Cari target satu pulau dengan waktu dasar ≥ 8 menit (supaya selisih
+    // 25% terlihat jelas: base 8 → Pertamax 6). Lahir acak: bila tidak
+    // ada, pindahkan warga ke Jakarta dulu (pola yang sama dipakai e2e).
+    let meNow = (await jar('/api/me').then((x) => x.json())).citizen;
+    let originId = meNow.region_id;
+    let regions = (await jar('/api/regions').then((x) => x.json())).regions || [];
+    let origin = regions.find((x) => x.id === originId) || {};
+    let target = regions.find((x) => x.id !== originId && x.island && x.island === origin.island && (x.travelMinutes || 0) >= 8);
+    if (!target) {
+      const jakarta = regions.find((x) => x.name === 'Jakarta');
+      db.prepare('UPDATE citizens SET region_id = ? WHERE id = ?').run(jakarta.id, meId);
+      meNow = (await jar('/api/me').then((x) => x.json())).citizen;
+      originId = meNow.region_id;
+      regions = (await jar('/api/regions').then((x) => x.json())).regions || [];
+      origin = regions.find((x) => x.id === originId) || {};
+      target = regions.find((x) => x.id !== originId && x.island && x.island === origin.island && (x.travelMinutes || 0) >= 8);
+    }
+    check('Ada target satu pulau dengan waktu dasar ≥ 8 menit', !!target, `asal=${origin.name} target=${target?.name} base=${target?.travelMinutes}`);
+    const base = target.travelMinutes;
+    const pertamaxMins = Math.max(1, Math.round(base * 0.75));
+    const bensinQty = Math.max(1, Math.ceil(base / 5));
+    const pertamaxQty = Math.max(1, Math.ceil(pertamaxMins / 5));
+    const forceArrive = () => db.prepare('UPDATE citizens SET travel_arrives_at = ? WHERE id = ?').run(Date.now() - 1000, meId);
+    const bensinBefore = stockOf(db, meId, 'Bensin');
+    const pertamaxBefore = stockOf(db, meId, 'Pertamax');
+    // Trip 1 — Bensin: waktu = dasar, bahan bakar Bensin ikut waktu dasar.
+    r = await api(jar, '/api/regions/travel', { region_id: target.id, mode: 'mobil', fuel: 'bensin' });
+    check('Trip Bensin: travelMinutes = waktu dasar',
+      r.status === 200 && r.data.travelMinutes === base, `travelMinutes=${r.data.travelMinutes} base=${base} ${r.data.error || ''}`);
+    check('Trip Bensin: fuelUsed = Bensin, qty = ceil(base/5)',
+      r.data.fuelUsed?.name === 'Bensin' && r.data.fuelUsed?.qty === bensinQty, `fuelUsed=${JSON.stringify(r.data.fuelUsed)}`);
+    check('Stok Bensin berkurang sesuai trip 1', stockOf(db, meId, 'Bensin') === bensinBefore - bensinQty, `stok=${stockOf(db, meId, 'Bensin')}`);
+    forceArrive();
+    meNow = (await jar('/api/me').then((x) => x.json())).citizen;
+    check('Tiba di wilayah tujuan setelah trip Bensin', meNow.region_id === target.id, `region_id=${meNow.region_id}`);
+    // Trip 2 — Pertamax kembali: waktu = 75% dasar, bahan bakar Pertamax
+    // ikut waktu AKTUAL (lebih hemat di trip panjang).
+    r = await api(jar, '/api/regions/travel', { region_id: originId, mode: 'mobil', fuel: 'pertamax' });
+    check('Trip Pertamax: travelMinutes = 75% waktu dasar',
+      r.status === 200 && r.data.travelMinutes === pertamaxMins, `travelMinutes=${r.data.travelMinutes} harapkan=${pertamaxMins} base=${base} ${r.data.error || ''}`);
+    check('Trip Pertamax: fuelUsed = Pertamax, qty = ceil(waktu aktual/5)',
+      r.data.fuelUsed?.name === 'Pertamax' && r.data.fuelUsed?.qty === pertamaxQty, `fuelUsed=${JSON.stringify(r.data.fuelUsed)}`);
+    check('Stok Pertamax berkurang sesuai trip 2', stockOf(db, meId, 'Pertamax') === pertamaxBefore - pertamaxQty, `stok=${stockOf(db, meId, 'Pertamax')}`);
+    forceArrive();
+    meNow = (await jar('/api/me').then((x) => x.json())).citizen;
+    check('Kembali ke wilayah asal setelah trip Pertamax', meNow.region_id === originId, `region_id=${meNow.region_id}`);
+    // Trip 3 — tanpa field fuel: default Bensin.
+    r = await api(jar, '/api/regions/travel', { region_id: target.id, mode: 'mobil' });
+    check('Trip tanpa fuel: default Bensin, waktu = dasar',
+      r.status === 200 && r.data.travelMinutes === base && r.data.fuelUsed?.name === 'Bensin',
+      `travelMinutes=${r.data.travelMinutes} fuelUsed=${JSON.stringify(r.data.fuelUsed)} ${r.data.error || ''}`);
+    forceArrive();
+    // Fuel tidak dikenal ditolak 400 (bukan diam-diam jadi Bensin).
+    r = await api(jar, '/api/regions/travel', { region_id: originId, mode: 'mobil', fuel: 'solar' });
+    check('Trip mobil fuel tidak dikenal DITOLAK (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+
+    // --- (9) DOM + statis: yang ditampilkan = yang ditagih ---
     const jar3 = makeJar(BASE);
     r = await api(jar3, '/api/auth/register', { email: 'warga_baru_bensin@test.local', password: 'rahasia123', username: 'warga_baru_bensin' });
     check('Daftar warga baru untuk DOM (API)', r.status === 200 && r.data.ok);
@@ -199,15 +292,28 @@ async function main() {
     await api(jar3, '/api/announcements/read', { all: true });
     const domLaw = track(await bootDom(BASE + '/#/law', jar3, BASE));
     const lawTxt = pageText(domLaw);
-    check('Halaman #/law: Bensin Rp3/unit tampil', lawTxt.includes('Rp3/unit'), lawTxt.slice(0, 400));
+    check('Halaman #/law: Bensin Rp10.000/unit tampil', lawTxt.includes('Rp10.000/unit'), lawTxt.slice(0, 400));
+    check('Halaman #/law: Pertamax Rp18.000/unit tampil', lawTxt.includes('Rp18.000/unit'), lawTxt.slice(0, 400));
     check('Halaman #/law: Avtur Rp8/unit tampil', lawTxt.includes('Rp8/unit'), lawTxt.slice(0, 400));
+    check('Halaman #/law: tombol Beli Pertamax tampil', lawTxt.includes('Beli Pertamax'), lawTxt.slice(0, 400));
     const guideSrc = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
-    check('Panduan hukum-08: Bensin Rp3/unit', guideSrc.includes('Bensin (Rp3/unit'));
+    check('Panduan hukum-08: Bensin Rp10.000 + Pertamax Rp18.000 25% lebih cepat',
+      guideSrc.includes('Bensin (Rp10.000/unit)') && guideSrc.includes('Pertamax (Rp18.000/unit, 25% lebih cepat'));
     check('Panduan hukum-09: Avtur Rp8/unit', guideSrc.includes('Avtur (Rp8/unit'));
+    check('Panduan ekonomi-02: 19 komoditas, tambah Pertamax',
+      guideSrc.includes('19 komoditas yang diperdagangkan') && guideSrc.includes('Bensin, Pertamax, Avtur'));
     const gameSrc = fs.readFileSync(ROOT + 'src/game.js', 'utf8');
-    check('game.js: konstanta harga bahan bakar _RP (bukan _USD)',
-      gameSrc.includes('FUEL_BENSIN_PRICE_RP = 3') && gameSrc.includes('FUEL_AVTUR_PRICE_RP = 8')
-      && !gameSrc.includes('FUEL_BENSIN_PRICE_USD') && !gameSrc.includes('FUEL_AVTUR_PRICE_USD'));
+    check('game.js: konstanta harga bahan bakar _RP (bukan _USD) + Pertamax 25% lebih cepat',
+      gameSrc.includes('FUEL_BENSIN_PRICE_RP = 10000') && gameSrc.includes('FUEL_PERTAMAX_PRICE_RP = 18000')
+      && gameSrc.includes('FUEL_AVTUR_PRICE_RP = 8') && gameSrc.includes('PERTAMAX_SPEED_MULT = 0.75')
+      && gameSrc.includes('carTravelMinutes') && !gameSrc.includes('FUEL_BENSIN_PRICE_USD')
+      && !gameSrc.includes('FUEL_AVTUR_PRICE_USD'));
+    // Halaman wilayah asal (pemain sedang di wilayah tujuan setelah trip 3)
+    // menampilkan DUA tombol mobil: Bensin + Pertamax.
+    const domRegion = track(await bootDom(BASE + '/#/regions/' + originId, jar, BASE));
+    const regionTxt = pageText(domRegion);
+    check('Halaman #/regions: tombol MOBIL (Bensin) tampil', regionTxt.includes('MOBIL (~'), regionTxt.slice(0, 600));
+    check('Halaman #/regions: tombol MOBIL · PERTAMAX tampil', regionTxt.includes('MOBIL · PERTAMAX'), regionTxt.slice(0, 600));
 
     db.close();
   } finally {

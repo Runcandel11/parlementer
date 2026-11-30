@@ -6122,16 +6122,18 @@ ROUTES.law = async () => {
   ${jailed ? `<div class="panel"><h3>🚔 ${t('law.jailed')}</h3><p>Bebas <b>${fmtDateTime(d.jailedUntil)}</b> — selama itu kamu tidak bisa kerja, chat, pasar, atau bepergian. Admin bisa membebaskan lebih awal.</p></div>` : ''}
   ${d.pendingAgainstMe?.length ? `<div class="panel"><h3>⚠️ PENGAJUAN TERHADAPMU</h3>${d.pendingAgainstMe.map((q) => `<div class="kv"><span class="k">${q.kind === 'tangkap' ? 'Penangkapan' : `Penyitaan ${fmtRp(q.amount_usd || 0)}`} — oleh ${esc(q.requester_name)}</span><span class="v">${reqChip(q.status)}</span></div><p class="muted small">${esc(q.reason || '')} — keputusan ada di tangan admin.</p>`).join('')}</div>` : ''}
   <div class="panel"><h3>🚗 ${t('law.vehicles')}</h3>
-    <div class="kv"><span class="k">🚗 Mobil</span><span class="v">${d.hasCar ? '✓ Punya — bepergian satu pulau tanpa tiket, pakai Bensin' : 'Belum punya'}</span></div>
+    <div class="kv"><span class="k">🚗 Mobil</span><span class="v">${d.hasCar ? '✓ Punya — bepergian satu pulau tanpa tiket, pakai Bensin atau Pertamax (Pertamax 25% lebih cepat)' : 'Belum punya'}</span></div>
     ${d.hasCar ? '' : `<button class="btn-gold btn-sm" id="btn-buy-car">${t('law.buyCar')}</button>`}
     <div class="kv"><span class="k">✈️ Pesawat</span><span class="v">${d.hasPlane ? '✓ Punya — bepergian antar-pulau tanpa tiket, pakai Avtur' : 'Belum punya'}</span></div>
     ${d.hasPlane ? '' : `<button class="btn-gold btn-sm" id="btn-buy-plane">${t('law.buyPlane')}</button>`}
-    <p class="muted small">Kendaraan dibeli sekali, selamanya. Perjalanan memakai 1 unit bahan bakar per 5 menit (dibulatkan ke atas).</p>
+    <p class="muted small">Kendaraan dibeli sekali, selamanya. Perjalanan memakai 1 unit bahan bakar per 5 menit waktu tempuh aktual (dibulatkan ke atas). Pertamax 25% lebih cepat dari Bensin.</p>
   </div>
   <div class="panel"><h3>⛽ ${t('law.fuel')}</h3>
-    <div class="kv"><span class="k">Bensin (mobil)</span><span class="v">${fmt(d.bensin || 0)} unit · Rp3/unit</span></div>
+    <div class="kv"><span class="k">Bensin (mobil)</span><span class="v">${fmt(d.bensin || 0)} unit · Rp10.000/unit</span></div>
+    <div class="kv"><span class="k">Pertamax (mobil, 25% lebih cepat)</span><span class="v">${fmt(d.pertamax || 0)} unit · Rp18.000/unit</span></div>
     <div class="kv"><span class="k">Avtur (pesawat)</span><span class="v">${fmt(d.avtur || 0)} unit · Rp8/unit</span></div>
     <div class="row"><input id="fuel-qty-bensin" type="number" min="1" max="1000" value="10" style="width:90px" aria-label="Jumlah Bensin"><button class="btn-gold btn-sm" id="btn-fuel-bensin">Beli Bensin</button></div>
+    <div class="row"><input id="fuel-qty-pertamax" type="number" min="1" max="1000" value="10" style="width:90px" aria-label="Jumlah Pertamax"><button class="btn-gold btn-sm" id="btn-fuel-pertamax">Beli Pertamax</button></div>
     <div class="row"><input id="fuel-qty-avtur" type="number" min="1" max="1000" value="10" style="width:90px" aria-label="Jumlah Avtur"><button class="btn-gold btn-sm" id="btn-fuel-avtur">Beli Avtur</button></div>
   </div>
   <div class="panel"><h3>⚖️ PEKERJAAN PENEGAK HUKUM</h3>
@@ -6169,10 +6171,11 @@ ROUTES.law = async () => {
   $('#btn-buy-car')?.addEventListener('click', async () => { try { await post('/api/shop/car', {}); toast('Mobil dibeli! Bepergian satu pulau kini tanpa tiket (pakai Bensin).'); await reload(); } catch (e) { toast(e.message); } });
   $('#btn-buy-plane')?.addEventListener('click', async () => { try { await post('/api/shop/plane', {}); toast('Pesawat dibeli! Bepergian antar-pulau kini tanpa tiket (pakai Avtur).'); await reload(); } catch (e) { toast(e.message); } });
   const buyFuel = (kind, inputId) => async () => {
-    try { const qty = Number($(inputId)?.value || 0); const r = await post('/api/shop/fuel', { kind, qty }); toast(`Beli ${r.qty} unit ${kind === 'bensin' ? 'Bensin' : 'Avtur'} — ${fmtRp(r.cost)}.`); await reload(); }
+    try { const qty = Number($(inputId)?.value || 0); const r = await post('/api/shop/fuel', { kind, qty }); toast(`Beli ${r.qty} unit ${kind === 'bensin' ? 'Bensin' : kind === 'pertamax' ? 'Pertamax' : 'Avtur'} — ${fmtRp(r.cost)}.`); await reload(); }
     catch (e) { toast(e.message); }
   };
   $('#btn-fuel-bensin')?.addEventListener('click', buyFuel('bensin', '#fuel-qty-bensin'));
+  $('#btn-fuel-pertamax')?.addEventListener('click', buyFuel('pertamax', '#fuel-qty-pertamax'));
   $('#btn-fuel-avtur')?.addEventListener('click', buyFuel('avtur', '#fuel-qty-avtur'));
   $('#btn-corrupt')?.addEventListener('click', async () => {
     try { const r = await post('/api/law/corrupt', { amount_usd: Number($('#corrupt-amount')?.value || 0) }); toast(r.detected ? `Korupsi ${fmtRp(r.amount)} — KETAHUAN! KPK negara diberitahu.` : `Korupsi ${fmtRp(r.amount)} berhasil — untuk sekarang tersembunyi.`); await reload(); }
@@ -6207,6 +6210,10 @@ ROUTES.law = async () => {
   });
 };
 
+// Waktu tempuh mobil dengan Pertamax = 75% Bensin — cerminkan
+// PERTAMAX_SPEED_MULT di src/game.js. Server yang menentukan (respons
+// travel mengembalikan menit efektif); ini hanya untuk label tombol.
+function pertamaxMins(mins) { return Math.max(1, Math.round(mins * 0.75)); }
 ROUTES.map = async () => {
   const data = await api('/api/regions');
   // Lapisan Perang (v5.7.5, ala World Dominion): wilayah dengan perang
@@ -6341,6 +6348,7 @@ ROUTES.map = async () => {
           : ME.travel ? '<span class="chip">✈️ Dalam perjalanan</span>'
           : `<button class="btn-ghost btn-sm" data-travel="${r.id}">Bepergian (~${r.travelMinutes} mnt · ${data.travelTickets || 1} 🎫)</button>
              ${ME.vehicles?.car && r.island && r.island === (data.regions.find((x) => x.id === data.mine) || {}).island ? `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="mobil">🚗 Mobil (~${r.travelMinutes} mnt · ${Math.max(1, Math.ceil(r.travelMinutes / 5))} Bensin)</button>` : ''}
+             ${ME.vehicles?.car && r.island && r.island === (data.regions.find((x) => x.id === data.mine) || {}).island ? `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="mobil" data-travel-fuel="pertamax">🚗 Mobil · Pertamax (~${pertamaxMins(r.travelMinutes)} mnt · ${Math.max(1, Math.ceil(pertamaxMins(r.travelMinutes) / 5))} Pertamax)</button>` : ''}
              ${ME.vehicles?.plane ? `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="pesawat">✈️ Pesawat (~${r.travelMinutes} mnt · ${Math.max(1, Math.ceil(r.travelMinutes / 5))} Avtur)</button>` : ''}`}
       </div>`;
   const selectRegion = async (id) => {
@@ -6383,7 +6391,7 @@ ROUTES.map = async () => {
     const b = e.target.closest('[data-travel]');
     if (!b) return;
     try {
-      const res = await post('/api/regions/travel', { region_id: Number(b.dataset.travel), mode: b.dataset.travelMode || 'tiket' });
+      const res = await post('/api/regions/travel', { region_id: Number(b.dataset.travel), mode: b.dataset.travelMode || 'tiket', fuel: b.dataset.travelFuel || 'bensin' });
       toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.${res.fuelUsed ? ` ${res.fuelUsed.qty} ${res.fuelUsed.name} terpakai.` : ''}`);
       await refreshMe(); route();
     } catch (err) { toast(err.message); }
@@ -6634,6 +6642,7 @@ ROUTES.regions = async (id) => {
             ? `<p class="muted">✈️ Kamu sedang dalam perjalanan ke ${esc(ME.travel.toRegionName)} — tiba dalam <span data-travel-countdown data-arrives-at="${ME.travel.arrivesAt}">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p>`
             : `<button class="btn-gold" id="btn-travel">BEPERGIAN KE SINI (~${d.travelMinutes} mnt · ${d.travelTickets || 1} 🎫)</button>
                ${ME.vehicles?.car ? `<button class="btn-gold" id="btn-travel-car">🚗 MOBIL (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Bensin)</button>` : ''}
+               ${ME.vehicles?.car ? `<button class="btn-gold" id="btn-travel-car-pertamax">🚗 MOBIL · PERTAMAX (~${pertamaxMins(d.travelMinutes)} mnt · ${Math.max(1, Math.ceil(pertamaxMins(d.travelMinutes) / 5))} Pertamax)</button>` : ''}
                ${ME.vehicles?.plane ? `<button class="btn-gold" id="btn-travel-plane">✈️ PESAWAT (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Avtur)</button>` : ''}
                <p class="muted small">Bepergian hanya kunjungan — kewarganegaraanmu tetap di wilayah asal. Mobil hanya dalam satu pulau; pesawat bisa antar-pulau. Beli kendaraan di Penegakan Hukum.</p>`}
     </div>
@@ -6650,11 +6659,12 @@ ROUTES.regions = async (id) => {
       try { const res = await post('/api/regions/travel', { region_id: r.id }); toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.`); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
     });
-    const travelVehicle = async (mode, fuelName) => {
-      try { const res = await post('/api/regions/travel', { region_id: r.id, mode }); toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.${res.fuelUsed ? ` ${res.fuelUsed.qty} ${res.fuelUsed.name} terpakai.` : ''}`); await refreshMe(); route(); }
+    const travelVehicle = async (mode, fuel) => {
+      try { const res = await post('/api/regions/travel', { region_id: r.id, mode, fuel: fuel || 'bensin' }); toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.${res.fuelUsed ? ` ${res.fuelUsed.qty} ${res.fuelUsed.name} terpakai.` : ''}`); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
     };
-    $('#btn-travel-car')?.addEventListener('click', () => travelVehicle('mobil'));
+    $('#btn-travel-car')?.addEventListener('click', () => travelVehicle('mobil', 'bensin'));
+    $('#btn-travel-car-pertamax')?.addEventListener('click', () => travelVehicle('mobil', 'pertamax'));
     $('#btn-travel-plane')?.addEventListener('click', () => travelVehicle('pesawat'));
     $('#btn-move')?.addEventListener('click', async () => {
       if (!confirm(`Pindah kewarganegaraan ke ${r.name}? Negara, pajak, dan hak memilihmu akan mengikuti wilayah ini. Bisa pindah lagi setelah 7 hari.`)) return;

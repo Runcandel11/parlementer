@@ -22,7 +22,7 @@ import {
   PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
   FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct, substitutableValue, planTierSubstitution,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
-  FUEL_BENSIN_NAME, FUEL_AVTUR_NAME, fuelUnitsForMinutes, regionIslandOf,
+  FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME, fuelUnitsForMinutes, carTravelMinutes, regionIslandOf,
   breadLimitFor, AUTO_WORK_DURATION_MS, AUTO_WORK_MIN_ENERGY,
   SHIFT_MAX_PER_CALL,
   WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
@@ -457,6 +457,11 @@ export function registerCore(app) {
     // Catatan: bila hari dunia berganti di tengah perjalanan (sangat
     // jarang — travel hanya hitungan menit), totalMs bisa bergeser 5 mnt
     // dan progres sedikit meleset; tampilan saja, bukan aturan main.
+    // Sama untuk perjalanan mobil Pertamax (v7.0.26): totalMs dihitung
+    // dari rumus Bensin, jadi progres Pertamax mulai dari ~25% (bukan
+    // 0%) — jam tiba (arrivesAt/remainingMs) tetap benar; hanya bilah
+    // progres yang meleset. Disengaja: menyimpan jenis bahan bakar
+    // perjalanan butuh kolom baru (migrasi skema) hanya demi tampilan.
     const worldRow = await one('SELECT * FROM world WHERE id = 1');
     const travel = c.travel_to_region_id && c.travel_arrives_at > Date.now()
       ? await (async () => {
@@ -589,9 +594,9 @@ export function registerCore(app) {
     const energyDrinkQty = Number(drinkQtyRow?.n || 0);
     // Penegakan Hukum (v7.0.1): kendaraan + stok bahan bakar + status
     // penjara — dipakai halaman Penegakan Hukum + tombol travel.
-    const fuelRows = await sql(`SELECT co.name AS name, COALESCE(SUM(i.qty), 0) AS n FROM inventory i JOIN commodities co ON co.id = i.commodity_id WHERE i.citizen_id = ? AND co.name IN (?, ?) GROUP BY co.name`, [c.id, FUEL_BENSIN_NAME, FUEL_AVTUR_NAME]);
+    const fuelRows = await sql(`SELECT co.name AS name, COALESCE(SUM(i.qty), 0) AS n FROM inventory i JOIN commodities co ON co.id = i.commodity_id WHERE i.citizen_id = ? AND co.name IN (?, ?, ?) GROUP BY co.name`, [c.id, FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME]);
     const fuelMap = Object.fromEntries(fuelRows.map((r) => [r.name, Number(r.n || 0)]));
-    const vehicles = { car: !!c.has_car, plane: !!c.has_plane, bensin: fuelMap[FUEL_BENSIN_NAME] || 0, avtur: fuelMap[FUEL_AVTUR_NAME] || 0 };
+    const vehicles = { car: !!c.has_car, plane: !!c.has_plane, bensin: fuelMap[FUEL_BENSIN_NAME] || 0, pertamax: fuelMap[FUEL_PERTAMAX_NAME] || 0, avtur: fuelMap[FUEL_AVTUR_NAME] || 0 };
     const jailedUntil = Number(c.jailed_until || 0) > Date.now() ? Number(c.jailed_until) : null;
     res.json({
       version: VERSION,
@@ -3162,8 +3167,16 @@ export function registerCore(app) {
   }));
 
   app.post('/api/regions/travel', authRequired, citizenRequired, requireNotJailed, r(async (req, res) => {
-    const { region_id, mode } = req.body || {};
+    const { region_id, mode, fuel } = req.body || {};
     const travelMode = (mode === 'mobil' || mode === 'pesawat') ? mode : 'tiket';
+    // Bahan bakar mobil (v7.0.26): 'bensin' (default) atau 'pertamax'.
+    // Jenis tidak dikenal ditolak 400 (seperti toko bahan bakar) supaya
+    // salah kirim klien ketahuan, bukan diam-diam jadi Bensin. Untuk
+    // mode tiket/pesawat, fuel diabaikan.
+    if (travelMode === 'mobil' && fuel !== undefined && fuel !== 'bensin' && fuel !== 'pertamax') {
+      return res.status(400).json({ error: 'Jenis bahan bakar tidak dikenal (bensin/pertamax).' });
+    }
+    const carFuel = fuel === 'pertamax' ? FUEL_PERTAMAX_NAME : FUEL_BENSIN_NAME;
     const c = req.citizen;
     const target = await one('SELECT * FROM regions WHERE id = ?', [region_id]);
     if (!target) return res.status(404).json({ error: 'Wilayah tidak ditemukan.' });
@@ -3174,28 +3187,33 @@ export function registerCore(app) {
     // malas oleh loadCitizen (settleTravel) saat data warga dibaca.
     // Biaya perjalanan dari UU negara PEMANGGIL yang berlaku (Tahap 5):
     // 1 atau 2 Tiket — TIDAK BERUBAH. Tanpa negara = 1 Tiket.
-    // v7.0.1 (Transportasi): mode 'mobil' = tanpa tiket, hanya Bensin
-    // (1 unit/5 menit, wajib punya mobil + SATU PULAU dengan tujuan);
-    // mode 'pesawat' = tanpa tiket, hanya Avtur (1 unit/5 menit, wajib
-    // punya pesawat — satu-satunya cara kendaraan keluar pulau).
+    // v7.0.1 (Transportasi): mode 'mobil' = tanpa tiket, hanya bahan bakar
+    // (1 unit/5 menit waktu tempuh AKTUAL, wajib punya mobil + SATU PULAU
+    // dengan tujuan); mode 'pesawat' = tanpa tiket, hanya Avtur (1 unit/
+    // 5 menit, wajib punya pesawat — satu-satunya cara kendaraan keluar
+    // pulau). v7.0.26: Pertamax 25% lebih cepat (waktu tempuh ×0,75,
+    // carTravelMinutes) — bahan bakar yang terpotong dari stok Pertamax.
     const ticketsNeeded = getTravelTickets({ one }, await getMyCountry({ one }, c));
     const from = await one('SELECT name FROM regions WHERE id = ?', [c.region_id]);
     // Event dunia (Tahap 6): Badai Besar -> perjalanan +5 menit.
     const wday = await getWorldDay();
-    const minutes = travelMinutesFor(from?.name, target.name) + (worldEventFor(wday).key === 'badai' ? 5 : 0);
-    const arrivesAt = Date.now() + minutes * 60 * 1000;
+    let minutes = travelMinutesFor(from?.name, target.name) + (worldEventFor(wday).key === 'badai' ? 5 : 0);
     let fuelUsed = null;
     if (travelMode === 'mobil') {
       if (!Number(c.has_car || 0)) return res.status(400).json({ error: 'Kamu belum punya mobil. Beli dulu di Penegakan Hukum (500 emas).' });
       if (regionIslandOf(from?.name) !== regionIslandOf(target.name)) {
         return res.status(400).json({ error: `Mobil tidak bisa keluar pulau (${regionIslandOf(from?.name) || '?'} → ${regionIslandOf(target.name) || '?'}). Pakai pesawat atau tiket.` });
       }
-      fuelUsed = { name: FUEL_BENSIN_NAME, qty: fuelUnitsForMinutes(minutes) };
+      // Pertamax: waktu tempuh efektif (×0,75) dipakai untuk jam tiba,
+      // respons, DAN konsumsi bahan bakar (1 unit/5 menit aktual).
+      minutes = carTravelMinutes(minutes, carFuel);
+      fuelUsed = { name: carFuel, qty: fuelUnitsForMinutes(minutes) };
     }
     if (travelMode === 'pesawat') {
       if (!Number(c.has_plane || 0)) return res.status(400).json({ error: 'Kamu belum punya pesawat. Beli dulu di Penegakan Hukum (2000 emas).' });
       fuelUsed = { name: FUEL_AVTUR_NAME, qty: fuelUnitsForMinutes(minutes) };
     }
+    const arrivesAt = Date.now() + minutes * 60 * 1000;
     // Atomik: kunci baris warga, pakai tiket/bahan bakar + catat perjalanan di dalam tx.
     await tx(async (t) => {
       const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);

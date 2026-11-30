@@ -197,7 +197,7 @@ async function main() {
   console.log('\n[6] Pasar — mulai kosong (tanpa bot)');
   r = await A.get('/api/market?scope=local');
   check('Pasar lokal: 0 penawaran', r.data.stats.offers === 0, `offers=${r.data.stats.offers}`);
-  check('18 komoditas terdaftar (16 + Bensin/Avtur v7.0.1)', r.data.commodities.length === 18);
+  check('19 komoditas terdaftar (16 + Bensin/Pertamax/Avtur v7.0.1/v7.0.26)', r.data.commodities.length === 19);
   r = await A.get('/api/market?scope=global');
   check('Pasar Global: 0 penawaran', r.data.stats.offers === 0);
   const makanan = r.data.commodities.find((c) => c.name === 'Makanan');
@@ -7289,11 +7289,13 @@ async function main() {
   r = await K72.C.post('/api/shop/car', {});
   check('[72] Beli mobil 500 emas', r.status === 200 && r.data.ok, `status=${r.status}`);
   check('[72] Emas K72 berkurang 500 setelah beli mobil', db72.prepare('SELECT gold FROM citizens WHERE id = ?').get(K72.id).gold === goldCarBefore72 - 500, `sebelum=${goldCarBefore72}`);
-  // v7.0.26 (tiket Vincent): cost API bersatuan USD — tagihan Rupiah =
-  // cost × 18300. Dulu tes ini menegaskan cost === 30 (angka USD mentah
-  // yang disangka Rp30 — bugnya sendiri: 10 Bensin ditagih 30 USD).
+  // v7.0.26 (tiket Vincent + revisi harga 14:17 WIB 30 Nov 2026):
+  // cost API bersatuan USD — tagihan Rupiah = cost × 18300. Bensin
+  // Rp10.000/unit (dulu Rp3). Dulu tes ini menegaskan cost === 30
+  // (angka USD mentah yang disangka Rp30 — bugnya sendiri: 10 Bensin
+  // ditagih 30 USD).
   r = await K72.C.post('/api/shop/fuel', { kind: 'bensin', qty: 10 });
-  check('[72] Beli 10 Bensin = Rp30', r.status === 200 && Math.abs(r.data.cost * 18300 - 30) < 0.01, `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * 18300)})`);
+  check('[72] Beli 10 Bensin = Rp100.000', r.status === 200 && Math.abs(r.data.cost * 18300 - 100000) < 0.01, `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * 18300)})`);
   r = await K72.C.post('/api/regions/travel', { region_id: same72.id, mode: 'mobil' });
   check('[72] Travel MOBIL satu pulau tanpa tiket', r.status === 200 && r.data.mode === 'mobil', `status=${r.status} ${r.data.error || ''}`);
   check('[72] Travel mobil: Bensin = 1 unit/5 menit', r.data.fuelUsed?.name === 'Bensin' && r.data.fuelUsed?.qty === Math.max(1, Math.ceil(r.data.travelMinutes / 5)), `fuelUsed=${JSON.stringify(r.data.fuelUsed)}`);

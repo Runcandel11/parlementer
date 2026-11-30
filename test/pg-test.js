@@ -41,7 +41,7 @@ console.log('\n[1] Seed statis');
 let r = await one('SELECT COUNT(*) AS n FROM regions');
 check('17 wilayah ter-seed', Number(r.n) === 17, `n=${r.n}`);
 r = await one('SELECT COUNT(*) AS n FROM commodities');
-check('18 komoditas ter-seed (16 + Bensin/Avtur v7.0.1)', Number(r.n) === 18, `n=${r.n}`);
+check('19 komoditas ter-seed (16 + Bensin/Pertamax/Avtur v7.0.1/v7.0.26)', Number(r.n) === 19, `n=${r.n}`);
 r = await one('SELECT COUNT(*) AS n FROM jobs WHERE is_admin = 1');
 check('18 lowongan ADMIN ter-seed (satu per wilayah, Kepri 2)', Number(r.n) === 18, `n=${r.n}`);
 r = await one('SELECT COUNT(DISTINCT region_id) AS n FROM jobs WHERE is_admin = 1');
