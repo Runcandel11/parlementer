@@ -39,7 +39,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3492);
 const DB_PATH = testDbPath('/tmp/parlementer-map-mobile-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.65';
+const EXPECTED_VERSION = '7.0.66';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

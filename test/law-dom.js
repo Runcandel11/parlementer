@@ -17,7 +17,7 @@
 //       penyitaan ditolak (403).
 //   (6) DOM: halaman #/law memuat panel kendaraan + bahan bakar + tombol
 //       beli; halaman #/jobs menampilkan lowongan hukum (⚖️ + 'Gaji negara').
-//   (7) Statis: 10 entri panduan hukum-* (total panduan 247); kunci i18n
+//   (7) Statis: 10 entri panduan hukum-* (total panduan 248); kunci i18n
 //       nav.law + law.* ada di id + en; ROUTES.law + data-travel-mode ada.
 // Jalankan: node test/law-dom.js  (atau: npm run test:law-dom)
 import { spawn } from 'node:child_process';
@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-law-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.65';
+const EXPECTED_VERSION = '7.0.66';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -117,8 +117,8 @@ async function main() {
     const db = new DatabaseSync(DB_PATH);
     check('Skema 63: tabel corruption_acts + law_requests ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('corruption_acts','law_requests')").get().n === 2);
-    check('Skema 63: db_meta schema_version = 63',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '63',
+    check('Skema 64: db_meta schema_version = 63',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '64',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     r = await api(jar, '/api/jobs');
     const lawJobs = (r.data.jobs || []).filter((j) => j.kind === 'polisi' || j.kind === 'kpk' || j.kind === 'pajak');
@@ -273,7 +273,7 @@ async function main() {
     const guideIds = guideSrc.match(/id: '[a-z]+-\d+'/g) || [];
     const hukumIds = guideIds.filter((x) => x.includes("'hukum-"));
     check('Panduan: 10 entri hukum-* (hukum-01..10)', hukumIds.length === 10, `ditemukan ${hukumIds.length}`);
-    check('Panduan: total 247 entri (223 + 10 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik + 1 bahan tier diskon + 1 mata uang daerah + 1 pemilu wajib + 1 transfer bank + 1 pajak kendaraan + 1 KTP + 1 pilih tingkat produksi)', guideIds.length === 247, `total=${guideIds.length}`);
+    check('Panduan: total 248 entri (223 + 10 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik + 1 bahan tier diskon + 1 mata uang daerah + 1 pemilu wajib + 1 transfer bank + 1 pajak kendaraan + 1 KTP + 1 pilih tingkat produksi)', guideIds.length === 248, `total=${guideIds.length}`);
     const i18nSrc = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check("i18n: kunci 'nav.law' ada di id + en", (i18nSrc.match(/'nav\.law'/g) || []).length >= 2);
     check("i18n: kunci 'law.title' + 'law.buyCar' + 'law.buyPlane' ada di id + en",

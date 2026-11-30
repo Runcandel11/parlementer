@@ -38,7 +38,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3533);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-bakar-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.65';
+const EXPECTED_VERSION = '7.0.66';
 const RP_PER_USD = 18300;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -117,8 +117,8 @@ async function main() {
     check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 63: db_meta schema_version = 63',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '63',
+    check('Skema 64: db_meta schema_version = 63',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '64',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
 
     // --- (2) ref_usd seed: harga Rupiah ÷ 18300, bukan angka Rupiah mentah ---

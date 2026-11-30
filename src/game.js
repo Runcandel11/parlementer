@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.65';
+export const VERSION = '7.0.66';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -1181,6 +1181,36 @@ export function shiftBonusText(co) {
   const s = Number.isInteger(per) ? String(per) : per.toFixed(1).replace('.', ',');
   return `${s}× ${tieredName(companyProduct(co), companyProductionTierOf(co))} per shift penuh`;
 }
+
+// --- Saham publik + dividen (v7.0.26, perintah pemilik 30 Nov 2026;
+// diadaptasi ke mata uang daerah v7.0.46 pada v7.0.66) ---
+// Perusahaan bisa GO PUBLIC (IPO) dan sahamnya dibeli siapa saja di bursa
+// (#/saham); pemegang saham menerima dividen dari nilai produksi harian.
+// UANG (v7.0.46): denominasi internal = ACUAN USD (seperti deposito);
+// harga input dari pemain dalam MATA UANG DAERAHNYA → localToUsd saat IPO /
+// order jual; bayar/terima dikonversi per pihak via usdToLocal; tampil
+// mata uang daerah (lihat src/api-shares.js). Batas harga IPO Rp1.000–
+// Rp10.000.000 adalah NILAI ACUAN (bukan Rupiah yang disimpan).
+//   IPO_MIN_LEVEL = 2 — perusahaan harus sudah "jalan" (naik tingkat butuh
+//     50 emas + bahan), bukan perusahaan T1 yang baru didirikan.
+//   MAX_PUBLIC_PCT = 49 — pemilik tetap pegang kendali (mayoritas 51%+).
+//   TOTAL_MIN/MAX = 100–10.000 lembar; harga Rp1.000–Rp10.000.000/lembar.
+//   DEFAULT_DIVIDEND_PCT = 30 — pemilik boleh ubah 0–50% (PATCH).
+//   SELL_PRICE_MIN/MAX_PCT = 50–200% dari harga IPO — order jual di luar
+//     band ini ditolak (anti harga absurd).
+//   Dividen dibayar tiap tick harian dunia dari NILAI PRODUKSI hari itu
+//     (unit yang benar-benar diproduksi × harga acuan bertingkat); bila
+//     perusahaan tidak berproduksi (stok habis) tidak ada dividen.
+export const SHARE_IPO_MIN_LEVEL = 2;
+export const SHARE_MAX_PUBLIC_PCT = 49;
+export const SHARE_TOTAL_MIN = 100;
+export const SHARE_TOTAL_MAX = 10000;
+export const SHARE_PRICE_RP_MIN = 1000;
+export const SHARE_PRICE_RP_MAX = 10000000;
+export const SHARE_DEFAULT_DIVIDEND_PCT = 30;
+export const SHARE_DIVIDEND_PCT_MAX = 50;
+export const SHARE_SELL_PRICE_MIN_PCT = 50;
+export const SHARE_SELL_PRICE_MAX_PCT = 200;
 
 // --- Toko (harga rupiah, top-up manual via WhatsApp) ---
 export const SHOP_PACKAGES = [
