@@ -3616,7 +3616,12 @@ export function registerCore(app) {
     const full = req.query.full;
     let fullList = null;
     if (full === 'level') {
-      fullList = (await sql(`SELECT u.username, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+      // (v7.0.23, fix LIO 29 Nov 2026 — "pendiri x ambassador" hilang saat
+      // LIHAT SEMUA diklik): SELECT ini WAJIB membawa c.title, sama seperti
+      // topLevel di atas. Sebelumnya title tidak ikut ter-select sehingga
+      // titleTag(x.title) di levelRows merender kosong di daftar lengkap —
+      // gelar pemain (mis. "Pendiri") hilang dari daftar yang diperluas.
+      fullList = (await sql(`SELECT u.username, c.title, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
         FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
         LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 50`))
         .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
