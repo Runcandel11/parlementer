@@ -1917,27 +1917,40 @@ async function showApp() {
   // atribut yang sama (bukan timer terpisah). Bila sudah tiba, muat
   // ulang data + render ulang sekali (settleTravel di server sudah
   // memindahkan warga; ME.travel jadi null setelah refresh).
+  // v7.0.39 (optimasi low-end): daftar elemen di-cache — interval tidak
+  // lagi memindai seluruh dokumen 3× per detik; cache diperbarui tiap
+  // route() selesai render + bila ada elemen yang lepas dari DOM.
   setInterval(() => {
     if (document.hidden) return;
     const now = Date.now();
+    if (!countdownCache || countdownCache.travel.some((el) => !el.isConnected)
+      || countdownCache.progress.some((el) => !el.isConnected)
+      || countdownCache.election.some((el) => !el.isConnected)) refreshCountdownCache();
     let arrived = false;
-    document.querySelectorAll('[data-travel-countdown]').forEach((el) => {
+    for (const el of countdownCache.travel) {
       const left = Number(el.dataset.arrivesAt) - now;
-      if (left <= 0) { el.textContent = 'tiba!'; arrived = true; }
-      else el.textContent = fmtCountdown(left);
-    });
-    document.querySelectorAll('[data-travel-progress]').forEach((el) => {
+      const text = left <= 0 ? 'tiba!' : fmtCountdown(left);
+      if (el.textContent !== text) el.textContent = text;
+      if (left <= 0) arrived = true;
+    }
+    for (const el of countdownCache.progress) {
       const total = Number(el.dataset.totalMs) || 0;
       const left = Number(el.dataset.arrivesAt) - now;
-      if (total > 0) el.style.width = Math.min(100, Math.max(0, (1 - left / total) * 100)) + '%';
-    });
+      if (total > 0) {
+        const w = Math.min(100, Math.max(0, (1 - left / total) * 100)) + '%';
+        if (el.style.width !== w) el.style.width = w;
+      }
+    }
     // Hitung mundur pemilu (v6.0.40): perbarui [data-election-countdown]
     // tiap detik; bila waktu habis, overlay dilepas (pemilu sudah tutup).
-    document.querySelectorAll('[data-election-countdown]').forEach((el) => {
+    for (const el of countdownCache.election) {
       const left = Number(el.dataset.closesAt) - now;
       if (left <= 0) { el.closest('#election-overlay')?.remove(); }
-      else el.textContent = fmtCountdown(left);
-    });
+      else {
+        const text = fmtCountdown(left);
+        if (el.textContent !== text) el.textContent = text;
+      }
+    }
     if (arrived && !window.__travelArrived) { window.__travelArrived = true; refreshMe(); route(); }
     if (!arrived) window.__travelArrived = false;
   }, 1000);
@@ -2338,6 +2351,9 @@ const PAGE_BG_CORE = ['city', 'night', 'market'];
 function preloadPageBgs() {
   try {
     const conn = (typeof navigator !== 'undefined' && navigator.connection) || null;
+    // v7.0.39 (optimasi low-end): mode hemat data → lewati preload
+    // sepenuhnya; latar tetap dimuat saat halaman membutuhkannya.
+    if (conn && conn.saveData === true) { window.__preloadedBgs = []; return; }
     const slow = !!conn && (conn.saveData === true || (conn.effectiveType && conn.effectiveType !== '4g'));
     const smallScreen = (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 560);
     const names = [...new Set(Object.values(PAGE_BG))];
@@ -2380,6 +2396,19 @@ function pageEnter() {
   void pg.offsetHeight;
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => pg.classList.remove('page-enter'));
   else pg.classList.remove('page-enter');
+}
+// v7.0.39 (optimasi low-end): cache elemen hitung mundur interval 1 detik.
+// Semua elemen [data-travel-*] / [data-election-countdown] hidup di dalam
+// #page, jadi cache diperbarui tiap route() selesai render; penjaga
+// isConnected di interval menangani elemen yang dilepas di luar route
+// (mis. overlay pemilu ditutup).
+let countdownCache = null;
+function refreshCountdownCache() {
+  countdownCache = {
+    travel: [...document.querySelectorAll('[data-travel-countdown]')],
+    progress: [...document.querySelectorAll('[data-travel-progress]')],
+    election: [...document.querySelectorAll('[data-election-countdown]')],
+  };
 }
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
@@ -2458,6 +2487,9 @@ function route() {
     // masuk lewat deep link (bukan dashboard) tetap melihat tutorial
     // begitu sampai di dashboard; di halaman lain tidak dibajak.
     maybeShowTutorial();
+    // v7.0.39 (optimasi low-end): halaman baru ter-render — perbarui cache
+    // elemen hitung mundur interval 1 detik.
+    refreshCountdownCache();
     // v7.0.1: transisi halus antar tab/bagian (bukan route pertama).
     if (wasRouted) pageEnter();
   }).catch((e) => {
@@ -5222,6 +5254,10 @@ let csOpen = false;
 // di dekat bawah — bila sedang membaca pesan lama, posisi dipertahankan
 // (pola yang sama dengan chat utama, CHAT_NEAR_BOTTOM_PX = 80).
 const CS_NEAR_BOTTOM_PX = 80;
+// v7.0.39 (optimasi low-end): signature render terakhir thread CS —
+// polling 5 detik tidak lagi membangun ulang innerHTML + fetch
+// /api/cs/unread tiap putaran saat tidak ada perubahan.
+let csThreadSig = null;
 async function renderCsThread() {
   const list = $('#cs-list');
   const status = $('#cs-status');
@@ -5233,6 +5269,10 @@ async function renderCsThread() {
   catch (e) { if (status) status.textContent = 'Gagal memuat percakapan: ' + e.message; return; }
   const msgs = d.messages || [];
   const thread = d.thread;
+  const last = msgs[msgs.length - 1];
+  const sig = msgs.length + '|' + (last ? last.id + ':' + last.created_at : '-') + '|' + (thread ? thread.status : '-');
+  if (sig === csThreadSig) return; // tidak ada perubahan — layar sudah benar
+  csThreadSig = sig;
   const hasNew = msgs.length > prevCount;
   if (!msgs.length) {
     list.innerHTML = '<p class="muted small">Belum ada percakapan. Tulis pertanyaan atau laporanmu di bawah — Customer Service akan membalas secepatnya.</p>';
@@ -5249,13 +5289,14 @@ async function renderCsThread() {
     if (!thread) status.textContent = 'Menunggu balasan customer service…';
     else if (thread.status === 'closed') status.textContent = 'Thread ini ditutup oleh admin — kirim pesan baru untuk membuka lagi.';
     else {
-      const last = msgs[msgs.length - 1];
       status.textContent = !last || last.sender === 'player'
         ? 'Menunggu balasan customer service…'
         : 'Customer Service sudah membalas.';
     }
   }
-  updateCsBadge();
+  // v7.0.39: badge belum-dibaca TIDAK lagi di-fetch di sini — interval
+  // 30 detik + visibilitychange sudah memperbaruinya; fetch tiap 5 detik
+  // di dalam render ini redundan.
 }
 
 async function updateCsBadge() {

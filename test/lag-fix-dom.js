@@ -13,6 +13,14 @@
 //   (6) #/perbaikan: 3 item antrean tampil sebagai .kv (regresi ringan
 //       halaman yang dilaporkan paling lag);
 //   (7) /api/me tetap 200 (sanity).
+//   (8) Hemat data (v7.0.39): navigator.connection.saveData = true →
+//       preload latar dilewati sepenuhnya (__preloadedBgs kosong, tidak
+//       ada Image latar yang diminta);
+//   (9) Script utama memakai defer (v7.0.39): guide-data, i18n, app.js —
+//       HTML ter-paint dulu sebelum 798 KB JS di-parse;
+//   (10) Thread CS (v7.0.39): renderCsThread tidak membangun ulang DOM
+//       bila tidak ada perubahan (node pesan yang sama tetap terpasang
+//       setelah render kedua).
 // TIDAK ada animasi yang diubah di v6.0.33 — suite ini tidak menguji
 // animasi apa pun (chat-anim-dom.js tetap yang menjaga msgIn).
 // Jalankan: node test/lag-fix-dom.js
@@ -26,7 +34,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3507;
 const DB_PATH = '/tmp/parlementer-lag-fix-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.38';
+const EXPECTED_VERSION = '7.0.39';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -120,12 +128,19 @@ async function main() {
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   let domSlow = null;
   let domFast = null;
+  let domSave = null;
   try {
     await sleep(1200);
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
+
+    // (9) Script utama memakai defer (v7.0.39, optimasi low-end).
+    const indexHtml = await (await fetch(BASE + '/')).text();
+    check('index: guide-data.js memakai defer', indexHtml.includes('<script src="/js/guide-data.js" defer>'));
+    check('index: i18n.js memakai defer', indexHtml.includes('<script src="/js/i18n.js" defer>'));
+    check('index: app.js memakai defer', indexHtml.includes('<script src="/js/app.js" defer>'));
 
     const jarA = makeJar(BASE);
     const jarB = makeJar(BASE);
@@ -153,6 +168,14 @@ async function main() {
     const fastPreloaded = domFast.window.__preloadedBgs || [];
     const missing = BG_NAMES.filter((n) => !fastPreloaded.includes(n));
     check('Tanpa info koneksi: __preloadedBgs semua 12 latar', fastPreloaded.length === 12 && missing.length === 0, missing.join(',') || `${fastPreloaded.length} latar`);
+
+    // (8) Hemat data (v7.0.39): saveData = true → preload dilewati total.
+    domSave = await bootDom(BASE + '/#/dashboard', jarA, { saveData: true, effectiveType: '4g' });
+    await sleep(1000);
+    const savePreloaded = domSave.window.__preloadedBgs || [];
+    const saveSrcs = (domSave.window.__imgSrcs || []).filter((s) => s.includes('/img/backgrounds/'));
+    check('saveData: __preloadedBgs kosong', savePreloaded.length === 0, savePreloaded.join(',') || 'kosong');
+    check('saveData: TIDAK ada Image latar yang diminta', saveSrcs.length === 0, `${saveSrcs.length} src`);
 
     // (4)+(5) Chat: seed 30 pesan, buka #/chat, polling, lalu cap 200.
     const db = new DatabaseSync(DB_PATH);
@@ -227,6 +250,15 @@ async function main() {
     // juga mengandungnya.)
     db.close();
 
+    // (10) Thread CS tidak rebuild bila tidak ada perubahan (v7.0.39).
+    const csPost = await api(jarA, '/api/cs/messages', { body: 'halo CS, tes optimasi low-end' });
+    check('CS: kirim pesan pertama (API)', csPost.status === 200 && csPost.data.ok, `status=${csPost.status}`);
+    await domFast.window.renderCsThread();
+    const firstMsg = document.querySelector('#cs-list .cs-msg');
+    check('CS: pesan tampil di thread', !!firstMsg && (firstMsg.textContent || '').includes('halo CS'));
+    await domFast.window.renderCsThread();
+    check('CS: render kedua tidak rebuild (node pesan sama)', document.querySelector('#cs-list .cs-msg') === firstMsg && firstMsg.isConnected);
+
     // (6) #/perbaikan: 3 item antrean tampil.
     const db2 = new DatabaseSync(DB_PATH);
     const insFq = db2.prepare('INSERT INTO fix_queue (queue_no, kind, title, detail, status, version, source_thread_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)');
@@ -254,6 +286,7 @@ async function main() {
     // chat-dom.js / donasi-dom.js).
     try { domSlow?.window.close(); } catch {}
     try { domFast?.window.close(); } catch {}
+    try { domSave?.window.close(); } catch {}
     stop();
   }
   console.log(`\n[lag-fix-dom] ${passed} lolos, ${failed} gagal.`);
