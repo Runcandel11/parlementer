@@ -6375,10 +6375,15 @@ ROUTES.law = async () => {
   ${d.pendingAgainstMe?.length ? `<div class="panel"><h3>⚠️ PENGAJUAN TERHADAPMU</h3>${d.pendingAgainstMe.map((q) => `<div class="kv"><span class="k">${q.kind === 'tangkap' ? 'Penangkapan' : `Penyitaan ${fmtRp(q.amount_usd || 0)}`} — oleh ${esc(q.requester_name)}</span><span class="v">${reqChip(q.status)}</span></div><p class="muted small">${esc(q.reason || '')} — keputusan ada di tangan admin.</p>`).join('')}</div>` : ''}
   <div class="panel"><h3>🚗 ${t('law.vehicles')}</h3>
     <div class="kv"><span class="k">🚗 Mobil</span><span class="v">${d.hasCar ? '✓ Punya — bepergian satu pulau tanpa tiket, pakai Bensin atau Pertamax (Pertamax 25% lebih cepat)' : 'Belum punya'}</span></div>
-    ${d.hasCar ? '' : `<button class="btn-gold btn-sm" id="btn-buy-car">${t('law.buyCar')}</button>`}
+    ${d.hasCar ? `<div class="kv"><span class="k">💰 ${t('law.vehicleValue')} mobil</span><span class="v">${fmt(d.carGoldPrice || 500)} emas × ${fmtRp(d.goldFxRate)}/emas = ${fmtRp(d.carValueUsd)}</span></div>
+    <div class="kv"><span class="k">💰 ${t('law.vehicleTax')} mobil</span><span class="v">${(!d.carTaxUntil || d.carTaxUntil <= Date.now()) ? '⚠️ ' + t('law.taxOverdue') : '✅ ' + t('law.taxPaidUntil') + ' ' + fmtDateTime(d.carTaxUntil)} · ${fmtRp(d.carTaxPerWeek)}/minggu</span></div>
+    <div class="row"><select id="car-tax-weeks" aria-label="Jumlah minggu pajak mobil"><option value="1">1 minggu · ${fmtRp(d.carTaxPerWeek)}</option><option value="2">2 minggu · ${fmtRp((d.carTaxPerWeek || 0) * 2)}</option><option value="4">4 minggu · ${fmtRp((d.carTaxPerWeek || 0) * 4)}</option></select><button class="btn-gold btn-sm" id="btn-pay-car-tax">${t('law.payTax')}</button></div>` : `<button class="btn-gold btn-sm" id="btn-buy-car">${t('law.buyCar')}</button>`}
     <div class="kv"><span class="k">✈️ Pesawat</span><span class="v">${d.hasPlane ? '✓ Punya — bepergian antar-pulau tanpa tiket, pakai Avtur' : 'Belum punya'}</span></div>
-    ${d.hasPlane ? '' : `<button class="btn-gold btn-sm" id="btn-buy-plane">${t('law.buyPlane')}</button>`}
-    <p class="muted small">Kendaraan dibeli sekali, selamanya. Perjalanan memakai 1 unit bahan bakar per 5 menit waktu tempuh aktual (dibulatkan ke atas). Pertamax 25% lebih cepat dari Bensin.</p>
+    ${d.hasPlane ? `<div class="kv"><span class="k">💰 ${t('law.vehicleValue')} pesawat</span><span class="v">${fmt(d.planeGoldPrice || 2000)} emas × ${fmtRp(d.goldFxRate)}/emas = ${fmtRp(d.planeValueUsd)}</span></div>
+    <div class="kv"><span class="k">💰 ${t('law.vehicleTax')} pesawat</span><span class="v">${(!d.planeTaxUntil || d.planeTaxUntil <= Date.now()) ? '⚠️ ' + t('law.taxOverdue') : '✅ ' + t('law.taxPaidUntil') + ' ' + fmtDateTime(d.planeTaxUntil)} · ${fmtRp(d.planeTaxPerWeek)}/minggu</span></div>
+    <div class="row"><select id="plane-tax-weeks" aria-label="Jumlah minggu pajak pesawat"><option value="1">1 minggu · ${fmtRp(d.planeTaxPerWeek)}</option><option value="2">2 minggu · ${fmtRp((d.planeTaxPerWeek || 0) * 2)}</option><option value="4">4 minggu · ${fmtRp((d.planeTaxPerWeek || 0) * 4)}</option></select><button class="btn-gold btn-sm" id="btn-pay-plane-tax">${t('law.payTax')}</button></div>` : `<button class="btn-gold btn-sm" id="btn-buy-plane">${t('law.buyPlane')}</button>`}
+    <div class="kv"><span class="k">📈 ${t('law.goldRate')}</span><span class="v">${fmtRp(d.goldFxRate)}/emas${d.goldFxRateFallback ? ' · ' + t('law.fxRateFallback') : ' · ' + t('law.fxRateMid')}</span></div>
+    <p class="muted small">Kendaraan dibeli sekali, selamanya. Perjalanan memakai 1 unit bahan bakar per 5 menit waktu tempuh aktual (dibulatkan ke atas). Pertamax 25% lebih cepat dari Bensin. ${t('law.vehicleTaxNote')}</p>
   </div>
   <div class="panel"><h3>⛽ ${t('law.fuel')}</h3>
     <div class="kv"><span class="k">Bensin (mobil)</span><span class="v">${fmt(d.bensin || 0)} unit · Rp10.000/unit</span></div>
@@ -6429,8 +6434,19 @@ ROUTES.law = async () => {
   </div>` : ''}
   <div class="panel"><h3>📖 PANDUAN</h3><p class="muted small">Aturan lengkap ada di Buku Panduan — kategori Penegakan Hukum.</p><button class="btn-ghost btn-sm" data-goto="#/book">BUKA BUKU PANDUAN</button></div>`);
   const reload = async () => { await refreshMe(); route(); };
-  $('#btn-buy-car')?.addEventListener('click', async () => { try { await post('/api/shop/car', {}); toast('Mobil dibeli! Bepergian satu pulau kini tanpa tiket (pakai Bensin).'); await reload(); } catch (e) { toast(e.message); } });
-  $('#btn-buy-plane')?.addEventListener('click', async () => { try { await post('/api/shop/plane', {}); toast('Pesawat dibeli! Bepergian antar-pulau kini tanpa tiket (pakai Avtur).'); await reload(); } catch (e) { toast(e.message); } });
+  $('#btn-buy-car')?.addEventListener('click', async () => { try { await post('/api/shop/car', {}); toast('Mobil dibeli! Bepergian satu pulau kini tanpa tiket (pakai Bensin). Pajak pertama jatuh tempo 7 hari lagi — lihat tarifnya di panel kendaraan.'); await reload(); } catch (e) { toast(e.message); } });
+  $('#btn-buy-plane')?.addEventListener('click', async () => { try { await post('/api/shop/plane', {}); toast('Pesawat dibeli! Bepergian antar-pulau kini tanpa tiket (pakai Avtur). Pajak pertama jatuh tempo 7 hari lagi — lihat tarifnya di panel kendaraan.'); await reload(); } catch (e) { toast(e.message); } });
+  // Pajak kendaraan (v7.0.38): bayar manual 1/2/4 minggu, Rupiah.
+  const payVehicleTax = (vehicle, selectId) => async () => {
+    try {
+      const weeks = Number($(selectId)?.value || 1);
+      const r = await post('/api/law/vehicle-tax/pay', { vehicle, weeks });
+      toast(`Pajak ${vehicle === 'car' ? 'mobil' : 'pesawat'} dibayar ${r.weeks} minggu (${fmtRp(r.cost)}) — lunas sampai ${fmtDateTime(r.paidUntil)}.`);
+      await reload();
+    } catch (e) { toast(e.message); }
+  };
+  $('#btn-pay-car-tax')?.addEventListener('click', payVehicleTax('car', '#car-tax-weeks'));
+  $('#btn-pay-plane-tax')?.addEventListener('click', payVehicleTax('plane', '#plane-tax-weeks'));
   const buyFuel = (kind, inputId) => async () => {
     try { const qty = Number($(inputId)?.value || 0); const r = await post('/api/shop/fuel', { kind, qty }); toast(`Beli ${r.qty} unit ${kind === 'bensin' ? 'Bensin' : kind === 'pertamax' ? 'Pertamax' : 'Avtur'} — ${fmtRp(r.cost)}.`); await reload(); }
     catch (e) { toast(e.message); }
@@ -6637,9 +6653,8 @@ ROUTES.map = async () => {
         ${r.id === data.mine ? '<span class="chip teal">📍 KAMU DI SINI</span>'
           : ME.travel ? '<span class="chip">✈️ Dalam perjalanan</span>'
           : `<button class="btn-ghost btn-sm" data-travel="${r.id}">Bepergian (~${r.travelMinutes} mnt · ${data.travelTickets || 1} 🎫)</button>
-             ${ME.vehicles?.car && r.island && r.island === (data.regions.find((x) => x.id === data.mine) || {}).island ? `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="mobil">🚗 Mobil (~${r.travelMinutes} mnt · ${Math.max(1, Math.ceil(r.travelMinutes / 5))} Bensin)</button>` : ''}
-             ${ME.vehicles?.car && r.island && r.island === (data.regions.find((x) => x.id === data.mine) || {}).island ? `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="mobil" data-travel-fuel="pertamax">🚗 Mobil · Pertamax (~${pertamaxMins(r.travelMinutes)} mnt · ${Math.max(1, Math.ceil(pertamaxMins(r.travelMinutes) / 5))} Pertamax)</button>` : ''}
-             ${ME.vehicles?.plane ? `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="pesawat">✈️ Pesawat (~${r.travelMinutes} mnt · ${Math.max(1, Math.ceil(r.travelMinutes / 5))} Avtur)</button>` : ''}`}
+             ${ME.vehicles?.car && r.island && r.island === (data.regions.find((x) => x.id === data.mine) || {}).island ? (Number(ME.vehicles.carTaxUntil || 0) <= Date.now() ? `<button class="btn-ghost btn-sm" disabled title="Pajak mobil jatuh tempo — bayar di Penegakan Hukum">🔒 🚗 Mobil — pajak jatuh tempo</button>` : `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="mobil">🚗 Mobil (~${r.travelMinutes} mnt · ${Math.max(1, Math.ceil(r.travelMinutes / 5))} Bensin)</button><button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="mobil" data-travel-fuel="pertamax">🚗 Mobil · Pertamax (~${pertamaxMins(r.travelMinutes)} mnt · ${Math.max(1, Math.ceil(pertamaxMins(r.travelMinutes) / 5))} Pertamax)</button>`) : ''}
+             ${ME.vehicles?.plane ? (Number(ME.vehicles.planeTaxUntil || 0) <= Date.now() ? `<button class="btn-ghost btn-sm" disabled title="Pajak pesawat jatuh tempo — bayar di Penegakan Hukum">🔒 ✈️ Pesawat — pajak jatuh tempo</button>` : `<button class="btn-ghost btn-sm" data-travel="${r.id}" data-travel-mode="pesawat">✈️ Pesawat (~${r.travelMinutes} mnt · ${Math.max(1, Math.ceil(r.travelMinutes / 5))} Avtur)</button>`) : ''}`}
       </div>`;
   const selectRegion = async (id) => {
     selectedId = id;
@@ -6938,9 +6953,8 @@ ROUTES.regions = async (id) => {
           : ME.travel
             ? `<p class="muted">✈️ Kamu sedang dalam perjalanan ke ${esc(ME.travel.toRegionName)} — tiba dalam <span data-travel-countdown data-arrives-at="${ME.travel.arrivesAt}">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p>`
             : `<button class="btn-gold" id="btn-travel">BEPERGIAN KE SINI (~${d.travelMinutes} mnt · ${d.travelTickets || 1} 🎫)</button>
-               ${ME.vehicles?.car ? `<button class="btn-gold" id="btn-travel-car">🚗 MOBIL (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Bensin)</button>` : ''}
-               ${ME.vehicles?.car ? `<button class="btn-gold" id="btn-travel-car-pertamax">🚗 MOBIL · PERTAMAX (~${pertamaxMins(d.travelMinutes)} mnt · ${Math.max(1, Math.ceil(pertamaxMins(d.travelMinutes) / 5))} Pertamax)</button>` : ''}
-               ${ME.vehicles?.plane ? `<button class="btn-gold" id="btn-travel-plane">✈️ PESAWAT (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Avtur)</button>` : ''}
+               ${ME.vehicles?.car ? (Number(ME.vehicles.carTaxUntil || 0) <= Date.now() ? `<button class="btn-gold" disabled title="Pajak mobil jatuh tempo — bayar di Penegakan Hukum">🔒 🚗 MOBIL — PAJAK JATUH TEMPO (bayar di #/law)</button>` : `<button class="btn-gold" id="btn-travel-car">🚗 MOBIL (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Bensin)</button><button class="btn-gold" id="btn-travel-car-pertamax">🚗 MOBIL · PERTAMAX (~${pertamaxMins(d.travelMinutes)} mnt · ${Math.max(1, Math.ceil(pertamaxMins(d.travelMinutes) / 5))} Pertamax)</button>`) : ''}
+               ${ME.vehicles?.plane ? (Number(ME.vehicles.planeTaxUntil || 0) <= Date.now() ? `<button class="btn-gold" disabled title="Pajak pesawat jatuh tempo — bayar di Penegakan Hukum">🔒 ✈️ PESAWAT — PAJAK JATUH TEMPO (bayar di #/law)</button>` : `<button class="btn-gold" id="btn-travel-plane">✈️ PESAWAT (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Avtur)</button>`) : ''}
                <p class="muted small">Bepergian hanya kunjungan — kewarganegaraanmu tetap di wilayah asal. Mobil hanya dalam satu pulau; pesawat bisa antar-pulau. Beli kendaraan di Penegakan Hukum.</p>`}
     </div>
     <div class="panel"><h3>🔥 PEMBERONTAKAN</h3>

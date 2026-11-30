@@ -7,12 +7,14 @@ import { sql, one, run, tx, forUpdate } from './db.js';
 import { authRequired, citizenRequired, fmtRp, RP_PER_USD, publicId } from './util.js';
 import { adminOnly, logAction } from './api-admin.js';
 import { TRANSFER_BANKS } from './api-transfer.js';
-import { getMyCountry, getIncomeTaxRate, isMpCitizen, officialRole, lawJobKindOf, notify, countryDisplayName } from './api-civic.js';
+import { getMyCountry, getIncomeTaxRate, isMpCitizen, officialRole, lawJobKindOf, notify, countryDisplayName, goldFxMidRate } from './api-civic.js';
 import {
   CAR_PRICE_GOLD, PLANE_PRICE_GOLD, FUEL_BENSIN_PRICE_RP, FUEL_PERTAMAX_PRICE_RP, FUEL_AVTUR_PRICE_RP,
   FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME, CORRUPT_MAX_PCT, CORRUPT_MAX_USD,
   CORRUPT_COOLDOWN_MS, CORRUPT_DETECT_CHANCE, JAIL_DURATION_MS, SEIZE_MAX_USD,
   LAW_AUDIT_COOLDOWN_MS, LAW_AUDIT_ENERGY_COST, DAY_MS,
+  VEHICLE_TAX_WEEK_MS, VEHICLE_TAX_MAX_WEEKS, GOLD_FX_FALLBACK_RATE_USD,
+  vehicleTaxValueUsd, vehicleTaxWeeklyUsd, vehicleTaxOverdue,
 } from './game.js';
 
 // Penjara: warga yang jailed_until-nya masih di masa depan TIDAK BOLEH
@@ -65,11 +67,25 @@ export function registerLaw(app) {
       `SELECT lr.*, u.username AS target_name FROM law_requests lr JOIN citizens tc ON tc.id = lr.target_id
        JOIN users u ON u.id = tc.user_id WHERE lr.requester_id = ? ORDER BY lr.created_at DESC LIMIT 20`,
       [c.id]);
+    const midRate = await goldFxMidRate(null);
+    const fxRate = midRate ?? GOLD_FX_FALLBACK_RATE_USD;
     res.json({
       jobKind: await lawJobKindOf(c),
       officialRole: await officialRole(c),
       hasCar: !!Number(c.has_car || 0),
       hasPlane: !!Number(c.has_plane || 0),
+      // Pajak kendaraan (v7.0.38): jatuh tempo per kendaraan (epoch ms) +
+      // kurs emas + nilai kendaraan + pajak mingguan (3% nilai, ikut kurs).
+      carTaxUntil: Number(c.car_tax_until || 0),
+      planeTaxUntil: Number(c.plane_tax_until || 0),
+      goldFxRate: fxRate,
+      goldFxRateFallback: midRate === null,
+      carGoldPrice: CAR_PRICE_GOLD,
+      planeGoldPrice: PLANE_PRICE_GOLD,
+      carValueUsd: vehicleTaxValueUsd('car', fxRate),
+      planeValueUsd: vehicleTaxValueUsd('plane', fxRate),
+      carTaxPerWeek: vehicleTaxWeeklyUsd('car', fxRate),
+      planeTaxPerWeek: vehicleTaxWeeklyUsd('plane', fxRate),
       bensin: await fuelStock(c.id, FUEL_BENSIN_NAME),
       pertamax: await fuelStock(c.id, FUEL_PERTAMAX_NAME),
       avtur: await fuelStock(c.id, FUEL_AVTUR_NAME),
@@ -77,6 +93,23 @@ export function registerLaw(app) {
       country: country ? { id: country.id, name: country.name } : null,
       pendingAgainstMe: againstMe, myRequests: mine,
     });
+    // Notifikasi jatuh tempo (malas, sekali per periode): halaman ini yang
+    // dibaca pemilik saat mengurus kendaraan — bila pajak sudah lewat dan
+    // belum pernah diberitahu untuk periode ini, beri tahu + tandai.
+    const now = Date.now();
+    for (const kind of ['car', 'plane']) {
+      const untilCol = kind === 'car' ? 'car_tax_until' : 'plane_tax_until';
+      const notifCol = kind === 'car' ? 'car_tax_notified_at' : 'plane_tax_notified_at';
+      if (vehicleTaxOverdue(c, kind, now) && Number(c[notifCol] || 0) < Number(c[untilCol] || 0)) {
+        const label = kind === 'car' ? 'mobil' : 'pesawat';
+        const weekly = vehicleTaxWeeklyUsd(kind, fxRate);
+        try {
+          await notify(c.id, 'PAJAK', `Pajak ${label} jatuh tempo`,
+            `Pajak ${label}mu jatuh tempo (${fmtRp(weekly)}/minggu). Bayar di Penegakan Hukum (#/law) — kendaraan terkunci sampai pajak dibayar.`);
+          await run(`UPDATE citizens SET ${notifCol} = ? WHERE id = ?`, [now, c.id]);
+        } catch { /* notifikasi gagal: jangan gagalkan status */ }
+      }
+    }
   }));
 
   // ---------- KORUPSI ----------
@@ -341,19 +374,65 @@ export function registerLaw(app) {
   }));
 
   // ---------- KENDARAAN: BELI MOBIL / PESAWAT (emas, sekali beli) ----------
+  // Pembelian SUDAH termasuk minggu pertama pajak (v7.0.38): jatuh tempo
+  // 7 hari sejak beli; bayar memperpanjang dari jatuh tempo itu.
   app.post('/api/shop/car', authRequired, citizenRequired, r(async (req, res) => {
     if (Number(req.citizen.has_car || 0)) return res.status(400).json({ error: 'Kamu sudah punya mobil.' });
-    const upd = await run('UPDATE citizens SET gold = gold - ?, has_car = 1 WHERE id = ? AND gold >= ? AND has_car = 0',
-      [CAR_PRICE_GOLD, req.citizen.id, CAR_PRICE_GOLD]);
+    const firstDue = Date.now() + VEHICLE_TAX_WEEK_MS;
+    const upd = await run('UPDATE citizens SET gold = gold - ?, has_car = 1, car_tax_until = ? WHERE id = ? AND gold >= ? AND has_car = 0',
+      [CAR_PRICE_GOLD, firstDue, req.citizen.id, CAR_PRICE_GOLD]);
     if (!upd.changes) return res.status(400).json({ error: `Butuh ${CAR_PRICE_GOLD} emas untuk membeli mobil.` });
-    res.json({ ok: true, price: CAR_PRICE_GOLD });
+    res.json({ ok: true, price: CAR_PRICE_GOLD, carTaxUntil: firstDue });
   }));
   app.post('/api/shop/plane', authRequired, citizenRequired, r(async (req, res) => {
     if (Number(req.citizen.has_plane || 0)) return res.status(400).json({ error: 'Kamu sudah punya pesawat.' });
-    const upd = await run('UPDATE citizens SET gold = gold - ?, has_plane = 1 WHERE id = ? AND gold >= ? AND has_plane = 0',
-      [PLANE_PRICE_GOLD, req.citizen.id, PLANE_PRICE_GOLD]);
+    const firstDue = Date.now() + VEHICLE_TAX_WEEK_MS;
+    const upd = await run('UPDATE citizens SET gold = gold - ?, has_plane = 1, plane_tax_until = ? WHERE id = ? AND gold >= ? AND has_plane = 0',
+      [PLANE_PRICE_GOLD, firstDue, req.citizen.id, PLANE_PRICE_GOLD]);
     if (!upd.changes) return res.status(400).json({ error: `Butuh ${PLANE_PRICE_GOLD} emas untuk membeli pesawat.` });
-    res.json({ ok: true, price: PLANE_PRICE_GOLD });
+    res.json({ ok: true, price: PLANE_PRICE_GOLD, planeTaxUntil: firstDue });
+  }));
+
+  // ---------- PAJAK KENDARAAN (v7.0.38): BAYAR MANUAL, PER MINGGU, RUPIAH ----------
+  // Tarif = 3% dari nilai kendaraan (harga emas × kurs tengah FX; fallback
+  // kurs acuan 10 USD/emas = Rp183.000 — lihat VEHICLE_TAX_PCT di game.js).
+  // Bayar 1–12 minggu sekaligus; perpanjangan dari max(jatuh tempo lama,
+  // sekarang) — telat bayar tidak dapat minggu gratis. Uang masuk kas negara
+  // pemilik (bila bernegara; tanpa negara uang tetap dipotong tapi tidak ada
+  // kas yang dituju). Tanpa denda tambahan.
+  app.post('/api/law/vehicle-tax/pay', authRequired, citizenRequired, r(async (req, res) => {
+    const vehicle = String((req.body || {}).vehicle || '');
+    if (vehicle !== 'car' && vehicle !== 'plane') return res.status(400).json({ error: 'Kendaraan tidak dikenal (car/plane).' });
+    const weeks = (() => { const w = Number((req.body || {}).weeks); return Number.isFinite(w) ? Math.floor(w) : 1; })();
+    if (!Number.isInteger(weeks) || weeks < 1 || weeks > VEHICLE_TAX_MAX_WEEKS) {
+      return res.status(400).json({ error: `Bayar 1–${VEHICLE_TAX_MAX_WEEKS} minggu sekaligus.` });
+    }
+    const label = vehicle === 'car' ? 'mobil' : 'pesawat';
+    const result = await tx(async (t) => {
+      const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
+      const owned = vehicle === 'car' ? Number(locked.has_car || 0) : Number(locked.has_plane || 0);
+      if (!owned) throw Object.assign(new Error(`Kamu belum punya ${label}.`), { status: 400 });
+      // Tarif ikut kurs tengah FX SAAT BAYAR (dibaca di dalam tx yang sama
+      // dengan potongan saldo — konsisten). Bila belum ada penawaran,
+      // kurs acuan GOLD_FX_FALLBACK_RATE_USD (10 USD/emas = Rp183.000).
+      const mid = await goldFxMidRate(t);
+      const rate = mid ?? GOLD_FX_FALLBACK_RATE_USD;
+      const perWeek = vehicleTaxWeeklyUsd(vehicle, rate);
+      const cost = Math.round(perWeek * weeks * 100) / 100;
+      if (Number(locked.usd || 0) < cost) throw Object.assign(new Error(`Butuh ${fmtRp(cost)} untuk pajak ${label} ${weeks} minggu.`), { status: 400 });
+      const untilCol = vehicle === 'car' ? 'car_tax_until' : 'plane_tax_until';
+      const base = Math.max(Number(locked[untilCol] || 0), Date.now());
+      const paidUntil = base + weeks * VEHICLE_TAX_WEEK_MS;
+      await t.run('UPDATE citizens SET usd = usd - ?, ' + untilCol + ' = ? WHERE id = ?', [cost, paidUntil, locked.id]);
+      const country = await getMyCountry(t, locked);
+      if (country) {
+        await t.run('UPDATE country SET treasury_usd = treasury_usd + ? WHERE id = ?', [cost, country.id]);
+        await t.run("INSERT INTO treasury_tx (kind, currency, amount, note, country_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id",
+          ['pajak_kendaraan', 'usd', cost, `Pajak ${label} ${weeks} minggu`, country.id, Date.now()]);
+      }
+      return { paidUntil, cost, rate, rateFallback: mid === null, perWeek };
+    });
+    res.json({ ok: true, vehicle, weeks, cost: result.cost, paidUntil: result.paidUntil, rate: result.rate, rateFallback: result.rateFallback, perWeek: result.perWeek });
   }));
 
   // ---------- BAHAN BAKAR (Rupiah) ----------

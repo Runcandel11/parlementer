@@ -300,6 +300,20 @@ export async function lawJobKindOf(citizen, t = null) {
   const k = row?.kind || '';
   return (k === 'polisi' || k === 'kpk' || k === 'pajak') ? k : null;
 }
+// Kurs tengah emas (v7.0.38, pajak kendaraan): (jual terbaik + beli
+// terbaik) / 2 dari penawaran FX yang masih berlaku (fx_offers, harga
+// USD/emas — pola yang sama seperti GET /api/fx di api-core.js). Null bila
+// salah satu sisi kosong (tidak ada penawaran) — pemanggil memakai kurs
+// acuan GOLD_FX_FALLBACK_RATE_USD. `t` = handle transaksi (opsional);
+// tanpa `t`, pakai koneksi biasa.
+export async function goldFxMidRate(t) {
+  const q = t?.one || one;
+  const now = Date.now();
+  const sell = await q("SELECT MIN(price) AS price FROM fx_offers WHERE direction = 'sell' AND expires_at > ?", [now]);
+  const buy = await q("SELECT MAX(price) AS price FROM fx_offers WHERE direction = 'buy' AND expires_at > ?", [now]);
+  if (sell?.price == null || buy?.price == null) return null;
+  return (Number(sell.price) + Number(buy.price)) / 2;
+}
 // Pajak penghasilan atas PEMASUKAN APA PUN (v7.0.1, Dirjen Pajak):
 // potong tarif negara pemain (getIncomeTaxRate — sama seperti gaji shift,
 // sudah termasuk diskon ideologi + event Pasar Bergairah) dari nilai

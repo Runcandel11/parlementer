@@ -11,7 +11,7 @@ import {
   requireCredit, creditScoreSettled,
 } from './util.js';
 import { dbRateLimit } from './rate-limit.js';
-import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote } from './api-civic.js';
+import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote, goldFxMidRate } from './api-civic.js';
 import { requireNotJailed } from './api-law.js';
 import { roomCountFor, wibDateStr, fixedMissionClaimKey } from './chat-missions.js';
 import {
@@ -23,6 +23,7 @@ import {
   FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct, substitutableValue, planTierSubstitution,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
   FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME, fuelUnitsForMinutes, carTravelMinutes, regionIslandOf,
+  GOLD_FX_FALLBACK_RATE_USD, vehicleTaxWeeklyUsd, vehicleTaxOverdue,
   breadLimitFor, AUTO_WORK_DURATION_MS, AUTO_WORK_MIN_ENERGY,
   SHIFT_MAX_PER_CALL,
   WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
@@ -628,7 +629,7 @@ export function registerCore(app) {
     // penjara — dipakai halaman Penegakan Hukum + tombol travel.
     const fuelRows = await sql(`SELECT co.name AS name, COALESCE(SUM(i.qty), 0) AS n FROM inventory i JOIN commodities co ON co.id = i.commodity_id WHERE i.citizen_id = ? AND co.name IN (?, ?, ?) GROUP BY co.name`, [c.id, FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME]);
     const fuelMap = Object.fromEntries(fuelRows.map((r) => [r.name, Number(r.n || 0)]));
-    const vehicles = { car: !!c.has_car, plane: !!c.has_plane, bensin: fuelMap[FUEL_BENSIN_NAME] || 0, pertamax: fuelMap[FUEL_PERTAMAX_NAME] || 0, avtur: fuelMap[FUEL_AVTUR_NAME] || 0 };
+    const vehicles = { car: !!c.has_car, plane: !!c.has_plane, bensin: fuelMap[FUEL_BENSIN_NAME] || 0, pertamax: fuelMap[FUEL_PERTAMAX_NAME] || 0, avtur: fuelMap[FUEL_AVTUR_NAME] || 0, carTaxUntil: Number(c.car_tax_until || 0), planeTaxUntil: Number(c.plane_tax_until || 0) };
     const jailedUntil = Number(c.jailed_until || 0) > Date.now() ? Number(c.jailed_until) : null;
     res.json({
       version: VERSION,
@@ -3280,6 +3281,13 @@ export function registerCore(app) {
     let fuelUsed = null;
     if (travelMode === 'mobil') {
       if (!Number(c.has_car || 0)) return res.status(400).json({ error: 'Kamu belum punya mobil. Beli dulu di Penegakan Hukum (500 emas).' });
+      // Pajak kendaraan (v7.0.38): pajak jatuh tempo = mobil TERKUNCI.
+      // Tarif mingguan ikut kurs tengah FX saat ini (fallback kurs acuan).
+      if (vehicleTaxOverdue(c, 'car')) {
+        const mid = await goldFxMidRate(null);
+        const perWeek = vehicleTaxWeeklyUsd('car', mid ?? GOLD_FX_FALLBACK_RATE_USD);
+        return res.status(400).json({ error: `Pajak mobilmu jatuh tempo (${fmtRp(perWeek)}/minggu). Bayar dulu di Penegakan Hukum (#/law) supaya mobil bisa dipakai lagi.` });
+      }
       if (regionIslandOf(from?.name) !== regionIslandOf(target.name)) {
         return res.status(400).json({ error: `Mobil tidak bisa keluar pulau (${regionIslandOf(from?.name) || '?'} → ${regionIslandOf(target.name) || '?'}). Pakai pesawat atau tiket.` });
       }
@@ -3290,6 +3298,13 @@ export function registerCore(app) {
     }
     if (travelMode === 'pesawat') {
       if (!Number(c.has_plane || 0)) return res.status(400).json({ error: 'Kamu belum punya pesawat. Beli dulu di Penegakan Hukum (2000 emas).' });
+      // Pajak kendaraan (v7.0.38): pajak jatuh tempo = pesawat TERKUNCI.
+      // Tarif mingguan ikut kurs tengah FX saat ini (fallback kurs acuan).
+      if (vehicleTaxOverdue(c, 'plane')) {
+        const mid = await goldFxMidRate(null);
+        const perWeek = vehicleTaxWeeklyUsd('plane', mid ?? GOLD_FX_FALLBACK_RATE_USD);
+        return res.status(400).json({ error: `Pajak pesawatmu jatuh tempo (${fmtRp(perWeek)}/minggu). Bayar dulu di Penegakan Hukum (#/law) supaya pesawat bisa dipakai lagi.` });
+      }
       fuelUsed = { name: FUEL_AVTUR_NAME, qty: fuelUnitsForMinutes(minutes) };
     }
     const arrivesAt = Date.now() + minutes * 60 * 1000;

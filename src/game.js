@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.37';
+export const VERSION = '7.0.38';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -654,6 +654,40 @@ export function carTravelMinutes(minutes, fuelName) {
   return minutes;
 }
 export function fuelUnitsForMinutes(minutes) { return Math.max(1, Math.ceil(minutes / 5)); }
+// Pajak kendaraan (v7.0.38): dibayar MANUAL pemilik, per 1 minggu, pakai
+// Rupiah. Tarif = 3% dari NILAI kendaraan: harga emas kendaraan × kurs
+// emas→Rupiah. Kurs yang dipakai = kurs tengah FX ((jual terbaik + beli
+// terbaik) / 2 dari penawaran yang masih berlaku — lihat goldFxMidRate di
+// api-civic.js); bila belum ada penawaran, kurs acuan GOLD_FX_FALLBACK_RATE_USD
+// (10 USD/emas = Rp183.000/emas lewat fmtRp — sama dengan MINT_RATE).
+// Contoh (kurs acuan): mobil 500 emas = 5000 USD → pajak 150 USD/minggu
+// (Rp2.745.000); pesawat 2000 emas = 20000 USD → pajak 600 USD/minggu
+// (Rp10.980.000). Bila kurs tengah naik/turun, pajak ikut berubah.
+// Pembelian kendaraan SUDAH termasuk minggu pertama (jatuh tempo 7 hari
+// sejak beli); bayar memperpanjang dari max(jatuh tempo lama, sekarang) —
+// telat bayar tidak dapat minggu gratis. Lewat jatuh tempo = kendaraan
+// TERKUNCI (tidak bisa bepergian) sampai dibayar. Uang pajak masuk kas
+// negara pemilik (bila bernegara). Bayar sekaligus maks 12 minggu.
+export const VEHICLE_TAX_WEEK_MS = 7 * DAY_MS;
+export const VEHICLE_TAX_PCT = 0.03;
+export const VEHICLE_TAX_MAX_WEEKS = 12;
+export const GOLD_FX_FALLBACK_RATE_USD = 10;
+export function vehicleTaxValueUsd(kind, rateUsdPerGold) {
+  const gold = kind === 'plane' ? PLANE_PRICE_GOLD : CAR_PRICE_GOLD;
+  return Math.round(gold * rateUsdPerGold * 100) / 100;
+}
+export function vehicleTaxWeeklyUsd(kind, rateUsdPerGold) {
+  return Math.round(vehicleTaxValueUsd(kind, rateUsdPerGold) * VEHICLE_TAX_PCT * 100) / 100;
+}
+// Kendaraan terkunci bila dimiliki DAN jatuh tempo pajaknya sudah lewat
+// (tax_until = 0 = belum pernah diatur = dianggap jatuh tempo — migrasi
+// skema 54→55 mengisi masa tenggang 7 hari untuk pemilik lama, jadi 0
+// tidak terjadi di data normal).
+export function vehicleTaxOverdue(citizen, kind, now = Date.now()) {
+  if (kind === 'car') return !!Number(citizen?.has_car || 0) && Number(citizen?.car_tax_until || 0) <= now;
+  if (kind === 'plane') return !!Number(citizen?.has_plane || 0) && Number(citizen?.plane_tax_until || 0) <= now;
+  return false;
+}
 
 // Pemberontakan (Tahap 7): biaya emas untuk memulai pemberontakan di satu
 // wilayah — 50 emas, 100 bila wilayahnya ibu kota (Jakarta). Dulu literal

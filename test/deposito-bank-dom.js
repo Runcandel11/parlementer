@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Deposito Bank + Pengawasan Rekening (v7.0.33, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 10:25 WIB + tambahan bank pilihan 10:26 WIB):
-//   (1) /api/world melaporkan versi 7.0.37; skema 58 (tabel deposits +
-//       account_inspections ada; citizens.bank_code ada; db_meta = 58);
+//   (1) /api/world melaporkan versi 7.0.38; skema 59 (tabel deposits +
+//       account_inspections ada; citizens.bank_code ada; db_meta = 59);
 //   (2) GET /api/deposit/banks: 3 bank + suku bunga deposito per jangka
 //       (Kilat 0,5%/2%/11,5%; Parlementer 1%/2,5%/12%; Rakyat 1,5%/3%/12,5%)
 //       + bank pilihan pemain (default Parlementer) + batas;
@@ -22,7 +22,7 @@
 //       target tidak ada 404; ADMIN bisa memeriksa siapa saja;
 //       setiap pemeriksaan tercatat di audit log (GET /api/law/inspections);
 //   (10) Statis: ROUTES.law memanggil /api/law/inspect, panduan
-//       ekonomi-24 (total 243), i18n deposit.* + law.inspect.* id+en;
+//       ekonomi-24 (total 244), i18n deposit.* + law.inspect.* id+en;
 //   (11) Halaman #/transfer ter-render (panel DEPOSITO) + #/law ter-render
 //       (panel Periksa Rekening untuk KPK).
 // Aturan yang disengaja (lihat src/api-deposit.js + src/api-law.js):
@@ -41,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-deposito-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.37';
+const EXPECTED_VERSION = '7.0.38';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -130,14 +130,14 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.38', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 58: db_meta schema_version = 58', schemaRow?.value === '58', `schema=${schemaRow?.value}`);
-    check('Skema 58: tabel deposits ada',
+    check('Skema 59: db_meta schema_version = 59', schemaRow?.value === '59', `schema=${schemaRow?.value}`);
+    check('Skema 59: tabel deposits ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'deposits'").get());
-    check('Skema 58: tabel account_inspections ada',
+    check('Skema 59: tabel account_inspections ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'account_inspections'").get());
-    check('Skema 58: kolom citizens.bank_code ada',
+    check('Skema 59: kolom citizens.bank_code ada',
       db.prepare('PRAGMA table_info(citizens)').all().some((c) => c.name === 'bank_code'));
 
     // (2) Daftar pemain.
@@ -354,8 +354,8 @@ async function main() {
       appText.includes("post('/api/deposit'") && appText.includes("api('/api/deposit')"), 'deposit');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-24 ada (total 243)",
-      guideJs.includes("id: 'ekonomi-24'") && guideIds.length === 243, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-24 ada (total 244)",
+      guideJs.includes("id: 'ekonomi-24'") && guideIds.length === 244, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("Statis: i18n deposit.title + law.inspect ada (id+en)",
       (i18nJs.match(/'deposit\.title'/g) || []).length >= 2 && (i18nJs.match(/'law\.inspect'/g) || []).length >= 2,
