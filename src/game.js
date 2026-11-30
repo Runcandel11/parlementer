@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.24';
+export const VERSION = '7.0.26';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -535,8 +535,17 @@ export const PLANE_PRICE_GOLD = 2000;
 // atas) — perjalanan 2–30 menit = 1–6 unit. Mobil (Rp3–18/trip) lebih
 // murah dari 1 Tiket (~Rp22+); pesawat (Rp8–48/trip) membayar kemudahan
 // antar-pulau tanpa tiket.
-export const FUEL_BENSIN_PRICE_USD = 3;
-export const FUEL_AVTUR_PRICE_USD = 8;
+// HARGA DALAM RUPIAH (bukan USD): saldo citizens.usd disimpan dalam USD
+// (1 USD = Rp18.300, RP_PER_USD di util.js) — endpoint /api/shop/fuel
+// HARUS membagi harga Rupiah dengan RP_PER_USD sebelum memotong saldo.
+// v7.0.26 (tiket Vincent PL-000038, 30 Nov 2026): konstanta ini dulu
+// bernama FUEL_*_PRICE_USD dan dipakai mentah sebagai USD — 1000 Bensin
+// ditagih 3000 USD = Rp54,9 jt padahal UI/panduan menjanjikan Rp3.000.
+// Nama _USD itu bohong; diganti _RP supaya satuannya tidak bisa salah
+// baca lagi. Nilai acuan USD komoditas (ref_usd di db.js) juga diperbaiki
+// di versi yang sama (3/18300, 8/18300).
+export const FUEL_BENSIN_PRICE_RP = 3;
+export const FUEL_AVTUR_PRICE_RP = 8;
 export const FUEL_BENSIN_NAME = 'Bensin';
 export const FUEL_AVTUR_NAME = 'Avtur';
 export function fuelUnitsForMinutes(minutes) { return Math.max(1, Math.ceil(minutes / 5)); }

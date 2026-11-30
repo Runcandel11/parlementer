@@ -1402,8 +1402,14 @@ export const COMMODITIES = [
   { name: 'Minuman Energi', category: 'Perbekalan', usd: 1.83, gold: 0.10 },
   // Bahan bakar kendaraan (v7.0.1): Bensin untuk mobil, Avtur untuk pesawat.
   // Dibeli pakai Rupiah di toko bahan bakar (Rp3 / Rp8 per unit).
-  { name: 'Bensin', category: 'Perjalanan', usd: 3.00, gold: 0.02 },
-  { name: 'Avtur', category: 'Perjalanan', usd: 8.00, gold: 0.05 },
+  // ref_usd = harga Rupiah ÷ RP_PER_USD (18300) — v7.0.26: dulu tertulis
+  // 3.00/8.00, angka Rupiah yang salah masuk kolom USD (18.300×) — bug
+  // yang sama dengan toko bahan bakar (tiket Vincent): nilai inventaris
+  // + sumbangan barang ikut membengkak 18.300× (beli 1000 Bensin Rp3.000
+  // lalu sumbang = kas negara +Rp54,9 jt). ref_gold TIDAK berubah
+  // (0,02/0,05 emas ≈ Rp3.660/Rp9.150 — sudah seorde dengan harga toko).
+  { name: 'Bensin', category: 'Perjalanan', usd: 3 / 18300, gold: 0.02 },
+  { name: 'Avtur', category: 'Perjalanan', usd: 8 / 18300, gold: 0.05 },
 ];
 
 // Lowongan resmi ADMIN — satu-satunya pekerjaan di awal permainan (modal awal).
@@ -1640,10 +1646,17 @@ async function runDataFixups() {
   // Lowongan penegak hukum (v7.0.1) + bahan bakar (DB lama dilengkapi di
   // sini tiap boot — pola Minuman Energi di atas).
   await ensureLawJobs({ one, run, sql });
-  for (const [name, cat, usd, gold] of [['Bensin', 'Perjalanan', 3.00, 0.02], ['Avtur', 'Perjalanan', 8.00, 0.05]]) {
+  for (const [name, cat, usd, gold] of [['Bensin', 'Perjalanan', 3 / 18300, 0.02], ['Avtur', 'Perjalanan', 8 / 18300, 0.05]]) {
     const fuel = await one('SELECT id FROM commodities WHERE name = ?', [name]);
     if (!fuel) await run('INSERT INTO commodities (name, category, ref_usd, ref_gold) VALUES (?,?,?,?)', [name, cat, usd, gold]);
   }
+  // Hotfix v7.0.26 (tiket Vincent): DB lama sudah terlanjur tersimpan
+  // ref_usd 3.00/8.00 (angka Rupiah di kolom USD) — perbaiki ke nilai USD
+  // yang benar (harga Rp ÷ 18300). Dijaga dengan nilai lama supaya hanya
+  // baris bug yang diperbaiki; bila ref_usd sudah benar, tidak tersentuh
+  // (idempotent, jalan tiap boot seperti fixup lain di fungsi ini).
+  await run('UPDATE commodities SET ref_usd = ? WHERE name = ? AND ref_usd = 3.00', [3 / 18300, 'Bensin']);
+  await run('UPDATE commodities SET ref_usd = ? WHERE name = ? AND ref_usd = 8.00', [8 / 18300, 'Avtur']);
   for (const j of ADMIN_JOBS) {
     await run(
       "UPDATE jobs SET salary_type = 'goods', resource = ?, pay_qty = ?, salary = ? WHERE is_admin = 1 AND title = ?",

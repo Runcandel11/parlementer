@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-law-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.24';
+const EXPECTED_VERSION = '7.0.26';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -155,11 +155,11 @@ async function main() {
     r = await api(jar, '/api/shop/car', {});
     check('Beli mobil kedua DITOLAK', r.status === 400, `status=${r.status}`);
     r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 10 });
-    check('Beli 10 Bensin = Rp30', r.status === 200 && r.data.ok && r.data.cost === 30, `cost=${r.data.cost}`);
+    check('Beli 10 Bensin = Rp30', r.status === 200 && r.data.ok && Math.abs(r.data.cost * 18300 - 30) < 0.01, `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * 18300)})`);
     r = await api(jar, '/api/shop/plane', {});
     check('Beli pesawat 2000 emas berhasil', r.status === 200 && r.data.ok && r.data.price === 2000, `status=${r.status}`);
     r = await api(jar, '/api/shop/fuel', { kind: 'avtur', qty: 5 });
-    check('Beli 5 Avtur = Rp40', r.status === 200 && r.data.ok && r.data.cost === 40, `cost=${r.data.cost}`);
+    check('Beli 5 Avtur = Rp40', r.status === 200 && r.data.ok && Math.abs(r.data.cost * 18300 - 40) < 0.01, `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * 18300)})`);
     r = await api(jar, '/api/law/status');
     check('Status: punya mobil + pesawat, Bensin 10, Avtur 5',
       r.data.hasCar === true && r.data.hasPlane === true && r.data.bensin === 10 && r.data.avtur === 5,
@@ -281,7 +281,7 @@ async function main() {
     check('game.js: REGION_ISLAND + regionIslandOf ada', gameSrc.includes('REGION_ISLAND') && gameSrc.includes('regionIslandOf'));
     check('game.js: harga kendaraan + bahan bakar sesuai desain',
       gameSrc.includes('CAR_PRICE_GOLD = 500') && gameSrc.includes('PLANE_PRICE_GOLD = 2000')
-      && gameSrc.includes('FUEL_BENSIN_PRICE_USD = 3') && gameSrc.includes('FUEL_AVTUR_PRICE_USD = 8'));
+      && gameSrc.includes('FUEL_BENSIN_PRICE_RP = 3') && gameSrc.includes('FUEL_AVTUR_PRICE_RP = 8'));
 
     db.close();
   } finally {
