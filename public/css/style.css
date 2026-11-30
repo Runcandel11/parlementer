@@ -755,8 +755,13 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 /* Kartu penawaran: ikon + nama/tier/jumlah + lencana TERBAIK + penjual;
    harga besar emas + rincian pajak; input jumlah + MAKS + BELI. */
 .offer-card { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; }
-.offer-top { display: flex; gap: 12px; align-items: flex-start; }
-.offer-mid { flex: 1; min-width: 0; }
+/* Kartu penawaran (v7.0.28): baris atas boleh membungkus dan kolom tengah
+   punya lebar minimum — baris detail mata uang daerah yang panjang pernah
+   membuat .offer-price melebar dan menghimpit .offer-mid sampai nama
+   penjual pecah huruf per huruf di HP. Harga yang tidak muat kini turun
+   ke baris sendiri (rata kanan), bukan menghimpit nama. */
+.offer-top { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.offer-mid { flex: 1; min-width: 80px; }
 .offer-title { font-family: 'Oswald', sans-serif; font-size: 19px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; line-height: 1.2; }
 .offer-title .tier { color: var(--muted); font-weight: 500; }
 /* Stok milik pemain per tingkat di kartu penawaran. */
@@ -765,7 +770,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .offer-seller { color: var(--muted); font-size: 14px; margin-top: 5px; overflow-wrap: break-word; }
 .offer-seller .org-tag { color: var(--gold-bright); font-family: 'Oswald', sans-serif; letter-spacing: .04em; }
 .offer-seller .avatar-initial { vertical-align: middle; margin-right: 2px; }
-.offer-price { text-align: right; flex: none; }
+.offer-price { text-align: right; flex: none; margin-left: auto; }
 .offer-price .big { font-family: 'Oswald', sans-serif; font-size: 27px; font-weight: 700; color: var(--gold-bright); line-height: 1.1; white-space: nowrap; }
 .offer-price .big small { font-size: 15px; color: var(--gold); font-weight: 500; }
 .offer-price .detail { color: var(--muted); font-size: 13px; text-align: right; margin-top: 3px; }

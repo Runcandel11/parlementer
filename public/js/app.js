@@ -2041,7 +2041,11 @@ function renderHUD() {
   const c = ME.citizen;
   $('#hud-name').innerHTML = esc(c.username) + (c.isPremium ? ' ◆' : '') + titleTag(c.title);
   $('#hud-region').textContent = (ME.region?.name || '') + ' · ' + (ME.region?.country_name || ME.country?.name || t('hud.stateless'));
-  $('#hud-usd').textContent = fmtRp(c.usd);
+  // Mata uang daerah (v7.0.28): pill dompet header tampil dalam mata uang
+  // wilayah domisili (kode + saldo lokal) bila ada; tanpa domisili, Rupiah.
+  $('#hud-usd').textContent = ME.regionCurrency
+    ? ME.regionCurrency.code + fmt(ME.regionCurrency.balanceLocal, 2)
+    : fmtRp(c.usd);
   // Animasi saldo emas (v5.7.3 — poles Lane 2): teks #hud-gold SELALU
   // nilai akhir secara sinkron (tes DOM + pembaca layar tetap benar);
   // animasinya hanya lapisan visual — chip selisih + denyut pill —
@@ -5467,6 +5471,14 @@ function marketPage(scope) {
         const isBest = !seenTier.has(o.tier); seenTier.add(o.tier);
         const unit = scope === 'global' ? o.price * (1 + IMPORT_TAX) : o.price;
         const sellerTag = o.seller_org ? `<span class="org-tag">[${esc(o.seller_org)}]</span> ` : '';
+        // Harga besar (v7.0.28): pasar lokal tampil dalam mata uang daerah
+        // penjual bila ada; Rupiah pindah ke baris detail di bawahnya.
+        // (Baris detail "≈ ... mata uang penjual" yang lama dihapus —
+        // isinya kini SAMA dengan harga besar, jadi duplikat.)
+        const bigPrice = scope === 'global' ? fmt(unit, 2) + ' <small>g</small>'
+          : (scope === 'local' && o.seller_currency_code
+            ? fmtLocal(unit, { code: o.seller_currency_code, rate: o.seller_exchange_rate })
+            : fmtRp(unit));
         return `
         <div class="offer-card">
           <div class="offer-top">
@@ -5478,9 +5490,8 @@ function marketPage(scope) {
               <div class="offer-seller"><span class="avatar-initial" style="width:20px;height:20px;font-size:11px">${esc((o.seller[0] || '?').toUpperCase())}</span> ${sellerTag}${esc(o.seller)}${o.seller_reputation ? ` · <span class="muted small">⭐ ${esc(o.seller_reputation)}</span>` : ''}</div>
             </div>
             <div class="offer-price">
-              <div class="big">${scope === 'global' ? fmt(unit, 2) + ' <small>g</small>' : fmtRp(unit)}</div>
+              <div class="big">${bigPrice}</div>
               <div class="detail">${money(o.price)}/unit${scope === 'global' ? ` · +pajak impor 2%<span class="tax">+${money(o.price * IMPORT_TAX)} pajak/unit</span>` : ''}</div>
-              ${scope === 'local' && o.seller_currency_code ? `<div class="detail">≈ ${fmtLocal(o.price, { code: o.seller_currency_code, rate: o.seller_exchange_rate })} · mata uang ${esc(o.seller_currency_code)} penjual</div>` : ''}
             </div>
           </div>
           <div class="offer-actions">
