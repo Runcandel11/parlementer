@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = 3456;
 const DB_PATH = '/tmp/parlementer-e2e.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.25';
+const EXPECTED_VERSION = '7.0.26';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
@@ -198,7 +198,7 @@ async function main() {
   console.log('\n[6] Pasar — mulai kosong (tanpa bot)');
   r = await A.get('/api/market?scope=local');
   check('Pasar lokal: 0 penawaran', r.data.stats.offers === 0, `offers=${r.data.stats.offers}`);
-  check('18 komoditas terdaftar (16 + Bensin/Avtur v7.0.1)', r.data.commodities.length === 18);
+  check('19 komoditas terdaftar (16 + Bensin/Pertamax/Avtur v7.0.1/v7.0.26)', r.data.commodities.length === 19);
   r = await A.get('/api/market?scope=global');
   check('Pasar Global: 0 penawaran', r.data.stats.offers === 0);
   const makanan = r.data.commodities.find((c) => c.name === 'Makanan');
@@ -5238,7 +5238,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.25', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.26', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5719,7 +5719,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.25', r.version === EXPECTED_VERSION, `version=${r.version}`);
+  check('Versi dunia 7.0.26', r.version === EXPECTED_VERSION, `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6962,7 +6962,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.25', w64.version === EXPECTED_VERSION, `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.26', w64.version === EXPECTED_VERSION, `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6995,7 +6995,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.25', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.26', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -7290,8 +7290,13 @@ async function main() {
   r = await K72.C.post('/api/shop/car', {});
   check('[72] Beli mobil 500 emas', r.status === 200 && r.data.ok, `status=${r.status}`);
   check('[72] Emas K72 berkurang 500 setelah beli mobil', db72.prepare('SELECT gold FROM citizens WHERE id = ?').get(K72.id).gold === goldCarBefore72 - 500, `sebelum=${goldCarBefore72}`);
+  // v7.0.26 (tiket Vincent + revisi harga 14:17 WIB 30 Nov 2026):
+  // cost API bersatuan USD — tagihan Rupiah = cost × 18300. Bensin
+  // Rp10.000/unit (dulu Rp3). Dulu tes ini menegaskan cost === 30
+  // (angka USD mentah yang disangka Rp30 — bugnya sendiri: 10 Bensin
+  // ditagih 30 USD).
   r = await K72.C.post('/api/shop/fuel', { kind: 'bensin', qty: 10 });
-  check('[72] Beli 10 Bensin = Rp30', r.status === 200 && r.data.cost === 30, `cost=${r.data.cost}`);
+  check('[72] Beli 10 Bensin = Rp100.000', r.status === 200 && Math.abs(r.data.cost * 18300 - 100000) < 0.01, `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * 18300)})`);
   r = await K72.C.post('/api/regions/travel', { region_id: same72.id, mode: 'mobil' });
   check('[72] Travel MOBIL satu pulau tanpa tiket', r.status === 200 && r.data.mode === 'mobil', `status=${r.status} ${r.data.error || ''}`);
   check('[72] Travel mobil: Bensin = 1 unit/5 menit', r.data.fuelUsed?.name === 'Bensin' && r.data.fuelUsed?.qty === Math.max(1, Math.ceil(r.data.travelMinutes / 5)), `fuelUsed=${JSON.stringify(r.data.fuelUsed)}`);
@@ -7302,7 +7307,7 @@ async function main() {
   r = await K72.C.post('/api/shop/plane', {});
   check('[72] Beli pesawat 2000 emas', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await K72.C.post('/api/shop/fuel', { kind: 'avtur', qty: 5 });
-  check('[72] Beli 5 Avtur = Rp40', r.status === 200 && r.data.cost === 40, `cost=${r.data.cost}`);
+  check('[72] Beli 5 Avtur = Rp40', r.status === 200 && Math.abs(r.data.cost * 18300 - 40) < 0.01, `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * 18300)})`);
   r = await K72.C.post('/api/regions/travel', { region_id: other72.id, mode: 'pesawat' });
   check('[72] Travel PESAWAT lintas pulau tanpa tiket', r.status === 200 && r.data.mode === 'pesawat', `status=${r.status} ${r.data.error || ''}`);
   check('[72] Travel pesawat: Avtur = 1 unit/5 menit', r.data.fuelUsed?.name === 'Avtur' && r.data.fuelUsed?.qty === Math.max(1, Math.ceil(r.data.travelMinutes / 5)), `fuelUsed=${JSON.stringify(r.data.fuelUsed)}`);
@@ -8049,9 +8054,9 @@ async function main() {
     goldAfter79 === goldBefore79 + r.data.reward, `sebelum=${goldBefore79} sesudah=${goldAfter79} reward=${r.data.reward}`);
   r = await KG.post('/api/chronicle/claim', { chapter: 1 });
   check('[80] (e) Klaim Babak 1 kedua kali ditolak (sudah diklaim)', r.status === 400, `status=${r.status}`);
-  // (f) Versi dunia 7.0.25.
+  // (f) Versi dunia 7.0.26.
   const w79 = await (await fetch(BASE + '/api/world')).json();
-  check('[80] (f) /api/world: versi 7.0.25', w79.version === EXPECTED_VERSION, `version=${w79.version}`);
+  check('[80] (f) /api/world: versi 7.0.26', w79.version === EXPECTED_VERSION, `version=${w79.version}`);
   console.log('\n[81] v7.0.16 — Bahan tingkat atas = produksi lebih murah (1× T+1 = 2× setingkat)');
   // (a) Tick Pabrik T1 stok 0× T1 + 5× Besi T2 → +5 Bahan Bangunan (nilai 10, 2/unit).
   const TD = new Client();

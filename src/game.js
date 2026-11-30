@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.25';
+export const VERSION = '7.0.26';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -613,15 +613,43 @@ export const SEIZE_MAX_USD = 100000;
 // barang paling mahal di game, untuk pemain mapan.
 export const CAR_PRICE_GOLD = 500;
 export const PLANE_PRICE_GOLD = 2000;
-// Bahan bakar (dibeli pakai Rupiah di toko bahan bakar): Bensin Rp3/unit,
-// Avtur Rp8/unit. Konsumsi 1 unit per 5 menit perjalanan (dibulatkan ke
-// atas) — perjalanan 2–30 menit = 1–6 unit. Mobil (Rp3–18/trip) lebih
-// murah dari 1 Tiket (~Rp22+); pesawat (Rp8–48/trip) membayar kemudahan
-// antar-pulau tanpa tiket.
-export const FUEL_BENSIN_PRICE_USD = 3;
-export const FUEL_AVTUR_PRICE_USD = 8;
+// Bahan bakar (dibeli pakai Rupiah di toko bahan bakar): Bensin Rp10.000/unit,
+// Pertamax Rp18.000/unit, Avtur Rp8/unit. Konsumsi 1 unit per 5 menit
+// perjalanan AKTUAL (dibulatkan ke atas) — perjalanan 2–30 menit = 1–6 unit.
+// Mobil Bensin (Rp10.000–60.000/trip) vs Pertamax (Rp18.000–108.000/trip,
+// 25% lebih cepat) vs 1 Tiket (~Rp22+); pesawat (Rp8–48/trip) membayar
+// kemudahan antar-pulau tanpa tiket.
+// HARGA DALAM RUPIAH (bukan USD): saldo citizens.usd disimpan dalam USD
+// (1 USD = Rp18.300, RP_PER_USD di util.js) — endpoint /api/shop/fuel
+// HARUS membagi harga Rupiah dengan RP_PER_USD sebelum memotong saldo.
+// v7.0.26 (tiket Vincent PL-000038, 30 Nov 2026): konstanta ini dulu
+// bernama FUEL_*_PRICE_USD dan dipakai mentah sebagai USD — 1000 Bensin
+// ditagih 3000 USD = Rp54,9 jt padahal UI/panduan menjanjikan Rp3.000.
+// Nama _USD itu bohong; diganti _RP supaya satuannya tidak bisa salah
+// baca lagi. Nilai acuan USD komoditas (ref_usd di db.js) juga diperbaiki
+// di versi yang sama (3/18300, 8/18300).
+// v7.0.26 revisi (perintah pemilik 14:17 WIB 30 Nov 2026 — "ulang, bensin
+// 1 unit nya 10 ribu rupiah, ikutin pertalite dan Pertamax 18 ribu rupiah
+// (beda bensin, beda kecepatan mobil)"): Bensin Rp3 → Rp10.000/unit;
+// Pertamax Rp18.000/unit (BARU, untuk mobil). Refund Vincent Rp54.900.000
+// TIDAK berubah (itu uang yang memang terpotong).
+export const FUEL_BENSIN_PRICE_RP = 10000;
+export const FUEL_PERTAMAX_PRICE_RP = 18000;
+export const FUEL_AVTUR_PRICE_RP = 8;
 export const FUEL_BENSIN_NAME = 'Bensin';
+export const FUEL_PERTAMAX_NAME = 'Pertamax';
 export const FUEL_AVTUR_NAME = 'Avtur';
+// Pertamax 25% lebih cepat (perintah pemilik 14:17 WIB 30 Nov 2026 —
+// DEFAULT; pemilik bisa koreksi angkanya dengan satu kata): waktu tempuh
+// mobil ×0,75, dibulatkan ke menit terdekat (min. 1 menit). Konsumsi
+// bahan bakar tetap 1 unit/5 menit dari waktu tempuh AKTUAL
+// (fuelUnitsForMinutes) — jadi Pertamax juga menghemat bahan bakar di
+// perjalanan panjang (mis. 20 mnt: Bensin 4 unit, Pertamax 15 mnt = 3 unit).
+export const PERTAMAX_SPEED_MULT = 0.75;
+export function carTravelMinutes(minutes, fuelName) {
+  if (fuelName === FUEL_PERTAMAX_NAME) return Math.max(1, Math.round(minutes * PERTAMAX_SPEED_MULT));
+  return minutes;
+}
 export function fuelUnitsForMinutes(minutes) { return Math.max(1, Math.ceil(minutes / 5)); }
 
 // Pemberontakan (Tahap 7): biaya emas untuk memulai pemberontakan di satu

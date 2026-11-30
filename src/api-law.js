@@ -4,12 +4,12 @@
 // 'menunggu'; yang memberlakukan hanyalah endpoint admin di bawah
 // (adminOnly + logAction). Pelanggaran aturan ini = gagal total.
 import { sql, one, run, tx, forUpdate } from './db.js';
-import { authRequired, citizenRequired, fmtRp } from './util.js';
+import { authRequired, citizenRequired, fmtRp, RP_PER_USD } from './util.js';
 import { adminOnly, logAction } from './api-admin.js';
 import { getMyCountry, getIncomeTaxRate, isMpCitizen, officialRole, lawJobKindOf, notify } from './api-civic.js';
 import {
-  CAR_PRICE_GOLD, PLANE_PRICE_GOLD, FUEL_BENSIN_PRICE_USD, FUEL_AVTUR_PRICE_USD,
-  FUEL_BENSIN_NAME, FUEL_AVTUR_NAME, CORRUPT_MAX_PCT, CORRUPT_MAX_USD,
+  CAR_PRICE_GOLD, PLANE_PRICE_GOLD, FUEL_BENSIN_PRICE_RP, FUEL_PERTAMAX_PRICE_RP, FUEL_AVTUR_PRICE_RP,
+  FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME, CORRUPT_MAX_PCT, CORRUPT_MAX_USD,
   CORRUPT_COOLDOWN_MS, CORRUPT_DETECT_CHANCE, JAIL_DURATION_MS, SEIZE_MAX_USD,
   LAW_AUDIT_COOLDOWN_MS, LAW_AUDIT_ENERGY_COST, DAY_MS,
 } from './game.js';
@@ -70,6 +70,7 @@ export function registerLaw(app) {
       hasCar: !!Number(c.has_car || 0),
       hasPlane: !!Number(c.has_plane || 0),
       bensin: await fuelStock(c.id, FUEL_BENSIN_NAME),
+      pertamax: await fuelStock(c.id, FUEL_PERTAMAX_NAME),
       avtur: await fuelStock(c.id, FUEL_AVTUR_NAME),
       jailedUntil: Number(c.jailed_until || 0),
       country: country ? { id: country.id, name: country.name } : null,
@@ -274,16 +275,29 @@ export function registerLaw(app) {
   }));
 
   // ---------- BAHAN BAKAR (Rupiah) ----------
-  // Bensin Rp3/unit, Avtur Rp8/unit — masuk inventaris (tier 1), dipakai
-  // otomatis saat bepergian dengan mobil/pesawat (1 unit per 5 menit).
+  // Bensin Rp10.000/unit, Pertamax Rp18.000/unit, Avtur Rp8/unit —
+  // masuk inventaris (tier 1), dipakai otomatis saat bepergian dengan
+  // mobil/pesawat (1 unit per 5 menit). Pertamax 25% lebih cepat
+  // (perintah pemilik 14:17 WIB 30 Nov 2026, v7.0.26) — lihat
+  // carTravelMinutes di src/game.js.
   app.post('/api/shop/fuel', authRequired, citizenRequired, r(async (req, res) => {
     const kind = String((req.body || {}).kind || '');
     const qty = Math.floor(Number((req.body || {}).qty) || 0);
-    if (kind !== 'bensin' && kind !== 'avtur') return res.status(400).json({ error: 'Jenis bahan bakar tidak dikenal (bensin/avtur).' });
+    if (kind !== 'bensin' && kind !== 'pertamax' && kind !== 'avtur') return res.status(400).json({ error: 'Jenis bahan bakar tidak dikenal (bensin/pertamax/avtur).' });
     if (!Number.isInteger(qty) || qty < 1 || qty > 1000) return res.status(400).json({ error: 'Jumlah 1–1000 unit.' });
-    const name = kind === 'bensin' ? FUEL_BENSIN_NAME : FUEL_AVTUR_NAME;
-    const price = kind === 'bensin' ? FUEL_BENSIN_PRICE_USD : FUEL_AVTUR_PRICE_USD;
-    const cost = price * qty;
+    const name = kind === 'bensin' ? FUEL_BENSIN_NAME : kind === 'pertamax' ? FUEL_PERTAMAX_NAME : FUEL_AVTUR_NAME;
+    // Harga toko dalam RUPIAH (FUEL_*_PRICE_RP) — saldo citizens.usd
+    // disimpan dalam USD, jadi konversi dulu: cost (USD) = harga Rp ÷
+    // RP_PER_USD (18300). v7.0.26: dulu cost = price * qty langsung
+    // dipotong dari usd — 1000 Bensin ditagih 3000 USD = Rp54,9 jt
+    // (tiket Vincent PL-000038), padahal UI/panduan menjanjikan Rp3.000.
+    // Revisi harga 14:17 WIB 30 Nov 2026 (perintah pemilik): Bensin
+    // Rp3 → Rp10.000; Pertamax Rp18.000 (baru). Avtur tetap Rp8.
+    // Respons tetap bersatuan USD (konvensi API: "nilai di database & API
+    // tetap USD", util.js) — klien menampilkan fmtRp(cost).
+    const priceRp = kind === 'bensin' ? FUEL_BENSIN_PRICE_RP : kind === 'pertamax' ? FUEL_PERTAMAX_PRICE_RP : FUEL_AVTUR_PRICE_RP;
+    const cost = (priceRp * qty) / RP_PER_USD;
+    const priceEach = priceRp / RP_PER_USD;
     const com = await one('SELECT id FROM commodities WHERE name = ?', [name]);
     if (!com) return res.status(500).json({ error: `${name} belum tersedia.` });
     await tx(async (t) => {
@@ -291,7 +305,7 @@ export function registerLaw(app) {
       if (!upd.changes) throw Object.assign(new Error(`Butuh ${fmtRp(cost)} untuk ${qty} unit ${name}.`), { status: 400 });
       await addItem(req.citizen.id, com.id, 1, qty, t);
     });
-    res.json({ ok: true, kind, qty, cost, priceEach: price });
+    res.json({ ok: true, kind, qty, cost, priceEach });
   }));
 
   // ---------- ADMIN: ANTRIAN PENGAJUAN ----------
