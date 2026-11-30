@@ -1923,7 +1923,8 @@ async function main() {
   check('Ideologi dikembalikan ke Konservatisme (untuk [23])', r.status === 200 && db28.prepare('SELECT ideology FROM country WHERE id = ?').get(nusantaraId).ideology === 'Konservatisme', `ideologi=${db28.prepare('SELECT ideology FROM country WHERE id = ?').get(nusantaraId).ideology}`);
   r = await B.post('/api/country/system', { system: 'parlementer' });
   check('Presiden mengubah sistem → parlementer', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-  // Pemilu presiden di sistem parlementer: hanya MP yang boleh memilih.
+  // Pemilu presiden di sistem parlementer: SEMUA warga boleh memilih
+  // (perintah pemilik 30 Nov 2026 11:07 WIB).
   // (Tahap 8) Pemilu aktif hanya boleh 1 per (negara, tipe) — indeks unik
   // idx_elections_one_active menolak pemilu kedua. Dulu baris ini INSERT
   // pemilu 'open' baru padahal pemilu 'scheduled' dari boot masih ada
@@ -1936,7 +1937,7 @@ async function main() {
   r = await C.post(`/api/elections/${presEl2}/vote`, { candidate_id: 2 });
   check('C (MP Partai Muda) boleh memilih presiden di sistem parlementer', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await E.post(`/api/elections/${presEl2}/vote`, { candidate_id: 2 });
-  check('E (bukan MP) tidak bisa memilih presiden di sistem parlementer (403)', r.status === 403, `status=${r.status} ${r.data.error || ''}`);
+  check('E (bukan MP) juga bisa memilih presiden di sistem parlementer (200)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   db28.prepare("UPDATE elections SET status = 'closed' WHERE id = ?").run(presEl2);
   r = await B.post('/api/country/system', { system: 'diktator' });
   check('Sistem → diktator', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
@@ -8144,7 +8145,8 @@ async function main() {
   r = await ADM.post('/api/claim');
   check('[81] (f) POST /api/claim admin 200 (dikecualikan)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   // (g) Negara sistem Parlementer + pemilu presiden OPEN + kandidat:
-  // warga biasa (bukan MP) tidak kena wajib-memilih.
+  // warga biasa (bukan MP) KENA wajib-memilih + BISA memilih presiden
+  // (perintah pemilik 30 Nov 2026 11:07 WIB).
   const YW = new Client();
   YW.extraHeaders = { 'X-Forwarded-For': '127.0.0.83' };
   r = await YW.post('/api/auth/register', { email: 'parlementer@test.local', password: 'rahasia123', username: 'warga_parlementer' });
@@ -8168,11 +8170,22 @@ async function main() {
   r = await YW.post(`/api/elections/${pres80.id}/nominate`, { citizen_id: meYW0.id });
   check('[81] (g) Kepala partai menominasikan diri jadi capres (pemilu presiden punya kandidat)',
     r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  // Aturan baru (perintah pemilik 30 Nov 2026 11:07 WIB): SEMUA warga bisa
+  // memilih presiden — termasuk di sistem Parlementer — dan pemilu presiden
+  // OPEN juga wajib dipilih (blokir must-vote berlaku).
   const meYW1 = (await YW.get('/api/me')).data;
-  check('[81] (g) /api/me warga biasa negara Parlementer (presiden OPEN): mustVote null (presiden hanya dipilih MP)',
-    meYW1.mustVote === null, JSON.stringify(meYW1.mustVote));
+  check('[81] (g) /api/me warga biasa negara Parlementer (presiden OPEN): mustVote berisi pemilu presiden',
+    meYW1.mustVote && (meYW1.mustVote.elections || []).some((e) => e.id === pres80.id && e.type === 'president'), JSON.stringify(meYW1.mustVote));
   r = await YW.post('/api/claim');
-  check('[81] (g) POST /api/claim warga biasa negara Parlementer 200', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  check('[81] (g) POST /api/claim warga biasa negara Parlementer ditolak 403 wajib-memilih',
+    r.status === 403 && (r.data.error || '').includes('wajib memilih'), `status=${r.status} ${r.data.error || ''}`);
+  r = await YW.post(`/api/elections/${pres80.id}/vote`, { candidate_id: meYW0.id });
+  check('[81] (g) Warga biasa BISA memilih presiden di sistem Parlementer (200)',
+    r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  const meYW1b = (await YW.get('/api/me')).data;
+  check('[81] (g) /api/me setelah memilih presiden: mustVote null', meYW1b.mustVote === null, JSON.stringify(meYW1b.mustVote));
+  r = await YW.post('/api/claim');
+  check('[81] (g) POST /api/claim warga biasa negara Parlementer 200 setelah memilih', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   // (h) Pemilu parlemen OPEN tanpa partai terdaftar: tidak mengunci.
   const db80g = new DatabaseSync(DB_PATH);
   const parlY80 = db80g.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(parlCountry80);

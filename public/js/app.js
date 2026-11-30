@@ -7512,7 +7512,6 @@ ROUTES.elections = async () => {
     ${d.country ? `
     <div class="kv"><span class="k">Sistem</span><span class="v"><span class="chip">${esc(d.country.system.toUpperCase())}</span></span></div>
     <div class="kv"><span class="k">Ideologi</span><span class="v">${esc(d.country.ideology)}</span></div>
-    ${d.country.system === 'parlementer' ? '<p class="muted small">Di sistem Parlementer, presiden dipilih hanya oleh anggota parlemen.</p>' : ''}
     ${['imperial', 'diktator'].includes(d.country.system) ? '<p class="muted small">Sistem ini tidak punya pemilu presiden otomatis — presiden menjabat sampai dimakzulkan.</p>' : ''}` : '<p class="muted">Kamu belum bernegara — tidak ada pemilu untukmu. Dirikan negara atau gabung lewat unifikasi dulu.</p>'}
     <div class="kv"><span class="k">Warga</span><span class="v">${fmt(ME.population)}</span></div>
     <div class="kv"><span class="k">Hak pilih</span><span class="v ${d.canVote ? 'teal-text' : 'red-text'}">${d.canVote ? 'Kamu bisa memilih ✓' : 'Semua warga bisa memilih'}</span></div>

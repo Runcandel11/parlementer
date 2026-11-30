@@ -239,15 +239,15 @@ export async function isMpCitizen(citizen) {
 // sebelum bisa main. Mengembalikan null bila tidak ada kewajiban, atau
 // { elections: [{ id, type, closesAt }] } berisi pemilu OPEN yang
 // (a) warga itu BERHAK memilih, (b) BELUM ia pilih, dan (c) PUNYA pilihan
-// yang bisa dipilih. Tiga pengecualian yang disengaja (supaya kewajiban
+// yang bisa dipilih. Dua pengecualian yang disengaja (supaya kewajiban
 // tidak pernah mustahil dipenuhi):
 //   - Tanpa kewarganegaraan / negara tanpa pemilu OPEN → null.
-//   - Presiden di sistem Parlementer hanya dipilih anggota parlemen —
-//     warga biasa tidak wajib memilih di pemilu itu (cerminan aturan
-//     POST /api/elections/:id/vote).
 //   - Pemilu OPEN tanpa partai/kandidat terdaftar → dilewati (tidak ada
 //     yang bisa dipilih; kalau tidak, warga terjebak sampai ada yang
 //     mendaftar).
+// Presiden dipilih SEMUA warga negara (perintah pemilik 30 Nov 2026
+// 11:07 WIB) — termasuk di sistem Parlementer — jadi pemilu presiden
+// OPEN juga wajib dipilih warga biasa.
 // Admin + akun CS dikecualikan — admin harus tetap bisa mengelola game.
 export async function getMandatoryVote(citizen) {
   if (!citizen || citizen.is_admin || citizen.is_cs_agent) return null;
@@ -256,7 +256,6 @@ export async function getMandatoryVote(citizen) {
   const open = await sql("SELECT * FROM elections WHERE country_id = ? AND status = 'open' ORDER BY closes_at ASC", [country.id]);
   const pending = [];
   for (const e of open) {
-    if (e.type === 'president' && country.system === 'parlementer' && !(await isMpCitizen(citizen))) continue;
     const voted = await one('SELECT 1 AS x FROM election_votes WHERE election_id = ? AND citizen_id = ?', [e.id, citizen.id]);
     if (voted) continue;
     const choice = e.type === 'parliament'
@@ -1734,8 +1733,8 @@ export function registerCivic(app) {
   // ---------- PEMILU ----------
   // Pemilu per NEGARA (redesain dunia): warga hanya melihat + memilih di
   // pemilu negaranya sendiri. Parlemen dipilih rakyat; presiden dipilih
-  // rakyat — KECUALI di sistem Parlementer, presiden dipilih hanya oleh
-  // anggota parlemen. Hak pilih (v5.7.8): SEMUA warga bisa memilih,
+  // seluruh warga negara — di semua sistem, termasuk Parlementer
+  // (perintah pemilik 30 Nov 2026 11:07 WIB). Hak pilih (v5.7.8): SEMUA warga bisa memilih,
   // termasuk Level 1, tanpa syarat umur akun — anti-curang diganti
   // sistem deteksi IP (lihat checkVoteIpFraud).
   app.get('/api/elections', authRequired, citizenRequired, r(async (req, res) => {
@@ -1824,10 +1823,6 @@ export function registerCivic(app) {
     const c = req.citizen;
     const myCountry = await getMyCountry({ one }, c);
     if (!myCountry || e.country_id !== myCountry.id) return res.status(403).json({ error: 'Pemilu ini bukan dari negaramu.' });
-    // Sistem Parlementer: pemilu presiden hanya dipilih anggota parlemen.
-    if (e.type === 'president' && myCountry.system === 'parlementer' && !await isMpCitizen(c)) {
-      return res.status(403).json({ error: 'Di sistem Parlementer, presiden dipilih hanya oleh anggota parlemen.' });
-    }
     // Pemilu PARLEMEN (v5.7.0): warga memilih PARTAI langsung, bukan
     // kandidat — suara disimpan per partai (party_id), candidate_id NULL.
     // Vote kandidat (candidate_id tanpa party_id) di pemilu parlemen

@@ -19,8 +19,10 @@
 //   (6) Admin di negara yang sama (pemilu OPEN, belum memilih):
 //       mustVote null, klaim 200 (dikecualikan);
 //   (7) Negara sistem Parlementer + pemilu presiden OPEN + kandidat:
-//       warga biasa (BUKAN anggota parlemen) TIDAK kena wajib-memilih
-//       (mustVote null, klaim 200) — presiden hanya dipilih MP;
+//       warga biasa (BUKAN anggota parlemen) KENA wajib-memilih
+//       (mustVote berisi pemilu presiden, klaim 403) dan BISA memilih
+//       presiden (200) — perintah pemilik 30 Nov 2026 11:07 WIB;
+//       setelah memilih, mustVote null + klaim 200.
 //   (8) Pemilu parlemen OPEN tanpa partai terdaftar: tidak mengunci
 //       (mustVote null, klaim 200).
 // Jalankan: node test/pemilu-wajib-dom.js
@@ -268,7 +270,8 @@ async function main() {
     check('POST /api/claim admin 200 (dikecualikan)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
 
     // (7) Negara sistem Parlementer + pemilu presiden OPEN + kandidat:
-    // warga biasa (bukan MP) tidak kena wajib-memilih.
+    // warga biasa (bukan MP) KENA wajib-memilih + BISA memilih presiden
+    // (perintah pemilik 30 Nov 2026 11:07 WIB).
     const jarY = makeJar(BASE);
     r = await api(jarY, '/api/auth/register', { email: 'parlementer@test.local', password: 'rahasia123', username: 'warga_parlementer' });
     check('Daftar warga_parlementer (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
@@ -298,10 +301,18 @@ async function main() {
     check('Kepala partai menominasikan diri jadi capres (pemilu presiden punya kandidat)',
       r.status === 200, `status=${r.status} ${r.data.error || ''}`);
     const meY1 = await (await jarY('/api/me')).json();
-    check('/api/me warga biasa di negara Parlementer (presiden OPEN): mustVote null (presiden hanya dipilih MP)',
-      meY1.mustVote === null, JSON.stringify(meY1.mustVote));
+    check('/api/me warga biasa di negara Parlementer (presiden OPEN): mustVote berisi pemilu presiden',
+      meY1.mustVote && (meY1.mustVote.elections || []).some((e) => e.id === presElId && e.type === 'president'), JSON.stringify(meY1.mustVote));
     r = await api(jarY, '/api/claim', {});
-    check('POST /api/claim warga biasa negara Parlementer 200', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+    check('POST /api/claim warga biasa negara Parlementer ditolak 403 wajib-memilih',
+      r.status === 403 && (r.data.error || '').includes('wajib memilih'), `status=${r.status} ${r.data.error || ''}`);
+    r = await api(jarY, `/api/elections/${presElId}/vote`, { candidate_id: meY0.citizen.id });
+    check('Warga biasa BISA memilih presiden di sistem Parlementer (200)',
+      r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+    const meY1b = await (await jarY('/api/me')).json();
+    check('/api/me setelah memilih presiden: mustVote null', meY1b.mustVote === null, JSON.stringify(meY1b.mustVote));
+    r = await api(jarY, '/api/claim', {});
+    check('POST /api/claim warga biasa negara Parlementer 200 setelah memilih', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
 
     // (8) Pemilu parlemen OPEN tanpa partai terdaftar: tidak mengunci.
     {

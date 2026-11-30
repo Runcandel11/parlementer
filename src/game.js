@@ -1402,7 +1402,7 @@ export function ideologyDef(id) {
 // --- Sistem pemerintahan (dipilih presiden ATAU lewat UU jenis 'system') ---
 // Efeknya TATA KELOLA (bukan sekadar label):
 // - presidensial: presiden dipilih seluruh warga negara; mengangkat menteri.
-// - parlementer: presiden dipilih HANYA oleh anggota parlemen.
+// - parlementer: presiden dipilih seluruh warga negara (perintah pemilik 30 Nov 2026 11:07 WIB).
 // - imperial: presiden bergelar Kaisar; TIDAK ada pemilu presiden otomatis —
 //   menjabat sampai dimakzulkan (bila kosong, pemilu pengisi kekosongan
 //   dijadwalkan sekali).
@@ -1410,7 +1410,7 @@ export function ideologyDef(id) {
 //   bisa mengubah pajak penghasilan langsung 1–5% tanpa parlemen.
 export const GOVERNMENT_SYSTEMS = [
   { id: 'presidensial', label: 'Presidensial', desc: 'Presiden dipilih seluruh warga negara; mengangkat menteri.', presidentTitle: 'Presiden', autoPresidentElection: true },
-  { id: 'parlementer', label: 'Parlementer', desc: 'Presiden dipilih hanya oleh anggota parlemen.', presidentTitle: 'Presiden', autoPresidentElection: true },
+  { id: 'parlementer', label: 'Parlementer', desc: 'Presiden dipilih seluruh warga negara.', presidentTitle: 'Presiden', autoPresidentElection: true },
   { id: 'imperial', label: 'Imperial', desc: 'Presiden bergelar Kaisar; tanpa pemilu otomatis — menjabat sampai dimakzulkan.', presidentTitle: 'Kaisar', autoPresidentElection: false },
   { id: 'diktator', label: 'Diktator', desc: 'Presiden bergelar Diktator; tanpa pemilu otomatis; presiden bisa mengubah pajak langsung (1–5%).', presidentTitle: 'Diktator', autoPresidentElection: false },
 ];
