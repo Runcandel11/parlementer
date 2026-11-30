@@ -71,6 +71,7 @@ async function main() {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
+  let dom = null;
 
   try {
     let up = false;
@@ -84,8 +85,8 @@ async function main() {
     check('API /api/world: versi 7.0.33', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftar dari form landing → langsung ke dashboard ---
-    const dom = bootDom(BASE + '/');
-    const { window } = await dom;
+    dom = await bootDom(BASE + '/');
+    const { window } = dom;
     const { document } = window;
     document.querySelector('#landing-register').click();
     await sleep(200);
@@ -145,10 +146,14 @@ async function main() {
     window.fetch = origFetch;
   } finally {
     stop();
+    // WAJIB tutup jendela jsdom (interval aplikasi, mis. refreshMe 30 dtk,
+    // menjaga event loop hidup) — tanpa ini proses menggantung selamanya
+    // dan CI shard kehabisan waktu 12 menit (insiden 30 Nov 2026).
+    try { dom?.window.close(); } catch {}
   }
 
   console.log(`\n[online-realtime-dom] ${passed} lolos, ${failed} gagal`);
-  if (failed) process.exitCode = 1;
+  process.exit(failed ? 1 : 0);
 }
 
-main().catch((e) => { console.error(e); process.exitCode = 1; });
+main().catch((e) => { console.error(e); process.exit(1); });
