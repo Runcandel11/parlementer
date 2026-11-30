@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3486;
 const DB_PATH = '/tmp/parlementer-cs-panel-scroll-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.34';
+const EXPECTED_VERSION = '7.0.35';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;

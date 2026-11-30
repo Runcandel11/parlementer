@@ -9844,6 +9844,15 @@ $$('#report-reasons button').forEach((b) => b.onclick = () => {
 });
 $('#report-cancel').onclick = () => { $('#report-modal').hidden = true; };
 document.addEventListener('keydown', (e) => {
+  // v7.0.35 (Lane 9, poles onboarding): Escape menutup pop-up tutorial —
+  // sama seperti tombol ✕ / klik latar (v5.7.13): menandai tutorial
+  // selesai di server (POST /api/tutorial/done), jadi tidak muncul lagi
+  // di login berikut; replay tetap bisa dari Buku Panduan / Pengaturan.
+  // Modal tutorial paling atas: tangani dulu lalu berhenti, supaya
+  // Escape yang sama tidak ikut menutup drawer/popover di bawahnya.
+  // Referensi: ARIA Authoring Practices Guide (pola dialog modal —
+  // Escape menutup dialog) + https://knowledge.evinced.com/web/web-validations/modal-dismissed-on-esc
+  if (e.key === 'Escape' && !$('#tutorial-modal')?.hidden) { finishTutorial('close'); return; }
   if (e.key === 'Escape' && !$('#report-modal').hidden) $('#report-modal').hidden = true;
   // Tahap 3: drawer juga bisa ditutup dengan Escape (sebelumnya hanya modal).
   if (e.key === 'Escape' && $('#drawer').classList.contains('open')) closeDrawer();

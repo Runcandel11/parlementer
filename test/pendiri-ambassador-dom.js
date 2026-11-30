@@ -4,7 +4,7 @@
 // "di bagian PEMIMPIN TIAP DAFTAR — LEVEL TERTINGGI itu kan ada pendiri x
 // ambassador nah pas di klik lihat semua malah ilang pendiri x ambassador
 // nya"):
-//   (1) /api/world melaporkan versi 7.0.34;
+//   (1) /api/world melaporkan versi 7.0.35;
 //   (2) Baseline: daftar ringkas /api/stats (topLevel) membawa gelar
 //       pemain — warga bergelar "Pendiri" tampil dengan gelar itu;
 //   (3) Daftar lengkap /api/stats?full=level JUGA membawa gelar pemain
@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3526;
 const DB_PATH = '/tmp/parlementer-pendiri-ambassador-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.34';
+const EXPECTED_VERSION = '7.0.35';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -112,7 +112,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.34', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.35', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // Pemain bergelar "Pendiri" + Brand Ambassador (cerminan pemain yang
     // dilaporkan LIO) di level tertinggi, + satu warga biasa tanpa gelar.

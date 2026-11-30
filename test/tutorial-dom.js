@@ -19,6 +19,10 @@
 //       tutorial_done = 1 di server; login ulang → overlay TIDAK muncul.
 //   (9) v5.7.13: klik latar modal (backdrop) juga menutup permanen —
 //       tutorial_done = 1; login ulang → overlay TIDAK muncul lagi.
+//   (10) v7.0.35 (Lane 9, poles onboarding — ARIA APG: Escape menutup
+//       dialog modal): tombol Escape menutup overlay tutorial — sama
+//       seperti ✕/klik latar: tutorial_done = 1; login ulang → overlay
+//       TIDAK muncul lagi. Escape saat replay juga menutup (tetap 1).
 // Jalankan: node test/tutorial-dom.js  (atau: npm run test:tutorial)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -29,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3475;
 const DB_PATH = '/tmp/parlementer-tutorial-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.34';
+const EXPECTED_VERSION = '7.0.35';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -103,7 +107,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.35', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- (1) Warga baru: overlay muncul otomatis saat login pertama.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domTut@test.local', password: 'rahasia123', username: 'warga_tut' });
@@ -235,6 +239,40 @@ async function main() {
     dom2 = await bootDom(BASE + '/#/dashboard', jar5);
     check('Login ulang warga 5: overlay TIDAK muncul lagi setelah klik latar', !tutVisible(dom2));
     dom2.window.close(); dom2 = null;
+    // --- (10) v7.0.35: tombol Escape menutup overlay tutorial (sama
+    // seperti ✕/klik latar: tutorial_done = 1, login ulang diam).
+    const jar6 = makeJar();
+    const r6 = await api(jar6, '/api/auth/register', { email: 'domTut6@test.local', password: 'rahasia123', username: 'warga_tut6' });
+    check('Daftar warga_tut6 (API)', r6.status === 200 && r6.data.ok);
+    dom2 = await bootDom(BASE + '/#/dashboard', jar6);
+    check('Warga baru 6: overlay muncul', tutVisible(dom2));
+    dom2.window.document.dispatchEvent(new dom2.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(700);
+    check('Escape: overlay tertutup', !tutVisible(dom2));
+    const me6 = (await api(jar6, '/api/me')).data.citizen;
+    check('Escape: /api/me tutorial_done = 1', me6?.tutorial_done === 1, `tutorial_done=${me6?.tutorial_done}`);
+    dom2.window.close(); dom2 = null;
+    dom2 = await bootDom(BASE + '/#/dashboard', jar6);
+    check('Login ulang warga 6: overlay TIDAK muncul lagi setelah Escape', !tutVisible(dom2));
+    dom2.window.close(); dom2 = null;
+
+    // --- (10b) Escape saat replay (Buku Panduan) juga menutup; done tetap 1.
+    dom.window.location.hash = '#/book';
+    await sleep(900);
+    doc.querySelector('[data-replay-tutorial]').click();
+    await sleep(500);
+    check('Replay (Escape): overlay muncul lagi dari Buku Panduan', tutVisible(dom));
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(700);
+    check('Replay (Escape): overlay tertutup lewat Escape', !tutVisible(dom));
+    const me6b = (await api(jar, '/api/me')).data.citizen;
+    check('Replay (Escape): tutorial_done tetap 1', me6b?.tutorial_done === 1, `tutorial_done=${me6b?.tutorial_done}`);
+
+    // --- (10c) Escape saat overlay SUDAH tertutup: tidak membuka apa pun,
+    // tidak error — dashboard tetap jalan (overlay tetap tertutup).
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(300);
+    check('Escape tanpa overlay: overlay tetap tertutup', !tutVisible(dom));
   } finally {
     if (dom) dom.window.close();
     if (dom2) dom2.window.close();

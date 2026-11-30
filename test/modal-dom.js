@@ -509,7 +509,14 @@ async function main() {
     // angka (regen +2/mnt, ambang 10.000/15.000) dari data game asli.
     const meRevamp = {
       user: { id: 1, username: 'warga_tes', publicId: 'PL-000099', is_banned: false },
-      citizen: { id: 1, user_id: 1, username: 'warga_tes', energy: 100, energyCap: 100, gold: 500, usd: 500, xp: 0, level: 1, fatigue: 0, energy_spent_today: 0, bread_today: 0, last_claim_date: '2000-01-01', attr_str: 0, attr_edu: 0, attr_eco: 0, isPremium: false },
+      // v7.0.33-fix (Lane 9): warga ini pemain lama (emas 500, inventaris,
+      // kronik) — tutorial_done HARUS 1. Tanpa field ini, maybeShowTutorial
+      // membuka overlay tutorial saat route() ke #/dashboard, lalu Escape
+      // di tes popover malah menutup tutorial (lapisan paling atas,
+      // z-index 80 > popover 70) dan popover tidak tertutup — regresi CI
+      // run #46413470733 (modal-dom 155/156). Bukan perilaku produksi:
+      // pemain asli tidak bisa membuka popover di balik overlay tutorial.
+      citizen: { id: 1, user_id: 1, username: 'warga_tes', energy: 100, energyCap: 100, gold: 500, usd: 500, xp: 0, level: 1, fatigue: 0, energy_spent_today: 0, bread_today: 0, last_claim_date: '2000-01-01', attr_str: 0, attr_edu: 0, attr_eco: 0, isPremium: false, tutorial_done: 1 },
       region: { id: 1, name: 'Jakarta' }, party: null, job: null, activeWars: [],
       votingLaws: [
         { id: 1, title: 'UU Tes 1', yes: 1, abstain: 0, no: 0, ends_at: Date.now() + 75 * 60000 + 30000 },
@@ -590,6 +597,10 @@ async function main() {
     window.location.hash = '#/dashboard';
     window.eval('route()');
     await sleep(300);
+    // v7.0.33-fix (Lane 9): overlay tutorial TIDAK auto-muncul untuk
+    // warga lama (tutorial_done=1) — bila muncul, Escape di tes popover
+    // di bawah tertelan tutorial (regresi CI run #46413470733).
+    check('Tutorial tidak auto-muncul untuk warga lama (tutorial_done=1)', document.querySelector('#tutorial-modal').hidden === true);
     const dashText = document.querySelector('#page').textContent;
     check('Dashboard: hero profil tampil (nama + Belum Bernegara + Jakarta)', !!document.querySelector('.profile-hero-name') && dashText.includes('Belum Bernegara') && dashText.includes('Jakarta'));
     check('Dashboard: blok LEVEL tampil (angka emas + XP)', dashText.includes('LEVEL') && dashText.includes('0 / 5 XP'));
