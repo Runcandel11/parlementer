@@ -275,8 +275,9 @@ export function registerLaw(app) {
   }));
 
   // ---------- BAHAN BAKAR (Rupiah) ----------
-  // Bensin Rp10.000/unit, Pertamax Rp18.000/unit, Avtur Rp8/unit —
-  // masuk inventaris (tier 1), dipakai otomatis saat bepergian dengan
+  // Bensin Rp10.000/unit, Pertamax Rp18.000/unit, Avtur Rp23.315/unit
+  // (1 liter, harga dunia nyata per 1 Nov 2026 — Kemenhub) — masuk
+  // inventaris (tier 1), dipakai otomatis saat bepergian dengan
   // mobil/pesawat (1 unit per 5 menit). Pertamax 25% lebih cepat
   // (perintah pemilik 14:17 WIB 30 Nov 2026, v7.0.26) — lihat
   // carTravelMinutes di src/game.js.
@@ -292,7 +293,9 @@ export function registerLaw(app) {
     // dipotong dari usd — 1000 Bensin ditagih 3000 USD = Rp54,9 jt
     // (tiket Vincent PL-000038), padahal UI/panduan menjanjikan Rp3.000.
     // Revisi harga 14:17 WIB 30 Nov 2026 (perintah pemilik): Bensin
-    // Rp3 → Rp10.000; Pertamax Rp18.000 (baru). Avtur tetap Rp8.
+    // Rp3 → Rp10.000; Pertamax Rp18.000 (baru). Revisi harga 14:40 WIB
+    // 30 Nov 2026 (perintah pemilik, v7.0.29): Avtur Rp8 → Rp23.315/liter
+    // (harga dunia nyata per 1 Nov 2026 — Kemenhub).
     // Respons tetap bersatuan USD (konvensi API: "nilai di database & API
     // tetap USD", util.js) — klien menampilkan fmtRp(cost).
     const priceRp = kind === 'bensin' ? FUEL_BENSIN_PRICE_RP : kind === 'pertamax' ? FUEL_PERTAMAX_PRICE_RP : FUEL_AVTUR_PRICE_RP;

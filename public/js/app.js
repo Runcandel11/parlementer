@@ -6154,7 +6154,7 @@ ROUTES.law = async () => {
   <div class="panel"><h3>⛽ ${t('law.fuel')}</h3>
     <div class="kv"><span class="k">Bensin (mobil)</span><span class="v">${fmt(d.bensin || 0)} unit · Rp10.000/unit</span></div>
     <div class="kv"><span class="k">Pertamax (mobil, 25% lebih cepat)</span><span class="v">${fmt(d.pertamax || 0)} unit · Rp18.000/unit</span></div>
-    <div class="kv"><span class="k">Avtur (pesawat)</span><span class="v">${fmt(d.avtur || 0)} unit · Rp8/unit</span></div>
+    <div class="kv"><span class="k">Avtur (pesawat)</span><span class="v">${fmt(d.avtur || 0)} unit · Rp23.315/unit</span></div>
     <div class="row"><input id="fuel-qty-bensin" type="number" min="1" max="1000" value="10" style="width:90px" aria-label="Jumlah Bensin"><button class="btn-gold btn-sm" id="btn-fuel-bensin">Beli Bensin</button></div>
     <div class="row"><input id="fuel-qty-pertamax" type="number" min="1" max="1000" value="10" style="width:90px" aria-label="Jumlah Pertamax"><button class="btn-gold btn-sm" id="btn-fuel-pertamax">Beli Pertamax</button></div>
     <div class="row"><input id="fuel-qty-avtur" type="number" min="1" max="1000" value="10" style="width:90px" aria-label="Jumlah Avtur"><button class="btn-gold btn-sm" id="btn-fuel-avtur">Beli Avtur</button></div>

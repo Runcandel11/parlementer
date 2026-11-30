@@ -614,11 +614,14 @@ export const SEIZE_MAX_USD = 100000;
 export const CAR_PRICE_GOLD = 500;
 export const PLANE_PRICE_GOLD = 2000;
 // Bahan bakar (dibeli pakai Rupiah di toko bahan bakar): Bensin Rp10.000/unit,
-// Pertamax Rp18.000/unit, Avtur Rp8/unit. Konsumsi 1 unit per 5 menit
+// Pertamax Rp18.000/unit, Avtur Rp23.315/unit (1 liter — harga dunia nyata,
+// rata-rata nasional per 1 Nov 2026, Kemenhub Ditjen Perhubungan Udara,
+// Kepmenhub KM 1041/2026; rentang Rp21.950–Rp25.900/liter; perintah pemilik
+// 14:40 WIB 30 Nov 2026, v7.0.29). Konsumsi 1 unit per 5 menit
 // perjalanan AKTUAL (dibulatkan ke atas) — perjalanan 2–30 menit = 1–6 unit.
 // Mobil Bensin (Rp10.000–60.000/trip) vs Pertamax (Rp18.000–108.000/trip,
-// 25% lebih cepat) vs 1 Tiket (~Rp22+); pesawat (Rp8–48/trip) membayar
-// kemudahan antar-pulau tanpa tiket.
+// 25% lebih cepat) vs 1 Tiket (~Rp22+); pesawat (Rp23.315–139.890/trip)
+// membayar kemudahan antar-pulau tanpa tiket.
 // HARGA DALAM RUPIAH (bukan USD): saldo citizens.usd disimpan dalam USD
 // (1 USD = Rp18.300, RP_PER_USD di util.js) — endpoint /api/shop/fuel
 // HARUS membagi harga Rupiah dengan RP_PER_USD sebelum memotong saldo.
@@ -635,7 +638,7 @@ export const PLANE_PRICE_GOLD = 2000;
 // TIDAK berubah (itu uang yang memang terpotong).
 export const FUEL_BENSIN_PRICE_RP = 10000;
 export const FUEL_PERTAMAX_PRICE_RP = 18000;
-export const FUEL_AVTUR_PRICE_RP = 8;
+export const FUEL_AVTUR_PRICE_RP = 23315;
 export const FUEL_BENSIN_NAME = 'Bensin';
 export const FUEL_PERTAMAX_NAME = 'Pertamax';
 export const FUEL_AVTUR_NAME = 'Avtur';

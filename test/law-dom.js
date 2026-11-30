@@ -6,7 +6,8 @@
 //       gaji negara masuk (tanpa negara pajak 0).
 //   (3) Kendaraan: beli mobil 500 emas (kedua kali ditolak), beli pesawat
 //       2000 emas; beli Bensin Rp10.000/unit + Pertamax Rp18.000/unit
-//       + Avtur Rp8/unit.
+//       + Avtur Rp23.315/unit (1 liter, harga dunia nyata 1 Nov 2026
+//       — Kemenhub).
 //   (4) Travel kendaraan: mobil satu pulau tanpa tiket (Bensin berkurang
 //       sesuai 1 unit/5 menit); mobil lintas pulau ditolak; pesawat lintas
 //       pulau tanpa tiket (Avtur berkurang); tanpa mobil ditolak; mobil
@@ -160,7 +161,7 @@ async function main() {
     r = await api(jar, '/api/shop/plane', {});
     check('Beli pesawat 2000 emas berhasil', r.status === 200 && r.data.ok && r.data.price === 2000, `status=${r.status}`);
     r = await api(jar, '/api/shop/fuel', { kind: 'avtur', qty: 5 });
-    check('Beli 5 Avtur = Rp40', r.status === 200 && r.data.ok && Math.abs(r.data.cost * 18300 - 40) < 0.01, `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * 18300)})`);
+    check('Beli 5 Avtur = Rp116.575', r.status === 200 && r.data.ok && Math.abs(r.data.cost * 18300 - 116575) < 0.01, `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * 18300)})`);
     r = await api(jar, '/api/law/status');
     check('Status: punya mobil + pesawat, Bensin 10, Pertamax 0, Avtur 5',
       r.data.hasCar === true && r.data.hasPlane === true && r.data.bensin === 10 && r.data.pertamax === 0 && r.data.avtur === 5,
@@ -283,7 +284,7 @@ async function main() {
     check('game.js: harga kendaraan + bahan bakar sesuai desain',
       gameSrc.includes('CAR_PRICE_GOLD = 500') && gameSrc.includes('PLANE_PRICE_GOLD = 2000')
       && gameSrc.includes('FUEL_BENSIN_PRICE_RP = 10000') && gameSrc.includes('FUEL_PERTAMAX_PRICE_RP = 18000')
-      && gameSrc.includes('FUEL_AVTUR_PRICE_RP = 8') && gameSrc.includes('PERTAMAX_SPEED_MULT = 0.75'));
+      && gameSrc.includes('FUEL_AVTUR_PRICE_RP = 23315') && gameSrc.includes('PERTAMAX_SPEED_MULT = 0.75'));
 
     db.close();
   } finally {

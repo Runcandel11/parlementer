@@ -7307,7 +7307,7 @@ async function main() {
   r = await K72.C.post('/api/shop/plane', {});
   check('[72] Beli pesawat 2000 emas', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await K72.C.post('/api/shop/fuel', { kind: 'avtur', qty: 5 });
-  check('[72] Beli 5 Avtur = Rp40', r.status === 200 && Math.abs(r.data.cost * 18300 - 40) < 0.01, `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * 18300)})`);
+  check('[72] Beli 5 Avtur = Rp116.575', r.status === 200 && Math.abs(r.data.cost * 18300 - 116575) < 0.01, `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * 18300)})`);
   r = await K72.C.post('/api/regions/travel', { region_id: other72.id, mode: 'pesawat' });
   check('[72] Travel PESAWAT lintas pulau tanpa tiket', r.status === 200 && r.data.mode === 'pesawat', `status=${r.status} ${r.data.error || ''}`);
   check('[72] Travel pesawat: Avtur = 1 unit/5 menit', r.data.fuelUsed?.name === 'Avtur' && r.data.fuelUsed?.qty === Math.max(1, Math.ceil(r.data.travelMinutes / 5)), `fuelUsed=${JSON.stringify(r.data.fuelUsed)}`);
