@@ -4775,7 +4775,7 @@ async function renderAdminVoteWarnings() {
 
 async function renderAdminFlags() {
   const data = await api('/api/admin/market-flags');
-  $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Tanda pasar: heuristik harga di luar batas wajar + pola perdagangan bolak-balik. Hanya log untuk ditinjau — bukan bukti pelanggaran otomatis.', `
+  $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Tanda pasar: pola perdagangan bolak-balik yang mencurigakan. Hanya log untuk ditinjau — bukan bukti pelanggaran otomatis.', `
   <div class="tabs">
     <button class="tab" data-goto="#/admin">👥 Pemain</button>
     <button class="tab" data-goto="#/admin/announcements">📣 Pengumuman</button>

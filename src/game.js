@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.20';
+export const VERSION = '7.0.21';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -1326,11 +1326,14 @@ export function worldEventNext(day) {
   return WORLD_EVENTS[(Math.floor((d - 1) / 7) + 1) % WORLD_EVENTS.length];
 }
 
-// --- Batas harga wajar (Tahap 4) ---
-// Harga jual/order beli ditolak bila di luar 0,25×–4× median harga transaksi
-// 14 hari terakhir (butuh ≥3 transaksi sebagai pembanding; pasar yang masih
-// kosong tidak dibatasi). Penolakan dicatat di market_flags (bukan ban).
-export const PRICE_BAND = { minMult: 0.25, maxMult: 4, minTx: 3, days: 14 };
+// --- Batas harga wajar (Tahap 4) DIHAPUS (v7.0.21, perintah pemilik
+// 30 Nov 2026: "gada median, ga bebas dong") — harga pasar SEPENUHNYA
+// BEBAS, ditentukan pemain tanpa batas median. Dulu: harga jual/order beli
+// ditolak bila di luar 0,25×–4× median harga transaksi 14 hari terakhir
+// (PRICE_BAND + checkPriceBand/enforcePriceBand di api-core.js) — dihapus
+// seluruhnya karena kasus DAMIANEL: Tembaga Mentah 2 emas ditolak padahal
+// panduan menjanjikan harga ditentukan pemain. Wash trading tetap dicatat
+// di market_flags (log untuk ditinjau admin, bukan ban).
 // Wash trading: ≥3 transaksi bolak-balik antara pasangan pembeli↔penjual
 // yang sama dalam 24 jam → dicatat di market_flags (log saja, bukan ban).
 export const WASH_TRADE = { minTx: 3, hours: 24 };

@@ -1235,26 +1235,32 @@ async function main() {
   r = await C.get('/api/market/prices?days=14');
   check('Grafik harga tanpa commodity_id ditolak (400)', r.status === 400);
 
-  console.log('  [22b] Batas harga wajar');
+  console.log('  [22b] Harga pasar bebas (tanpa median/band, v7.0.21)');
   setInv(cId, besiId, 20);
+  // Dulu (s/d v7.0.18): jual @100 ditolak "di luar batas wajar" karena
+  // median 10 → batas 2,5–40. Band median DIHAPUS (perintah pemilik
+  // 30 Nov 2026: "gada median, ga bebas dong") — harga berapa pun diterima.
+  // Penawaran/order uji dibatalkan lagi supaya tidak mengotori seksi berikut.
   r = await C.post('/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 100 });
-  check('Jual @100 ditolak: di luar batas wajar (median 10)', r.status === 400 && /batas wajar/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+  check('Jual @100 (10× median lama) DITERIMA — harga bebas', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
+  const freeOfferId = r.data.offerId;
   const bandFlags = db4.prepare("SELECT COUNT(*) AS n FROM market_flags WHERE kind = 'price_band'").get();
-  check('Penolakan harga dicatat di market_flags', Number(bandFlags.n) >= 1, `n=${bandFlags.n}`);
+  check('Tidak ada lagi tanda price_band di market_flags', Number(bandFlags.n) === 0, `n=${bandFlags.n}`);
+  r = await C.post('/api/market/cancel', { offer_id: freeOfferId });
+  check('Batalkan penawaran uji @100', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await C.post('/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 10 });
-  check('Jual @10 (dalam batas) berhasil', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
+  check('Jual @10 berhasil', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
   r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 100 });
-  check('Order beli @100 ditolak (batas wajar)', r.status === 400);
+  check('Order beli @100 DITERIMA — harga bebas', r.status === 200 && !!r.data.orderId, `status=${r.status} ${r.data.error || ''}`);
+  r = await C.post('/api/market/buy-order/cancel', { order_id: r.data.orderId });
+  check('Batalkan order beli uji @100', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
 
-  console.log('  [22b2] Batas harga dipisah per scope (bug #55, DAMIANEL)');
-  // Reproduksi laporan DAMIANEL (PL-000610, fix-queue #55): jual Tembaga
-  // Mentah T1 di pasar LOKAL selalu ditolak — isi 36000 (Rp, sesuai nilai
-  // inventori ~Rp36.417 = 1,99 USD) ditolak, isi 0.24 juga ditolak, notif
-  // menyebut batas 0.03–0.40. Akar: checkPriceBand mencampur transaksi
-  // lokal (USD) dengan global (emas) dalam satu median — Tembaga ramai di
-  // global (ref 0,06 emas) sehingga median jatuh ke skala emas (~0,10)
-  // dan semua harga lokal yang wajar ditolak. Tanpa perbaikan, jual lokal
-  // @1,97 USD di bawah ini 400 (median campuran 0,06 → batas 0,02–0,24).
+  console.log('  [22b2] Harga pasar bebas per scope — kasus DAMIANEL (v7.0.21)');
+  // Dulu (fix #55, v7.0.9): median dipisah per scope agar jual lokal
+  // Tembaga @1,97 USD (Rp36.000) tidak ditolak median global (~0,10 emas).
+  // Kini (v7.0.21): median DIHAPUS SELURUHNYA — harga berapa pun, di
+  // lingkup mana pun, diterima. Seed market_tx di bawah hanya mengisi
+  // grafik harga; tidak ada lagi validasi band yang memakainya.
   const tembagaId = market0.data.commodities.find((x) => x.name === 'Tembaga Mentah').id;
   const nowMs55 = Date.now();
   for (let i = 0; i < 5; i++) {
@@ -1267,21 +1273,32 @@ async function main() {
   }
   setInv(cId, tembagaId, 20);
   setInv(dId, tembagaId, 20);
-  // Lokal: median 1,99 USD → batas Rp9.104–Rp145.668; Rp36.000 (1,97 USD) lolos.
+  // Lokal: Rp36.000 (1,97 USD) tetap lolos; @100 juga lolos sekarang.
   r = await C.post('/api/market/sell', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: 1.97 });
   check('Jual lokal Tembaga @1,97 USD (Rp36.000, sesuai nilai inventori) berhasil', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
   r = await C.post('/api/market/sell', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: 100 });
-  check('Jual lokal @100 ditolak + pesan menyebut Rupiah (bukan angka mentah)', r.status === 400 && /batas wajar/.test(r.data.error || '') && /Rp/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
-  // Global: median 0,06 emas → batas 0,02–0,24 emas; 0,06 lolos, 10 ditolak.
+  check('Jual lokal @100 DITERIMA — harga bebas', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
+  r = await C.post('/api/market/cancel', { offer_id: r.data.offerId });
+  check('Batalkan penawaran uji lokal @100', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  // Global: 0,06 lolos; 10 lolos; dan KASUS DAMIANEL — 2 emas (20× median
+  // lama ~0,10) kini DITERIMA.
   r = await D.post('/api/market/sell', { scope: 'global', commodity_id: tembagaId, tier: 1, qty: 10, price: 0.06 });
   check('Jual global Tembaga @0,06 emas berhasil', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
   r = await D.post('/api/market/sell', { scope: 'global', commodity_id: tembagaId, tier: 1, qty: 10, price: 10 });
-  check('Jual global @10 ditolak + pesan menyebut emas', r.status === 400 && /batas wajar/.test(r.data.error || '') && /emas/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
-  // Order beli memakai jalur band yang sama, per scope.
+  check('Jual global @10 DITERIMA — harga bebas', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
+  r = await D.post('/api/market/cancel', { offer_id: r.data.offerId });
+  check('Batalkan penawaran uji global @10', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await D.post('/api/market/sell', { scope: 'global', commodity_id: tembagaId, tier: 1, qty: 10, price: 2 });
+  check('Jual global Tembaga @2 emas DITERIMA (kasus DAMIANEL: 20× median lama 0,10)', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
+  r = await D.post('/api/market/cancel', { offer_id: r.data.offerId });
+  check('Batalkan penawaran uji global @2 emas', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  // Order beli: jalur yang sama — harga bebas, per scope.
   r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: 1.97 });
   check('Order beli lokal Tembaga @1,97 USD berhasil', r.status === 200 && !!r.data.orderId, `status=${r.status} ${r.data.error || ''}`);
   r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: 100 });
-  check('Order beli lokal @100 ditolak + pesan menyebut Rupiah', r.status === 400 && /Rp/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+  check('Order beli lokal @100 DITERIMA — harga bebas', r.status === 200 && !!r.data.orderId, `status=${r.status} ${r.data.error || ''}`);
+  r = await C.post('/api/market/buy-order/cancel', { order_id: r.data.orderId });
+  check('Batalkan order beli uji lokal @100', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
 
   console.log('  [22c] Order beli tanpa escrow + pajak ke kas negara');
   const usdC0 = (await C.get('/api/me')).data.citizen.usd;
@@ -1469,7 +1486,7 @@ async function main() {
   r = await ADM.post(`/api/admin/announcements/${annTestId}/delete`);
   check('Hapus pengumuman yang sama lagi → 404', r.status === 404);
   r = await ADM.get('/api/admin/market-flags');
-  check('Admin melihat tanda pasar (price_band + wash_trade)', r.status === 200 && (r.data.flags || []).some((f) => f.kind === 'price_band') && (r.data.flags || []).some((f) => f.kind === 'wash_trade'), `flags=${(r.data.flags || []).length}`);
+  check('Admin melihat tanda pasar (wash_trade; price_band tidak lagi dibuat sejak v7.0.21)', r.status === 200 && (r.data.flags || []).some((f) => f.kind === 'wash_trade'), `flags=${(r.data.flags || []).length}`);
   r = await C.get('/api/admin/market-flags');
   check('Pemain biasa tidak bisa melihat tanda pasar (403)', r.status === 403);
 
@@ -5216,7 +5233,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.20', r.data.version === '7.0.20', `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.21', r.data.version === '7.0.21', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5697,7 +5714,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.20', r.version === '7.0.20', `version=${r.version}`);
+  check('Versi dunia 7.0.21', r.version === '7.0.21', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6940,7 +6957,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.20', w64.version === '7.0.20', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.21', w64.version === '7.0.21', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6973,7 +6990,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.20', r.data.version === '7.0.20', `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.21', r.data.version === '7.0.21', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -8027,9 +8044,9 @@ async function main() {
     goldAfter79 === goldBefore79 + r.data.reward, `sebelum=${goldBefore79} sesudah=${goldAfter79} reward=${r.data.reward}`);
   r = await KG.post('/api/chronicle/claim', { chapter: 1 });
   check('[80] (e) Klaim Babak 1 kedua kali ditolak (sudah diklaim)', r.status === 400, `status=${r.status}`);
-  // (f) Versi dunia 7.0.20.
+  // (f) Versi dunia 7.0.21.
   const w79 = await (await fetch(BASE + '/api/world')).json();
-  check('[80] (f) /api/world: versi 7.0.20', w79.version === '7.0.20', `version=${w79.version}`);
+  check('[80] (f) /api/world: versi 7.0.21', w79.version === '7.0.21', `version=${w79.version}`);
   console.log('\n[81] v7.0.16 — Bahan tingkat atas = produksi lebih murah (1× T+1 = 2× setingkat)');
   // (a) Tick Pabrik T1 stok 0× T1 + 5× Besi T2 → +5 Bahan Bangunan (nilai 10, 2/unit).
   const TD = new Client();

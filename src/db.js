@@ -600,8 +600,8 @@ CREATE TABLE IF NOT EXISTS treasury_tx (
   country_id INTEGER,
   created_at BIGINT NOT NULL
 );
--- Tanda pasar (Tahap 4): heuristik deteksi harga di luar batas wajar +
--- pola wash trading. Hanya LOG untuk ditinjau admin — bukan ban otomatis.
+-- Tanda pasar (Tahap 4): pola wash trading. Hanya LOG untuk ditinjau admin — bukan ban otomatis.
+-- (v7.0.21: deteksi harga di luar batas median DIHAPUS — harga pasar bebas.)
 CREATE TABLE IF NOT EXISTS market_flags (
   id ${id},
   kind TEXT NOT NULL,
