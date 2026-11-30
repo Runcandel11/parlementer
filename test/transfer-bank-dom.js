@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Transfer Rupiah & Emas lewat bank (v7.0.20, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 09:36 WIB — prioritas):
-//   (1) /api/world melaporkan versi 7.0.20;
+//   (1) /api/world melaporkan versi 7.0.25;
 //   (2) GET /api/transfer/banks: 3 bank (Kilat instan 5%, Parlementer 1 jam 2%,
 //       Rakyat 6 jam 0,5%) + batas harian Rp5.000.000 / 500 emas;
 //   (3) Cari penerima: nama + PL-ID ketemu, diri sendiri dikecualikan;
@@ -15,7 +15,7 @@
 //   (7) Transfer Rupiah instan (Kilat, Rp183.000 = 10 USD): usd bergerak;
 //   (8) Batas harian emas 500/hari: 300 ok, 300 lagi ditolak 400;
 //   (9) Statis: ROUTES.transfer + tautan drawer + panduan ekonomi-22
-//       (total 240) + i18n nav.transfer & transfer.* id+en;
+//       (total 241) + i18n nav.transfer & transfer.* id+en;
 //   (10) Halaman #/transfer ter-render di browser (judul + nama bank).
 // Aturan yang disengaja (lihat src/api-transfer.js): pengirim HARUS
 // berkewarganegaraan (sejalan desain KTP v7.0.22); transfer masuk TIDAK kena
@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3524;
 const DB_PATH = '/tmp/parlementer-transfer-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.20';
+const EXPECTED_VERSION = '7.0.25';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -120,12 +120,12 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.20', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    // (1b) Skema 55: tabel transfers ada + db_meta = 55.
+    check('API /api/world: versi 7.0.25', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    // (1b) Skema 56: tabel transfers ada + db_meta = 56.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 55: db_meta schema_version = 55', schemaRow?.value === '55', `schema=${schemaRow?.value}`);
+    check('Skema 56: db_meta schema_version = 56', schemaRow?.value === '56', `schema=${schemaRow?.value}`);
     const trTable = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'transfers'").get();
-    check('Skema 55: tabel transfers ada', !!trTable);
+    check('Skema 56: tabel transfers ada', !!trTable);
 
     // (2) Daftar bank + batas harian.
     const jarS = makeJar(BASE);
@@ -240,8 +240,8 @@ async function main() {
       appText.includes("['transfer', 'nav.transfer'"), 'nav.transfer');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-22 ada (total 240)",
-      guideJs.includes("id: 'ekonomi-22'") && guideIds.length === 240, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-22 ada (total 241)",
+      guideJs.includes("id: 'ekonomi-22'") && guideIds.length === 241, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("Statis: i18n nav.transfer + transfer.title ada (id+en)",
       (i18nJs.match(/'nav\.transfer'/g) || []).length >= 2 && (i18nJs.match(/'transfer\.title'/g) || []).length >= 2,
