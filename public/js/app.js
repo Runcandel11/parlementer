@@ -3423,13 +3423,30 @@ ROUTES.dashboard = async () => {
     // v5.7.1 (Clueless): langkah 2 checklist "Mulai di Sini" ikut
     // tercoret bila inventaris sudah berisi Makanan (roti).
     // v5.7.5: bilah progres ikut bergerak live (label + lebar isi + aria).
-    if (foods.some((f) => (f.qty || 0) > 0) && !stepBreadDone) {
+    const hasBread = foods.some((f) => (f.qty || 0) > 0);
+    // v7.0.24 (fix toast berulang, perintah pemilik 30 Nov 2026): toast
+    // "3 langkah awal selesai" hanya SEKALI per penyelesaian. Tanpa flag,
+    // toast muncul di setiap render dashboard selama pemain masih punya
+    // Makanan di inventaris tapi bread_today masih 0 — langkah roti
+    // render-time memakai bread_today harian (reset tiap hari dunia),
+    // sedangkan cek live di sini memakai isi inventaris, jadi kondisi
+    // pemicunya tidak pernah berubah sendiri. Flag dibersihkan bila
+    // hitungan live turun di bawah 3/3, supaya penyelesaian ulang yang
+    // asli tetap ber-toast. Pola flag sama seperti
+    // `parlementer_starter_hide` (v7.0.19).
+    let starterDoneShown = false;
+    try { starterDoneShown = localStorage.getItem('parlementer_starter_done_shown') === '1'; } catch { /* abaikan */ }
+    const liveDoneCount = starterDoneCount + (hasBread && !stepBreadDone ? 1 : 0);
+    if (hasBread && !stepBreadDone) {
       const newCount = starterDoneCount + 1;
       if (newCount >= 3) {
         // v7.0.19: roti ini melengkapi 3/3 → kartu langsung hilang
         // (perilaku yang sama seperti render ulang saat 3/3 selesai).
         document.querySelector('#dash-starter')?.remove();
-        toast(t('dash.starter.done'));
+        if (!starterDoneShown) {
+          try { localStorage.setItem('parlementer_starter_done_shown', '1'); } catch { /* abaikan */ }
+          toast(t('dash.starter.done'));
+        }
       } else {
         const ico = $('#step-bread-ico');
         if (ico) ico.textContent = '✅';
@@ -3440,6 +3457,12 @@ ROUTES.dashboard = async () => {
         const bar = document.querySelector('.starter-progress');
         if (bar) bar.setAttribute('aria-valuenow', String(newCount));
       }
+    }
+    // v7.0.24: hitungan live turun di bawah 3/3 (mis. roti habis dari
+    // inventaris, atau keluar partai) → flag dibersihkan, supaya
+    // penyelesaian ulang yang asli nanti tetap ber-toast sekali.
+    if (liveDoneCount < 3 && starterDoneShown) {
+      try { localStorage.removeItem('parlementer_starter_done_shown'); } catch { /* abaikan */ }
     }
     el.innerHTML = [1, 2, 3, 4, 5].map((t) => {
       const q = foodQty(t);
