@@ -2,7 +2,7 @@
 // (v7.0.22, tiket LIO 30 Nov 2026 — footer versi/kredit tidak diam di
 // bawah Pengaturan dan Akun). Membuktikan, dari file yang benar-benar
 // disajikan server:
-//   (1) /api/world melaporkan versi 7.0.30, skema tetap 55 (tanpa migrasi);
+//   (1) /api/world melaporkan versi 7.0.31, skema tetap 55 (tanpa migrasi);
 //   (2) Struktur BARU: .drawer kolom flex yang TIDAK di-scroll
 //       (overflow-y hidden); #drawer-nav yang jadi scroll container
 //       (flex 1 + min-height 0 + overflow-y auto + overscroll contain);
@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3531);
 const DB_PATH = testDbPath('/tmp/parlementer-footer-credit-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.30';
+const EXPECTED_VERSION = '7.0.31';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -108,7 +108,7 @@ async function main() {
 
     // --- (1) Versi + skema ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.30', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.31', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 55 (tanpa migrasi)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 55'));
 

@@ -251,6 +251,11 @@ const I18N_DICT = {
     'dash.election.cta': 'Lihat & Pilih',
     'dash.election.close': 'Tutup pengingat pemilu',
     'dash.election.voted': '✓ Kamu sudah memilih di pemilu ini.',
+    // Pemilu wajib (v7.0.17): pesan pengarah ke #/elections + spanduk halaman pemilu.
+    'mustVote.toast': '🗳️ Pemilu sedang berlangsung — kamu wajib memilih dulu sebelum bisa main.',
+    'mustVote.bannerTitle': '🗳️ PEMILU WAJIB — PILIH DULU SEBELUM MAIN',
+    'mustVote.bannerBody': 'Negaramu sedang mengadakan pemilu dan kamu belum memilih. Pilih di bawah ini — begitu suaramu tercatat, semua menu langsung terbuka lagi.',
+    'mustVote.bannerCta': 'Pilih di bawah ini ↓',
     'dash.event.title': 'EVENT DUNIA:',
     'dash.event.effect': 'Efek minggu ini',
     'dash.event.week': 'Minggu ini',
@@ -631,6 +636,11 @@ const I18N_DICT = {
     'dash.election.cta': 'View & Vote',
     'dash.election.close': 'Dismiss election reminder',
     'dash.election.voted': '✓ You have already voted in this election.',
+    // Mandatory election (v7.0.17).
+    'mustVote.toast': '🗳️ An election is in progress — you must vote before you can play.',
+    'mustVote.bannerTitle': '🗳️ MANDATORY ELECTION — VOTE BEFORE PLAYING',
+    'mustVote.bannerBody': 'Your country is holding an election and you have not voted yet. Vote below — once your vote is recorded, all menus open again.',
+    'mustVote.bannerCta': 'Vote below ↓',
     'dash.event.title': 'WORLD EVENT:',
     'dash.event.effect': 'This week\'s effect',
     'dash.event.week': 'This week',

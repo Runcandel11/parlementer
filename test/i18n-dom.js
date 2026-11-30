@@ -19,7 +19,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3505;
 const DB_PATH = '/tmp/parlementer-i18n-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.30';
+const EXPECTED_VERSION = '7.0.31';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -113,7 +113,7 @@ async function main() {
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check("panduan: entri mulai-11 'Ganti bahasa game' ada", guideText.includes("id: 'mulai-11'") && guideText.includes('Ganti bahasa game'));
-    check('panduan: total 240 entri', guideCount === 240, `count=${guideCount}`);
+    check('panduan: total 241 entri', guideCount === 241, `count=${guideCount}`);
 
     // --- (c) Default = ID ---
     dom = await bootDom(BASE + '/');

@@ -1960,6 +1960,15 @@ async function refreshMe() {
     maybeLoadMonetag();
     // Akun dibanned di tengah sesi: alihkan ke halaman banned.
     if (ME.user?.is_banned && location.hash !== '#/banned') location.hash = '#/banned';
+    // Pemilu wajib (v7.0.31): pemilu dibuka di tengah sesi — arahkan ke
+    // #/elections begitu status wajib-memilih diketahui (polling 30 detik
+    // + saat tab kembali aktif + setelah login). Jangan alihkan dari
+    // halaman yang dibolehkan, dan jangan alihkan akun banned (layar
+    // banned yang berlaku untuk mereka).
+    if (ME.mustVote && !ME.user?.is_banned) {
+      const cur = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/')[0];
+      if (!['elections', 'profile', 'settings', 'reset-password'].includes(cur)) location.hash = '#/elections';
+    }
     renderHUD();
   } catch { /* sesi habis */ }
 }
@@ -2382,6 +2391,16 @@ function route() {
     return;
   }
   $('#app').classList.remove('banned');
+  // Pemilu wajib (v7.0.31): warga yang belum memilih di pemilu OPEN
+  // negaranya langsung diarahkan ke #/elections — halaman lain tidak bisa
+  // dibuka sampai memilih. Yang tetap boleh: pemilu, profil, pengaturan
+  // (+ reset-password yang sudah dipaksa di atas). Admin/CS tidak pernah
+  // punya ME.mustVote (server mengecualikan mereka di getMandatoryVote).
+  if (ME?.mustVote && !['elections', 'profile', 'settings', 'reset-password'].includes(slug)) {
+    toast(t('mustVote.toast'));
+    location.hash = '#/elections';
+    slug = 'elections';
+  }
   $$('#drawer-nav .nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
   // Bottom navigation HP: tab aktif mengikuti route yang sama.
   $$('#bottom-nav .bottom-nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
@@ -7614,11 +7633,15 @@ ROUTES.elections = async () => {
   const isLeader = !!(myParty && myParty.leader_id === ME.citizen.id);
   const countryName = d.country ? esc(d.country.name) : 'Belum bernegara';
   $('#page').innerHTML = page('PEMILU', 'Semua warga bisa memilih — termasuk Level 1. Voting ganda dari 1 IP kena peringatan, diulangi kena ban.', `
+  ${ME.mustVote ? `<div class="panel election-overlay" id="must-vote-banner" role="alert">
+    <div class="panel-head"><h3>${t('mustVote.bannerTitle')}</h3></div>
+    <p style="margin:6px 0">${t('mustVote.bannerBody')}</p>
+    <p class="muted small" style="margin:0">${t('mustVote.bannerCta')}</p>
+  </div>` : ''}
   <div class="panel"><h3>🇮🇩 NEGARAMU — ${countryName.toUpperCase()}</h3>
     ${d.country ? `
     <div class="kv"><span class="k">Sistem</span><span class="v"><span class="chip">${esc(d.country.system.toUpperCase())}</span></span></div>
     <div class="kv"><span class="k">Ideologi</span><span class="v">${esc(d.country.ideology)}</span></div>
-    ${d.country.system === 'parlementer' ? '<p class="muted small">Di sistem Parlementer, presiden dipilih hanya oleh anggota parlemen.</p>' : ''}
     ${['imperial', 'diktator'].includes(d.country.system) ? '<p class="muted small">Sistem ini tidak punya pemilu presiden otomatis — presiden menjabat sampai dimakzulkan.</p>' : ''}` : '<p class="muted">Kamu belum bernegara — tidak ada pemilu untukmu. Dirikan negara atau gabung lewat unifikasi dulu.</p>'}
     <div class="kv"><span class="k">Warga</span><span class="v">${fmt(ME.population)}</span></div>
     <div class="kv"><span class="k">Hak pilih</span><span class="v ${d.canVote ? 'teal-text' : 'red-text'}">${d.canVote ? 'Kamu bisa memilih ✓' : 'Semua warga bisa memilih'}</span></div>
@@ -7662,7 +7685,10 @@ ROUTES.elections = async () => {
   `);
   $$('[data-pvote]').forEach((b) => b.onclick = async () => {
     const [eid, pid] = b.dataset.pvote.split('|');
-    try { await post(`/api/elections/${eid}/vote`, { party_id: Number(pid) }); toast('Suaramu untuk partai tercatat!'); route(); }
+    // Pemilu wajib (v7.0.31): segarkan ME setelah memilih supaya
+    // mustVote langsung hilang — tanpa ini pemain tetap diarahkan ke
+    // #/elections sampai polling /api/me 30 detik berikutnya.
+    try { await post(`/api/elections/${eid}/vote`, { party_id: Number(pid) }); toast('Suaramu untuk partai tercatat!'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   });
   $$('[data-petition]').forEach((b) => b.onclick = async () => {
@@ -7671,7 +7697,8 @@ ROUTES.elections = async () => {
   });
   $$('[data-evote]').forEach((b) => b.onclick = async () => {
     const [eid, cid] = b.dataset.evote.split('|');
-    try { await post(`/api/elections/${eid}/vote`, { candidate_id: Number(cid) }); toast('Suaramu tercatat!'); route(); }
+    // Pemilu wajib (v7.0.31): segarkan ME setelah memilih (lihat [data-pvote]).
+    try { await post(`/api/elections/${eid}/vote`, { candidate_id: Number(cid) }); toast('Suaramu tercatat!'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   });
   $$('[data-nominate]').forEach((b) => b.onclick = async () => {

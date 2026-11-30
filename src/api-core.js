@@ -11,7 +11,7 @@ import {
   requireCredit, creditScoreSettled,
 } from './util.js';
 import { dbRateLimit } from './rate-limit.js';
-import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax } from './api-civic.js';
+import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote } from './api-civic.js';
 import { requireNotJailed } from './api-law.js';
 import { roomCountFor, wibDateStr, fixedMissionClaimKey } from './chat-missions.js';
 import {
@@ -662,6 +662,10 @@ export function registerCore(app) {
       // Parlemen: status buka + tanggal buka (untuk countdown di HUD).
       parliamentOpen: Date.now() >= parliamentOpensAt,
       parliamentOpensAt,
+      // Pemilu wajib (v7.0.31): pemilu OPEN negara pemain yang belum ia
+      // pilih dan bisa ia pilih — null bila tidak ada kewajiban. Klien
+      // memakai ini untuk route guard (arahkan ke #/elections).
+      mustVote: await getMandatoryVote(c),
       // Bebas iklan (v6.0.10): klien memakai ini untuk tidak memuat tag
       // Monetag + menampilkan state bebas-iklan di #/ads.
       adsFree,
