@@ -4401,16 +4401,39 @@ async function main() {
   check('Bukan anggota parlemen tidak bisa vote mosi (403)', r.status === 403, `status=${r.status}`);
   r = await C.post(`/api/parliament/name/${nameMotionId}/vote`, { vote: 'yes' });
   check('Anggota parlemen vote YA mosi nama (200)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-  // 30 suara YA lagi via DB (total 31 = mayoritas) + tutup voting.
-  const voters40 = db40.prepare('SELECT id FROM citizens WHERE id != ? LIMIT 30').all(cId).map((x) => x.id);
-  for (const vid of voters40) db40.prepare("INSERT INTO name_motion_votes (motion_id, citizen_id, vote) VALUES (?,?, 'yes') ON CONFLICT DO NOTHING").run(nameMotionId, vid);
-  db40.prepare('UPDATE name_motions SET yes = 31, ends_at = ? WHERE id = ?').run(Date.now() - 1000, nameMotionId);
+  // v7.0.19: mayoritas mosi = YA > 50% suara yang masuk (bukan 31 tetap).
+  // 1 YA lagi + 1 TIDAK via DB (total 2 YA vs 1 TIDAK = 67%) + tutup voting.
+  const voters40 = db40.prepare('SELECT id FROM citizens WHERE id != ? LIMIT 2').all(cId).map((x) => x.id);
+  db40.prepare("INSERT INTO name_motion_votes (motion_id, citizen_id, vote) VALUES (?,?, 'yes') ON CONFLICT DO NOTHING").run(nameMotionId, voters40[0]);
+  db40.prepare("INSERT INTO name_motion_votes (motion_id, citizen_id, vote) VALUES (?,?, 'no') ON CONFLICT DO NOTHING").run(nameMotionId, voters40[1]);
+  db40.prepare('UPDATE name_motions SET yes = 2, no = 1, ends_at = ? WHERE id = ?').run(Date.now() - 1000, nameMotionId);
   await forceTick(C);
   const nm = db40.prepare('SELECT status FROM name_motions WHERE id = ?').get(nameMotionId);
   const c1name = db40.prepare('SELECT name FROM country WHERE id = 1').get();
-  check('Mosi nama lolos (31 YA): status passed + nama negara berubah', nm.status === 'passed' && c1name.name === 'Nusantara Baru', JSON.stringify({ status: nm.status, name: c1name.name }));
+  check('Mosi nama lolos (2 YA vs 1 TIDAK = 67% > 50%, YA < 31): status passed + nama negara berubah', nm.status === 'passed' && c1name.name === 'Nusantara Baru', JSON.stringify({ status: nm.status, name: c1name.name }));
   r = await M6.post('/api/parliament/name', { name: 'Nusantara Baru' });
   check('M6 (bukan MP) tidak bisa mengusulkan mosi nama (403)', r.status === 403, `status=${r.status}`);
+  // v7.0.19: mosi GAGAL bila YA <= 50% suara yang masuk — mosi nama kedua.
+  r = await C.post('/api/parliament/name', { name: 'Nama Uji Gagal' });
+  check('Mosi nama kedua diusulkan (200, gratis — C Menteri Ekonomi)', r.status === 200 && !!r.data.motionId, `status=${r.status} ${r.data.error || ''}`);
+  const nameMotion2Id = r.data.motionId;
+  r = await C.post(`/api/parliament/name/${nameMotion2Id}/vote`, { vote: 'yes' });
+  check('Anggota parlemen vote YA mosi nama kedua (200)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const voters40b = db40.prepare('SELECT id FROM citizens WHERE id != ? LIMIT 2').all(cId).map((x) => x.id);
+  for (const vid of voters40b) db40.prepare("INSERT INTO name_motion_votes (motion_id, citizen_id, vote) VALUES (?,?, 'no') ON CONFLICT DO NOTHING").run(nameMotion2Id, vid);
+  db40.prepare('UPDATE name_motions SET yes = 1, no = 2, ends_at = ? WHERE id = ?').run(Date.now() - 1000, nameMotion2Id);
+  await forceTick(C);
+  const nm2 = db40.prepare('SELECT status FROM name_motions WHERE id = ?').get(nameMotion2Id);
+  const c1name2 = db40.prepare('SELECT name FROM country WHERE id = 1').get();
+  check('Mosi nama gagal (1 YA vs 2 TIDAK = 33%): status failed + nama negara tetap', nm2.status === 'failed' && c1name2.name === 'Nusantara Baru', JSON.stringify({ status: nm2.status, name: c1name2.name }));
+  // v7.0.19: 0 suara masuk = mosi tidak lolos — mosi nama ketiga tanpa vote.
+  r = await C.post('/api/parliament/name', { name: 'Nama Tanpa Suara' });
+  check('Mosi nama ketiga diusulkan (200)', r.status === 200 && !!r.data.motionId, `status=${r.status} ${r.data.error || ''}`);
+  const nameMotion3Id = r.data.motionId;
+  db40.prepare('UPDATE name_motions SET ends_at = ? WHERE id = ?').run(Date.now() - 1000, nameMotion3Id);
+  await forceTick(C);
+  const nm3 = db40.prepare('SELECT status FROM name_motions WHERE id = ?').get(nameMotion3Id);
+  check('Mosi nama gagal (0 suara masuk): status failed', nm3.status === 'failed', JSON.stringify({ status: nm3.status }));
 
   // --- (f) Mosi perang: parlemen bisa mendeklarasikan perang.
   // v5.7.10: hanya MP yang bisa mengusulkan (dulu D presiden bisa) — C yang MP.
@@ -4428,13 +4451,16 @@ async function main() {
   check('Bukan anggota parlemen tidak bisa vote mosi perang (403)', r.status === 403, `status=${r.status}`);
   r = await C.post(`/api/parliament/war-motion/${warMotionId}/vote`, { vote: 'yes' });
   check('Anggota parlemen vote YA mosi perang (200)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-  const votersW = db40.prepare('SELECT id FROM citizens WHERE id != ? LIMIT 30').all(cId).map((x) => x.id);
-  for (const vid of votersW) db40.prepare("INSERT INTO war_motion_votes (motion_id, citizen_id, vote) VALUES (?,?, 'yes') ON CONFLICT DO NOTHING").run(warMotionId, vid);
-  db40.prepare('UPDATE war_motions SET yes = 31, ends_at = ? WHERE id = ?').run(Date.now() - 1000, warMotionId);
+  // v7.0.19: mayoritas mosi = YA > 50% suara yang masuk (bukan 31 tetap).
+  // 1 YA lagi + 1 TIDAK via DB (total 2 YA vs 1 TIDAK = 67%) + tutup voting.
+  const votersW = db40.prepare('SELECT id FROM citizens WHERE id != ? LIMIT 2').all(cId).map((x) => x.id);
+  db40.prepare("INSERT INTO war_motion_votes (motion_id, citizen_id, vote) VALUES (?,?, 'yes') ON CONFLICT DO NOTHING").run(warMotionId, votersW[0]);
+  db40.prepare("INSERT INTO war_motion_votes (motion_id, citizen_id, vote) VALUES (?,?, 'no') ON CONFLICT DO NOTHING").run(warMotionId, votersW[1]);
+  db40.prepare('UPDATE war_motions SET yes = 2, no = 1, ends_at = ? WHERE id = ?').run(Date.now() - 1000, warMotionId);
   await forceTick(C);
   const wm = db40.prepare('SELECT status FROM war_motions WHERE id = ?').get(warMotionId);
   const war2 = db40.prepare("SELECT * FROM wars WHERE region_id = ? AND status = 'active' AND kind = 'country_war' ORDER BY id DESC").get(targetRegionId);
-  check('Mosi perang lolos (31 YA): status passed + perang antar-negara dideklarasikan', wm.status === 'passed' && !!war2, JSON.stringify({ status: wm.status, war: !!war2 }));
+  check('Mosi perang lolos (2 YA vs 1 TIDAK = 67% > 50%, YA < 31): status passed + perang antar-negara dideklarasikan', wm.status === 'passed' && !!war2, JSON.stringify({ status: wm.status, war: !!war2 }));
 
   // --- (g) Rumus damage baru (Tugas 5): M6 bertarung di wilayah asalnya.
   // Hari dipaksa ke 1 (Panen Raya) supaya tidak ada bonus event dunia.
@@ -5190,7 +5216,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.18', r.data.version === '7.0.18', `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.19', r.data.version === '7.0.19', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5671,7 +5697,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.18', r.version === '7.0.18', `version=${r.version}`);
+  check('Versi dunia 7.0.19', r.version === '7.0.19', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6914,7 +6940,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.18', w64.version === '7.0.18', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.19', w64.version === '7.0.19', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6947,7 +6973,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.18', r.data.version === '7.0.18', `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.19', r.data.version === '7.0.19', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -8001,9 +8027,9 @@ async function main() {
     goldAfter79 === goldBefore79 + r.data.reward, `sebelum=${goldBefore79} sesudah=${goldAfter79} reward=${r.data.reward}`);
   r = await KG.post('/api/chronicle/claim', { chapter: 1 });
   check('[80] (e) Klaim Babak 1 kedua kali ditolak (sudah diklaim)', r.status === 400, `status=${r.status}`);
-  // (f) Versi dunia 7.0.18.
+  // (f) Versi dunia 7.0.19.
   const w79 = await (await fetch(BASE + '/api/world')).json();
-  check('[80] (f) /api/world: versi 7.0.18', w79.version === '7.0.18', `version=${w79.version}`);
+  check('[80] (f) /api/world: versi 7.0.19', w79.version === '7.0.19', `version=${w79.version}`);
   console.log('\n[81] v7.0.16 — Bahan tingkat atas = produksi lebih murah (1× T+1 = 2× setingkat)');
   // (a) Tick Pabrik T1 stok 0× T1 + 5× Besi T2 → +5 Bahan Bangunan (nilai 10, 2/unit).
   const TD = new Client();

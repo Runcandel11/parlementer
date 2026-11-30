@@ -6,7 +6,7 @@ import { declareCountryWar, parliamentPetitionNeeded, notifyCountry } from './ap
 import { grantChatDayRewards } from './chat-leaderboard.js';
 import { settleChatMissionFines } from './chat-missions.js';
 import { fmtRp } from './util.js';
-import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, PARLIAMENT_MAJORITY, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution } from './game.js';
+import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution } from './game.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
 
@@ -351,13 +351,14 @@ export async function runDailyTick() {
     }
   }
 
-  // 4e) Mosi perang (v5.7.0): tutup voting yang berakhir. Lolos bila YA >=
-  // 31 (mayoritas 60 kursi) — lalu perang antar-negara dideklarasikan
+  // 4e) Mosi perang (v5.7.0): tutup voting yang berakhir. Lolos bila YA >
+  // 50% dari suara yang masuk (mayoritas 51%+, v7.0.19 — bukan 31 tetap)
+  // — lalu perang antar-negara dideklarasikan
   // (target divalidasi ulang: bila sudah tidak sah, mosi tetap 'passed'
   // tapi perang tidak jadi — dicatat di notifikasi pengusul).
   const warMotions = await sql("SELECT * FROM war_motions WHERE status = 'voting' AND ends_at <= ?", [now]);
   for (const m of warMotions) {
-    const passed = m.yes >= PARLIAMENT_MAJORITY;
+    const passed = hasParliamentMajority(m.yes, m.no);
     if (passed) {
       await run("UPDATE war_motions SET status = 'passed' WHERE id = ?", [m.id]);
       const country = await one('SELECT * FROM country WHERE id = ?', [m.country_id]);
@@ -370,17 +371,18 @@ export async function runDailyTick() {
       }
     } else {
       await run("UPDATE war_motions SET status = 'failed' WHERE id = ?", [m.id]);
-      await notify(m.proposer_id, 'PERANG', 'Mosi perang gagal', `Mosi perang tidak lolos voting parlemen (${m.yes} YA vs ${m.no} TIDAK — butuh minimal ${PARLIAMENT_MAJORITY} suara YA).`);
+      await notify(m.proposer_id, 'PERANG', 'Mosi perang gagal', `Mosi perang tidak lolos voting parlemen (${m.yes} YA vs ${m.no} TIDAK — butuh YA lebih dari 50% dari suara yang masuk).`);
     }
   }
 
   // 4f) Mosi nama negara (v5.7.0): tutup voting yang berakhir. Lolos bila
-  // YA >= 31 — lalu country.name diisi (keunikan dicek ulang: bila nama
+  // YA > 50% dari suara yang masuk (mayoritas 51%+, v7.0.19 — bukan 31
+  // tetap) — lalu country.name diisi (keunikan dicek ulang: bila nama
   // sudah dipakai negara lain, mosi tetap 'passed' tapi nama tidak berubah
   // — dicatat di notifikasi pengusul).
   const nameMotions = await sql("SELECT * FROM name_motions WHERE status = 'voting' AND ends_at <= ?", [now]);
   for (const m of nameMotions) {
-    const passed = m.yes >= PARLIAMENT_MAJORITY;
+    const passed = hasParliamentMajority(m.yes, m.no);
     if (passed) {
       const dup = await one('SELECT id FROM country WHERE LOWER(name) = LOWER(?) AND id <> ?', [m.name, m.country_id]);
       if (dup) {
@@ -393,7 +395,7 @@ export async function runDailyTick() {
       }
     } else {
       await run("UPDATE name_motions SET status = 'failed' WHERE id = ?", [m.id]);
-      await notify(m.proposer_id, 'POLITIK', 'Mosi nama gagal', `Mosi penetapan nama "${m.name}" tidak lolos voting parlemen (${m.yes} YA vs ${m.no} TIDAK — butuh minimal ${PARLIAMENT_MAJORITY} suara YA).`);
+      await notify(m.proposer_id, 'POLITIK', 'Mosi nama gagal', `Mosi penetapan nama "${m.name}" tidak lolos voting parlemen (${m.yes} YA vs ${m.no} TIDAK — butuh YA lebih dari 50% dari suara yang masuk).`);
     }
   }
 

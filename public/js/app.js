@@ -7302,7 +7302,7 @@ ROUTES.parliament = async () => {
   const LAW_KIND_LABEL = { tax_income: 'Pajak Penghasilan', admin_pay: 'Upah ADMIN', travel: 'Biaya Perjalanan', ideology: 'Ideologi Negara', system: 'Sistem Pemerintahan', general: 'UU Umum' };
   const BUDGET_LABEL = { claim: 'Pasokan Harian +2 Emas', train: 'Latihan 10% Lebih Murah', war: 'Dana Perang (+10% Kerusakan)' };
   const countryName = d.country ? esc(d.country.name) : 'Belum bernegara';
-  $('#page').innerHTML = page('PARLEMEN', `${countryName} · 60 kursi · Mayoritas 31`, `
+  $('#page').innerHTML = page('PARLEMEN', `${countryName} · 60 kursi · Mayoritas 51% suara`, `
   <div class="tabs">
     <button class="tab active">🏛️ Dewan</button>
     <button class="tab" data-goto="#/country">💼 Kabinet</button>
@@ -7362,7 +7362,7 @@ ROUTES.parliament = async () => {
     }).join('') : '<p class="muted">Belum ada undang-undang. Jadilah pengusul pertama!</p>'}
   </div>
   <div class="panel"><h3>⚔️ MOSI PERANG</h3>
-    <p class="muted small">Hanya anggota parlemen yang bisa mengusulkan. Usulkan perang antar-negara ke wilayah negara lain. Voting parlemen 3 hari · lolos bila YA ≥ 31 · biaya 5 emas. Tidak bisa menyerang negara sekutu. Menang perang = wilayah target DIJAJAH.</p>
+    <p class="muted small">Hanya anggota parlemen yang bisa mengusulkan. Usulkan perang antar-negara ke wilayah negara lain. Voting parlemen 3 hari · lolos bila YA > 50% suara yang masuk · biaya 5 emas. Tidak bisa menyerang negara sekutu. Menang perang = wilayah target DIJAJAH.</p>
     ${d.directWarAllowed ? '<p class="teal-text small">Parlemen masih kosong (0 kursi) — Presiden bisa mendeklarasikan perang langsung di halaman Negara (perang aktif 24 jam lagi). Begitu ada MP yang duduk, jalur itu tertutup.</p>' : ''}
     <label>SERANG WILAYAH<select id="war-motion-region">
       ${(regionsData.regions || []).filter((r) => r.country_id && d.country && r.country_id !== d.country.id && !r.occupied_by).map((r) => `<option value="${r.id}">${esc(r.name)} — ${esc(r.country_name)}</option>`).join('')}
@@ -7372,13 +7372,13 @@ ROUTES.parliament = async () => {
       const myVote = d.myWarMotionVotes[m.id];
       return `<div class="card" style="margin-top:10px"><h4>Perang atas ${esc(m.region_name)} (vs ${esc(m.target_name)})</h4>
       <p class="muted small">Pengusul: ${esc(m.proposer_name)} · ${esc(m.status)} ${m.status === 'voting' ? '· berakhir ' + fmtDate(m.ends_at) : ''}</p>
-      <div class="kv"><span class="k">Ya ${m.yes} · Tidak ${m.no}</span><span class="v">butuh ≥ 31 Ya</span></div>
+      <div class="kv"><span class="k">Ya ${m.yes} · Tidak ${m.no}</span><span class="v">butuh YA > 50% suara</span></div>
       ${m.status === 'voting' ? (myVote ? `<p class="teal-text small">✓ Kamu memilih: ${myVote === 'yes' ? 'Ya' : 'Tidak'}</p>`
         : `<div class="row"><button class="btn-gold btn-sm" data-wmvote="${m.id}|yes">YA</button><button class="btn-danger btn-sm" data-wmvote="${m.id}|no">TIDAK</button></div>`) : ''}</div>`;
     }).join('') : '<p class="muted">Belum ada mosi perang.</p>'}
   </div>
   <div class="panel"><h3>📛 PENETAPAN NAMA NEGARA</h3>
-    <p class="muted small">Nama negara DITENTUKAN parlemen — hanya anggota parlemen yang bisa mengusulkan nama. Nama saat ini: <b>${d.country ? esc(d.country.name) : '—'}</b>${d.country?.nameUnset ? ' (belum dinamai)' : ''}. Voting 7 hari · lolos bila YA ≥ 31 · biaya 5 emas (gratis untuk Menteri Ekonomi).</p>
+    <p class="muted small">Nama negara DITENTUKAN parlemen — hanya anggota parlemen yang bisa mengusulkan nama. Nama saat ini: <b>${d.country ? esc(d.country.name) : '—'}</b>${d.country?.nameUnset ? ' (belum dinamai)' : ''}. Voting 7 hari · lolos bila YA > 50% suara yang masuk · biaya 5 emas (gratis untuk Menteri Ekonomi).</p>
     ${d.directNameAllowed ? '<p class="teal-text small">Parlemen belum duduk — Presiden/pendiri bisa menetapkan nama langsung (sekali saja) di halaman Negara → panel PEMERINTAHAN.</p>' : ''}
     <label>NAMA YANG DIUSULKAN<input id="name-motion-name" placeholder="cth: Federasi Nusantara" maxlength="40"></label>
     <button class="btn-gold" id="btn-name-motion">USULKAN NAMA · 5 EMAS</button>
@@ -7386,7 +7386,7 @@ ROUTES.parliament = async () => {
       const myVote = d.myNameMotionVotes[m.id];
       return `<div class="card" style="margin-top:10px"><h4>"${esc(m.name)}"</h4>
       <p class="muted small">Pengusul: ${esc(m.proposer_name)} · ${esc(m.status)} ${m.status === 'voting' ? '· berakhir ' + fmtDate(m.ends_at) : ''}</p>
-      <div class="kv"><span class="k">Ya ${m.yes} · Tidak ${m.no}</span><span class="v">butuh ≥ 31 Ya</span></div>
+      <div class="kv"><span class="k">Ya ${m.yes} · Tidak ${m.no}</span><span class="v">butuh YA > 50% suara</span></div>
       ${m.status === 'voting' ? (myVote ? `<p class="teal-text small">✓ Kamu memilih: ${myVote === 'yes' ? 'Ya' : 'Tidak'}</p>`
         : `<div class="row"><button class="btn-gold btn-sm" data-nmvote="${m.id}|yes">YA</button><button class="btn-danger btn-sm" data-nmvote="${m.id}|no">TIDAK</button></div>`) : ''}</div>`;
     }).join('') : '<p class="muted">Belum ada mosi nama.</p>'}
