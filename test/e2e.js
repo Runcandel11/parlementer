@@ -8035,6 +8035,18 @@ async function main() {
   check('[80] (f) /api/world: versi 7.0.17', w79.version === '7.0.17', `version=${w79.version}`);
 
   console.log('\n[81] v7.0.17 — Pemilu Wajib (belum memilih tidak bisa main)');
+  // Deterministik soal wilayah merdeka: jumlah wilayah merdeka saat [81]
+  // mulai tidak menentu (tergantung pendaratan acak + pendirian negara di
+  // seksi sebelumnya; di CI pernah tersisa 1 sehingga (e)/(g) crash
+  // xRegion80 undefined). Bebaskan paksa 3 wilayah via DB (pola
+  // safeRegionO/freeRegionO) supaya (a)/(e)/(g) masing-masing kebagian
+  // wilayah merdeka yang berbeda.
+  const db80pre = new DatabaseSync(DB_PATH);
+  const free80ids = db80pre.prepare('SELECT id FROM regions WHERE country_id IS NOT NULL ORDER BY id ASC LIMIT 3').all().map((x) => x.id);
+  for (const rid of free80ids) db80pre.prepare("UPDATE regions SET country_id = NULL, controller = 'bebas', controller_id = NULL WHERE id = ?").run(rid);
+  const freeCount80 = db80pre.prepare('SELECT COUNT(*) AS n FROM regions WHERE country_id IS NULL').get().n;
+  db80pre.close();
+  check('[81] (a) Wilayah merdeka disiapkan: >=3 bebas (deterministik)', freeCount80 >= 3, `bebas=${freeCount80}`);
   // (a) Setup: negara baru 'Wajibraya' (presidensial) + pemilu parlemen
   // OPEN + partai terdaftar. IP sendiri per klien baru (hindari limit daftar).
   const WV = new Client();
@@ -8122,8 +8134,8 @@ async function main() {
   check('[81] (g) Daftar warga_parlementer', r.status === 200 && r.data.ok, `status=${r.status}`);
   const meYW0 = (await YW.get('/api/me')).data?.citizen || {};
   const db80e = new DatabaseSync(DB_PATH);
-  const yRegion80 = db80e.prepare('SELECT id FROM regions WHERE country_id IS NULL AND id <> ? ORDER BY id ASC LIMIT 1').get(wRegion80)?.id;
-  check('[81] (g) Ada wilayah merdeka kedua untuk negara Parlementer', !!yRegion80, `region=${yRegion80}`);
+  const yRegion80 = db80e.prepare('SELECT id FROM regions WHERE country_id IS NULL AND id <> ? AND id <> ? ORDER BY id ASC LIMIT 1').get(wRegion80, xRegion80)?.id;
+  check('[81] (g) Ada wilayah merdeka ketiga untuk negara Parlementer', !!yRegion80, `region=${yRegion80}`);
   db80e.prepare('UPDATE citizens SET level = 10, gold = 300, region_id = ?, home_region_id = ? WHERE id = ?').run(yRegion80, yRegion80, meYW0.id);
   db80e.close();
   r = await YW.post('/api/countries', { name: 'Parlementia', ideology: 'Konservatisme', system: 'parlementer' });
