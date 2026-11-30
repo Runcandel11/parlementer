@@ -50,7 +50,16 @@ async function main() {
   });
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   try {
-    await sleep(1200);
+    // Tunggu server siap: boot DB segar di runner CI yang padat bisa
+    // >1,2 dtk — dulu fetch langsung setelah sleep(1200) kadang
+    // ECONNREFUSED (flake CI #46350489848, shard 5). Pola yang sama
+    // seperti kronik-negara-dom.js.
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      try { const r = await fetch(BASE + '/'); up = r.status === 200; } catch { await sleep(250); }
+    }
+    check('server menyala dan halaman utama 200', up);
+    if (!up) { console.log('[ambient-bg-dom] server tidak menyala'); return; }
 
     // --- (1) Versi.
     const world = await (await fetch(BASE + '/api/world')).json();
