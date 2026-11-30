@@ -1,6 +1,6 @@
 // Parlementer — tes DOM angka online dashboard real-time (v7.0.35, jsdom + server sungguhan).
 // Membuktikan (bug: angka online dashboard BEKU — laporan pemilik 30 Nov 2026):
-//   (1) /api/world + /api/me melaporkan versi 7.0.36;
+//   (1) /api/world + /api/me melaporkan versi 7.0.37;
 //   (2) Dashboard pertama tampil: subtitle + kartu stat Online = angka REAL
 //       persis dari API (boost 5× + wobble ±2 DIHAPUS TOTAL atas perintah
 //       pemilik 30 Nov 2026 17:56 WIB); "aktif hari ini" = angka asli;
@@ -17,7 +17,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3534;
 const DB_PATH = '/tmp/parlementer-online-realtime-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.36';
+const EXPECTED_VERSION = '7.0.37';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -82,7 +82,7 @@ async function main() {
     if (!up) { console.log('[online-realtime-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.36', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftar dari form landing → langsung ke dashboard ---
     dom = await bootDom(BASE + '/');
