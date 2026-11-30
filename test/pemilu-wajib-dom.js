@@ -246,6 +246,17 @@ async function main() {
     const jarX = makeJar(BASE);
     r = await api(jarX, '/api/auth/register', { email: 'tanpanegara@test.local', password: 'rahasia123', username: 'warga_tanpanegara' });
     check('Daftar warga_tanpanegara (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
+    // Registrasi memberi wilayah awal ACAK (ORDER BY RANDOM) — sematkan ke
+    // wilayah merdeka supaya "tanpa negara" deterministik, bukan untung-
+    // untungan 16/17 (flake CI run #46403976435: wilayah acak = Wajibraya
+    // → mustVote terisi + claim 403).
+    {
+      const meX0 = await (await jarX('/api/me')).json();
+      const xRegion = freeRegionId();
+      const d = db();
+      d.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(xRegion, xRegion, meX0.citizen.id);
+      d.close();
+    }
     const meX = await (await jarX('/api/me')).json();
     check('/api/me warga tanpa negara: mustVote null', meX.mustVote === null, JSON.stringify(meX.mustVote));
     r = await api(jarX, '/api/claim', {});
