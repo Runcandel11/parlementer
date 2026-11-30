@@ -4515,15 +4515,21 @@ async function main() {
   check('Vote ganda di pemilu parlemen ditolak (400)', r.status === 400, `status=${r.status}`);
   // Partai kedua + alokasi kursi proporsional via tick. W41 tidak bisa
   // memimpin 2 partai — partai kedua dibuat M6 (presiden, Level 10).
+  // v7.0.17 pemilu wajib: M6 belum memilih di pemilu parlemen yang OPEN
+  // (partai X sudah terdaftar = ada pilihan) sehingga TIDAK bisa
+  // mendirikan partai sebelum memilih — M6 memilih dulu untuk X.
+  r = await M6.post(`/api/elections/${elParlT.id}/vote`, { party_id: partyX });
+  check('M6 memilih dulu sebelum mendirikan partai (pemilu wajib)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   r = await M6.post('/api/parties', { name: 'Partai Kedua', tag: 'KED', ideology: 'Konservatif', type: 'application' });
   check('M6 mendirikan partai kedua (200)', r.status === 200 && !!r.data.partyId, `status=${r.status} ${r.data.error || ''}`);
   const partyY = r.data.partyId;
   r = await M6.post(`/api/elections/${elParlT.id}/register-party`, {});
   check('Partai kedua terdaftar ke pemilu parlemen (200)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-  // 5 suara lagi untuk X + 4 suara untuk Y via DB (total X=6, Y=4).
-  const votePool = db41.prepare('SELECT id FROM citizens WHERE id NOT IN (?,?) LIMIT 9').all(w41Id, m6Id).map((x) => x.id);
-  for (let i = 0; i < 5; i++) db41.prepare('INSERT INTO election_votes (election_id, citizen_id, candidate_id, party_id) VALUES (?,?,NULL,?) ON CONFLICT DO NOTHING').run(elParlT.id, votePool[i], partyX);
-  for (let i = 5; i < 9; i++) db41.prepare('INSERT INTO election_votes (election_id, citizen_id, candidate_id, party_id) VALUES (?,?,NULL,?) ON CONFLICT DO NOTHING').run(elParlT.id, votePool[i], partyY);
+  // 4 suara lagi untuk X + 4 suara untuk Y via DB (total X=6: W41+M6+4,
+  // Y=4) — M6 sudah memilih X lewat API di atas (pemilu wajib).
+  const votePool = db41.prepare('SELECT id FROM citizens WHERE id NOT IN (?,?) LIMIT 8').all(w41Id, m6Id).map((x) => x.id);
+  for (let i = 0; i < 4; i++) db41.prepare('INSERT INTO election_votes (election_id, citizen_id, candidate_id, party_id) VALUES (?,?,NULL,?) ON CONFLICT DO NOTHING').run(elParlT.id, votePool[i], partyX);
+  for (let i = 4; i < 8; i++) db41.prepare('INSERT INTO election_votes (election_id, citizen_id, candidate_id, party_id) VALUES (?,?,NULL,?) ON CONFLICT DO NOTHING').run(elParlT.id, votePool[i], partyY);
   db41.prepare('UPDATE elections SET closes_at = ? WHERE id = ?').run(Date.now() - 1000, elParlT.id);
   await forceTick(W41);
   const seats41 = db41.prepare('SELECT party_id, seats FROM party_seats WHERE country_id = ? ORDER BY seats DESC').all(targetCountryId);
@@ -4538,6 +4544,15 @@ async function main() {
   check('Kepala partai menominasikan dirinya jadi capres (200)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await M6.post(`/api/elections/${elPresT.id}/vote`, { candidate_id: w41Id });
   check('Pemilu presiden tetap vote KANDIDAT (200)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  // v7.0.17 pemilu wajib: tutup pemilu presiden negara target di akhir
+  // [41] supaya tidak bocor sebagai pemilu OPEN ke seksi-seksi berikut
+  // (warga negara target yang belum memilih akan terblokir di semua POST).
+  // Pemenang = W41 (1 suara M6). [71](d) membuat ulang pemilu presiden
+  // segar untuk menguji penutupan lewat request biasa.
+  db41.prepare('UPDATE elections SET closes_at = ? WHERE id = ?').run(Date.now() - 1000, elPresT.id);
+  await forceTick(M6);
+  check('Pemilu presiden negara target DITUTUP di akhir [41] (tidak bocor)', db41.prepare("SELECT status FROM elections WHERE id = ?").get(elPresT.id).status === 'closed');
+  check('Pemenang pemilu presiden [41] = W41 (1 suara)', db41.prepare('SELECT winner_id FROM elections WHERE id = ?').get(elPresT.id).winner_id === w41Id && db41.prepare('SELECT president_id FROM country WHERE id = ?').get(targetCountryId).president_id === w41Id, `winner=${db41.prepare('SELECT winner_id FROM elections WHERE id = ?').get(elPresT.id).winner_id}`);
   db41.close();
 
   console.log('\n[42] v5.7.1 — Clueless: total upah bahan + kartu ajakan partai di chat');
@@ -5177,7 +5192,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.15', r.data.version === '7.0.15', `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.17', r.data.version === '7.0.17', `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5499,6 +5514,14 @@ async function main() {
   const bannedRows = (r.data.warnings || []).filter((w) => w.status === 'banned');
   check('GET /api/admin/vote-warnings: 6 baris (2 petisi + 2 vote + 2 ban)', r.status === 200 && (r.data.warnings || []).length === 6, `status=${r.status} n=${(r.data.warnings || []).length}`);
   check('Daftar admin memuat 2 baris BAN (X46 + Y46)', bannedRows.length === 2, JSON.stringify(bannedRows.map((w) => w.username)));
+  // v7.0.17 pemilu wajib: tutup pemilu presiden kedua (elPres46b) supaya
+  // tidak bocor sebagai pemilu OPEN ke seksi-seksi berikut — Nusantara
+  // punya 11 dari 17 wilayah, jadi warga baru (region acak saat daftar)
+  // hampir pasti mendarat di Nusantara dan terblokir di semua POST bila
+  // pemilu ini masih open. Pemenang = B (citizen 2, 2 suara X46+Y46).
+  db46.prepare('UPDATE elections SET closes_at = ? WHERE id = ?').run(Date.now() - 1000, elPres46b);
+  await forceTick(P46);
+  check('Pemilu presiden kedua [48] DITUTUP di akhir seksi (tidak bocor)', db46.prepare("SELECT status FROM elections WHERE id = ?").get(elPres46b).status === 'closed');
   db46.close();
 
   console.log('\n[49] v5.7.27 — Partai bercabang per wilayah: wilayah asal + cabang + backfill');
@@ -5658,7 +5681,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.15', r.version === '7.0.15', `version=${r.version}`);
+  check('Versi dunia 7.0.17', r.version === '7.0.17', `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6901,7 +6924,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.15', w64.version === '7.0.15', `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.17', w64.version === '7.0.17', `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -6928,13 +6951,13 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 238 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 238,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 239 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 239,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.15', r.data.version === '7.0.15', `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.17', r.data.version === '7.0.17', `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -6997,7 +7020,7 @@ async function main() {
   check('[70] i18n: kunci overlay ada di id + en',
     i18n70.includes("'dash.election.title'") && i18n70.includes("'dash.election.cta'") && i18n70.includes("'dash.election.closes'"),
     'kunci dash.election.*');
-  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 238 entri)",
+  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 239 entri)",
     guideJsText.includes("id: 'politik-17'") && guideJsText.includes('Overlay pemilu di dashboard'),
     'politik-17');
   db70.close();
@@ -7045,15 +7068,24 @@ async function main() {
   await sleep(1500);
   check('[71] (c) Request kedua: notifikasi TIDAK ganda (tetap 1×)', notif71() === 1, `notif=${notif71()}`);
   // (d) Penutupan + pemenang lewat jalur yang sama: pemilu presiden
-  // negara target (dibuka di [41], 1 suara untuk W41) ditutup request biasa.
-  const elPres71 = db71.prepare("SELECT * FROM elections WHERE country_id = ? AND type = 'president' AND status = 'open'").get(targetCountryId);
-  check('[71] (d) Pemilu presiden negara target masih open (dari [41])', !!elPres71, `id=${elPres71?.id}`);
+  // negara target dibuat segar di sini (v7.0.17: [41] kini menutup
+  // pemilu presidennya di akhir seksi supaya tidak bocor sebagai OPEN
+  // ke seksi [42]-[70] — warga negara target yang belum memilih akan
+  // terblokir di semua POST). Pola buat pemilu: tutup dulu yang
+  // scheduled/open (idx_elections_one_active), lalu INSERT open.
+  db71.prepare("UPDATE elections SET status = 'closed' WHERE country_id = ? AND type = 'president' AND status IN ('scheduled','open')").run(targetCountryId);
+  const now71d = Date.now();
+  const elPres71 = db71.prepare("INSERT INTO elections (type, status, opens_at, closes_at, country_id, created_at) VALUES ('president','open',?,?,?,?)").run(now71d - 1000, now71d + 3 * 86400000, targetCountryId, now71d).lastInsertRowid;
+  db71.prepare('INSERT INTO election_candidates (election_id, citizen_id, party_id, votes) VALUES (?,?,?,0)').run(elPres71, w41Id, partyX);
+  check('[71] (d) Pemilu presiden segar negara target OPEN', db71.prepare("SELECT status FROM elections WHERE id = ?").get(elPres71).status === 'open', `id=${elPres71}`);
+  r = await M6.post(`/api/elections/${elPres71}/vote`, { candidate_id: w41Id });
+  check('[71] (d) M6 memilih W41 di pemilu presiden segar (200)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   const t71b = Date.now();
-  db71.prepare('UPDATE elections SET closes_at = ? WHERE id = ?').run(Date.now() - 1000, elPres71.id);
+  db71.prepare('UPDATE elections SET closes_at = ? WHERE id = ?').run(Date.now() - 1000, elPres71);
   await W41.get('/api/me');
   await sleep(1500);
-  check('[71] (d) Pemilu presiden DITUTUP oleh request biasa (tanpa tick harian)', db71.prepare('SELECT status FROM elections WHERE id = ?').get(elPres71.id).status === 'closed');
-  check('[71] (d) Pemenang presiden = W41 (1 suara) + president_id negara = W41', db71.prepare('SELECT winner_id FROM elections WHERE id = ?').get(elPres71.id).winner_id === w41Id && db71.prepare('SELECT president_id FROM country WHERE id = ?').get(targetCountryId).president_id === w41Id, `winner=${db71.prepare('SELECT winner_id FROM elections WHERE id = ?').get(elPres71.id).winner_id}`);
+  check('[71] (d) Pemilu presiden DITUTUP oleh request biasa (tanpa tick harian)', db71.prepare('SELECT status FROM elections WHERE id = ?').get(elPres71).status === 'closed');
+  check('[71] (d) Pemenang presiden = W41 (1 suara) + president_id negara = W41', db71.prepare('SELECT winner_id FROM elections WHERE id = ?').get(elPres71).winner_id === w41Id && db71.prepare('SELECT president_id FROM country WHERE id = ?').get(targetCountryId).president_id === w41Id, `winner=${db71.prepare('SELECT winner_id FROM elections WHERE id = ?').get(elPres71).winner_id}`);
   check('[71] (d) Notifikasi pemenang terkirim 1× ke W41', db71.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND title LIKE '%terpilih%' AND created_at >= ?").get(w41Id, t71b).n === 1, `notif=${db71.prepare("SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND title LIKE '%terpilih%' AND created_at >= ?").get(w41Id, t71b).n}`);
   // Regresi: pemilu parlemen [41] yang sudah closed + kursinya tidak terusik.
   const el41closed = db71.prepare("SELECT status FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'closed'").get(targetCountryId);
@@ -7261,7 +7293,7 @@ async function main() {
   // (h) Statis: panduan + i18n + route.
   const guide72 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds72 = guide72.match(/id: '[a-z]+-\d+'/g) || [];
-  check('[72] Panduan: 9 entri hukum-* (total 238)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 238, `total=${guideIds72.length}`);
+  check('[72] Panduan: 9 entri hukum-* (total 239)', guideIds72.filter((x) => x.includes("'hukum-")).length === 9 && guideIds72.length === 239, `total=${guideIds72.length}`);
   const i18n72 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[72] i18n: 'nav.law' + 'law.title' ada di id + en",
     (i18n72.match(/'nav\.law'/g) || []).length >= 2 && (i18n72.match(/'law\.title'/g) || []).length >= 2);
@@ -7318,7 +7350,7 @@ async function main() {
   // Statis: panduan + klien.
   const guide73 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds73 = guide73.match(/id: '[a-z]+-\d+'/g) || [];
-  check("[73] Panduan: entri perusahaan-15 ada (total 238)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 238, `total=${guideIds73.length}`);
+  check("[73] Panduan: entri perusahaan-15 ada (total 239)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 239, `total=${guideIds73.length}`);
   const app73 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
   check('[73] app.js: data-delco + endpoint delete ada', app73.includes('data-delco') && app73.includes('/api/companies/${id}/delete'));
   console.log('\n[74] v7.0.6 — Menu Freelance Brand Ambassador: apply + approve/reject + penjaga diri-sendiri');
@@ -7383,7 +7415,7 @@ async function main() {
   // (e) Statis: panduan + i18n + route.
   const guide74 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds74 = guide74.match(/id: '[a-z]+-\d+'/g) || [];
-  check("[74] Panduan: entri sosial-16 'Freelance' ada (total 238)", guide74.includes("id: 'sosial-16'") && guideIds74.length === 238, `total=${guideIds74.length}`);
+  check("[74] Panduan: entri sosial-16 'Freelance' ada (total 239)", guide74.includes("id: 'sosial-16'") && guideIds74.length === 239, `total=${guideIds74.length}`);
   const i18n74 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[74] i18n: 'nav.freelance' ada di id + en", (i18n74.match(/'nav\.freelance'/g) || []).length >= 2);
   const app74 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
@@ -7630,8 +7662,8 @@ async function main() {
     const cssKoText = await (await fetch(BASE + '/css/style.css')).text();
     check('[76] CSS .kronik-overlay ada', cssKoText.includes('.kronik-overlay'), '.kronik-overlay ada');
     const guideKoText = await (await fetch(BASE + '/js/guide-data.js')).text();
-    check("[76] Panduan harian-14 'Overlay Kronik: wajib diselesaikan' ada (total 238 entri)",
-      guideKoText.includes("id: 'harian-14'") && (guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length === 238,
+    check("[76] Panduan harian-14 'Overlay Kronik: wajib diselesaikan' ada (total 239 entri)",
+      guideKoText.includes("id: 'harian-14'") && (guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length === 239,
       `count=${(guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   }
 
@@ -7950,8 +7982,8 @@ async function main() {
     && appJs79.includes("kronikGuideWaitFor('#/war', '[data-goto^=\"#/war/\"]'"),
     'pemetaan kunci ada');
   const guideJs79 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[80] (c) Panduan harian-15 'Panduan Panah Kronik' ada (total 238 entri)",
-    guideJs79.includes("id: 'harian-15'") && (guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length === 238,
+  check("[80] (c) Panduan harian-15 'Panduan Panah Kronik' ada (total 239 entri)",
+    guideJs79.includes("id: 'harian-15'") && (guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length === 239,
     `count=${(guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18n79 = await (await fetch(BASE + '/js/i18n.js')).text();
   check("[80] (c) i18n: dash.kronikGuide.cta '🧭 Selesaikan Kronikmu' (id) + '🧭 Finish Your Chronicle' (en)",
@@ -7988,9 +8020,146 @@ async function main() {
     goldAfter79 === goldBefore79 + r.data.reward, `sebelum=${goldBefore79} sesudah=${goldAfter79} reward=${r.data.reward}`);
   r = await KG.post('/api/chronicle/claim', { chapter: 1 });
   check('[80] (e) Klaim Babak 1 kedua kali ditolak (sudah diklaim)', r.status === 400, `status=${r.status}`);
-  // (f) Versi dunia 7.0.15.
+  // (f) Versi dunia 7.0.17.
   const w79 = await (await fetch(BASE + '/api/world')).json();
-  check('[80] (f) /api/world: versi 7.0.15', w79.version === '7.0.15', `version=${w79.version}`);
+  check('[80] (f) /api/world: versi 7.0.17', w79.version === '7.0.17', `version=${w79.version}`);
+
+  console.log('\n[81] v7.0.17 — Pemilu Wajib (belum memilih tidak bisa main)');
+  // (a) Setup: negara baru 'Wajibraya' (presidensial) + pemilu parlemen
+  // OPEN + partai terdaftar. IP sendiri per klien baru (hindari limit daftar).
+  const WV = new Client();
+  WV.extraHeaders = { 'X-Forwarded-For': '127.0.0.81' };
+  r = await WV.post('/api/auth/register', { email: 'wajib@test.local', password: 'rahasia123', username: 'warga_wajib' });
+  check('[81] (a) Daftar warga_wajib', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meW80 = (await WV.get('/api/me')).data?.citizen || {};
+  const db80 = new DatabaseSync(DB_PATH);
+  const wRegion80 = db80.prepare('SELECT id FROM regions WHERE country_id IS NULL ORDER BY id ASC LIMIT 1').get()?.id;
+  check('[81] (a) Ada wilayah merdeka untuk mendirikan negara', !!wRegion80, `region=${wRegion80}`);
+  db80.prepare('UPDATE citizens SET level = 10, gold = 300, region_id = ?, home_region_id = ? WHERE id = ?').run(wRegion80, wRegion80, meW80.id);
+  db80.close();
+  r = await WV.post('/api/countries', { name: 'Wajibraya', ideology: 'Konservatisme', system: 'presidensial' });
+  check('[81] (a) warga_wajib mendirikan negara (presidensial)', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const wajibCountry80 = r.data.countryId;
+  const db80b = new DatabaseSync(DB_PATH);
+  const parl80 = db80b.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(wajibCountry80);
+  check('[81] (a) Pemilu parlemen terjadwal otomatis', !!parl80, `election=${parl80?.id}`);
+  db80b.close();
+  r = await WV.post('/api/parties', { name: 'Partai Wajib', tag: 'WAJIB', ideology: 'Konservatif', type: 'open' });
+  check('[81] (a) warga_wajib mendirikan Partai Wajib', r.status === 200 && !!r.data.partyId, `status=${r.status} ${r.data.error || ''}`);
+  const wajibParty80 = r.data.partyId;
+  const db80c = new DatabaseSync(DB_PATH);
+  db80c.prepare("UPDATE elections SET status = 'open', opens_at = ?, closes_at = ? WHERE id = ?").run(Date.now() - 3600000, Date.now() + 3600000, parl80.id);
+  db80c.close();
+  r = await WV.post(`/api/elections/${parl80.id}/register-party`, {});
+  check('[81] (a) Partai Wajib terdaftar di pemilu parlemen', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  // (b) /api/me: mustVote terisi 1 pemilu parlemen.
+  const meW81 = (await WV.get('/api/me')).data;
+  check('[81] (b) /api/me: mustVote terisi 1 pemilu parlemen',
+    Array.isArray(meW81.mustVote?.elections) && meW81.mustVote.elections.length === 1 && meW81.mustVote.elections[0].type === 'parliament' && meW81.mustVote.elections[0].id === parl80.id,
+    JSON.stringify(meW81.mustVote));
+  // (c) Aksi gameplay ditolak server; yang dibolehkan lolos.
+  r = await WV.post('/api/claim');
+  check('[81] (c) POST /api/claim saat wajib-memilih ditolak 403 berisi wajib memilih',
+    r.status === 403 && (r.data.error || '').includes('wajib memilih'), `status=${r.status} ${r.data.error || ''}`);
+  r = await WV.post('/api/train', { attr: 'strength' });
+  check('[81] (c) POST /api/train saat wajib-memilih ditolak 403 berisi wajib memilih',
+    r.status === 403 && (r.data.error || '').includes('wajib memilih'), `status=${r.status} ${r.data.error || ''}`);
+  r = await WV.post('/api/profile/bio', { bio: 'Warga Wajibraya.' });
+  check('[81] (c) POST /api/profile/bio saat wajib-memilih TETAP 200 (profil dibolehkan)',
+    r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  r = await WV.get('/api/elections');
+  check('[81] (c) GET /api/elections saat wajib-memilih TETAP 200 (baca dibolehkan)',
+    r.status === 200 && Array.isArray(r.data.elections), `status=${r.status}`);
+  // (d) Vote → blokir lepas tanpa login ulang.
+  r = await WV.post(`/api/elections/${parl80.id}/vote`, { party_id: wajibParty80 });
+  check('[81] (d) Vote partai di pemilu parlemen 200', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  const meW82 = (await WV.get('/api/me')).data;
+  check('[81] (d) /api/me setelah memilih: mustVote null', meW82.mustVote === null, JSON.stringify(meW82.mustVote));
+  r = await WV.post('/api/claim');
+  check('[81] (d) POST /api/claim setelah memilih 200 (blokir lepas)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  // (e) Warga tanpa negara: tidak kena. Pindah via DB ke wilayah merdeka
+  // (region acak saat daftar bisa saja mendarat di Wajibraya — v7.0.17:
+  // XW sempat mendarat di Wajibraya dan terblokir pemilu 43).
+  const XW = new Client();
+  XW.extraHeaders = { 'X-Forwarded-For': '127.0.0.82' };
+  r = await XW.post('/api/auth/register', { email: 'tanpanegara@test.local', password: 'rahasia123', username: 'warga_tanpanegara' });
+  check('[81] (e) Daftar warga_tanpanegara', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meXW0 = (await XW.get('/api/me')).data?.citizen || {};
+  const db80x = new DatabaseSync(DB_PATH);
+  const xRegion80 = db80x.prepare('SELECT id FROM regions WHERE country_id IS NULL AND id <> ? ORDER BY id ASC LIMIT 1').get(wRegion80)?.id;
+  check('[81] (e) Ada wilayah merdeka untuk warga tanpa negara', !!xRegion80, `region=${xRegion80}`);
+  db80x.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(xRegion80, xRegion80, meXW0.id);
+  db80x.close();
+  const meXW = (await XW.get('/api/me')).data;
+  check('[81] (e) /api/me warga tanpa negara: mustVote null', meXW.mustVote === null, JSON.stringify(meXW.mustVote));
+  r = await XW.post('/api/claim');
+  check('[81] (e) POST /api/claim warga tanpa negara 200', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  // (f) Admin di negara yang sama (pemilu OPEN, belum memilih): dikecualikan.
+  const admCitizen80 = (await ADM.get('/api/me')).data?.citizen?.id;
+  const db80d = new DatabaseSync(DB_PATH);
+  db80d.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(wRegion80, wRegion80, admCitizen80);
+  db80d.close();
+  const meAdm80 = (await ADM.get('/api/me')).data;
+  check('[81] (f) /api/me admin di negara Wajibraya: mustVote null (dikecualikan)',
+    meAdm80.mustVote === null && meAdm80.country?.id === wajibCountry80, `mustVote=${JSON.stringify(meAdm80.mustVote)} countryId=${meAdm80.country?.id}`);
+  r = await ADM.post('/api/claim');
+  check('[81] (f) POST /api/claim admin 200 (dikecualikan)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  // (g) Negara sistem Parlementer + pemilu presiden OPEN + kandidat:
+  // warga biasa (bukan MP) tidak kena wajib-memilih.
+  const YW = new Client();
+  YW.extraHeaders = { 'X-Forwarded-For': '127.0.0.83' };
+  r = await YW.post('/api/auth/register', { email: 'parlementer@test.local', password: 'rahasia123', username: 'warga_parlementer' });
+  check('[81] (g) Daftar warga_parlementer', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meYW0 = (await YW.get('/api/me')).data?.citizen || {};
+  const db80e = new DatabaseSync(DB_PATH);
+  const yRegion80 = db80e.prepare('SELECT id FROM regions WHERE country_id IS NULL AND id <> ? ORDER BY id ASC LIMIT 1').get(wRegion80)?.id;
+  check('[81] (g) Ada wilayah merdeka kedua untuk negara Parlementer', !!yRegion80, `region=${yRegion80}`);
+  db80e.prepare('UPDATE citizens SET level = 10, gold = 300, region_id = ?, home_region_id = ? WHERE id = ?').run(yRegion80, yRegion80, meYW0.id);
+  db80e.close();
+  r = await YW.post('/api/countries', { name: 'Parlementia', ideology: 'Konservatisme', system: 'parlementer' });
+  check('[81] (g) warga_parlementer mendirikan negara (parlementer)', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const parlCountry80 = r.data.countryId;
+  const db80f = new DatabaseSync(DB_PATH);
+  const pres80 = db80f.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'president' AND status = 'scheduled'").get(parlCountry80);
+  check('[81] (g) Pemilu presiden terjadwal otomatis', !!pres80, `election=${pres80?.id}`);
+  db80f.prepare("UPDATE elections SET status = 'open', opens_at = ?, closes_at = ? WHERE id = ?").run(Date.now() - 3600000, Date.now() + 3600000, pres80.id);
+  db80f.close();
+  r = await YW.post('/api/parties', { name: 'Partai Parlementia', tag: 'PARL', ideology: 'Konservatif', type: 'open' });
+  check('[81] (g) warga_parlementer mendirikan partai', r.status === 200 && !!r.data.partyId, `status=${r.status} ${r.data.error || ''}`);
+  r = await YW.post(`/api/elections/${pres80.id}/nominate`, { citizen_id: meYW0.id });
+  check('[81] (g) Kepala partai menominasikan diri jadi capres (pemilu presiden punya kandidat)',
+    r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const meYW1 = (await YW.get('/api/me')).data;
+  check('[81] (g) /api/me warga biasa negara Parlementer (presiden OPEN): mustVote null (presiden hanya dipilih MP)',
+    meYW1.mustVote === null, JSON.stringify(meYW1.mustVote));
+  r = await YW.post('/api/claim');
+  check('[81] (g) POST /api/claim warga biasa negara Parlementer 200', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  // (h) Pemilu parlemen OPEN tanpa partai terdaftar: tidak mengunci.
+  const db80g = new DatabaseSync(DB_PATH);
+  const parlY80 = db80g.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(parlCountry80);
+  db80g.prepare("UPDATE elections SET status = 'open', opens_at = ?, closes_at = ? WHERE id = ?").run(Date.now() - 3600000, Date.now() + 3600000, parlY80.id);
+  db80g.close();
+  const meYW2 = (await YW.get('/api/me')).data;
+  check('[81] (h) /api/me: pemilu parlemen OPEN tanpa partai terdaftar → mustVote null',
+    meYW2.mustVote === null, JSON.stringify(meYW2.mustVote));
+  r = await YW.post('/api/claim');
+  check('[81] (h) POST /api/claim saat pemilu tanpa pilihan TIDAK 403 wajib-memilih',
+    r.status !== 403, `status=${r.status} ${r.data.error || ''}`);
+  // (i) Statis: panduan politik-18 (total 239), kunci i18n, guard klien.
+  const guideJs80 = await (await fetch(BASE + '/js/guide-data.js')).text();
+  check("[81] (i) Panduan politik-18 'Pemilu wajib' ada (total 239 entri)",
+    guideJs80.includes("id: 'politik-18'") && (guideJs80.match(/\{ id: '[^']+', cat: '/g) || []).length === 239,
+    `count=${(guideJs80.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
+  const i18n80 = await (await fetch(BASE + '/js/i18n.js')).text();
+  check("[81] (i) i18n: kunci mustVote.toast + mustVote.bannerTitle ada (id + en)",
+    i18n80.includes("'mustVote.toast'") && i18n80.includes("'mustVote.bannerTitle'"), 'kunci ada');
+  const appJs80 = await (await fetch(BASE + '/js/app.js')).text();
+  check('[81] (i) app.js: route guard ME.mustVote → #/elections + spanduk #must-vote-banner ada',
+    appJs80.includes('ME?.mustVote') && appJs80.includes("location.hash = '#/elections'") && appJs80.includes('must-vote-banner'),
+    'guard ada');
+  // (j) Versi dunia 7.0.17.
+  const w80 = await (await fetch(BASE + '/api/world')).json();
+  check('[81] (j) /api/world: versi 7.0.17', w80.version === '7.0.17', `version=${w80.version}`);
 
   dbS6.close();
 

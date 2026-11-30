@@ -23,6 +23,7 @@ import { registerFreelance } from './freelance.js';
 import { registerIssues } from './api-issues.js';
 import { registerPush } from './api-push.js';
 import { getUserIdFromReq } from './util.js';
+import { getMandatoryVoteForUser } from './api-civic.js';
 import { maybeTick, ensureElections } from './tick.js';
 import { maybeAutoWork } from './auto-work.js';
 
@@ -150,6 +151,38 @@ export function createApp() {
       const u = await one('SELECT is_banned FROM users WHERE id = ?', [uid]);
       if (u?.is_banned) {
         return res.status(403).json({ error: 'Akun ini dibanned. Ajukan banding untuk memulihkan akses.' });
+      }
+    } catch { /* DB belum siap — biarkan route yang menangani. */ }
+    next();
+  });
+
+  // Penjaga pemilu wajib (v7.0.17, perintah pemilik 30 Nov 2026 08:30 WIB):
+  // warga yang WAJIB memilih (lihat getMandatoryVote di api-civic.js)
+  // tidak bisa melakukan aksi gameplay apa pun sampai ia memilih — lapis
+  // server dari route guard klien, supaya pemain tidak bisa lolos dengan
+  // memanggil API langsung. Hanya metode MUTASI (POST/PUT/PATCH/DELETE)
+  // yang ditolak; membaca data tetap boleh (klien butuh /api/me +
+  // /api/elections untuk tahu + melaksanakan kewajibannya). Yang
+  // dikecualikan (bukan gameplay): auth (login/logout), sistem banding,
+  // semua endpoint pemilu (memilih/nominasi/daftar/petisi), profil
+  // (ganti nama/bio/avatar), push (pengaturan perangkat), tanda-baca
+  // (notifikasi/pengumuman/chat), blokir chat (pengaturan), dan penanda
+  // tutorial selesai. Admin + CS dikecualikan di getMandatoryVote.
+  // Tanpa sesi: authRequired di route yang menolak.
+  app.use('/api/', async (req, res, next) => {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+    const p = req.path;
+    if (p.startsWith('/auth/') || p.startsWith('/appeals') || p.startsWith('/admin/appeals') ||
+        p.startsWith('/elections') || p.startsWith('/profile') || p.startsWith('/push/') ||
+        p === '/notifications/read' || p === '/announcements/read' ||
+        p === '/chat/read' || p === '/chat/block' || p === '/chat/unblock' ||
+        p === '/tutorial/done') return next();
+    const uid = getUserIdFromReq(req);
+    if (!uid) return next();
+    try {
+      const mv = await getMandatoryVoteForUser(uid);
+      if (mv) {
+        return res.status(403).json({ error: '🗳️ Pemilu sedang berlangsung — kamu wajib memilih dulu sebelum bisa main. Buka halaman Pemilu untuk memilih.', mustVote: mv });
       }
     } catch { /* DB belum siap — biarkan route yang menangani. */ }
     next();

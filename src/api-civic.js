@@ -234,6 +234,49 @@ export async function isMpCitizen(citizen) {
     [citizen.party_id, citizen.home_region_id]);
   return !!row;
 }
+// ---------- PEMILU WAJIB (v7.0.17, perintah pemilik 30 Nov 2026 08:30 WIB) ----------
+// Warga yang negaranya punya pemilu berstatus OPEN wajib memilih dulu
+// sebelum bisa main. Mengembalikan null bila tidak ada kewajiban, atau
+// { elections: [{ id, type, closesAt }] } berisi pemilu OPEN yang
+// (a) warga itu BERHAK memilih, (b) BELUM ia pilih, dan (c) PUNYA pilihan
+// yang bisa dipilih. Tiga pengecualian yang disengaja (supaya kewajiban
+// tidak pernah mustahil dipenuhi):
+//   - Tanpa kewarganegaraan / negara tanpa pemilu OPEN → null.
+//   - Presiden di sistem Parlementer hanya dipilih anggota parlemen —
+//     warga biasa tidak wajib memilih di pemilu itu (cerminan aturan
+//     POST /api/elections/:id/vote).
+//   - Pemilu OPEN tanpa partai/kandidat terdaftar → dilewati (tidak ada
+//     yang bisa dipilih; kalau tidak, warga terjebak sampai ada yang
+//     mendaftar).
+// Admin + akun CS dikecualikan — admin harus tetap bisa mengelola game.
+export async function getMandatoryVote(citizen) {
+  if (!citizen || citizen.is_admin || citizen.is_cs_agent) return null;
+  const country = await getMyCountry({ one }, citizen);
+  if (!country) return null;
+  const open = await sql("SELECT * FROM elections WHERE country_id = ? AND status = 'open' ORDER BY closes_at ASC", [country.id]);
+  const pending = [];
+  for (const e of open) {
+    if (e.type === 'president' && country.system === 'parlementer' && !(await isMpCitizen(citizen))) continue;
+    const voted = await one('SELECT 1 AS x FROM election_votes WHERE election_id = ? AND citizen_id = ?', [e.id, citizen.id]);
+    if (voted) continue;
+    const choice = e.type === 'parliament'
+      ? await one('SELECT 1 AS x FROM election_candidates WHERE election_id = ? AND party_id IS NOT NULL LIMIT 1', [e.id])
+      : await one('SELECT 1 AS x FROM election_candidates WHERE election_id = ? LIMIT 1', [e.id]);
+    if (!choice) continue;
+    pending.push({ id: e.id, type: e.type, closesAt: e.closes_at });
+  }
+  return pending.length ? { elections: pending } : null;
+}
+// Varian ringan untuk middleware global (app.js): muat baris warga minimal
+// dari userId (tanpa settle travel/regen seperti loadCitizen) lalu pakai
+// getMandatoryVote yang sama — satu sumber kebenaran dengan /api/me.
+export async function getMandatoryVoteForUser(userId) {
+  const row = await one(
+    'SELECT c.*, u.is_admin, u.is_cs_agent FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.user_id = ?',
+    [userId]);
+  if (!row) return null;
+  return getMandatoryVote(row);
+}
 // --- PENEGAKAN HUKUM (v7.0.1) ---
 // Pejabat negara = presiden, menteri, atau anggota parlemen — hanya mereka
 // yang bisa korupsi. Mengembalikan peran ('presiden' | 'menteri:<bidang>' |
