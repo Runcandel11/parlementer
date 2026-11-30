@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Deposito Bank + Pengawasan Rekening (v7.0.33, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 10:25 WIB + tambahan bank pilihan 10:26 WIB):
-//   (1) /api/world melaporkan versi 7.0.34; skema 57 (tabel deposits +
-//       account_inspections ada; citizens.bank_code ada; db_meta = 57);
+//   (1) /api/world melaporkan versi 7.0.36; skema 58 (tabel deposits +
+//       account_inspections ada; citizens.bank_code ada; db_meta = 58);
 //   (2) GET /api/deposit/banks: 3 bank + suku bunga deposito per jangka
 //       (Kilat 0,5%/2%/11,5%; Parlementer 1%/2,5%/12%; Rakyat 1,5%/3%/12,5%)
 //       + bank pilihan pemain (default Parlementer) + batas;
@@ -41,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-deposito-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.34';
+const EXPECTED_VERSION = '7.0.36';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -130,14 +130,14 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.34', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.36', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 57: db_meta schema_version = 57', schemaRow?.value === '57', `schema=${schemaRow?.value}`);
-    check('Skema 57: tabel deposits ada',
+    check('Skema 58: db_meta schema_version = 58', schemaRow?.value === '58', `schema=${schemaRow?.value}`);
+    check('Skema 58: tabel deposits ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'deposits'").get());
-    check('Skema 57: tabel account_inspections ada',
+    check('Skema 58: tabel account_inspections ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'account_inspections'").get());
-    check('Skema 57: kolom citizens.bank_code ada',
+    check('Skema 58: kolom citizens.bank_code ada',
       db.prepare('PRAGMA table_info(citizens)').all().some((c) => c.name === 'bank_code'));
 
     // (2) Daftar pemain.
