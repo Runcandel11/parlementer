@@ -11,7 +11,7 @@
 //       karyawan dilepas bersih (job_id NULL) + dapat notifikasi SISTEM;
 //       stok bahan kembali ke inventaris pemilik (80 -> 90);
 //       pemilik bisa mendirikan perusahaan baru lagi.
-//   (6) Statis: entri panduan perusahaan-15 ada (total panduan 239);
+//   (6) Statis: entri panduan perusahaan-15 ada (total panduan 240);
 //       app.js memuat data-delco + endpoint /api/companies/:id/delete.
 // Jalankan: node test/company-delete-dom.js  (atau: npm run test:company-delete-dom)
 import { spawn } from 'node:child_process';
@@ -186,7 +186,7 @@ async function main() {
     // --- (6) Statis ---
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/id: '[a-z]+-\d+'/g) || [];
-    check("Panduan: entri perusahaan-15 'Hapus perusahaanmu sendiri' ada (total 239)", guideJs.includes("id: 'perusahaan-15'") && guideIds.length === 239, `total=${guideIds.length}`);
+    check("Panduan: entri perusahaan-15 'Hapus perusahaanmu sendiri' ada (total 240)", guideJs.includes("id: 'perusahaan-15'") && guideIds.length === 240, `total=${guideIds.length}`);
     const appJs = await (await fetch(BASE + '/js/app.js')).text();
     check('app.js: tombol data-delco + endpoint delete ada', appJs.includes('data-delco') && appJs.includes('/api/companies/${id}/delete'));
     check('app.js: konfirmasi hapus menyebut biaya tidak kembali', appJs.includes('TIDAK dikembalikan') || appJs.includes('tidak dikembalikan'));

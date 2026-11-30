@@ -113,7 +113,7 @@ async function main() {
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check("panduan: entri mulai-11 'Ganti bahasa game' ada", guideText.includes("id: 'mulai-11'") && guideText.includes('Ganti bahasa game'));
-    check('panduan: total 239 entri', guideCount === 239, `count=${guideCount}`);
+    check('panduan: total 240 entri', guideCount === 240, `count=${guideCount}`);
 
     // --- (c) Default = ID ---
     dom = await bootDom(BASE + '/');

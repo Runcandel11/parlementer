@@ -17,7 +17,7 @@
 //   (8) Bonus shift ikut substitusi: Dapur stok 5× Gandum T2 → bonus 10× Makanan;
 //   (9) TIDAK berlaku untuk naik tingkat: upgrade dengan bahan T2 saja → 400;
 //  (10) Teks input produksi (API + halaman #/companies) menyebut substitusi;
-//  (11) Entri panduan ekonomi-21 ada di #/book (total 239).
+//  (11) Entri panduan ekonomi-21 ada di #/book (total 240).
 // Jalankan: node test/bahan-tier-diskon-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -298,7 +298,7 @@ async function main() {
     const bookTxt = domBook.window.document.body.textContent || '';
     check('#/book: entri ekonomi-21 "Bahan tingkat atas = produksi lebih murah" tampil',
       bookTxt.includes('Bahan tingkat atas = produksi lebih murah'), bookTxt.slice(0, 120));
-    check('#/book: penghitung 239 panduan', bookTxt.includes('239 panduan'), bookTxt.slice(0, 200));
+    check('#/book: penghitung 240 panduan', bookTxt.includes('240 panduan'), bookTxt.slice(0, 200));
     domCo = await bootDom(BASE + '/#/companies', jarO);
     const coTxt = await waitFor(() => {
       const t = domCo.window.document.body.textContent || '';

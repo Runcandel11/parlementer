@@ -168,6 +168,7 @@ const GUIDE_DATA = [
   { id: 'negara-18', cat: 'negara', title: 'Tanpa negara = pajak 0%', body: 'Warga tanpa negara: pajak penghasilan 0%, upah ADMIN ×1,0, dan perjalanan 1 Tiket. Kewarganegaraan mengikuti wilayah asalmu (home region), bukan lokasimu saat ini.' },
   { id: 'negara-19', cat: 'negara', title: 'Pajak mengikuti negara penjual', body: 'Pajak pasar mengikuti negara PENJUAL (bukan pembeli). Kewarganegaraanmu menentukan pajak penghasilan dan pajak impor yang kamu bayar.' },
   { id: 'negara-20', cat: 'negara', title: 'Aliansi antar negara', body: 'Negara bisa membentuk aliansi. Negara sekutu (aliansi aktif) TIDAK bisa diserang — deklarasi perang terhadap sekutu ditolak sistem.' },
+  { id: 'negara-21', cat: 'negara', title: 'KTP: kartu identitas warga negara', body: 'Setiap warga negara punya KTP digital: nama, nomor KTP (sama dengan ID pemain, mis. PL-000001), negara, wilayah, level, dan tanggal terbit. KTP terbit otomatis saat kamu menjadi warga negara dan diperbarui saat pindah kewarganegaraan. Tanpa kewarganegaraan = tanpa KTP. Lihat KTP-mu di halaman Profil — identitas ini juga yang tampil saat kamu mengirim atau menerima transfer.', route: '#/profile' },
 
   // --- PERANG & MILITER ---
   // Sumber: src/game.js warDamage (437), REBEL_* (456-458),

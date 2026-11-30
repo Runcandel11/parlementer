@@ -1090,6 +1090,19 @@ CREATE TABLE IF NOT EXISTS chat_day_rewards (
   UNIQUE(day_start, rank),
   UNIQUE(day_start, user_id)
 );
+-- KTP — Kartu Tanda Penduduk digital (v7.0.22): satu baris per warga
+-- yang bernegara. country_id + home_region_id = negara/wilayah saat KTP
+-- diterbitkan; issued_at = kapan terakhir diterbitkan/diperbarui (epoch
+-- ms). Tanpa kewarganegaraan = tanpa KTP (baris basi dihapus saat dibaca
+-- tanpa kewarganegaraan — ensureKtp — supaya KTP diterbitkan baru saat
+-- warga bernegara lagi). Nomor KTP = PL-ID pemain (bukan kolom terpisah).
+CREATE TABLE IF NOT EXISTS ktp (
+  citizen_id INTEGER PRIMARY KEY REFERENCES citizens(id),
+  country_id INTEGER NOT NULL REFERENCES country(id),
+  home_region_id INTEGER NOT NULL REFERENCES regions(id),
+  issued_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ktp_country ON ktp(country_id);
 -- Riwayat perubahan skor kredit (v3.0.0): siapa, berapa, kenapa, kapan --
 -- dibaca admin lewat GET /api/admin/credit-history/:userId.
 CREATE TABLE IF NOT EXISTS credit_history (
@@ -1590,6 +1603,7 @@ export async function initDb() {
     await migrateChatRoomCounts(t);
     await migrateAmbassadorClickRp(t);
     await migrateChatLeaderboard(t);
+    await migrateKtp(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1676,7 +1690,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines', 'ktp'];
 
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
@@ -1693,7 +1707,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 54;
+const SCHEMA_VERSION = 55;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3089,6 +3103,45 @@ export async function migrateChatLeaderboard(t) {
   }
   return { ok: true };
 }
+
+// KTP — Kartu Tanda Penduduk digital (v7.0.22, skema 54 → 55): tabel ktp —
+// satu baris per warga bernegara. Backfill sekali saat live: semua warga
+// yang wilayah asalnya sudah bernegara langsung punya KTP (issued_at =
+// waktu migrasi). Idempotent (pola migrateChatLeaderboard: pg-mem
+// melempar bila CREATE TABLE IF NOT EXISTS dijalankan saat tabel sudah
+// ada — schema() sudah membuat tabel ini — jadi periksa dulu; backfill
+// disaring di JS (tanpa subquery berkorelasi — pg-mem tidak bisa
+// menyelesaikannya, lihat migrateV5710ParliamentFirstElection) supaya
+// aman diulang di ketiga mesin; tidak ada DROP tabel/data.
+export async function migrateKtp(t) {
+  const hasTable = async (name) => {
+    if (isPg) {
+      const r = await t.one('SELECT 1 AS x FROM information_schema.tables WHERE table_schema = ? AND table_name = ?', ['public', name]);
+      return !!r;
+    }
+    const r = await t.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", [name]);
+    return !!r;
+  };
+  if (!(await hasTable('ktp'))) {
+    await t.exec(`CREATE TABLE IF NOT EXISTS ktp (
+  citizen_id INTEGER PRIMARY KEY REFERENCES citizens(id),
+  country_id INTEGER NOT NULL REFERENCES country(id),
+  home_region_id INTEGER NOT NULL REFERENCES regions(id),
+  issued_at BIGINT NOT NULL
+)`);
+  }
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_ktp_country ON ktp(country_id)');
+  // Backfill: warga yang wilayah asalnya bernegara → KTP terbit sekarang.
+  const withCountry = await t.sql(`SELECT c.id AS citizen_id, r.country_id AS country_id, c.home_region_id AS home_region_id FROM citizens c JOIN regions r ON r.id = c.home_region_id WHERE r.country_id IS NOT NULL`);
+  const have = new Set((await t.sql('SELECT citizen_id FROM ktp')).map((r) => Number(r.citizen_id)));
+  const now = Date.now();
+  for (const row of withCountry) {
+    if (have.has(Number(row.citizen_id))) continue;
+    await t.run('INSERT INTO ktp (citizen_id, country_id, home_region_id, issued_at) VALUES (?,?,?,?)', [row.citizen_id, row.country_id, row.home_region_id, now]);
+  }
+  return { ok: true };
+}
+
 export async function migrateV5710ParliamentFirstElection(t) {
   const done = await t.one('SELECT value FROM db_meta WHERE key = ?', [PARLIAMENT_FIRST_ELECTION_NOW_KEY]);
   if (done) {
