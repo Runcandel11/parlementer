@@ -90,6 +90,7 @@
     "test:company-delete-dom": "node test/company-delete-dom.js",
     "test:drawer-redesign": "node test/drawer-redesign-dom.js",
     "test:footer-credit": "node test/footer-credit-dom.js",
+    "test:toast-sekali": "node test/toast-sekali-dom.js",
     "test:freelance-dom": "node test/freelance-dom.js",
     "test:kronik-panduan": "node test/kronik-panduan-dom.js",
     "test:bahan-tier-diskon": "node test/bahan-tier-diskon-dom.js"
