@@ -1740,7 +1740,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   depth; render pun selalu lewat `esc()`). Non-admin 403, pemain
   tak dikenal 404, gelar kosong/terlalu panjang 400. **Alur gelar ke
   client:** `/api/profile/:username` (allowlist eksplisit + `c.title`
-  di SELECT), `/api/stats` (topLevel/topOnline/inactive + `c.title`),
+  di SELECT), `/api/stats` (topLevel/topOnline/inactive + `?full=level` + `c.title`),
   chat global (api-civic cols + `c.title AS title`), `/api/friends`
   (+ `c.title`), `/api/dms` + `/api/dms/:id` (+ title lawan bicara),
   `/api/admin/players` (+ `c.title`). **Render:** helper
