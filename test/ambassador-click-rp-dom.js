@@ -2,7 +2,7 @@
 // Perintah pemilik 29 Nov 2026 19:13 WIB: di gaji ambassador, admin bisa
 // mengedit komisi per klik untuk SETIAP ambassador (per-orang, bukan satu
 // tarif global). Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 7.0.15;
+//   (1) /api/world melaporkan versi 7.0.16;
 //   (2) API: GET /api/admin/ambassadors mengembalikan clickRp default 10
 //       + clickRpCustom false untuk ambassador yang belum diubah;
 //   (3) panel #/admin/roles: kartu ambassador menampilkan "Rp10"
@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3510;
 const DB_PATH = '/tmp/parlementer-ambassador-click-rp-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.15';
+const EXPECTED_VERSION = '7.0.16';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -101,7 +101,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.16', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarADM = makeJar(BASE);
     let r = await api(jarADM, '/api/auth/register', { email: 'admin@ambclickrp.local', password: 'rahasia123', username: 'acr_admin', admin_code: 'ambassador-click-rp-dom-bootstrap' });

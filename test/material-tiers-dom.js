@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3487;
 const DB_PATH = '/tmp/parlementer-material-tiers-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.15';
+const EXPECTED_VERSION = '7.0.16';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -213,7 +213,7 @@ async function main() {
     // Resep naik × tingkat: Pabrik T3 butuh 6× Besi Mentah T3 per unit.
     list = (await api(jarA, '/api/companies', undefined, 'GET')).data;
     const mineT3 = list.mine.find((c) => c.id === mine.id);
-    check('GET /api/companies: input_text Pabrik T3 = 6× Besi Mentah T3', mineT3?.input_text === 'Butuh: 6× Besi Mentah T3 per unit.', mineT3?.input_text);
+    check('GET /api/companies: input_text Pabrik T3 = 6× Besi Mentah T3 + catatan substitusi v7.0.16', mineT3?.input_text === 'Butuh: 6× Besi Mentah T3 per unit. Bahan 1 tingkat di atas bisa menggantikan (1× Besi Mentah T4 = 2× Besi Mentah T3).', mineT3?.input_text);
 
     // --- (3) Stok bertingkat ---
     r = await api(jarA, `/api/companies/${mine.id}/stock`, { commodity: 'Besi Mentah', tier: 3, qty: 30 });
