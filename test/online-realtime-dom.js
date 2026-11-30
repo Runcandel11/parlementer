@@ -1,15 +1,12 @@
 // Parlementer — tes DOM angka online dashboard real-time (v7.0.33, jsdom + server sungguhan).
 // Membuktikan (bug: angka online dashboard BEKU — laporan pemilik 30 Nov 2026):
 //   (1) /api/world + /api/me melaporkan versi 7.0.33;
-//   (2) Dashboard pertama tampil: subtitle + kartu stat Online = real × 5 +
-//       wobble sinus ±2 per menit (rumus bos 30 Nov 17:51 WIB — supaya angka
-//       bisa 31/33/21, tidak selalu kelipatan 5), "aktif hari ini" = angka
-//       asli tanpa boost; real 0 → tampil 0;
+//   (2) Dashboard pertama tampil: subtitle + kartu stat Online = angka REAL
+//       persis dari API (boost 5× + wobble ±2 DIHAPUS TOTAL atas perintah
+//       pemilik 30 Nov 2026 17:56 WIB); "aktif hari ini" = angka asli;
 //   (3) refreshMe() dengan /api/me yang berubah (mock: onlineCount 5, lalu 7,
 //       lalu 0) TANPA navigasi memperbarui KEDUA tampilan + aktif hari ini —
 //       hash tidak berubah, dashboard tidak di-render ulang.
-// Date.now di-mock ke bucket tetap yang wobble-nya +2 supaya nilai tampil
-// deterministik (real 5 → 27, real 7 → 37, real 6 → 32).
 // Jalankan: node test/online-realtime-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -28,15 +25,6 @@ function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
 }
-
-// Wobble deterministik: pilih bucket menit dengan wobble +2, di tengah bucket
-// (rumus yang sama dengan shownOnline di public/js/app.js).
-const wobbleOf = (bucket) => Math.round(2 * Math.sin(bucket / 3));
-let bucket = Math.floor(Date.now() / 60000);
-while (wobbleOf(bucket) !== 2) bucket++;
-const FIXED_NOW = bucket * 60000 + 30000;
-const WOBBLE = 2;
-const shown = (n) => (n ?? 0) === 0 ? 0 : (n ?? 0) * 5 + WOBBLE;
 
 // Cookie jar: node fetch tidak menyimpan cookie sendiri — simpan set-cookie
 // dari register dan kirim lagi, supaya boot() di jsdom login.
@@ -61,12 +49,7 @@ async function bootDom(url) {
     resources: 'usable',
     runScripts: 'dangerously',
     pretendToBeVisual: true,
-    beforeParse(window) {
-      window.fetch = jarFetch;
-      // Bekukan jam aplikasi di bucket wobble +2 (hanya Date.now; new Date()
-      // tetap waktu asli) supaya nilai tampil deterministik.
-      window.Date.now = () => FIXED_NOW;
-    },
+    beforeParse(window) { window.fetch = jarFetch; },
   });
   const { window } = dom;
   await new Promise((resolve) => {
@@ -123,13 +106,13 @@ async function main() {
     }
     check('dashboard: kartu stat Online terisi (id dash-online-stat)', statReady);
 
-    // --- (2) Tampilan awal = real × 5 + wobble 2, aktif hari ini = angka asli ---
+    // --- (2) Tampilan awal = angka REAL persis, aktif hari ini = angka asli ---
     const fmtId = (n) => Number(n || 0).toLocaleString('id-ID');
     const me = await (await jarFetch('/api/me')).json();
     check('API /api/me: membawa onlineCount + activeToday', typeof me.onlineCount === 'number' && typeof me.activeToday === 'number', `online=${me.onlineCount} aktif=${me.activeToday}`);
-    check('dashboard: subtitle online tampil real × 5 + wobble 2', (document.querySelector('#dash-online-num')?.textContent || '') === fmtId(shown(me.onlineCount)), document.querySelector('#dash-online-num')?.textContent);
-    check('dashboard: subtitle aktif hari ini tampil angka asli (tanpa boost)', (document.querySelector('#dash-active-num')?.textContent || '') === fmtId(me.activeToday), document.querySelector('#dash-active-num')?.textContent);
-    check('dashboard: kartu stat Online tampil real × 5 + wobble 2', (document.querySelector('#dash-online-stat')?.textContent || '') === fmtId(shown(me.onlineCount)), document.querySelector('#dash-online-stat')?.textContent);
+    check('dashboard: subtitle online tampil angka REAL persis (tanpa boost)', (document.querySelector('#dash-online-num')?.textContent || '') === fmtId(me.onlineCount), document.querySelector('#dash-online-num')?.textContent);
+    check('dashboard: subtitle aktif hari ini tampil angka asli', (document.querySelector('#dash-active-num')?.textContent || '') === fmtId(me.activeToday), document.querySelector('#dash-active-num')?.textContent);
+    check('dashboard: kartu stat Online tampil angka REAL persis (tanpa boost)', (document.querySelector('#dash-online-stat')?.textContent || '') === fmtId(me.onlineCount), document.querySelector('#dash-online-stat')?.textContent);
     check('dashboard: kartu stat aktif hari ini tampil angka asli', (document.querySelector('#dash-online-stat-active')?.textContent || '') === fmtId(me.activeToday), document.querySelector('#dash-online-stat-active')?.textContent);
 
     // --- (3) refreshMe() dengan /api/me berubah, TANPA navigasi ---
@@ -143,21 +126,19 @@ async function main() {
     };
     mockMe(5, 20);
     await window.refreshMe();
-    check('refreshMe onlineCount 5: subtitle tampil 27 (25 + wobble 2, bukan kelipatan 5)', (document.querySelector('#dash-online-num')?.textContent || '') === '27', document.querySelector('#dash-online-num')?.textContent);
-    check('refreshMe onlineCount 5: kartu stat tampil 27', (document.querySelector('#dash-online-stat')?.textContent || '') === '27', document.querySelector('#dash-online-stat')?.textContent);
-    check('refreshMe onlineCount 5: nilai dalam real × 5 ± 2 dan bukan kelipatan 5', 27 % 5 !== 0 && Math.abs(27 - 5 * 5) <= 2, '27 % 5 = 2');
+    check('refreshMe onlineCount 5: subtitle tampil 5 (tanpa navigasi)', (document.querySelector('#dash-online-num')?.textContent || '') === '5', document.querySelector('#dash-online-num')?.textContent);
+    check('refreshMe onlineCount 5: kartu stat tampil 5', (document.querySelector('#dash-online-stat')?.textContent || '') === '5', document.querySelector('#dash-online-stat')?.textContent);
     check('refreshMe activeToday 20: subtitle + stat ikut berubah', (document.querySelector('#dash-active-num')?.textContent || '') === '20' && (document.querySelector('#dash-online-stat-active')?.textContent || '') === '20', `${document.querySelector('#dash-active-num')?.textContent} / ${document.querySelector('#dash-online-stat-active')?.textContent}`);
 
     mockMe(7, 33);
     await window.refreshMe();
-    check('refreshMe onlineCount 7: subtitle tampil 37 (35 + wobble 2, bukan kelipatan 5)', (document.querySelector('#dash-online-num')?.textContent || '') === '37', document.querySelector('#dash-online-num')?.textContent);
-    check('refreshMe onlineCount 7: kartu stat tampil 37', (document.querySelector('#dash-online-stat')?.textContent || '') === '37', document.querySelector('#dash-online-stat')?.textContent);
-    check('refreshMe onlineCount 7: nilai dalam real × 5 ± 2 dan bukan kelipatan 5', 37 % 5 !== 0 && Math.abs(37 - 7 * 5) <= 2, '37 % 5 = 2');
+    check('refreshMe onlineCount 7: subtitle tampil 7 (tanpa navigasi)', (document.querySelector('#dash-online-num')?.textContent || '') === '7', document.querySelector('#dash-online-num')?.textContent);
+    check('refreshMe onlineCount 7: kartu stat tampil 7', (document.querySelector('#dash-online-stat')?.textContent || '') === '7', document.querySelector('#dash-online-stat')?.textContent);
     check('refreshMe activeToday 33: subtitle + stat ikut berubah', (document.querySelector('#dash-active-num')?.textContent || '') === '33' && (document.querySelector('#dash-online-stat-active')?.textContent || '') === '33', `${document.querySelector('#dash-active-num')?.textContent} / ${document.querySelector('#dash-online-stat-active')?.textContent}`);
 
     mockMe(0, 0);
     await window.refreshMe();
-    check('refreshMe onlineCount 0: subtitle + stat tampil 0 (real 0 → tampil 0, tanpa wobble)', (document.querySelector('#dash-online-num')?.textContent || '') === '0' && (document.querySelector('#dash-online-stat')?.textContent || '') === '0', `${document.querySelector('#dash-online-num')?.textContent} / ${document.querySelector('#dash-online-stat')?.textContent}`);
+    check('refreshMe onlineCount 0: subtitle + stat tampil 0', (document.querySelector('#dash-online-num')?.textContent || '') === '0' && (document.querySelector('#dash-online-stat')?.textContent || '') === '0', `${document.querySelector('#dash-online-num')?.textContent} / ${document.querySelector('#dash-online-stat')?.textContent}`);
 
     check('refreshMe: hash tidak berubah (tidak ada navigasi)', window.location.hash === hashBefore, `${hashBefore} → ${window.location.hash}`);
     check('refreshMe: dashboard tidak di-render ulang (grid statistik tetap ada)', !!document.querySelector('#dash-numbers-grid'));
