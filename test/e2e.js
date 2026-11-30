@@ -8227,10 +8227,18 @@ async function main() {
   BB.extraHeaders = { 'X-Forwarded-For': '127.0.113.188' };
   r = await BB.post('/api/auth/register', { email: 'bank87b@test.local', password: 'rahasia123', username: 'bank_87_b' });
   check('[87] (a) Daftar bank_87_b (peminjam)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const BZ = new Client();
+  BZ.extraHeaders = { 'X-Forwarded-For': '127.0.113.189' };
+  r = await BZ.post('/api/auth/register', { email: 'bank87z@test.local', password: 'rahasia123', username: 'bank_87_z' });
+  check('[87] (a) Daftar bank_87_z (kekayaan nol)', r.status === 200 && r.data.ok, `status=${r.status}`);
   const meBK = (await BK.get('/api/me')).data.citizen;
   const meBD = (await BD.get('/api/me')).data.citizen;
   const meBB = (await BB.get('/api/me')).data.citizen;
+  const meBZ = (await BZ.get('/api/me')).data.citizen;
   const db87 = new DatabaseSync(DB_PATH);
+  // Kurs acuan deterministik: hapus penawaran FX (bila ada dari seksi
+  // sebelumnya) supaya goldFxMidRate null → fallback 10 USD/emas.
+  db87.prepare('DELETE FROM fx_offers').run();
   db87.prepare('UPDATE citizens SET level = 10, gold = 2000, usd = 10000 WHERE id = ?').run(meBK.id);
   // Kewarganegaraan: pindah home_region ke wilayah bernegara (dibuat seksi
   // sebelumnya) — tanpa mendirikan negara baru (wilayah asal acak bisa
@@ -8240,8 +8248,12 @@ async function main() {
     db87.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned87.id, meBK.id);
     db87.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned87.id, meBD.id);
     db87.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned87.id, meBB.id);
+    db87.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned87.id, meBZ.id);
   }
   db87.prepare('UPDATE citizens SET level = 10, gold = 100, usd = 1000 WHERE id = ?').run(meBB.id);
+  // Kaya-nol: Level 10 tapi saldo + emas 0 → kekayaan 0 → limit pinjam 0
+  // (membuktikan limit ikut kekayaan, bukan level).
+  db87.prepare('UPDATE citizens SET level = 10, gold = 0, usd = 0 WHERE id = ?').run(meBZ.id);
   db87.prepare('UPDATE citizens SET gold = 1000, usd = 10000 WHERE id = ?').run(meBD.id);
   // (b) Daftar bank + dirikan bank pemain.
   const banks87 = await BK.get('/api/bank/list');
@@ -8258,6 +8270,17 @@ async function main() {
   // (c) Pilih bank + pinjam.
   r = await BD.post('/api/bank/choose', { bank_code: pb87 });
   check('[87] (c) Penabung pilih bank pemain: ok', r.status === 200 && r.data.bank_code === pb87, `status=${r.status}`);
+  // (c2) Limit 10× kekayaan: peminjam usd 1000 + emas 100 × kurs 10 =
+  // kekayaan 2000 USD → limit 20000 USD / 2000 emas.
+  r = await BB.post('/api/bank/loan', { bank_code: pb87, currency: 'gold', amount: 2100, term_days: 30 });
+  check('[87] (c) Pinjam 2100 emas (> 10× kekayaan ≈ 2000): DITOLAK 400',
+    r.status === 400 && (r.data.error || '').includes('2.000 emas'), `status=${r.status} ${r.data.error || ''}`);
+  r = await BB.post('/api/bank/loan', { bank_code: pb87, currency: 'idr', amount: 25000, term_days: 30 });
+  check('[87] (c) Pinjam 25000 USD (> 10× kekayaan ≈ 20000 USD): DITOLAK 400',
+    r.status === 400 && (r.data.error || '').includes('10× kekayaan'), `status=${r.status} ${r.data.error || ''}`);
+  r = await BZ.post('/api/bank/loan', { bank_code: pb87, currency: 'gold', amount: 1, term_days: 30 });
+  check('[87] (c) Kekayaan 0 (level 10): pinjam 1 emas DITOLAK 400 (limit 0)',
+    r.status === 400 && (r.data.error || '').includes('10× kekayaan'), `status=${r.status} ${r.data.error || ''}`);
   r = await BB.post('/api/bank/loan', { bank_code: pb87, currency: 'gold', amount: 10, term_days: 30 });
   check('[87] (c) Pinjam 10 emas 30h: ok, bunga 1 emas', r.status === 200 && Math.abs(r.data.interest - 1) < 0.01, `status=${r.status} interest=${r.data.interest}`);
   const b87a = (await BB.get('/api/me')).data.citizen;
@@ -8303,6 +8326,15 @@ async function main() {
     `total=${(guide87.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w87 = await (await fetch(BASE + '/api/world')).json();
   check('[87] (f) /api/world: versi 7.0.25', w87.version === '7.0.25', `version=${w87.version}`);
+  // (g) Limit 10× kekayaan: pemain kaya bisa pinjam besar — 5000 USD jauh
+  // di atas batas LAMA (level 10 × Rp500.000 ≈ 273 USD), masih dalam batas
+  // baru (kekayaan BB ≈ 1987 USD → limit ≈ 19867 USD). Pagu bank pemain
+  // (simpanan usd ≈ 20013) juga cukup.
+  r = await BB.post('/api/bank/loan', { bank_code: pb87, currency: 'idr', amount: 5000, term_days: 30 });
+  check('[87] (g) Pinjam 5000 USD 30h: ok, bunga 500 USD', r.status === 200 && Math.abs(r.data.interest - 500) < 0.01, `status=${r.status} interest=${r.data.interest}`);
+  const big87 = r.data.id;
+  r = await BB.post(`/api/bank/loan/${big87}/repay`, {});
+  check('[87] (g) Lunasi 5000 USD: bayar 5500', r.status === 200 && Math.abs(r.data.paid - 5500) < 0.01, `status=${r.status} paid=${r.data.paid}`);
   db87.close();
 
   dbS6.close();

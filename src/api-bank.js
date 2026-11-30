@@ -38,8 +38,20 @@
 //     diberitahu sekali saat pinjaman jadi telat.
 //
 // LIMIT PINJAMAN (per pemain, pokok yang masih berjalan, per mata uang):
-//   - Rupiah ≤ level × Rp500.000; emas ≤ level × 5 emas. Minimum pinjam
-//     Rp100.000 / 1 emas. Tanpa agunan.
+//   - Maks = 10× KEKAYAAN pemain (perintah pemilik 30 Nov 2026 12:12 WIB:
+//     "limit pinjaman itu 10× kekayaan pemain") — menggantikan aturan lama
+//     level-based (Rupiah level × Rp500.000, emas level × 5).
+//   - KEKAYAAN = total kekayaan LIKUID = saldo Rupiah + emas × kurs tengah
+//     FX (goldFxMidRate; bila belum ada penawaran FX, kurs acuan MINT_RATE
+//     = 10 USD/emas = Rp183.000/emas — sama nilainya dengan
+//     GOLD_FX_FALLBACK_RATE_USD di branch pajak-kendaraan). Game BELUM
+//     punya konsep kekayaan/net worth sebelum ini (grep 'kekayaan' hanya
+//     menemukan teks flavor sensus) — jadi definisi ini baru di sini:
+//     likuid saja; TIDAK termasuk saham, perusahaan, atau barang inventaris.
+//   - Limit dihitung PER MATA UANG pinjaman: Rupiah = 10 × kekayaan (USD);
+//     emas = 10 × kekayaan (USD) ÷ kurs (USD/emas). Kekayaan 0 → limit 0
+//     (tidak bisa pinjam sama sekali). Minimum pinjam Rp100.000 / 1 emas.
+//     Tanpa agunan.
 //   - Bunga pinjaman bank pemain masuk ke saldo pemilik bank; bunga bank
 //     sistem masuk ke kas negara peminjam (treasury_tx 'bunga_pinjaman');
 //     tanpa negara (tak mungkin — pinjam butuh kewarganegaraan) = hangus.
@@ -50,9 +62,9 @@
 //     berkewarganegaraan — sejalan dengan transfer + desain KTP.
 import { sql, one, run, tx } from './db.js';
 import { authRequired, citizenRequired, RP_PER_USD, fmtRp, publicId } from './util.js';
-import { getMyCountry, notify } from './api-civic.js';
+import { getMyCountry, notify, goldFxMidRate } from './api-civic.js';
 import { TRANSFER_BANKS } from './api-transfer.js';
-import { DAY_MS } from './game.js';
+import { DAY_MS, MINT_RATE } from './game.js';
 
 export const BANK_FOUND_FEE_GOLD = 500; // biaya pendirian bank pemain (emas) — perusahaan biasa 100 emas, bank lebih mahal
 export const BANK_MIN_LEVEL = 10;
@@ -71,12 +83,25 @@ export const SYSTEM_LOAN_RATES = {
 export const LOAN_TERMS_DAYS = [7, 14, 30];
 export const LOAN_MIN_IDR_RP = 100_000;
 export const LOAN_MIN_GOLD = 1;
-export const LOAN_LIMIT_IDR_PER_LEVEL_RP = 500_000; // Rp500.000 × level
-export const LOAN_LIMIT_GOLD_PER_LEVEL = 5; // 5 emas × level
+export const LOAN_LIMIT_WEALTH_MULT = 10; // maks pinjam = 10× kekayaan pemain
 export const LOAN_LATE_PENALTY_PER_DAY = 0.01; // +1% per hari telat
 export const LOAN_LATE_PENALTY_CAP = 0.30; // maks +30%
 export const LOAN_MIN_IDR = LOAN_MIN_IDR_RP / RP_PER_USD;
-export const LOAN_LIMIT_IDR_PER_LEVEL = LOAN_LIMIT_IDR_PER_LEVEL_RP / RP_PER_USD;
+
+// Kekayaan likuid pemain (USD) + limit pinjaman per mata uang.
+// wealthUsd = saldo Rupiah (kolom usd) + emas × kurs tengah FX
+// (goldFxMidRate; tanpa penawaran FX → MINT_RATE = 10 USD/emas).
+// limit: Rupiah = 10 × wealthUsd; emas = 10 × wealthUsd ÷ kurs.
+// Kekayaan 0 → limit 0. Dipakai endpoint POST /api/bank/loan.
+export async function loanLimit(citizen, currency) {
+  const mid = await goldFxMidRate(null);
+  const rate = mid ?? MINT_RATE;
+  const wealthUsd = Number(citizen.usd || 0) + Number(citizen.gold || 0) * rate;
+  const limit = currency === 'idr'
+    ? LOAN_LIMIT_WEALTH_MULT * wealthUsd
+    : (LOAN_LIMIT_WEALTH_MULT * wealthUsd) / rate;
+  return { limit, wealthUsd, rate };
+}
 
 const round2 = (x) => Math.round(Number(x) * 100) / 100;
 const round4 = (x) => Math.round(Number(x) * 10000) / 10000;
@@ -296,10 +321,10 @@ export function registerBank(app) {
     if (await hasOverdueLoan(c.id)) {
       return res.status(400).json({ error: 'Kamu punya pinjaman telat — lunasi dulu sebelum pinjam lagi.' });
     }
-    const limit = currency === 'idr' ? Number(c.level || 1) * LOAN_LIMIT_IDR_PER_LEVEL : Number(c.level || 1) * LOAN_LIMIT_GOLD_PER_LEVEL;
+    const { limit, wealthUsd, rate: fxRate } = await loanLimit(c, currency);
     const outstanding = await playerOutstanding(c.id, currency);
     if (outstanding + amt > limit + 1e-9) {
-      return res.status(400).json({ error: `Batas pinjamanmu ${currency === 'idr' ? fmtRp(limit) : `${limit} emas`} (level ${c.level} × ${currency === 'idr' ? fmtRp(LOAN_LIMIT_IDR_PER_LEVEL) : `${LOAN_LIMIT_GOLD_PER_LEVEL} emas`}) — yang masih berjalan ${fmtAmount(currency, outstanding)}.` });
+      return res.status(400).json({ error: `Batas pinjamanmu ${fmtAmount(currency, limit)} (10× kekayaanmu ${fmtRp(wealthUsd)} — saldo + emas × kurs ${fxRate} USD/emas) — yang masih berjalan ${fmtAmount(currency, outstanding)}.` });
     }
     const bankCap = await bankDeposits(bank.code, currency);
     const bankOut = await bankOutstanding(bank.code, currency);

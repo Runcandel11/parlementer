@@ -5704,7 +5704,7 @@ ROUTES.transfer = async () => {
     <button class="btn-gold" id="btn-tr-send" style="margin-top:10px">${t('transfer.send')}</button>
   </div>
   <div class="panel"><h3>💳 ${t('bank.loans')}</h3>
-    <p class="muted small">Pinjam Rupiah/emas dari bank mana saja. Bunga ditentukan pemilik bank (bank sistem: Kilat 8%, Parlementer 5%, Rakyat 3% per 30 hari). Jangka 7/14/30 hari dunia, lunas sekaligus pokok + bunga. Telat = denda +1% per hari (maks +30%) + diblokir pinjam baru. Batas: Rupiah level × Rp500.000, emas level × 5 emas.</p>
+    <p class="muted small">Pinjam Rupiah/emas dari bank mana saja. Bunga ditentukan pemilik bank (bank sistem: Kilat 8%, Parlementer 5%, Rakyat 3% per 30 hari). Jangka 7/14/30 hari dunia, lunas sekaligus pokok + bunga. Telat = denda +1% per hari (maks +30%) + diblokir pinjam baru. Batas: 10× kekayaanmu (saldo + emas × kurs tengah).</p>
     ${myLoansRes.blocked ? `<p class="warn">⚠️ ${t('bank.blocked')}</p>` : ''}
     <div class="row">
       <label>${t('transfer.bank')}<select id="ln-bank">${allBanks.map((b) => `<option value="${esc(b.code)}">${esc(b.name)}</option>`).join('')}</select></label>

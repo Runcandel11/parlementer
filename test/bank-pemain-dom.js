@@ -10,7 +10,7 @@
 //       berhasil: biaya 500 emas, kode pb_<id>, pemilik jadi penabung;
 //   (4) Pilih bank: pindah ke bank pemain (gratis, instan); tanpa negara 400;
 //   (5) Pinjam: tanpa negara 400, jangka salah 400, bank tak dikenal 400,
-//       di bawah minimum 400, di atas batas level 400, bank tanpa simpanan
+//       di bawah minimum 400, di atas batas 10× kekayaan 400, bank tanpa simpanan
 //       400 (pagu = total simpanan); berhasil: pokok masuk saldo, bunga
 //       sesuai jangka (30h penuh, 7h = bunga×7/30);
 //   (6) Lunasi lebih awal: pokok + bunga penuh; bunga masuk saldo pemilik
@@ -25,7 +25,8 @@
 //       (DAFTAR BANK + Bank Nusantara Jaya + PINJAMAN (HUTANG)).
 // Aturan yang disengaja (lihat src/api-bank.js): bunga flat per jangka
 // (1 hari dunia = 24 jam nyata); pelunasan sekaligus; denda telat +1%/hari
-// maks +30%; batas pinjaman Rupiah level × Rp500.000, emas level × 5;
+// maks +30%; batas pinjaman 10× kekayaan (saldo + emas × kurs tengah FX),
+// kekayaan 0 = tidak bisa pinjam;
 // bank tidak boleh meminjamkan melebihi total simpanannya; bunga pinjaman
 // bank pemain masuk ke pemilik, bank sistem masuk kas negara peminjam;
 // memakai bank butuh kewarganegaraan (seperti transfer + KTP).
@@ -146,6 +147,7 @@ async function main() {
     const jarD = makeJar(BASE);
     const jarB = makeJar(BASE);
     const jarN = makeJar(BASE);
+    const jarZ = makeJar(BASE);
     const rO = await api(jarO, '/api/auth/register', { email: 'domBkO@test.local', password: 'rahasia123', username: 'pemilik_bank' });
     check('Daftar pemilik_bank (API)', rO.status === 200 && rO.data.ok, `status=${rO.status}`);
     const rD = await api(jarD, '/api/auth/register', { email: 'domBkD@test.local', password: 'rahasia123', username: 'penabung_bank' });
@@ -154,10 +156,13 @@ async function main() {
     check('Daftar peminjam_bank (API)', rB.status === 200 && rB.data.ok, `status=${rB.status}`);
     const rN = await api(jarN, '/api/auth/register', { email: 'domBkN@test.local', password: 'rahasia123', username: 'tanpa_negara_bank' });
     check('Daftar tanpa_negara_bank (API)', rN.status === 200 && rN.data.ok, `status=${rN.status}`);
+    const rZ = await api(jarZ, '/api/auth/register', { email: 'domBkZ@test.local', password: 'rahasia123', username: 'miskin_bank' });
+    check('Daftar miskin_bank (API)', rZ.status === 200 && rZ.data.ok, `status=${rZ.status}`);
     const owner = await me(jarO);
     const depos = await me(jarD);
     const borr = await me(jarB);
     const noCt = await me(jarN);
+    const zeroW = await me(jarZ);
 
     // Pemilik: Level 10 + emas, lalu dirikan negara (syarat bank).
     db.prepare('UPDATE citizens SET level = 10, gold = 2000, usd = 10000 WHERE id = ?').run(owner.id);
@@ -168,6 +173,10 @@ async function main() {
     db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned.id, depos.id);
     db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned.id, borr.id);
     db.prepare('UPDATE citizens SET level = 10, gold = 100, usd = 1000 WHERE id = ?').run(borr.id);
+    // Kaya-nol: Level 10 tapi saldo + emas 0 → kekayaan 0 → limit pinjam 0
+    // (membuktikan limit ikut kekayaan, bukan level).
+    db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned.id, zeroW.id);
+    db.prepare('UPDATE citizens SET level = 10, gold = 0, usd = 0 WHERE id = ?').run(zeroW.id);
     db.prepare('UPDATE citizens SET gold = 1000, usd = 10000 WHERE id = ?').run(depos.id);
     // Pemilik: emas 2000 − 100 (negara) = 1900.
     const oAfter = await me(jarO);
@@ -254,8 +263,14 @@ async function main() {
     check('Pinjam 0,5 emas: DITOLAK 400 (min 1 emas)', lnMin.status === 400, `status=${lnMin.status}`);
     const lnCap = await api(jarB, '/api/bank/loan', { bank_code: 'rakyat', currency: 'gold', amount: 5, term_days: 30 });
     check('Pinjam dari Rakyat (simpanan 0): DITOLAK 400 (pagu bank)', lnCap.status === 400, `status=${lnCap.status} ${lnCap.data.error || ''}`);
-    const lnLimit = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 300, term_days: 30 });
-    check('Pinjam Rp300 USD (> level 10 × Rp500.000 ≈ 273 USD): DITOLAK 400', lnLimit.status === 400, `status=${lnLimit.status} ${lnLimit.data.error || ''}`);
+    // Peminjam: usd 1000 + emas 100 × kurs acuan 10 = kekayaan 2000 USD →
+    // limit 10× = 20000 USD (Rupiah) / 2000 emas.
+    const lnLimitIdr = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 25000, term_days: 30 });
+    check('Pinjam 25000 USD (> 10× kekayaan ≈ 20000 USD): DITOLAK 400', lnLimitIdr.status === 400 && (lnLimitIdr.data.error || '').includes('10× kekayaan'), `status=${lnLimitIdr.status} ${lnLimitIdr.data.error || ''}`);
+    const lnLimitGold = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'gold', amount: 2100, term_days: 30 });
+    check('Pinjam 2100 emas (> 10× kekayaan ≈ 2000 emas): DITOLAK 400', lnLimitGold.status === 400 && (lnLimitGold.data.error || '').includes('2.000 emas'), `status=${lnLimitGold.status} ${lnLimitGold.data.error || ''}`);
+    const lnZero = await api(jarZ, '/api/bank/loan', { bank_code: pbCode, currency: 'gold', amount: 1, term_days: 30 });
+    check('Kekayaan 0 (level 10): pinjam 1 emas DITOLAK 400 (limit 0)', lnZero.status === 400 && (lnZero.data.error || '').includes('10× kekayaan'), `status=${lnZero.status} ${lnZero.data.error || ''}`);
 
     // (5b) Pinjam sukses: 10 emas 30 hari, bunga 10% = 1 emas.
     const l1 = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'gold', amount: 10, term_days: 30 });
@@ -267,11 +282,14 @@ async function main() {
     check('Pinjam 10 emas 7h: ok, bunga ≈ 0,23', l2.status === 200 && approx(l2.data.rate, 0.0233) && approx(l2.data.interest, 0.23), `status=${l2.status} rate=${l2.data.rate} interest=${l2.data.interest}`);
     const bAfter2 = await me(jarB);
     check('Peminjam emas kini 120', approx(bAfter2.gold, 120), `gold=${bAfter2.gold}`);
-    // Pinjam Rupiah 100 USD 30h dari bank pemain (bunga 10% = 10 USD).
-    const l3 = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 100, term_days: 30 });
-    check('Pinjam 100 USD 30h: ok, bunga 10 USD', l3.status === 200 && approx(l3.data.interest, 10), `status=${l3.status} interest=${l3.data.interest}`);
+    // Pinjam Rupiah 5000 USD 30h dari bank pemain (bunga 10% = 500 USD):
+    // jauh di atas batas LAMA (level 10 × Rp500.000 ≈ 273 USD) tapi masih
+    // dalam batas BARU (10× kekayaan 2000 USD = 20000 USD) — pemain kaya
+    // bisa pinjam besar. Pagu bank: simpanan usd 20000, masih cukup.
+    const l3 = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 5000, term_days: 30 });
+    check('Pinjam 5000 USD 30h: ok, bunga 500 USD', l3.status === 200 && approx(l3.data.interest, 500), `status=${l3.status} interest=${l3.data.interest}`);
     const bAfter3 = await me(jarB);
-    check('Peminjam usd 1000 + 100 = 1100', approx(bAfter3.usd, 1100), `usd=${bAfter3.usd}`);
+    check('Peminjam usd 1000 + 5000 = 6000', approx(bAfter3.usd, 6000), `usd=${bAfter3.usd}`);
     const loansB = await api(jarB, '/api/bank/loans');
     check('Riwayat peminjam: 3 pinjaman aktif, blocked=false', (loansB.data.loans || []).length === 3 && loansB.data.blocked === false, `n=${(loansB.data.loans || []).length} blocked=${loansB.data.blocked}`);
 
