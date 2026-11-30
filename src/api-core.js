@@ -511,7 +511,10 @@ export function registerCore(app) {
     const unread = await one('SELECT COUNT(*) AS n FROM notifications WHERE citizen_id = ? AND is_read = 0', [c.id]);
     // Lencana 🔔 ikut menghitung pengumuman yang belum dibaca (dulu hanya
     // notifikasi) — kalau tidak, pengumuman baru tidak menyalakan lencana.
-    const unreadAnn = await one('SELECT COUNT(*) AS n FROM announcements a WHERE NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = a.id AND r.citizen_id = ?)', [c.id]);
+    // Pengumuman terbit SEBELUM akun dibuat dianggap sudah dibaca (v7.0.39):
+    // warga baru tidak lagi kena spam seluruh pengumuman lama.
+    const joinedAt = Number(c.created_at) || 0;
+    const unreadAnn = await one('SELECT COUNT(*) AS n FROM announcements a WHERE a.created_at > ? AND NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = a.id AND r.citizen_id = ?)', [joinedAt, c.id]);
     const unreadDm = await one('SELECT COUNT(*) AS n FROM dms WHERE to_id = ? AND is_read = 0', [c.id]);
     const world = worldRow;
     const population = await one('SELECT COUNT(*) AS n FROM citizens');
@@ -1527,7 +1530,10 @@ export function registerCore(app) {
     const rows = await sql('SELECT * FROM announcements ORDER BY created_at DESC, id DESC');
     const reads = await sql('SELECT announcement_id FROM announcement_reads WHERE citizen_id = ?', [req.citizen.id]);
     const readSet = new Set(reads.map((x) => x.announcement_id));
-    const list = numberAnnouncements(rows).map((a) => ({ ...a, read: readSet.has(a.id) }));
+    // Pengumuman terbit SEBELUM akun dibuat dianggap sudah dibaca (v7.0.39) —
+    // riwayat tetap tampil semua, hanya statusnya "Dibaca".
+    const joinedAt = Number(req.citizen.created_at) || 0;
+    const list = numberAnnouncements(rows).map((a) => ({ ...a, read: readSet.has(a.id) || a.created_at <= joinedAt }));
     res.json({ announcements: list, unreadCount: list.filter((a) => !a.read).length });
   }));
   // Daftar yang Akan Dibenarkan (v6.0.20): item yang akan ditambahkan /
