@@ -77,10 +77,11 @@ async function main() {
     check('app.js: 8 ubin skeleton peta (2 baris)', count(/skel-map/g) === 8, `${count(/skel-map/g)} ubin`);
     check('app.js: 3 kartu skeleton inventaris', count(/skel-inv/g) === 3, `${count(/skel-inv/g)} kartu`);
     check('app.js: 3 bar skeleton misi', count(/skel-bar/g) === 3, `${count(/skel-bar/g)} bar`);
-    check('app.js: 9 teks "Memuat…" tersembunyi visual (satu per panel)', count(/class="visually-hidden">Memuat…/g) === 9, `${count(/class="visually-hidden">Memuat…/g)} teks`);
-    // 5 panel dashboard + 1 skeleton halaman yang sudah ada (app.js: "Memuat halaman").
+    check('app.js: 10 teks "Memuat…" tersembunyi visual (satu per panel)', count(/class="visually-hidden">Memuat…/g) === 10, `${count(/class="visually-hidden">Memuat…/g)} teks`);
+    // 5 panel dashboard + 1 skeleton halaman yang sudah ada (app.js: "Memuat halaman")
+    // + 1 log inspeksi rekening (deposito v7.0.33).
     // Panel ke-5: "Selama Kamu Pergi" (v6.0.5, Squad D) — placeholder skeleton, bukan teks polos.
-    check('app.js: 6 role="status" total (5 panel dashboard + 1 skeleton halaman)', count(/role="status" aria-label="Memuat/g) === 6, `${count(/role="status" aria-label="Memuat/g)} panel`);
+    check('app.js: 7 role="status" total (5 panel dashboard + 1 skeleton halaman + 1 log inspeksi)', count(/role="status" aria-label="Memuat/g) === 7, `${count(/role="status" aria-label="Memuat/g)} panel`);
     for (const label of ['Memuat kartu wilayah', 'Memuat konvoi', 'Memuat misi harian', 'Memuat kronik', 'Memuat ringkasan kepergian']) {
       check(`app.js: panel dashboard punya role="status" ("${label}")`, js.includes(`role="status" aria-label="${label}"`));
     }

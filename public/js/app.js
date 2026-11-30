@@ -6404,7 +6404,7 @@ ROUTES.law = async () => {
   </div>` : ''}
   ${isAdmin ? `<div class="panel"><h3>📋 ${t('law.inspectLog')}</h3>
     <p class="muted small">Jejak pemeriksaan rekening (siapa memeriksa siapa, kapan).</p>
-    <div id="inspect-log"><p class="muted">Memuat…</p></div>
+    <div id="inspect-log"><div role="status" aria-label="Memuat riwayat pemeriksaan"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:70%"></div><div class="skel skel-p" style="width:55%"></div></div></div>
   </div>` : ''}
   ${d.myRequests?.length ? `<div class="panel"><h3>📋 ${t('law.requests')} — PENGAJUANMU</h3>${d.myRequests.map((q) => `<div class="kv"><span class="k">${q.kind === 'tangkap' ? 'Penangkapan' : `Penyitaan ${fmtRp(q.amount_usd || 0)}`} → ${esc(q.target_name)}</span><span class="v">${reqChip(q.status)}</span></div><p class="muted small">${esc(q.reason || '')} · ${fmtDate(q.created_at)}</p>`).join('')}</div>` : ''}
   ${isAdmin ? `<div class="panel"><h3>👑 ANTREAN ADMIN — PENANGKAPAN & PENYITAAN</h3>
