@@ -11,6 +11,15 @@ const titleTag = (t) => (t ? `<span class="title-tag">${esc(t)}</span>` : '');
 // src/game.js (app.js skrip klasik, bukan modul — jaga keduanya sama).
 const TITLE_PRESETS = ['Sultan 1', 'Sultan 2', 'Sultan 3', 'Pendiri', 'Legenda', 'Veteran'];
 const fmt = (n, d = 0) => Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: d });
+
+// BOOST ONLINE 5× (perintah pemilik, 30 Nov 2026 — TANPA pengumuman
+// publik): angka online yang TAMPIL ke pemain = jumlah asli × 5. Hanya
+// tampilan di klien: /api/me + /api/world tetap mengembalikan jumlah
+// asli, penghitungan server + panel admin/CS tidak berubah. "Aktif hari
+// ini" (activeToday) TIDAK di-boost — angka asli. Matikan boost dengan
+// ONLINE_BOOST = 1.
+const ONLINE_BOOST = 5;
+const shownOnline = (n) => (n ?? 0) * ONLINE_BOOST;
 const fmtIDR = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
 // Kurs tampilan Rupiah — SATU tempat: 1 USD = Rp18.300. Semua jumlah USD
 // (saldo, harga, gaji, kas negara, hadiah) ditampilkan sebagai Rupiah;
@@ -1382,7 +1391,8 @@ function renderLandingWorld(w) {
   set('lw-population', fmt(w.population));
   set('lw-countries', fmt(w.countries));
   set('lw-regions', fmt(w.regions));
-  set('lw-online', fmt(w.onlineCount));
+  set('lw-online', fmt(shownOnline(w.onlineCount)));
+  set('lw-active-today', `${fmt(w.activeToday ?? 0)} aktif hari ini`);
   if (w.event) {
     set('lw-event', `${w.event.icon || '🌍'} ${w.event.name || ''}`.trim());
     set('lw-event-effect', w.event.effect || w.event.desc || '');
@@ -3118,7 +3128,7 @@ ROUTES.dashboard = async () => {
   const evDayInWeek = ((evDay - 1) % 7) + 1;
   const evDaysLeft = evEndsDay ? Math.max(0, evEndsDay - evDay) : 0;
   const evChangeLabel = !evEndsDay ? '' : evDaysLeft === 0 ? `hari terakhir — berganti besok (hari ${evEndsDay})` : evDaysLeft === 1 ? `berganti besok (hari ${evEndsDay})` : `berganti dalam ${evDaysLeft} hari (hari ${evEndsDay})`;
-  $('#page').innerHTML = page('DASHBOARD', `${t('dash.sub.day')} ${ME.world.day} · ${t('dash.sub.pop')}: ${fmt(ME.population)} ${t('dash.sub.citizens')} · <span title="Pemain aktif dalam 5 menit terakhir">🟢 ${fmt(ME.onlineCount ?? 0)} online</span>`, `
+  $('#page').innerHTML = page('DASHBOARD', `${t('dash.sub.day')} ${ME.world.day} · ${t('dash.sub.pop')}: ${fmt(ME.population)} ${t('dash.sub.citizens')} · <span title="Pemain aktif dalam 5 menit terakhir">🟢 ${fmt(shownOnline(ME.onlineCount))} online · ${fmt(ME.activeToday ?? 0)} aktif hari ini</span>`, `
   <div id="kronik-overlay-slot"></div>
   <div id="election-overlay-slot"></div>
   ${showStarter ? `<div class="panel" id="dash-starter">
@@ -3505,7 +3515,7 @@ ROUTES.dashboard = async () => {
       <div class="stat-cell"><div class="stat-label">👥 Populasi Dunia</div><div class="stat-num">${fmt(w.population)}</div><div class="stat-sub">Hari ${ME.world.day}</div></div>
       <div class="stat-cell"><div class="stat-label">🏳️ Negara</div><div class="stat-num">${fmt(w.countries)}</div><div class="stat-sub">${fmt(w.freeRegions)} wilayah belum bernegara</div></div>
       <div class="stat-cell"><div class="stat-label">🗺️ Wilayah</div><div class="stat-num">${fmt(w.regions)}</div><div class="stat-sub">${fmt(s.myRegion.population)} warga di wilayahku</div></div>
-      <div class="stat-cell"><div class="stat-label">🟢 Online</div><div class="stat-num">${fmt(ME.onlineCount ?? 0)}</div><div class="stat-sub">aktif 5 menit terakhir</div></div>`;
+      <div class="stat-cell"><div class="stat-label">🟢 Online</div><div class="stat-num">${fmt(shownOnline(ME.onlineCount))}</div><div class="stat-sub">${fmt(ME.activeToday ?? 0)} aktif hari ini</div></div>`;
     }
     const rb = $('#dash-region-body');
     if (rb) {

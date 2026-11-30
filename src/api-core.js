@@ -430,6 +430,24 @@ export function registerCore(app) {
     return Number(row?.n || 0);
   }
 
+  // ---------- PEMAIN AKTIF HARI INI (v7.0.29) ----------
+  // Warga berbeda (bukan banned) yang aktif sejak 00:00 WIB hari ini —
+  // heartbeat last_seen_at ditulis tiap /api/me (throttle 60 detik, lihat
+  // di atas), jadi "aktif" = memanggil /api/me hari ini. Hari kalender
+  // WIB: 00:00 WIB = 17:00 UTC hari sebelumnya. Angka ASLI, tanpa boost —
+  // pasangan jujur dari indikator online yang tampilannya di-boost 5× di
+  // klien (perintah pemilik 30 Nov 2026). Tanpa kolom/skema baru.
+  async function countActiveToday() {
+    const now = Date.now();
+    const wibNow = now + 7 * 3600 * 1000;
+    const startTodayWib = Math.floor(wibNow / 86400000) * 86400000 - 7 * 3600 * 1000;
+    const row = await one(
+      `SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id
+       WHERE c.last_seen_at >= ? AND u.is_banned = 0`,
+      [startTodayWib]);
+    return Number(row?.n || 0);
+  }
+
   // ---------- DASHBOARD / WARGA ----------
   // Mata uang daerah (v7.0.25): tampilan konversi saldo Rupiah ke mata
   // uang wilayah — { regionId, regionName, code, rate, cityIndex,
@@ -653,7 +671,7 @@ export function registerCore(app) {
       premiumClaim,
       party, job,
       unread: Number(unread.n) + Number(unreadAnn.n), unreadDm: Number(unreadDm.n),
-      world, population: Number(population.n), onlineCount: await countOnline(),
+      world, population: Number(population.n), onlineCount: await countOnline(), activeToday: await countActiveToday(),
       activeWars, votingLaws, votingMotions,
       xpNext: xpForLevel(c.level),
       // Iklan berhadiah (v4.4.0): klien perlu tahu apakah AdinPlay aktif +
@@ -3564,7 +3582,7 @@ export function registerCore(app) {
     // Event dunia minggu ini (Tahap 6) — publik, supaya landing + dashboard
     // bisa menampilkan event yang sedang berlaku tanpa login. v5.7.5:
     // sertakan juga hari berakhirnya + event berikutnya (sama seperti /api/me).
-    worldCache = { version: VERSION, day, population: Number(population.n), regions: Number(regions.n), countries: Number(countries.n), onlineCount: await countOnline(), event: { ...worldEventFor(day), endsDay: worldEventEndsDay(day), next: worldEventNext(day) }, regionsOwned: Number(regionsOwned.n), activeFronts: Number(activeFronts.n), warsTotal: Number(warsTotal.n), tx24h: Number(tx24h.n), front, feed: feed.slice(0, 6), lastTrade };
+    worldCache = { version: VERSION, day, population: Number(population.n), regions: Number(regions.n), countries: Number(countries.n), onlineCount: await countOnline(), activeToday: await countActiveToday(), event: { ...worldEventFor(day), endsDay: worldEventEndsDay(day), next: worldEventNext(day) }, regionsOwned: Number(regionsOwned.n), activeFronts: Number(activeFronts.n), warsTotal: Number(warsTotal.n), tx24h: Number(tx24h.n), front, feed: feed.slice(0, 6), lastTrade };
     worldCacheAt = now;
     res.json(worldCache);
   }));

@@ -1358,6 +1358,7 @@ body {
 .landing-stat-num { display: block; font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 44px; line-height: 1; color: var(--gold-bright); }
 .landing-stat-den { font-size: 22px; color: var(--muted); }
 .landing-stat-label { display: block; margin-top: 6px; font-family: 'Oswald', sans-serif; font-size: 14px; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
+.landing-stat-sub { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
 .landing-world-label { margin-top: 34px; color: var(--teal); font-family: 'Oswald', sans-serif; font-size: 15px; letter-spacing: .16em; }
 
 /* ---------- landing v6.0.34: KEADAAN DUNIA live (pre-login) ---------- */

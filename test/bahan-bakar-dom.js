@@ -1,7 +1,7 @@
 // Parlementer — tes DOM toko bahan bakar: harga Bensin/Pertamax/Avtur (v7.0.26, jsdom + server sungguhan).
 // Membuktikan (tiket Vincent PL-000038, 30 Nov 2026 + perintah pemilik
 // 14:17 WIB 30 Nov 2026 — Bensin Rp3 → Rp10.000, Pertamax BARU Rp18.000):
-//   (1) /api/world melaporkan versi 7.0.27, skema tetap 55 (tanpa migrasi).
+//   (1) /api/world melaporkan versi 7.0.29, skema tetap 55 (tanpa migrasi).
 //   (2) ref_usd seed Bensin/Pertamax/Avtur = harga Rupiah ÷ 18300
 //       (10000/18300, 18000/18300, 8/18300), BUKAN 3.00/8.00 USD;
 //       ref_gold Bensin 0,02 / Pertamax 0,10 / Avtur 0,05.
@@ -34,7 +34,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3533);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-bakar-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.27';
+const EXPECTED_VERSION = '7.0.29';
 const RP_PER_USD = 18300;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -110,7 +110,7 @@ async function main() {
     if (!up) { console.log('[bahan-bakar-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.27', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.29', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
     check('Skema 55: db_meta schema_version = 55 (tanpa migrasi)',
