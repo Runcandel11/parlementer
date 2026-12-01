@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Pemilu Wajib (v7.0.31, jsdom + server sungguhan).
 // Membuktikan:
 //   (1) /api/world melaporkan versi 7.0.40;
-//   (2) Statis: entri panduan politik-18 ada (total 246); kunci i18n
+//   (2) Statis: entri panduan politik-18 ada (total 247); kunci i18n
 //       mustVote.* ada di kamus id + en; guard di app.js ada (route guard
 //       + redirect refreshMe + spanduk #must-vote-banner + refreshMe
 //       setelah vote);
@@ -137,8 +137,8 @@ async function main() {
     // (2) Statis: panduan + i18n + guard klien.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan politik-18 'Pemilu wajib' ada (total 246 entri)",
-      guideText.includes("id: 'politik-18'") && guideCount === 246, `count=${guideCount}`);
+    check("Panduan politik-18 'Pemilu wajib' ada (total 247 entri)",
+      guideText.includes("id: 'politik-18'") && guideCount === 247, `count=${guideCount}`);
     const i18nText = await (await fetch(BASE + '/js/i18n.js')).text();
     const idBlock = i18nText.slice(i18nText.indexOf('id: {'), i18nText.indexOf('en: {'));
     const enBlock = i18nText.slice(i18nText.indexOf('en: {'));

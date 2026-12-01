@@ -109,11 +109,11 @@ async function main() {
     const usedHtml = [...new Set([...html.matchAll(/data-i18n(?:-html|-ph|-title|-aria)?="([a-z][a-z0-9]*(?:\.[a-z0-9_]+)+)"/g)].map((m) => m[1]))];
     const missingHtml = usedHtml.filter((k) => !idKeys.has(k) || !enKeys.has(k));
     check(`semua data-i18n* di index.html ada di kedua kamus (${usedHtml.length} kunci)`, missingHtml.length === 0, missingHtml.join(','));
-    // Panduan: entri bahasa baru ada, total 246.
+    // Panduan: entri bahasa baru ada, total 247.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check("panduan: entri mulai-11 'Ganti bahasa game' ada", guideText.includes("id: 'mulai-11'") && guideText.includes('Ganti bahasa game'));
-    check('panduan: total 246 entri', guideCount === 246, `count=${guideCount}`);
+    check('panduan: total 247 entri', guideCount === 247, `count=${guideCount}`);
 
     // --- (c) Default = ID ---
     dom = await bootDom(BASE + '/');

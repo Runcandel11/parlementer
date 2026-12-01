@@ -1085,6 +1085,20 @@ export const FACTORY_PRODUCTS = ['Bahan Bangunan', 'Senjata', 'Minuman Energi'];
 // tingkat barangnya (lihat docs/ARSITEKTUR.md).
 export const COMPANY_MAX_LEVEL = 5;
 export function companyLevelOf(co) { return Math.max(1, Math.min(COMPANY_MAX_LEVEL, Number(co?.level) || 1)); }
+// Tingkat PRODUKSI efektif perusahaan (v7.0.50, perintah pemilik 1 Des
+// 2026 17:14 WIB — "perusahaan yang udah naik tingkat bisa pilih mau
+// produksi T berapa"): pemilik boleh memilih tingkat produksi 1..tingkat
+// perusahaan lewat kolom companies.production_tier. NULL = ikuti tingkat
+// perusahaan (perilaku lama persis — termasuk ikut naik saat upgrade).
+// Nilai di luar 1..tingkat dijepit (tidak pernah melebihi tingkat
+// perusahaan; downgrade tingkat tidak ada sehingga jepit atas hanya
+// pengaman data lama/rusak).
+export function companyProductionTierOf(co) {
+  const lv = companyLevelOf(co);
+  const pt = Number(co?.production_tier);
+  if (!Number.isFinite(pt) || pt < 1) return lv;
+  return Math.max(1, Math.min(lv, Math.trunc(pt)));
+}
 // Biaya naik SATU tingkat (v6.0.31, koreksi pemilik 29 Nov 2026 10:55 WIB:
 // "kurangin jadi cuma 50 setiap tingkat nya"): 50 emas FLAT per tingkat —
 // BUKAN lagi biaya pendirian × tingkat tujuan (aturan v6.0.24 dibatalkan).
@@ -1163,9 +1177,9 @@ export function companyProduct(co) {
   return co.resource || '';
 }
 export function shiftBonusText(co) {
-  const per = companyDailyOutput(co.type, companyLevelOf(co)) * SHIFT_BONUS_DAILY_MULT;
+  const per = companyDailyOutput(co.type, companyProductionTierOf(co)) * SHIFT_BONUS_DAILY_MULT;
   const s = Number.isInteger(per) ? String(per) : per.toFixed(1).replace('.', ',');
-  return `${s}× ${tieredName(companyProduct(co), companyLevelOf(co))} per shift penuh`;
+  return `${s}× ${tieredName(companyProduct(co), companyProductionTierOf(co))} per shift penuh`;
 }
 
 // --- Toko (harga rupiah, top-up manual via WhatsApp) ---

@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Nama Negara selamat dari migrasi (bug #81, v7.0.48,
 // jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.49; panduan total 246
+//   (1) /api/world melaporkan versi 7.0.49; panduan total 247
 //       (tidak ada panduan baru);
 //   (2) Migrasi boot (migrateV570Columns) terhadap SQLite sungguhan
 //       — skrip terpisah test/nama-negara-check.mjs:
@@ -142,7 +142,7 @@ async function main() {
     check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check('Panduan total 246 (bertambah 1: negara-21 KTP)', guideCount === 246, `count=${guideCount}`);
+    check('Panduan total 247 (bertambah 1: perusahaan-16 pilih tingkat produksi)', guideCount === 247, `count=${guideCount}`);
 
     // ---------- (3) Alur penamaan langsung (kasus Vincent) ----------
     const jarA = makeJar(BASE);

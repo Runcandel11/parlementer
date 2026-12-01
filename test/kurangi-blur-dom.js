@@ -62,7 +62,7 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema tetap 59 (CSS saja, tanpa migrasi)',
-      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 61'));
+      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 62'));
 
     // --- (2)-(5) CSS yang disajikan server ---
     const cssRes = await fetch(BASE + '/css/style.css');

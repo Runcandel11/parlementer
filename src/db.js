@@ -689,6 +689,7 @@ CREATE TABLE IF NOT EXISTS companies (
   region_id INTEGER NOT NULL,
   resource TEXT NOT NULL DEFAULT '',
   level INTEGER NOT NULL DEFAULT 1 CHECK (level >= 1 AND level <= 5),
+  production_tier INTEGER,
   photo TEXT,
   photo_sm TEXT,
   bonus_credit INTEGER NOT NULL DEFAULT 0,
@@ -1645,6 +1646,7 @@ export async function initDb() {
     await migrateVehicleTax(t);
     await migrateLocalCurrency(t);
     await migrateKtp(t);
+    await migrateProductionTier(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1767,7 +1769,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 61;
+const SCHEMA_VERSION = 62;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3487,6 +3489,25 @@ export async function migrateKtp(t) {
     if (have.has(Number(row.citizen_id))) continue;
     await t.run('INSERT INTO ktp (citizen_id, country_id, home_region_id, issued_at) VALUES (?,?,?,?)', [row.citizen_id, row.country_id, row.home_region_id, now]);
   }
+  return { ok: true };
+}
+
+// Tingkat produksi pilihan pemilik (v7.0.50, skema 61 → 62, perintah
+// pemilik 1 Des 2026 17:14 WIB): kolom companies.production_tier (NULL =
+// ikuti tingkat perusahaan — perilaku lama persis). Hanya ADD COLUMN —
+// tanpa backfill: NULL sudah berarti "ikuti tingkat", jadi perusahaan lama
+// langsung berperilaku seperti sebelum fitur ini ada. Idempotent (pola
+// migrateCompanyColumns: pg pakai IF NOT EXISTS, sqlite cek PRAGMA).
+export async function migrateProductionTier(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('companies', 'production_tier', 'INTEGER');
   return { ok: true };
 }
 

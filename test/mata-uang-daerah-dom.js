@@ -27,7 +27,7 @@
 //       halaman wilayah (#/region) menampilkan panel MATA UANG DAERAH
 //       (kode + kurs + indeks + faktor); halaman negara (#/country)
 //       menampilkan kurs semua 17 wilayah;
-//   (9) Statis: entri panduan ekonomi-22 ada (total 246); kunci i18n
+//   (9) Statis: entri panduan ekonomi-22 ada (total 247); kunci i18n
 //       dash.wallet.local ada di kamus id + en.
 // (10) Tampilan mata uang daerah (v7.0.28): pill dompet header (#hud-usd)
 //   tampil dalam mata uang daerah domisili (kode + saldo lokal, fallback
@@ -215,8 +215,8 @@ async function main() {
     // (9) Statis: panduan + i18n + penanda client.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan ekonomi-22 'Mata uang daerah' ada (total 246 entri)",
-      guideText.includes("id: 'ekonomi-22'") && guideCount === 246, `count=${guideCount}`);
+    check("Panduan ekonomi-22 'Mata uang daerah' ada (total 247 entri)",
+      guideText.includes("id: 'ekonomi-22'") && guideCount === 247, `count=${guideCount}`);
     check("Panduan ekonomi-22 menyebut RRp/JRp/JWRp + 'keadaan kota'",
       guideText.includes('RRp') && guideText.includes('JWRp') && guideText.includes('keadaan kota'));
     const i18nText = await (await fetch(BASE + '/js/i18n.js')).text();

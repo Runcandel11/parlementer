@@ -239,7 +239,7 @@ async function main() {
   // steady state hanya baca penanda (tanpa lock/DDL); migrasi penuh hanya
   // bila penanda dihapus / versi lama.
   const ver = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Penanda versi skema = 61', ver.rows[0]?.value === '61', `value=${ver.rows[0]?.value}`);
+  check('Penanda versi skema = 62', ver.rows[0]?.value === '62', `value=${ver.rows[0]?.value}`);
   const t9a = Date.now();
   await Promise.all([initDb(), initDb(), initDb(), initDb(), initDb()]);
   const t9b = Date.now() - t9a;
@@ -306,7 +306,7 @@ async function main() {
   const archive = await pool.query("SELECT kind, currency, amount FROM treasury_tx WHERE kind = 'pembubaran' ORDER BY created_at");
   check('Migrasi: kas RI diarsip sebagai treasury_tx pembubaran (−100 emas, −50 USD)', archive.rows.length === 2 && archive.rows.some((r) => r.currency === 'gold' && Number(r.amount) === -100) && archive.rows.some((r) => r.currency === 'usd' && Number(r.amount) === -50), JSON.stringify(archive.rows));
   const ver10 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver10.rows[0]?.value === '61', `value=${ver10.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver10.rows[0]?.value === '62', `value=${ver10.rows[0]?.value}`);
 
   console.log('\n[11] Regresi bug Partai — GET /api/parties di Postgres (ORDER BY ambigu)');
   // Bug live 27 Nov 2026: begitu ada ≥1 partai, GET /api/parties 500 di
@@ -412,7 +412,7 @@ async function main() {
   const tCols2 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'citizens' AND column_name IN ('travel_to_region_id', 'travel_arrives_at', 'home_changed_at')");
   check('Migrasi: kolom perjalanan ditambah kembali', Number(tCols2.rows[0].n) === 3, `n=${tCols2.rows[0].n}`);
   const ver11 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver11.rows[0]?.value === '61', `value=${ver11.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver11.rows[0]?.value === '62', `value=${ver11.rows[0]?.value}`);
 
   console.log('\n[12b] Perusahaan v2.4.0 — migrasi v12 (foto + bonus shift)');
   const coCols = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'companies' AND column_name IN ('photo', 'photo_sm', 'bonus_credit', 'bonus_given', 'bonus_warned_at')");
@@ -425,7 +425,7 @@ async function main() {
   const coCols2 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'companies' AND column_name IN ('photo', 'photo_sm', 'bonus_credit', 'bonus_given', 'bonus_warned_at')");
   check('Migrasi: kolom perusahaan ditambah kembali', Number(coCols2.rows[0].n) === 5, `n=${coCols2.rows[0].n}`);
   const ver12 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver12.rows[0]?.value === '61', `value=${ver12.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver12.rows[0]?.value === '62', `value=${ver12.rows[0]?.value}`);
 
   console.log('\n[12c] Kredit skor v3.0.0 — migrasi v13 (kolom skor + verdict + riwayat)');
   const crCols = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'citizens' AND column_name IN ('credit_score', 'credit_updated_at')");
@@ -441,7 +441,7 @@ async function main() {
   const crCols2 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'citizens' AND column_name IN ('credit_score', 'credit_updated_at')");
   check('Migrasi: kolom kredit skor ditambah kembali', Number(crCols2.rows[0].n) === 2, `n=${crCols2.rows[0].n}`);
   const ver13 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver13.rows[0]?.value === '61', `value=${ver13.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver13.rows[0]?.value === '62', `value=${ver13.rows[0]?.value}`);
 
   console.log('\n[12d] Fitur tiket v3.1.0 — Minuman Energi (skala XP ×20 PENSIUN)');
   const drinkRow = await pool.query("SELECT ref_usd, ref_gold, category FROM commodities WHERE name = 'Minuman Energi'");
@@ -463,7 +463,7 @@ async function main() {
   check('Migrasi: XP 7 tetap 7 (tidak ada lagi ×20)', xpRows.rows[0]?.xp === 7, `xp=${xpRows.rows[0]?.xp}`);
   check('Migrasi: XP 0 tetap 0', xpRows.rows[1]?.xp === 0, `xp=${xpRows.rows[1]?.xp}`);
   const ver14 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver14.rows[0]?.value === '61', `value=${ver14.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver14.rows[0]?.value === '62', `value=${ver14.rows[0]?.value}`);
   // Aturan durasi (unit, tanpa server): Kepri → Jakarta ±830 km = 10 mnt;
   // Jakarta → Bandung ±116 km = 3 mnt; terjauh dipangkas ke 30 mnt.
   const { travelMinutesFor } = await import('../src/game.js');
@@ -550,7 +550,7 @@ async function main() {
   const tradeCol = await pool.query("SELECT column_name, column_default FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'trades_completed'");
   check('Kolom citizens.trades_completed ada, default 0', tradeCol.rowCount === 1 && String(tradeCol.rows[0].column_default || '').includes('0'), JSON.stringify(tradeCol.rows[0]));
   const ver15 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver15.rows[0]?.value === '61', `value=${ver15.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver15.rows[0]?.value === '62', `value=${ver15.rows[0]?.value}`);
   // Migrasi: hapus tabel + kolom v15, initDb mengembalikannya; backfill
   // wilayah bernegara -> controller='negara'.
   await pool.query("INSERT INTO country (id, name, ideology, system, founder_id, capital, founded, treasury, treasury_usd, tax_income, tax_production, tax_import, tax_export) VALUES (999001, 'Negara Uji Lima Belas', 'Konservatisme', 'presidensial', 999001, 'Jakarta', '2026-11-28', 0, 0, 2, 1, 2, 2)");
@@ -571,7 +571,7 @@ async function main() {
   const tradeCol2 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'trades_completed'");
   check('Migrasi: kolom trades_completed kembali', Number(tradeCol2.rows[0].n) === 1, `n=${tradeCol2.rows[0].n}`);
   const ver15b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi ulang = 52', ver15b.rows[0]?.value === '61', `value=${ver15b.rows[0]?.value}`);
+  check('Versi skema setelah migrasi ulang = 52', ver15b.rows[0]?.value === '62', `value=${ver15b.rows[0]?.value}`);
   // CHECK menolak jenis unit tak dikenal; baris valid masuk.
   await pool.query("INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999005, 'mil@test.local', 'warga_mil', 'x', 0)");
   await pool.query("INSERT INTO citizens (id, user_id, region_id, home_region_id, created_at) VALUES (999005, 999005, 1, 1, 0)");
@@ -609,7 +609,7 @@ async function main() {
   const jsonCols = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'citizens' AND column_name IN ('missions', 'chronicle_done', 'chronicle_claimed')");
   check('Kolom JSON lama (missions/chronicle_done/chronicle_claimed) sudah tidak ada di citizens', jsonCols.rowCount === 0, `n=${jsonCols.rowCount}`);
   const ver16 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver16.rows[0]?.value === '61', `value=${ver16.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver16.rows[0]?.value === '62', `value=${ver16.rows[0]?.value}`);
   // Migrasi backfill: kembalikan kolom JSON lama + satu warga legacy,
   // jalankan initDb, pastikan datanya pindah ke tabel baru lalu kolom
   // lama dihapus. Kunci mati ('energy'/'bread' — tidak pernah dibaca)
@@ -634,7 +634,7 @@ async function main() {
   const jsonCols2 = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'citizens' AND column_name IN ('missions', 'chronicle_done', 'chronicle_claimed')");
   check('Migrasi: kolom JSON lama dihapus setelah backfill', jsonCols2.rowCount === 0, `n=${jsonCols2.rowCount}`);
   const ver16b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi ulang = 52', ver16b.rows[0]?.value === '61', `value=${ver16b.rows[0]?.value}`);
+  check('Versi skema setelah migrasi ulang = 52', ver16b.rows[0]?.value === '62', `value=${ver16b.rows[0]?.value}`);
   // UNIQUE: klaim/tugas ganda ditolak di level database.
   let dupClaimRejected = false;
   try { await pool.query("INSERT INTO mission_claims (citizen_id, mkey, claimed_at) VALUES (999016, 'energy', 0)"); } catch { dupClaimRejected = true; }
@@ -655,7 +655,7 @@ async function main() {
   const idxEl = await pool.query("SELECT COUNT(*) AS n FROM pg_indexes WHERE indexname = 'idx_elections_one_active'");
   check('Indeks unik parsial idx_elections_one_active ada', Number(idxEl.rows[0].n) === 1, `n=${idxEl.rows[0].n}`);
   const ver17 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver17.rows[0]?.value === '61', `value=${ver17.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver17.rows[0]?.value === '62', `value=${ver17.rows[0]?.value}`);
   // Migrasi dedup: negara uji + 2 pemilu presiden terjadwal ganda (tanpa
   // indeks), lalu resetVersion + initDb → tersisa 1 (id terkecil) + indeks kembali.
   const c8 = await pool.query("INSERT INTO country (name) VALUES ('Negara Delapan') RETURNING id");
@@ -673,7 +673,7 @@ async function main() {
   const idxEl2 = await pool.query("SELECT COUNT(*) AS n FROM pg_indexes WHERE indexname = 'idx_elections_one_active'");
   check('Migrasi: indeks unik dibuat kembali', Number(idxEl2.rows[0].n) === 1, `n=${idxEl2.rows[0].n}`);
   const ver17b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi ulang = 52', ver17b.rows[0]?.value === '61', `value=${ver17b.rows[0]?.value}`);
+  check('Versi skema setelah migrasi ulang = 52', ver17b.rows[0]?.value === '62', `value=${ver17b.rows[0]?.value}`);
   // Indeks menolak pemilu aktif kedua secara langsung (bukan hanya via migrasi).
   let dupElRejected = false;
   try {
@@ -728,7 +728,7 @@ async function main() {
   xpB = await pool.query('SELECT level, xp FROM citizens WHERE id = 999019');
   check('Bump versi #2: XP warga B (234) tetap tidak berubah', Number(xpB.rows[0].xp) === 234 && Number(xpB.rows[0].level) === 5, `Lv${xpB.rows[0].level} ${xpB.rows[0].xp} XP`);
   const ver18 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver18.rows[0]?.value === '61', `value=${ver18.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver18.rows[0]?.value === '62', `value=${ver18.rows[0]?.value}`);
 
   // (b) Rollback ujung-ke-ujung lewat rantai migrasi nyata: data terinflasi
   // -> resetVersion + initDb -> level/XP pulih; ulangi -> tidak berubah.
@@ -798,7 +798,7 @@ async function main() {
   const rwTbl = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'ad_rewards'");
   check('Tabel ad_rewards ada', Number(rwTbl.rows[0].n) === 1, `n=${rwTbl.rows[0].n}`);
   const ver19 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver19.rows[0]?.value === '61', `value=${ver19.rows[0].value}`);
+  check('Versi skema setelah migrasi = 61', ver19.rows[0]?.value === '62', `value=${ver19.rows[0].value}`);
   // Kolom + FK: token milik warga uji, hadiah tercatat, token terpakai.
   await pool.query("INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999024, 'ads19@test.local', 'warga_ads', 'x', 0)");
   await pool.query("INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, region_id, home_region_id, created_at) VALUES (999024, 999024, 1, 0, 100, 50, 500, 1, 1, 0)");
@@ -826,7 +826,7 @@ async function main() {
   const awNames = awCols.rows.map((r) => r.column_name).sort();
   check('Kolom auto_work_* ada di citizens (8 kolom)', JSON.stringify(awNames) === JSON.stringify(['auto_work_brutal_empty', 'auto_work_drinks', 'auto_work_last_at', 'auto_work_mode', 'auto_work_paused', 'auto_work_shifts', 'auto_work_started_at', 'auto_work_until']), awNames.join(','));
   const ver20 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver20.rows[0]?.value === '61', `value=${ver20.rows[0].value}`);
+  check('Versi skema setelah migrasi = 61', ver20.rows[0]?.value === '62', `value=${ver20.rows[0].value}`);
   // Nilai default 0 + tulis/baca status auto-work.
   await pool.query("INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999025, 'aw20@test.local', 'warga_aw', 'x', 0)");
   await pool.query("INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, region_id, home_region_id, created_at) VALUES (999025, 999025, 1, 0, 100, 50, 500, 1, 1, 0)");
@@ -846,7 +846,7 @@ async function main() {
   const shTbl = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'share_clicks'");
   check('Tabel share_clicks ada', Number(shTbl.rows[0].n) === 1, `n=${shTbl.rows[0].n}`);
   const ver21 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver21.rows[0]?.value === '61', `value=${ver21.rows[0].value}`);
+  check('Versi skema setelah migrasi = 61', ver21.rows[0]?.value === '62', `value=${ver21.rows[0].value}`);
   // share_code unik (kode yang sama ditolak) — NULL tetap boleh ganda.
   await pool.query("INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999026, 'sh21@test.local', 'warga_sh', 'x', 0)");
   await pool.query("INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, region_id, home_region_id, created_at) VALUES (999026, 999026, 1, 0, 100, 50, 500, 1, 1, 0)");
@@ -913,13 +913,13 @@ async function main() {
   const sh22 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'share_clicks'");
   check('Setelah migrasi: tabel share_clicks ada', Number(sh22.rows[0].n) === 1, `n=${sh22.rows[0].n}`);
   const ver22 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver22.rows[0]?.value === '61', `value=${ver22.rows[0].value}`);
+  check('Versi skema setelah migrasi = 61', ver22.rows[0]?.value === '62', `value=${ver22.rows[0].value}`);
   // Warga legacy selamat + initDb kedua (steady state) tetap jalan.
   const w22 = await pool.query('SELECT level, xp FROM citizens WHERE id = 999028');
   check('Warga legacy selamat dari migrasi (Lv1, 0 XP)', w22.rowCount === 1 && Number(w22.rows[0].level) === 1 && Number(w22.rows[0].xp) === 0, JSON.stringify(w22.rows[0] || {}));
   await initDb();
   const ver22b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('initDb ulang: versi tetap 48', ver22b.rows[0]?.value === '61', `value=${ver22b.rows[0].value}`);
+  check('initDb ulang: versi tetap 48', ver22b.rows[0]?.value === '62', `value=${ver22b.rows[0].value}`);
   await pool.query('DELETE FROM citizens WHERE id = 999028');
   await pool.query('DELETE FROM users WHERE id = 999028');
 
@@ -1002,7 +1002,7 @@ async function main() {
   check('Idempotent: LIO tetap 100.000 setelah initDb ulang', Math.abs(Number(lio23b.usd) - 100000) < 0.01 && Math.abs(Number(lio23b.total_salary) - 100000) < 0.01, `usd=${lio23b.usd}`);
   check('Idempotent: gaji Makmur tetap 100.000 setelah initDb ulang', Math.abs(await qJob(999042) - 100000) < 0.01, `salary=${await qJob(999042)}`);
   const ver23 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver23.rows[0]?.value === '61', `value=${ver23.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver23.rows[0]?.value === '62', `value=${ver23.rows[0]?.value}`);
   await pool.query('DELETE FROM jobs WHERE id IN (999042, 999043, 999044, 999045, 999046)');
   await pool.query('DELETE FROM companies WHERE id IN (999040, 999041)');
   await pool.query('DELETE FROM notifications WHERE citizen_id IN (999030, 999031, 999032, 999033, 999034, 999035)');
@@ -1139,7 +1139,7 @@ async function main() {
   const notif25 = await pool.query("SELECT content FROM notifications WHERE citizen_id = 999050 AND title = 'Lowongan duplikat dibersihkan'");
   check('Dedup: pemilik mendapat 1 notifikasi (9 lowongan dihapus)', notif25.rows.length === 1 && /9 lowongan duplikat/.test(notif25.rows[0]?.content || ''), `n=${notif25.rows.length}`);
   const ver25 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver25.rows[0]?.value === '61', `value=${ver25.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver25.rows[0]?.value === '62', `value=${ver25.rows[0]?.value}`);
   // Idempotensi: migrasi kedua tidak menghapus apa-apa lagi.
   await pool.query("UPDATE db_meta SET value = '23' WHERE key = 'schema_version'");
   await initDb();
@@ -1167,7 +1167,7 @@ async function main() {
   const old26 = await pool.query('SELECT tutorial_done FROM citizens WHERE id = 999080');
   check('Backfill: warga LAMA ditandai selesai (tutorial_done = 1)', Number(old26.rows[0]?.tutorial_done) === 1, `tutorial_done=${old26.rows[0]?.tutorial_done}`);
   const ver26 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver26.rows[0]?.value === '61', `value=${ver26.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver26.rows[0]?.value === '62', `value=${ver26.rows[0]?.value}`);
   const mark26 = await pool.query("SELECT value FROM db_meta WHERE key = 'tutorial_backfill_2026_11_28'");
   check('Backfill: penanda tersimpan', mark26.rowCount === 1, `value=${mark26.rows[0]?.value}`);
   // Warga BARU (dibuat setelah migrasi): default 0 → melihat overlay.
@@ -1199,7 +1199,7 @@ async function main() {
   const colR27 = await pool.query("SELECT column_default FROM information_schema.columns WHERE table_name = 'ad_rewards' AND column_name = 'kind'");
   check('Migrasi: ad_rewards.kind ada (default video)', colR27.rowCount === 1 && String(colR27.rows[0]?.column_default) === "'video'::text", `default=${colR27.rows[0]?.column_default}`);
   const ver27 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver27.rows[0]?.value === '61', `value=${ver27.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver27.rows[0]?.value === '62', `value=${ver27.rows[0]?.value}`);
   // Grant lama (tanpa kind eksplisit) tetap 'video'.
   await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES
     (999090, 'w27@test.local', 'w27', 'x', 0)`);
@@ -1233,7 +1233,7 @@ async function main() {
   const col28 = await pool.query("SELECT column_default FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'first_shift_done'");
   check('Migrasi: kolom first_shift_done ada (default 0)', col28.rowCount === 1 && String(col28.rows[0]?.column_default) === '0', `default=${col28.rows[0]?.column_default}`);
   const ver28 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver28.rows[0]?.value === '61', `value=${ver28.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver28.rows[0]?.value === '62', `value=${ver28.rows[0]?.value}`);
   // Warga baru: default 0 (belum pernah shift).
   await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES
     (999091, 'w28@test.local', 'w28', 'x', 0)`);
@@ -1262,7 +1262,7 @@ async function main() {
   const tbl29 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'chat_read'");
   check('Migrasi: tabel chat_read ada', Number(tbl29.rows[0]?.n) === 1, `n=${tbl29.rows[0]?.n}`);
   const ver29 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver29.rows[0]?.value === '61', `value=${ver29.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver29.rows[0]?.value === '62', `value=${ver29.rows[0]?.value}`);
   // UPSERT jejak baca (pola endpoint /api/chat/read).
   await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES
     (999092, 'w29@test.local', 'w29', 'x', 0)`);
@@ -1300,7 +1300,7 @@ async function main() {
   const col30 = await pool.query("SELECT column_default FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'pw_reset_required'");
   check('Migrasi: kolom pw_reset_required ada (default 0)', col30.rowCount === 1 && String(col30.rows[0]?.column_default) === '0', `default=${col30.rows[0]?.column_default}`);
   const ver30 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver30.rows[0]?.value === '61', `value=${ver30.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver30.rows[0]?.value === '62', `value=${ver30.rows[0]?.value}`);
   // Pengguna baru: default 0 (tidak wajib ganti password).
   await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES
     (999093, 'w30@test.local', 'w30', 'x', 0)`);
@@ -1361,7 +1361,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '29' WHERE key = 'schema_version'");
   await initDb();
   const ver31 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver31.rows[0]?.value === '61', `value=${ver31.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver31.rows[0]?.value === '62', `value=${ver31.rows[0]?.value}`);
   const tbl31 = await pool.query(`SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name IN
     ('country_alliances','war_motions','war_motion_votes','name_motions','name_motion_votes','election_petitions')`);
   check('Migrasi: 6 tabel baru v5.7.0 ada', Number(tbl31.rows[0]?.n) === 6, `n=${tbl31.rows[0]?.n}`);
@@ -1408,7 +1408,7 @@ async function main() {
     ('country_alliances','war_motions','war_motion_votes','name_motions','name_motion_votes','election_petitions')`);
   check('Idempotent: migrasi ulang tidak menduplikat tabel', Number(tbl31b.rows[0]?.n) === 6, `n=${tbl31b.rows[0]?.n}`);
   const ver31b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver31b.rows[0]?.value === '61', `value=${ver31b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 48', ver31b.rows[0]?.value === '62', `value=${ver31b.rows[0]?.value}`);
   // Bersih-bersih fixture [31].
   await pool.query(`DELETE FROM election_petitions WHERE election_id = ${el31Id} AND citizen_id = 999094`);
   await pool.query("DELETE FROM country_alliances WHERE proposer_id = 999094");
@@ -1427,7 +1427,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '30' WHERE key = 'schema_version'");
   await initDb();
   const ver32 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver32.rows[0]?.value === '61', `value=${ver32.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver32.rows[0]?.value === '62', `value=${ver32.rows[0]?.value}`);
   const col32 = await pool.query(`SELECT COUNT(*) AS n FROM information_schema.columns WHERE
     (table_name = 'chat_messages' AND column_name = 'party_id') OR
     (table_name = 'citizens' AND column_name = 'total_goods_usd')`);
@@ -1442,7 +1442,7 @@ async function main() {
     (table_name = 'citizens' AND column_name = 'total_goods_usd')`);
   check('Idempotent: migrasi ulang tidak menduplikat kolom', Number(col32b.rows[0]?.n) === 2, `n=${col32b.rows[0]?.n}`);
   const ver32b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver32b.rows[0]?.value === '61', `value=${ver32b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 48', ver32b.rows[0]?.value === '62', `value=${ver32b.rows[0]?.value}`);
 
   console.log('\n[33] v5.7.3 — Kronik level5: backfill migrasi untuk warga level >= 5 (skema 32)');
   // Skenario Vincent (Discord #bugs 28 Nov 2026): warga level 11 stuck
@@ -1467,7 +1467,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '31' WHERE key = 'schema_version'");
   await initDb();
   const ver33 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver33.rows[0]?.value === '61', `value=${ver33.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver33.rows[0]?.value === '62', `value=${ver33.rows[0]?.value}`);
   const done33 = await pool.query("SELECT citizen_id FROM chronicle_done WHERE ckey = 'level5' AND citizen_id BETWEEN 999060 AND 999064 ORDER BY citizen_id");
   check('Backfill: warga level 11 + 5 + 7 punya level5 (3 warga)', done33.rows.map((x) => x.citizen_id).join(',') === '999060,999061,999064', JSON.stringify(done33.rows));
   const not33 = await pool.query("SELECT COUNT(*) AS n FROM chronicle_done WHERE ckey = 'level5' AND citizen_id IN (999062, 999063)");
@@ -1485,7 +1485,7 @@ async function main() {
   const done33b = await pool.query("SELECT COUNT(*) AS n FROM chronicle_done WHERE ckey = 'level5' AND citizen_id BETWEEN 999060 AND 999064");
   check('Idempotent: migrasi ulang tidak mendobel baris (tetap 3)', Number(done33b.rows[0]?.n) === 3, `n=${done33b.rows[0]?.n}`);
   const ver33b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver33b.rows[0]?.value === '61', `value=${ver33b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 48', ver33b.rows[0]?.value === '62', `value=${ver33b.rows[0]?.value}`);
   // Bersihkan seed.
   await pool.query('DELETE FROM chronicle_done WHERE citizen_id BETWEEN 999060 AND 999064');
   await pool.query('DELETE FROM citizens WHERE id BETWEEN 999060 AND 999064');
@@ -1513,7 +1513,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '32' WHERE key = 'schema_version'");
   await initDb();
   const ver34 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver34.rows[0]?.value === '61', `value=${ver34.rows[0]?.value}`);  const el90 = await pool.query("SELECT opens_at, closes_at FROM elections WHERE country_id = 999090 AND type = 'parliament' AND status = 'scheduled'");
+  check('Versi skema setelah migrasi = 61', ver34.rows[0]?.value === '62', `value=${ver34.rows[0]?.value}`);  const el90 = await pool.query("SELECT opens_at, closes_at FROM elections WHERE country_id = 999090 AND type = 'parliament' AND status = 'scheduled'");
   check('Pemilu pertama negara 999090 dimajukan ke ≈ sekarang (max parOpensAt, now)',
     el90.rowCount === 1 && Number(el90.rows[0].opens_at) >= parOpensAt34 && Math.abs(Number(el90.rows[0].opens_at) - now34) < 5 * 60000,
     JSON.stringify(el90.rows[0] || {}));
@@ -1537,7 +1537,7 @@ async function main() {
   const el90b = await pool.query("SELECT opens_at FROM elections WHERE country_id = 999090 AND type = 'parliament' AND status = 'scheduled'");
   check('Idempotent: migrasi ulang tidak memajukan lagi (opens_at tetap)', el90b.rowCount === 1 && Number(el90b.rows[0].opens_at) === opensBefore34, `before=${opensBefore34} after=${el90b.rows[0]?.opens_at}`);
   const ver34b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver34b.rows[0]?.value === '61', `value=${ver34b.rows[0]?.value}`);  // Bersihkan seed.
+  check('Idempotent: versi tetap 48', ver34b.rows[0]?.value === '62', `value=${ver34b.rows[0]?.value}`);  // Bersihkan seed.
   await pool.query('DELETE FROM elections WHERE country_id IN (999090, 999091)');
   await pool.query('DELETE FROM ktp WHERE country_id IN (999090, 999091)'); // KTP (v7.0.49): hapus baris ktp dulu (FK ktp_country_id_fkey).
   await pool.query('DELETE FROM country WHERE id IN (999090, 999091)');
@@ -1547,7 +1547,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '33' WHERE key = 'schema_version'");
   await initDb();
   const ver35 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver35.rows[0]?.value === '61', `value=${ver35.rows[0]?.value}`);  const cols35 = await pool.query(`SELECT table_name, column_name, is_nullable FROM information_schema.columns WHERE table_name IN ('election_votes','election_petitions') AND column_name = 'ip'`);
+  check('Versi skema setelah migrasi = 61', ver35.rows[0]?.value === '62', `value=${ver35.rows[0]?.value}`);  const cols35 = await pool.query(`SELECT table_name, column_name, is_nullable FROM information_schema.columns WHERE table_name IN ('election_votes','election_petitions') AND column_name = 'ip'`);
   check('Kolom ip ada di election_votes + election_petitions (nullable — baris lama NULL)', cols35.rowCount === 2 && cols35.rows.every((r) => r.is_nullable === 'YES'), JSON.stringify(cols35.rows));
   const tbl35 = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'vote_ip_warnings' ORDER BY ordinal_position`);
   const tblCols = tbl35.rows.map((r) => r.column_name);
@@ -1560,14 +1560,14 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '33' WHERE key = 'schema_version'");
   await initDb();
   const ver35b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver35b.rows[0]?.value === '61', `value=${ver35b.rows[0]?.value}`);  const cols35b = await pool.query(`SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'election_votes' AND column_name = 'ip'`);
+  check('Idempotent: versi tetap 48', ver35b.rows[0]?.value === '62', `value=${ver35b.rows[0]?.value}`);  const cols35b = await pool.query(`SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'election_votes' AND column_name = 'ip'`);
   check('Idempotent: kolom ip tetap tepat 1 (tidak dobel)', Number(cols35b.rows[0]?.n) === 1, `n=${cols35b.rows[0]?.n}`);
   // Bersihkan seed.
   await pool.query('DELETE FROM vote_ip_warnings WHERE citizen_id = 999135');
   await pool.query('DELETE FROM citizens WHERE id = 999135');
   await pool.query('DELETE FROM users WHERE id = 999135');
 
-  check('Idempotent: versi tetap 48', ver32b.rows[0]?.value === '61', `value=${ver32b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 48', ver32b.rows[0]?.value === '62', `value=${ver32b.rows[0]?.value}`);
   console.log('\n[36] v5.7.25 — Partai bercabang: kolom region_id + backfill wilayah lama (skema 35)');
   await pool.query('DELETE FROM party_members WHERE party_id = 999062');
   await pool.query('DELETE FROM parties WHERE id = 999062');
@@ -1595,7 +1595,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '34' WHERE key = 'schema_version'");
   await initDb();
   const ver36 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver36.rows[0]?.value === '61', `value=${ver36.rows[0]?.value}`);  const col33 = await pool.query(`SELECT COUNT(*) AS n FROM information_schema.columns WHERE
+  check('Versi skema setelah migrasi = 61', ver36.rows[0]?.value === '62', `value=${ver36.rows[0]?.value}`);  const col33 = await pool.query(`SELECT COUNT(*) AS n FROM information_schema.columns WHERE
     (table_name = 'parties' AND column_name = 'region_id') OR
     (table_name = 'party_members' AND column_name = 'region_id')`);
   check('Migrasi: 2 kolom region_id ada', Number(col33.rows[0]?.n) === 2, `n=${col33.rows[0]?.n}`);
@@ -1619,14 +1619,14 @@ async function main() {
     Number(bfParty2?.region_id) === Number(riau33) && Number(bfMember2?.region_id) === Number(jakarta33),
     `partai=${bfParty2?.region_id} anggota=${bfMember2?.region_id}`);
   const ver36b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver36b.rows[0]?.value === '61', `value=${ver36b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 48', ver36b.rows[0]?.value === '62', `value=${ver36b.rows[0]?.value}`);
   console.log('\n[37] v6.0.5 — Teman & Sosial: tabel friendships (skema 36)');
   // Paksa migrasi penuh skema 36: hapus tabel + turunkan versi.
   await pool.query('DROP TABLE IF EXISTS friendships');
   await pool.query("UPDATE db_meta SET value = '36' WHERE key = 'schema_version'");
   await initDb();
   const ver37 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver37.rows[0]?.value === '61', `value=${ver37.rows[0]?.value}`);  const fr37 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'friendships'");
+  check('Versi skema setelah migrasi = 61', ver37.rows[0]?.value === '62', `value=${ver37.rows[0]?.value}`);  const fr37 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'friendships'");
   check('Migrasi: tabel friendships ada', Number(fr37.rows[0]?.n) === 1, `n=${fr37.rows[0]?.n}`);
   const fr37cols = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'friendships' AND column_name IN ('citizen_a_id','citizen_b_id','requested_by','status','created_at','responded_at')");
   check('Migrasi: tabel friendships punya 6 kolom', Number(fr37cols.rows[0]?.n) === 6, `n=${fr37cols.rows[0]?.n}`);
@@ -1634,27 +1634,27 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '36' WHERE key = 'schema_version'");
   await initDb();
   const ver37b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver37b.rows[0]?.value === '61', `value=${ver37b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 48', ver37b.rows[0]?.value === '62', `value=${ver37b.rows[0]?.value}`);
   console.log('\n[38] v6.0.5 — Harian Hidup: kolom citizens.claim_streak (skema 37)');
   // Paksa migrasi penuh skema 37: hapus kolom + turunkan versi.
   await pool.query('ALTER TABLE citizens DROP COLUMN IF EXISTS claim_streak');
   await pool.query("UPDATE db_meta SET value = '36' WHERE key = 'schema_version'");
   await initDb();
   const ver38 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver38.rows[0]?.value === '61', `value=${ver38.rows[0]?.value}`);  const cl38 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'claim_streak'");
+  check('Versi skema setelah migrasi = 61', ver38.rows[0]?.value === '62', `value=${ver38.rows[0]?.value}`);  const cl38 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'claim_streak'");
   check('Migrasi: kolom citizens.claim_streak ada', Number(cl38.rows[0]?.n) === 1, `n=${cl38.rows[0]?.n}`);
   // Idempotent: migrasi ulang tidak mengubah apa pun.
   await pool.query("UPDATE db_meta SET value = '36' WHERE key = 'schema_version'");
   await initDb();
   const ver38b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 38', ver38b.rows[0]?.value === '61', `value=${ver38b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 38', ver38b.rows[0]?.value === '62', `value=${ver38b.rows[0]?.value}`);
   console.log('\n[39] v6.0.10 — Premium Emas + Bebas Iklan: tabel premium_sales (skema 39)');
   // Paksa migrasi penuh skema 39: hapus tabel + turunkan versi.
   await pool.query('DROP TABLE IF EXISTS premium_sales');
   await pool.query("UPDATE db_meta SET value = '38' WHERE key = 'schema_version'");
   await initDb();
   const ver39 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver39.rows[0]?.value === '61', `value=${ver39.rows[0]?.value}`);  const ps39 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'premium_sales'");
+  check('Versi skema setelah migrasi = 61', ver39.rows[0]?.value === '62', `value=${ver39.rows[0]?.value}`);  const ps39 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'premium_sales'");
   check('Migrasi: tabel premium_sales ada', Number(ps39.rows[0]?.n) === 1, `n=${ps39.rows[0]?.n}`);
   const ps39cols = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'premium_sales' AND column_name IN ('id','user_id','days','gold_paid','kind','created_at')");
   check('Migrasi: tabel premium_sales punya 6 kolom', Number(ps39cols.rows[0]?.n) === 6, `n=${ps39cols.rows[0]?.n}`);
@@ -1662,7 +1662,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '38' WHERE key = 'schema_version'");
   await initDb();
   const ver39b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 40', ver39b.rows[0]?.value === '61', `value=${ver39b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 40', ver39b.rows[0]?.value === '62', `value=${ver39b.rows[0]?.value}`);
   console.log('\n[40] v6.0.14 — Pendidikan Kota: rata-rata attr_edu warga domisili + migrasi skema 40');
   const { recomputeRegionEducation, recomputeAllRegionEducation, sql, run } = await import('../src/db.js');
   const eduOf = async (rid) => Number((await pool.query('SELECT education FROM regions WHERE id = $1', [rid])).rows[0]?.education);
@@ -1698,14 +1698,14 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '39' WHERE key = 'schema_version'");
   await initDb();
   const ver40 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Migrasi: versi skema 39 → 54', ver40.rows[0]?.value === '61', `value=${ver40.rows[0]?.value}`);  const mk40 = await pool.query("SELECT value FROM db_meta WHERE key = 'region_education_v5713_recomputed'");
+  check('Migrasi: versi skema 39 → 54', ver40.rows[0]?.value === '62', `value=${ver40.rows[0]?.value}`);  const mk40 = await pool.query("SELECT value FROM db_meta WHERE key = 'region_education_v5713_recomputed'");
   check('Migrasi: penanda region_education_v5713_recomputed tersimpan', mk40.rowCount === 1, `rows=${mk40.rowCount}`);
   check('Migrasi: nilai wilayah 2 & 3 tetap benar setelah migrasi', (await eduOf(2)) === 1 && (await eduOf(3)) === 5, `r2=${await eduOf(2)} r3=${await eduOf(3)}`);
   // Idempotent: paksa versi 39 lagi (penanda tetap ada) → initDb → 40, nilai tetap.
   await pool.query("UPDATE db_meta SET value = '39' WHERE key = 'schema_version'");
   await initDb();
   const ver40b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: migrasi ulang → versi tetap 44, nilai tidak berubah', ver40b.rows[0]?.value === '61' && (await eduOf(2)) === 1 && (await eduOf(3)) === 5, `value=${ver40b.rows[0]?.value}`);  // Wilayah kosong: pindah semua warga wilayah 3 → nilai terakhir dipertahankan
+  check('Idempotent: migrasi ulang → versi tetap 44, nilai tidak berubah', ver40b.rows[0]?.value === '62' && (await eduOf(2)) === 1 && (await eduOf(3)) === 5, `value=${ver40b.rows[0]?.value}`);  // Wilayah kosong: pindah semua warga wilayah 3 → nilai terakhir dipertahankan
   // (0 domisili; DELETE langsung gagal FK bila warga punya inventory/dll).
   await pool.query('UPDATE citizens SET home_region_id = 1, region_id = 1 WHERE home_region_id = 3');
   const rec40d = await recomputeRegionEducation({ one, run }, 3);
@@ -1721,7 +1721,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '40' WHERE key = 'schema_version'");
   await initDb();
   const ver41 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver41.rows[0]?.value === '61', `value=${ver41.rows[0]?.value}`);  const tbl41 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name IN ('cs_threads', 'cs_messages')");
+  check('Versi skema setelah migrasi = 61', ver41.rows[0]?.value === '62', `value=${ver41.rows[0]?.value}`);  const tbl41 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name IN ('cs_threads', 'cs_messages')");
   check('Tabel cs_threads + cs_messages dibuat', Number(tbl41.rows[0]?.n) === 2, `n=${tbl41.rows[0]?.n}`);
   const col41a = await pool.query("SELECT column_default FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'is_cs_agent'");
   check('Kolom users.is_cs_agent ada (default 0)', col41a.rowCount === 1 && String(col41a.rows[0]?.column_default) === '0', `default=${col41a.rows[0]?.column_default}`);
@@ -1751,7 +1751,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '40' WHERE key = 'schema_version'");
   await initDb();
   const ver41b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver41b.rows[0]?.value === '61', `value=${ver41b.rows[0]?.value}`);  const tbl41b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name IN ('cs_threads', 'cs_messages')");
+  check('Idempotent: versi tetap 48', ver41b.rows[0]?.value === '62', `value=${ver41b.rows[0]?.value}`);  const tbl41b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name IN ('cs_threads', 'cs_messages')");
   check('Idempotent: tabel tetap 2 (tidak duplikat)', Number(tbl41b.rows[0]?.n) === 2, `n=${tbl41b.rows[0]?.n}`);
   const th41b = await pool.query('SELECT COUNT(*) AS n FROM cs_threads WHERE citizen_id = 999070');
   check('Idempotent: thread seed tetap 1', Number(th41b.rows[0]?.n) === 1, `n=${th41b.rows[0]?.n}`);
@@ -1780,7 +1780,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '41' WHERE key = 'schema_version'");
   await initDb();
   const verPush43 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', verPush43.rows[0]?.value === '61', `value=${verPush43.rows[0]?.value}`);  const psN2 = await pool.query('SELECT COUNT(*) AS n FROM push_subscriptions WHERE citizen_id = 999070');
+  check('Versi skema setelah migrasi = 61', verPush43.rows[0]?.value === '62', `value=${verPush43.rows[0]?.value}`);  const psN2 = await pool.query('SELECT COUNT(*) AS n FROM push_subscriptions WHERE citizen_id = 999070');
   check('Idempotent: langganan tidak hilang setelah migrasi ulang', Number(psN2.rows[0]?.n) === 1, `n=${psN2.rows[0]?.n}`);
   await pool.query('DELETE FROM push_subscriptions WHERE citizen_id = 999070');
   await pool.query('DELETE FROM citizens WHERE id = 999070');
@@ -1793,7 +1793,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '42' WHERE key = 'schema_version'");
   await initDb();
   const ver43 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver43.rows[0]?.value === '61', `value=${ver43.rows[0]?.value}`);  const tbl43 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'fix_queue'");
+  check('Versi skema setelah migrasi = 61', ver43.rows[0]?.value === '62', `value=${ver43.rows[0]?.value}`);  const tbl43 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'fix_queue'");
   check('Tabel fix_queue dibuat', Number(tbl43.rows[0]?.n) === 1, `n=${tbl43.rows[0]?.n}`);
   const col43 = await pool.query("SELECT column_name, column_default FROM information_schema.columns WHERE table_name = 'fix_queue' ORDER BY ordinal_position");
   const colNames43 = (col43.rows || []).map((r) => r.column_name);
@@ -1819,7 +1819,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '42' WHERE key = 'schema_version'");
   await initDb();
   const ver43b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver43b.rows[0]?.value === '61', `value=${ver43b.rows[0]?.value}`);  const seed43b = await pool.query('SELECT COUNT(*) AS n FROM fix_queue');
+  check('Idempotent: versi tetap 48', ver43b.rows[0]?.value === '62', `value=${ver43b.rows[0]?.value}`);  const seed43b = await pool.query('SELECT COUNT(*) AS n FROM fix_queue');
   check('Idempotent: item seed tetap 2', Number(seed43b.rows[0]?.n) === 2, `n=${seed43b.rows[0]?.n}`);
   // Bersihkan seed.
   await pool.query('DELETE FROM fix_queue');
@@ -1854,7 +1854,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '43' WHERE key = 'schema_version'");
   await initDb();
   const ver44 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi ulang = 52', ver44.rows[0]?.value === '61', `value=${ver44.rows[0]?.value}`);  const csN44b = await pool.query('SELECT COUNT(*) AS n FROM company_stock WHERE company_id = 999071');
+  check('Versi skema setelah migrasi ulang = 52', ver44.rows[0]?.value === '62', `value=${ver44.rows[0]?.value}`);  const csN44b = await pool.query('SELECT COUNT(*) AS n FROM company_stock WHERE company_id = 999071');
   check('Idempotent: stok bertingkat tidak hilang setelah migrasi ulang', Number(csN44b.rows[0]?.n) === 2, `n=${csN44b.rows[0]?.n}`);
   const lvl44b = await pool.query('SELECT level FROM companies WHERE id = 999071');
   check('Idempotent: tingkat perusahaan tidak hilang setelah migrasi ulang', Number(lvl44b.rows[0]?.level) === 3, `level=${lvl44b.rows[0]?.level}`);
@@ -1868,7 +1868,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '43' WHERE key = 'schema_version'");
   await initDb();
   const ver45 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver45.rows[0]?.value === '61', `value=${ver45.rows[0]?.value}`);  const col45 = await pool.query("SELECT data_type, column_default FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'title'");
+  check('Versi skema setelah migrasi = 61', ver45.rows[0]?.value === '62', `value=${ver45.rows[0]?.value}`);  const col45 = await pool.query("SELECT data_type, column_default FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'title'");
   check('Kolom citizens.title ada (TEXT, default NULL)', col45.rows[0]?.data_type === 'text' && (col45.rows[0]?.column_default === null || col45.rows[0]?.column_default === undefined), `type=${col45.rows[0]?.data_type}`);
   await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999071, 'w45@test.local', 'w45', 'x', 0)`);
   await pool.query(`INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, total_salary, region_id, home_region_id, created_at) VALUES (999071, 999071, 1, 0, 100, 0, 0, 0, 2, 2, 0)`);
@@ -1884,7 +1884,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '43' WHERE key = 'schema_version'");
   await initDb();
   const ver45b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver45b.rows[0]?.value === '61', `value=${ver45b.rows[0]?.value}`);  const col45b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'title'");
+  check('Idempotent: versi tetap 48', ver45b.rows[0]?.value === '62', `value=${ver45b.rows[0]?.value}`);  const col45b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'title'");
   check('Idempotent: kolom title tetap 1 (tidak duplikat)', Number(col45b.rows[0]?.n) === 1, `n=${col45b.rows[0]?.n}`);
   // Bersihkan seed.
   await pool.query('DELETE FROM citizens WHERE id = 999071');
@@ -1902,7 +1902,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '44' WHERE key = 'schema_version'");
   await initDb();
   const ver46 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver46.rows[0]?.value === '61', `value=${ver46.rows[0]?.value}`);  const col46m = await pool.query("SELECT data_type, column_default FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'is_moderator'");
+  check('Versi skema setelah migrasi = 61', ver46.rows[0]?.value === '62', `value=${ver46.rows[0]?.value}`);  const col46m = await pool.query("SELECT data_type, column_default FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'is_moderator'");
   check('Kolom users.is_moderator ada (INTEGER, default 0)', col46m.rows[0]?.data_type === 'integer' && Number(col46m.rows[0]?.column_default) === 0, `type=${col46m.rows[0]?.data_type} default=${col46m.rows[0]?.column_default}`);
   const col46a = await pool.query("SELECT data_type, column_default FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'is_brand_ambassador'");
   check('Kolom users.is_brand_ambassador ada (INTEGER, default 0)', col46a.rows[0]?.data_type === 'integer' && Number(col46a.rows[0]?.column_default) === 0, `type=${col46a.rows[0]?.data_type} default=${col46a.rows[0]?.column_default}`);
@@ -1922,7 +1922,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '44' WHERE key = 'schema_version'");
   await initDb();
   const ver46b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver46b.rows[0]?.value === '61', `value=${ver46b.rows[0]?.value}`);  const col46b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'users' AND column_name IN ('is_moderator', 'is_brand_ambassador')");
+  check('Idempotent: versi tetap 48', ver46b.rows[0]?.value === '62', `value=${ver46b.rows[0]?.value}`);  const col46b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'users' AND column_name IN ('is_moderator', 'is_brand_ambassador')");
   check('Idempotent: kolom peran tetap 2 (tidak duplikat)', Number(col46b.rows[0]?.n) === 2, `n=${col46b.rows[0]?.n}`);
   // Bersihkan seed.
   await pool.query('DELETE FROM citizens WHERE id = 999072');
@@ -1934,7 +1934,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '46' WHERE key = 'schema_version'");
   await initDb();
   const ver47 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver47.rows[0]?.value === '61', `value=${ver47.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver47.rows[0]?.value === '62', `value=${ver47.rows[0]?.value}`);
   const col47 = await pool.query("SELECT data_type, column_default FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'energy_frac_milli'");
   check('Kolom citizens.energy_frac_milli ada (INTEGER, default 0)', col47.rows[0]?.data_type === 'integer' && Number(col47.rows[0]?.column_default) === 0, `type=${col47.rows[0]?.data_type} default=${col47.rows[0]?.column_default}`);
   await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999073, 'w47@test.local', 'w47', 'x', 0)`);
@@ -1947,7 +1947,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '46' WHERE key = 'schema_version'");
   await initDb();
   const ver47b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver47b.rows[0]?.value === '61', `value=${ver47b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 48', ver47b.rows[0]?.value === '62', `value=${ver47b.rows[0]?.value}`);
   const col47b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'energy_frac_milli'");
   check('Idempotent: kolom energy_frac_milli tetap 1 (tidak duplikat)', Number(col47b.rows[0]?.n) === 1, `n=${col47b.rows[0]?.n}`);
   const keep47 = await pool.query('SELECT energy_frac_milli FROM citizens WHERE id = 999073');
@@ -1961,7 +1961,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '46' WHERE key = 'schema_version'");
   await initDb();
   const ver48 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver48.rows[0]?.value === '61', `value=${ver48.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver48.rows[0]?.value === '62', `value=${ver48.rows[0]?.value}`);
   const t48 = await pool.query("SELECT COUNT(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename = 'leaderboards'");
   check('Tabel leaderboards ada', Number(t48.rows[0]?.n) === 1, `n=${t48.rows[0]?.n}`);
   const col48 = await pool.query("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'leaderboards' ORDER BY ordinal_position");
@@ -1983,7 +1983,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '46' WHERE key = 'schema_version'");
   await initDb();
   const ver48b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 48', ver48b.rows[0]?.value === '61', `value=${ver48b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 48', ver48b.rows[0]?.value === '62', `value=${ver48b.rows[0]?.value}`);
   const t48b = await pool.query("SELECT COUNT(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename = 'leaderboards'");
   check('Idempotent: tabel leaderboards tetap 1 (tidak duplikat)', Number(t48b.rows[0]?.n) === 1, `n=${t48b.rows[0]?.n}`);
   const row48b = await pool.query(`SELECT COUNT(*) AS n FROM leaderboards WHERE name = 'Donatur Uji'`);
@@ -1999,7 +1999,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '46' WHERE key = 'schema_version'");
   await initDb();
   const ver49 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver49.rows[0]?.value === '61', `value=${ver49.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver49.rows[0]?.value === '62', `value=${ver49.rows[0]?.value}`);
   const col49m = await pool.query("SELECT data_type, column_default FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'auto_work_mode'");
   check('Kolom citizens.auto_work_mode ada (TEXT, default normal)', col49m.rows[0]?.data_type === 'text' && String(col49m.rows[0]?.column_default).includes('normal'), `type=${col49m.rows[0]?.data_type} default=${col49m.rows[0]?.column_default}`);
   const col49d = await pool.query("SELECT data_type, column_default FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'auto_work_drinks'");
@@ -2015,7 +2015,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '46' WHERE key = 'schema_version'");
   await initDb();
   const ver49b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 51', ver49b.rows[0]?.value === '61', `value=${ver49b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 51', ver49b.rows[0]?.value === '62', `value=${ver49b.rows[0]?.value}`);
   const col49b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'citizens' AND column_name IN ('auto_work_mode', 'auto_work_drinks', 'auto_work_brutal_empty')");
   check('Idempotent: kolom brutal tetap 3 (tidak duplikat)', Number(col49b.rows[0]?.n) === 3, `n=${col49b.rows[0]?.n}`);
   // Bersihkan seed.
@@ -2030,7 +2030,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '50' WHERE key = 'schema_version'");
   await initDb();
   const ver51 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver51.rows[0]?.value === '61', `value=${ver51.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver51.rows[0]?.value === '62', `value=${ver51.rows[0]?.value}`);
   const tbl51 = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'ambassador_applications'");
   check('Tabel ambassador_applications ada', Number(tbl51.rows[0]?.n) === 1, `n=${tbl51.rows[0]?.n}`);
   const col51 = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name = 'ambassador_applications' ORDER BY ordinal_position");
@@ -2052,7 +2052,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '50' WHERE key = 'schema_version'");
   await initDb();
   const ver51b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 51', ver51b.rows[0]?.value === '61', `value=${ver51b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 51', ver51b.rows[0]?.value === '62', `value=${ver51b.rows[0]?.value}`);
   const tbl51b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_name = 'ambassador_applications'");
   check('Idempotent: tabel pengajuan tetap 1 (tidak duplikat)', Number(tbl51b.rows[0]?.n) === 1, `n=${tbl51b.rows[0]?.n}`);
   // Bersihkan seed.
@@ -2065,7 +2065,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '51' WHERE key = 'schema_version'");
   await initDb();
   const ver52 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver52.rows[0]?.value === '61', `value=${ver52.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver52.rows[0]?.value === '62', `value=${ver52.rows[0]?.value}`);
   const t52 = await pool.query("SELECT COUNT(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename = 'chat_room_counts'");
   check('Tabel chat_room_counts ada', Number(t52.rows[0]?.n) === 1, `n=${t52.rows[0]?.n}`);
   const col52 = await pool.query("SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'chat_room_counts' ORDER BY ordinal_position");
@@ -2081,7 +2081,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '51' WHERE key = 'schema_version'");
   await initDb();
   const ver52b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 54', ver52b.rows[0]?.value === '61', `value=${ver52b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 54', ver52b.rows[0]?.value === '62', `value=${ver52b.rows[0]?.value}`);
   const keep52 = await pool.query("SELECT count FROM chat_room_counts WHERE user_id = 999074 AND room = 'global' AND day_start = '2026-11-29'");
   check('Idempotent: baris hitung tidak hilang setelah migrasi ulang', Number(keep52.rows[0]?.count) === 3, `count=${keep52.rows[0]?.count}`);
   // Bersihkan seed.
@@ -2112,7 +2112,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '51' WHERE key = 'schema_version'");
   await initDb();
   const ver52c = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent denda: versi tetap 54', ver52c.rows[0]?.value === '61', `value=${ver52c.rows[0]?.value}`);
+  check('Idempotent denda: versi tetap 54', ver52c.rows[0]?.value === '62', `value=${ver52c.rows[0]?.value}`);
   const keep52f = await pool.query("SELECT amount FROM chat_mission_fines WHERE user_id = 999075 AND day_start = '2026-11-28'");
   check('Idempotent denda: baris denda tidak hilang setelah migrasi ulang', Number(keep52f.rows[0]?.amount) === 20, `amount=${keep52f.rows[0]?.amount}`);
   // Watermark tidak dimundurkan migrasi ulang (hari yang sudah selesai tetap selesai).
@@ -2130,7 +2130,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '52' WHERE key = 'schema_version'");
   await initDb();
   const ver53 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver53.rows[0]?.value === '61', `value=${ver53.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver53.rows[0]?.value === '62', `value=${ver53.rows[0]?.value}`);
   const col53 = await pool.query("SELECT data_type, column_default FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'ambassador_click_rp'");
   check('Kolom citizens.ambassador_click_rp ada (INTEGER, default NULL)', col53.rows[0]?.data_type === 'integer' && col53.rows[0]?.column_default === null, `type=${col53.rows[0]?.data_type} default=${col53.rows[0]?.column_default}`);
   await pool.query(`INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999074, 'w50@test.local', 'w50', 'x', 0)`);
@@ -2147,7 +2147,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '52' WHERE key = 'schema_version'");
   await initDb();
   const ver53b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 54', ver53b.rows[0]?.value === '61', `value=${ver53b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 54', ver53b.rows[0]?.value === '62', `value=${ver53b.rows[0]?.value}`);
   const col53b = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'citizens' AND column_name = 'ambassador_click_rp'");
   check('Idempotent: kolom click_rp tetap 1 (tidak duplikat)', Number(col53b.rows[0]?.n) === 1, `n=${col53b.rows[0]?.n}`);
   // Bersihkan seed.
@@ -2160,7 +2160,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '46' WHERE key = 'schema_version'");
   await initDb();
   const ver54 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Versi skema setelah migrasi = 61', ver54.rows[0]?.value === '61', `value=${ver54.rows[0]?.value}`);
+  check('Versi skema setelah migrasi = 61', ver54.rows[0]?.value === '62', `value=${ver54.rows[0]?.value}`);
   const t54 = await pool.query("SELECT COUNT(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('chat_day_counts', 'chat_day_rewards')");
   check('Tabel chat_day_counts + chat_day_rewards ada (2)', Number(t54.rows[0]?.n) === 2, `n=${t54.rows[0]?.n}`);
   const col54c = await pool.query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_name = 'chat_day_counts' AND column_name IN ('user_id', 'day_start', 'count', 'first_counted_at', 'last_counted_at')");
@@ -2188,7 +2188,7 @@ async function main() {
   await pool.query("UPDATE db_meta SET value = '46' WHERE key = 'schema_version'");
   await initDb();
   const ver54b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: versi tetap 54', ver54b.rows[0]?.value === '61', `value=${ver54b.rows[0]?.value}`);
+  check('Idempotent: versi tetap 54', ver54b.rows[0]?.value === '62', `value=${ver54b.rows[0]?.value}`);
   const t54b = await pool.query("SELECT COUNT(*) AS n FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('chat_day_counts', 'chat_day_rewards')");
   check('Idempotent: kedua tabel tetap ada (2)', Number(t54b.rows[0]?.n) === 2, `n=${t54b.rows[0]?.n}`);
   const cnt54 = await pool.query("SELECT count FROM chat_day_counts WHERE user_id = 999076 AND day_start = '2026-11-28'");
@@ -2320,7 +2320,7 @@ async function main() {
   const col56 = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'transfers' AND column_name = 'amount_rp'");
   check('Kolom transfers.amount_rp ada', col56.rows.length === 1, `n=${col56.rows.length}`);
   const ver56 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Skema 61 setelah migrasi', Number(ver56.rows[0]?.value) === 61, `schema=${ver56.rows[0]?.value}`);
+  check('Skema 62 setelah migrasi', Number(ver56.rows[0]?.value) === 62, `schema=${ver56.rows[0]?.value}`);
   // (c) Idempotensi: initDb lagi TANPA menghapus flag — saldo tidak berubah
   // (tidak ada konversi ganda).
   await resetVersion(); await initDb();
