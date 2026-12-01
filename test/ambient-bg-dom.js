@@ -17,7 +17,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-ambient-bg-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.48';
+const EXPECTED_VERSION = '7.0.49';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -50,7 +50,16 @@ async function main() {
   });
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   try {
-    await sleep(1200);
+    // Tunggu server siap: boot DB segar di runner CI yang padat bisa
+    // >1,2 dtk — dulu fetch langsung setelah sleep(1200) kadang
+    // ECONNREFUSED (flake CI #46350489848, shard 5). Pola yang sama
+    // seperti kronik-negara-dom.js.
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      try { const r = await fetch(BASE + '/'); up = r.status === 200; } catch { await sleep(250); }
+    }
+    check('server menyala dan halaman utama 200', up);
+    if (!up) { console.log('[ambient-bg-dom] server tidak menyala'); return; }
 
     // --- (1) Versi.
     const world = await (await fetch(BASE + '/api/world')).json();

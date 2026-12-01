@@ -11,7 +11,7 @@ import {
   requireCredit, creditScoreSettled,
 } from './util.js';
 import { dbRateLimit } from './rate-limit.js';
-import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote, goldFxMidRate } from './api-civic.js';
+import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote, goldFxMidRate, ensureKtp } from './api-civic.js';
 import { requireNotJailed } from './api-law.js';
 import { roomCountFor, wibDateStr, fixedMissionClaimKey } from './chat-missions.js';
 import {
@@ -1642,6 +1642,15 @@ export function registerCore(app) {
   // .profile-hero-name uppercase), jadi pemain yang membuka
   // #/profile/NAMA-KAPITAL harus tetap menemukan warga yang namanya
   // tersimpan campuran huruf — sebelumnya `=` peka huruf bisa 404.
+  // ---------- KTP (v7.0.22) ----------
+  // Kartu identitas digital warga sendiri. Tanpa kewarganegaraan →
+  // { hasKtp: false, ktp: null } (bukan error — pemain baru memang belum
+  // punya KTP). Membaca sekaligus menerbitkan/memperbarui KTP (malas).
+  app.get('/api/ktp', authRequired, citizenRequired, r(async (req, res) => {
+    const ktp = await ensureKtp(req.citizen);
+    res.json({ hasKtp: !!ktp, ktp });
+  }));
+
   app.get('/api/profile/:username', authRequired, r(async (req, res) => {
     // Kolom eksplisit (bukan `c.*`): `id` ada di users DAN citizens —
     // `SELECT *` membuat `u.id` ambigu (driver menyimpan kolom terakhir).
@@ -1667,6 +1676,11 @@ export function registerCore(app) {
       referral = { code: u.referral_code, uses: Number(uses.n), goldEarned: Number(paid.n) * 200 };
       referralCode = u.referral_code;
     }
+    // KTP (v7.0.22) — dibaca di luar res.json supaya gagal KTP tidak
+    // menggagalkan halaman profil.
+    let ktpView = null;
+    try { ktpView = await ensureKtp({ id: u.citizen_id, user_id: u.user_id, username: u.username, level: u.level, home_region_id: u.home_region_id }); }
+    catch (e) { console.error('[ktp] baca KTP profil gagal:', e.message); }
     // Profil publik = ALLOWLIST eksplisit (jangan spread `...u`: baris
     // citizens membawa gold/usd/energi/kelelahan/misi/kronik yang TIDAK
     // boleh bocor ke pemain lain — audit §4.12 memperingatkan pola spread
@@ -1696,6 +1710,10 @@ export function registerCore(app) {
       trade_reputation: tradeReputation(u.trades_completed || 0).label,
       military_power: await militaryPowerOf(u.citizen_id),
       region_name: region?.name, country_name: region?.country_name || null,
+      // KTP (v7.0.22): kartu identitas warga yang dilihat — diterbitkan
+      // malas saat profil dibuka (warga bernegara yang belum punya baris
+      // KTP langsung diterbitkan); tanpa negara → null.
+      ktp: ktpView,
       party, companies, articles, referral, referral_code: referralCode,
       isPremium: u.premium_until > Date.now(),
       // Gelar pemain / name tag (v6.0.26): teks kosmetik dari admin,
@@ -3530,6 +3548,12 @@ export function registerCore(app) {
     });
     const country = await getMyCountry({ one }, { ...c, home_region_id: target.id });
     await notify(c.id, 'SISTEM', 'Kewarganegaraan pindah', `Kewarganegaraanmu kini ${target.name}${country ? ` — kamu kini warga ${countryDisplayName(country)}.` : ' (belum bernegara).'} Saldo dikonversi ke ${result.newCur.code}: ${fmtLocalMoney(result.newLocal, result.newCur.code)} (nilai Rupiah tidak berubah).`);
+    await notify(c.id, 'SISTEM', 'Kewarganegaraan pindah', `Kewarganegaraanmu kini ${target.name}${country ? ` — kamu kini warga ${countryDisplayName(country)}.` : ' (belum bernegara).'}`);
+    // KTP (v7.0.22): pindah kewarganegaraan = KTP diperbarui (negara +
+    // wilayah baru, tanggal terbit baru). Gagal perbarui tidak boleh
+    // menggagalkan pindah.
+    try { await ensureKtp({ ...c, home_region_id: target.id }); }
+    catch (e) { console.error('[ktp] perbarui saat pindah gagal:', e.message); }
     // Pendidikan kota (v6.0.14): pindah kewarganegaraan mengubah rata-rata
     // Pendidikan wilayah lama DAN wilayah baru — hitung ulang keduanya.
     try {

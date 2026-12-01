@@ -1,6 +1,6 @@
 // API kewargaan Parlementer: negara, partai, parlemen, pemilu, perang, pers, chat, DM.
 import { sql, one, run, tx, forUpdate, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, bumpMissionValue, markChronicleDone } from './db.js';
-import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp, homeCurrencyFor } from './util.js';
+import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp, homeCurrencyFor, publicId } from './util.js';
 import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_PETITION_FIRST, WAR_DECLARE_NOTICE_MS, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD, usdToLocal, localToUsd } from './game.js';
 import { countChatForLeaderboard, getChatLeaderboard } from './chat-leaderboard.js';
 import { requireNotJailed } from './api-law.js';
@@ -152,6 +152,43 @@ export async function getMyCountry(t, citizen) {
 // yang namanya belum ditetapkan parlemen.
 export function countryDisplayName(c) {
   return c?.name || COUNTRY_NAME_PLACEHOLDER;
+}
+
+// ---------- KTP — KARTU TANDA PENDUDUK DIGITAL (v7.0.22) ----------
+// KTP = identitas resmi warga negara: nama, nomor KTP (= PL-ID pemain),
+// negara, wilayah asal, level, tanggal terbit. Diterbitkan OTOMATIS
+// (malas — saat pertama dibaca) begitu warga bernegara; diperbarui saat
+// kewarganegaraan berubah (negara/wilayah baru = tanggal terbit baru).
+// Tanpa kewarganegaraan = tanpa KTP: hapus baris basi (bila ada) supaya
+// KTP diterbitkan BARU saat warga bernegara lagi (tanggal terbit baru).
+// Tanpa kewarganegaraan = tanpa KTP (null — bukan error).
+// Dipakai #/profile (kartu KTP) + identitas pengirim/penerima
+// di transfer/bank. citizen = baris citizens lengkap ({ id, user_id,
+// username, level, home_region_id }) — loadCitizen / baris profil.
+export async function ensureKtp(citizen) {
+  if (!citizen?.home_region_id) return null;
+  const country = await getMyCountry({ one }, citizen);
+  if (!country) {
+    await run('DELETE FROM ktp WHERE citizen_id = ?', [citizen.id]);
+    return null;
+  }
+  const region = await one('SELECT name FROM regions WHERE id = ?', [citizen.home_region_id]);
+  const now = Date.now();
+  let row = await one('SELECT * FROM ktp WHERE citizen_id = ?', [citizen.id]);
+  if (!row) {
+    await run('INSERT INTO ktp (citizen_id, country_id, home_region_id, issued_at) VALUES (?,?,?,?)',
+      [citizen.id, country.id, citizen.home_region_id, now]);
+    row = { citizen_id: citizen.id, country_id: country.id, home_region_id: citizen.home_region_id, issued_at: now };
+  } else if (row.country_id !== country.id || row.home_region_id !== citizen.home_region_id) {
+    await run('UPDATE ktp SET country_id = ?, home_region_id = ?, issued_at = ? WHERE citizen_id = ?',
+      [country.id, citizen.home_region_id, now, citizen.id]);
+    row = { ...row, country_id: country.id, home_region_id: citizen.home_region_id, issued_at: now };
+  }
+  return {
+    number: publicId(citizen.user_id), name: citizen.username, level: citizen.level,
+    country: countryDisplayName(country), countryId: country.id,
+    region: region?.name || '', issuedAt: row.issued_at,
+  };
 }
 // Ringkasan negara untuk respons API (tanpa kolom internal).
 export function countrySummary(c) {
@@ -751,6 +788,9 @@ export function registerCivic(app) {
       return ins.id;
     });
     await chronicleDone(c, 'country');
+    // KTP (v7.0.22): pendiri langsung bernegara — terbitkan KTP-nya.
+    // Gagal terbit tidak boleh menggagalkan pendirian negara.
+    try { await ensureKtp(c); } catch (e) { console.error('[ktp] terbit saat dirikan negara gagal:', e.message); }
     await notify(c.id, 'POLITIK', 'Negara baru berdiri!', `Kamu mendirikan negara baru (${ide.label}, ${sys.label}) dengan ibu kota ${myRegion.name}. Negara ini belum bernama — kamu (sebagai presiden/pendiri) bisa menetapkan namanya langsung di halaman Negara sebelum parlemen pertama duduk; setelah itu nama ditetapkan parlemen lewat mosi. Pemilu presiden pertama dibuka ${new Date(now + PRESIDENT_ELECTION_DELAY_DAYS * DAY_MS).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.`);
     res.json({ ok: true, countryId });
   }));

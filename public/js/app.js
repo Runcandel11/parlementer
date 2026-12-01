@@ -3947,6 +3947,18 @@ ROUTES.profile = async (username) => {
       <button class="btn-gold btn-sm" id="btn-save-profile-bio" type="button" style="margin-top:6px">Simpan Biografi</button>
     </div>` : ''}
   </div>
+  <div class="panel" id="ktp-card">
+    <div class="panel-head"><h3>🪪 ${esc(t('ktp.title'))}</h3><span class="chip">KTP</span></div>
+    ${pr.ktp ? `
+    <div class="kv"><span class="k">${esc(t('ktp.number'))}</span><span class="v"><b id="ktp-number">${esc(pr.ktp.number)}</b></span></div>
+    <div class="kv"><span class="k">${esc(t('ktp.name'))}</span><span class="v">${esc(pr.ktp.name)}</span></div>
+    <div class="kv"><span class="k">${esc(t('ktp.country'))}</span><span class="v">${esc(pr.ktp.country)}</span></div>
+    <div class="kv"><span class="k">${esc(t('ktp.region'))}</span><span class="v">${esc(pr.ktp.region)}</span></div>
+    <div class="kv"><span class="k">${esc(t('ktp.level'))}</span><span class="v">${pr.ktp.level}</span></div>
+    <div class="kv"><span class="k">${esc(t('ktp.issued'))}</span><span class="v">${fmtDate(pr.ktp.issuedAt)}</span></div>
+    <p class="muted small">${esc(t('ktp.note'))}</p>` : `
+    <p class="muted" id="ktp-empty">${esc(t('ktp.empty'))}</p>`}
+  </div>
   ${!isSelf ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
     ${friendStatus === 'friend' ? `<button class="btn-gold" data-goto="#/messages/${pr.citizen_id}" type="button">💬 Chat dengan ${esc(pr.username)}</button><button class="btn-ghost btn-sm" data-friend-remove="${esc(pr.username)}" type="button">👥 Hapus Teman</button>`
     : friendStatus === 'incoming' ? `<span class="chip">👥 ${esc(pr.username)} ingin berteman denganmu</span><button class="btn-gold btn-sm" data-friend-accept="${esc(pr.username)}" type="button">✔ Terima Pertemanan</button><button class="btn-ghost btn-sm" data-friend-decline="${esc(pr.username)}" type="button">✖ Tolak</button>`
