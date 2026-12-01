@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-pajak-kendaraan-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.61';
+const EXPECTED_VERSION = '7.0.62';
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
