@@ -1,0 +1,322 @@
+{
+  "cold": {
+    "label": "COLD LOAD — tanpa throttling (konteks baru, tanpa cache)",
+    "tFirstPaint": 633,
+    "tRoute": 90,
+    "nav": {
+      "domContentLoaded": 323,
+      "load": 327,
+      "responseEnd": 18,
+      "transferTotal": 722795,
+      "resources": [
+        {
+          "name": "/img/backgrounds/market.jpg",
+          "transfer": 218553,
+          "encoded": 218253,
+          "decoded": 218253,
+          "dur": 87
+        },
+        {
+          "name": "/js/app.js",
+          "transfer": 190480,
+          "encoded": 190180,
+          "decoded": 705186,
+          "dur": 134
+        },
+        {
+          "name": "/img/backgrounds/night.jpg",
+          "transfer": 153208,
+          "encoded": 152908,
+          "decoded": 152908,
+          "dur": 20
+        },
+        {
+          "name": "/img/backgrounds/city.jpg",
+          "transfer": 62319,
+          "encoded": 62019,
+          "decoded": 62019,
+          "dur": 103
+        },
+        {
+          "name": "/css/style.css",
+          "transfer": 34605,
+          "encoded": 34305,
+          "decoded": 132768,
+          "dur": 100
+        },
+        {
+          "name": "/js/guide-data.js",
+          "transfer": 29153,
+          "encoded": 28853,
+          "decoded": 86727,
+          "dur": 100
+        },
+        {
+          "name": "/js/i18n.js",
+          "transfer": 17571,
+          "encoded": 17271,
+          "decoded": 53215,
+          "dur": 110
+        },
+        {
+          "name": "/api/announcements",
+          "transfer": 2869,
+          "encoded": 2569,
+          "decoded": 5196,
+          "dur": 6
+        },
+        {
+          "name": "/api/me",
+          "transfer": 2371,
+          "encoded": 2071,
+          "decoded": 5163,
+          "dur": 16
+        },
+        {
+          "name": "/api/regions",
+          "transfer": 1373,
+          "encoded": 1073,
+          "decoded": 9735,
+          "dur": 102
+        },
+        {
+          "name": "/logo.svg",
+          "transfer": 1300,
+          "encoded": 1000,
+          "decoded": 2899,
+          "dur": 36
+        },
+        {
+          "name": "/api/convoy",
+          "transfer": 1056,
+          "encoded": 756,
+          "decoded": 756,
+          "dur": 83
+        },
+        {
+          "name": "/api/auth/me",
+          "transfer": 1030,
+          "encoded": 730,
+          "decoded": 1801,
+          "dur": 7
+        },
+        {
+          "name": "/api/stats",
+          "transfer": 989,
+          "encoded": 689,
+          "decoded": 2492,
+          "dur": 103
+        },
+        {
+          "name": "/api/missions",
+          "transfer": 976,
+          "encoded": 676,
+          "decoded": 676,
+          "dur": 15
+        }
+      ],
+      "longtasks": [],
+      "longtaskCount": 0,
+      "longtaskTotal": 0
+    },
+    "covSum": [
+      {
+        "url": "/js/guide-data.js",
+        "total": 0,
+        "used": 0
+      },
+      {
+        "url": "/js/i18n.js",
+        "total": 0,
+        "used": 0
+      },
+      {
+        "url": "/js/app.js",
+        "total": 0,
+        "used": 0
+      }
+    ],
+    "pollReqs": [
+      {
+        "url": "/api/wars",
+        "status": 200
+      },
+      {
+        "url": "/api/chronicle/visit",
+        "status": 200
+      },
+      {
+        "url": "/api/regions/14",
+        "status": 200
+      },
+      {
+        "url": "/api/me",
+        "status": 200
+      },
+      {
+        "url": "/api/cs/unread",
+        "status": 200
+      }
+    ]
+  },
+  "slow": {
+    "label": "LOW-END — CPU 4x + 3G lambat (400kbps, latensi 300ms)",
+    "tFirstPaint": 7299,
+    "tRoute": 326,
+    "nav": {
+      "domContentLoaded": 6327,
+      "load": 6345,
+      "responseEnd": 570,
+      "transferTotal": 288731,
+      "resources": [
+        {
+          "name": "/js/app.js",
+          "transfer": 190480,
+          "encoded": 190180,
+          "decoded": 705186,
+          "dur": 5648
+        },
+        {
+          "name": "/css/style.css",
+          "transfer": 34605,
+          "encoded": 34305,
+          "decoded": 132768,
+          "dur": 2630
+        },
+        {
+          "name": "/js/guide-data.js",
+          "transfer": 29153,
+          "encoded": 28853,
+          "decoded": 86727,
+          "dur": 2397
+        },
+        {
+          "name": "/js/i18n.js",
+          "transfer": 17571,
+          "encoded": 17271,
+          "decoded": 53215,
+          "dur": 1781
+        },
+        {
+          "name": "/api/announcements",
+          "transfer": 2869,
+          "encoded": 2569,
+          "decoded": 5196,
+          "dur": 455
+        },
+        {
+          "name": "/api/me",
+          "transfer": 2375,
+          "encoded": 2075,
+          "decoded": 5175,
+          "dur": 383
+        },
+        {
+          "name": "/api/regions",
+          "transfer": 1373,
+          "encoded": 1073,
+          "decoded": 9735,
+          "dur": 798
+        },
+        {
+          "name": "/logo.svg",
+          "transfer": 1300,
+          "encoded": 1000,
+          "decoded": 2899,
+          "dur": 373
+        },
+        {
+          "name": "/api/convoy",
+          "transfer": 1056,
+          "encoded": 756,
+          "decoded": 756,
+          "dur": 899
+        },
+        {
+          "name": "/api/auth/me",
+          "transfer": 1033,
+          "encoded": 733,
+          "decoded": 1813,
+          "dur": 344
+        },
+        {
+          "name": "/api/stats",
+          "transfer": 989,
+          "encoded": 689,
+          "decoded": 2492,
+          "dur": 798
+        },
+        {
+          "name": "/api/missions",
+          "transfer": 976,
+          "encoded": 676,
+          "decoded": 676,
+          "dur": 503
+        },
+        {
+          "name": "/api/issues/today",
+          "transfer": 929,
+          "encoded": 629,
+          "decoded": 629,
+          "dur": 599
+        },
+        {
+          "name": "/api/chronicle",
+          "transfer": 913,
+          "encoded": 613,
+          "decoded": 1741,
+          "dur": 539
+        },
+        {
+          "name": "/api/inventory",
+          "transfer": 746,
+          "encoded": 446,
+          "decoded": 446,
+          "dur": 701
+        }
+      ],
+      "longtasks": [],
+      "longtaskCount": 0,
+      "longtaskTotal": 0
+    },
+    "covSum": [
+      {
+        "url": "/js/guide-data.js",
+        "total": 0,
+        "used": 0
+      },
+      {
+        "url": "/js/i18n.js",
+        "total": 0,
+        "used": 0
+      },
+      {
+        "url": "/js/app.js",
+        "total": 0,
+        "used": 0
+      }
+    ],
+    "pollReqs": [
+      {
+        "url": "/api/wars",
+        "status": 200
+      },
+      {
+        "url": "/api/chronicle/visit",
+        "status": 200
+      },
+      {
+        "url": "/api/regions/14",
+        "status": 200
+      },
+      {
+        "url": "/api/me",
+        "status": 200
+      },
+      {
+        "url": "/api/cs/unread",
+        "status": 200
+      }
+    ]
+  }
+}

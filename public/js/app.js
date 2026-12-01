@@ -933,6 +933,30 @@ function setMusicEnabled(on) {
   try { localStorage.setItem(MUSIC_ENABLED_KEY, on ? 'on' : 'off'); } catch {}
   if (!on) musicPause();
 }
+
+// ---------- MODE HEMAT (performa ringan, 1 Des 2026) ----------
+// Mematikan backdrop-filter + animasi dekoratif berulang (CSS: class
+// `hemat` di <html>, lihat akhir style.css) — kemenangan terbesar yang
+// tersisa untuk HP low-end setelah blur dikurangi (v7.0.41) dan LIO
+// bilang "sama aja". Manual: toggle di Pengaturan (localStorage
+// 'parlementer_hemat' = '1'). Otomatis: hemat-data aktif
+// (navigator.connection.saveData) — pemain itu SUDAH memilih ringan,
+// jadi mode hemat menyala sendiri. TIDAK otomatis untuk semua orang:
+// pemilik 1 Des 2026 memilih kurangi-blur, bukan mode hemat otomatis.
+const HEMAT_KEY = 'parlementer_hemat';
+function hematAuto() {
+  try { const c = navigator.connection; return !!(c && c.saveData === true); } catch { return false; }
+}
+function hematManual() {
+  try { return localStorage.getItem(HEMAT_KEY) === '1'; } catch { return false; }
+}
+function hematEnabled() { return hematManual() || hematAuto(); }
+function setHematManual(on) {
+  try { localStorage.setItem(HEMAT_KEY, on ? '1' : '0'); } catch { /* abaikan */ }
+}
+function applyHemat() {
+  try { document.documentElement.classList.toggle('hemat', hematEnabled()); } catch { /* abaikan */ }
+}
 function musicVolume() {
   try {
     const v = parseFloat(localStorage.getItem(MUSIC_VOLUME_KEY));
@@ -1325,6 +1349,9 @@ function hideLoading() {
 async function boot() {
   // i18n (v6.0.38 fase 1): terapkan bahasa tersimpan SEBELUM render pertama.
   try { applyI18n(); } catch { /* abaikan */ }
+  // Mode hemat (performa ringan): pasang class `hemat` di <html> SEBELUM
+  // render pertama, supaya HP low-end tidak sempat melukis kaca + animasi.
+  try { applyHemat(); } catch { /* abaikan */ }
   try {
     const me = await api('/api/auth/me');
     if (me.citizen) { showApp(); return; }
@@ -1910,8 +1937,17 @@ async function showApp() {
   window.addEventListener('hashchange', route);
   route();
   // v6.0.1: preload gambar latar setelah halaman pertama tampil —
-  // ditunda 1,2 dtk supaya tidak berebut bandwidth dengan load pertama.
-  setTimeout(() => { try { preloadPageBgs(); } catch {} }, 1200);
+  // ditunda supaya tidak berebut bandwidth dengan load pertama.
+  // Performa ringan: tunggu browser menganggur (requestIdleCallback,
+  // timeout 5 dtk) — di HP lambat, timer 1,2 dtk lama masih menabrak
+  // burst API dashboard; jsdom tidak punya requestIdleCallback, jadi
+  // fallback ke setTimeout 1200ms (perilaku lama, dipakai tes).
+  const runBgPreload = () => { try { preloadPageBgs(); } catch {} };
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(runBgPreload, { timeout: 5000 });
+  } else {
+    setTimeout(runBgPreload, 1200);
+  }
   maybeShowTutorial();
   // Pop-up donasi setelah pengumuman selesai diproses — supaya tidak
   // menumpuk di atas modal pengumuman (bila ada yang belum dibaca, pop-up
@@ -4227,6 +4263,10 @@ ROUTES.settings = async () => {
     <p class="muted small">${t('settings.music.desc')}</p>
     <button class="btn-gold" id="btn-music-toggle">${musicEnabled() ? t('settings.music.on') : t('settings.music.off')}</button>
   </div>
+  <div class="panel"><h3>${t('settings.hemat.title')}</h3>
+    <p class="muted small">${t('settings.hemat.desc')}</p>
+    <button class="btn-gold" id="btn-hemat-toggle">${hematEnabled() ? t('settings.hemat.on') : t('settings.hemat.off')}</button>
+  </div>
   <div class="panel"><h3>${t('settings.push.title')}</h3>
     ${(() => {
       if (!pushSupported()) return '<p class="muted small">' + t('settings.push.unsupported') + '</p>';
@@ -4270,6 +4310,14 @@ ROUTES.settings = async () => {
     setMusicEnabled(on);
     $('#btn-music-toggle').textContent = on ? t('settings.music.on') : t('settings.music.off');
     toast(on ? t('settings.toast.music.on') : t('settings.toast.music.off'));
+  };
+  $('#btn-hemat-toggle').onclick = () => {
+    setHematManual(!hematManual());
+    applyHemat();
+    // Teks tombol memakai status EFEKTIF (bila hemat-data aktif, tombol
+    // tetap NYALA walau preferensi manual dimatikan — lihat desc panel).
+    $('#btn-hemat-toggle').textContent = hematEnabled() ? t('settings.hemat.on') : t('settings.hemat.off');
+    toast(hematEnabled() ? t('settings.toast.hemat.on') : t('settings.toast.hemat.off'));
   };
   $('#btn-push-toggle')?.addEventListener('click', async () => {
     const btn = $('#btn-push-toggle');
@@ -9977,11 +10025,36 @@ ROUTES.contact = async () => {
   </div>`);
 };
 
+// Muat database panduan (public/js/guide-data.js) secara on-demand,
+// sekali per sesi — dipakai ROUTES.book. Sebelum performa-ringan, file
+// 85 KB ini dimuat di setiap boot via <script defer> di index.html;
+// padahal hanya halaman Buku Panduan yang memakainya. Promise di-cache
+// supaya navigasi ulang ke #/book tidak mengunduh dua kali.
+let guideDataPromise = null;
+function loadGuideData() {
+  if (typeof GUIDE_DATA !== 'undefined') return Promise.resolve();
+  if (!guideDataPromise) {
+    guideDataPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = '/js/guide-data.js';
+      s.onload = () => resolve();
+      s.onerror = () => { guideDataPromise = null; reject(new Error('gagal memuat panduan')); };
+      document.head.appendChild(s);
+    });
+  }
+  return guideDataPromise;
+}
+
 ROUTES.book = async () => {
   let ann = { announcements: [] };
   try { ann = await api('/api/announcements'); } catch { /* panduan tetap tampil walau pengumuman gagal dimuat */ }
-  // Database panduan (public/js/guide-data.js, dimuat sebelum app.js).
-  // Bila file gagal dimuat (mis. cache lama), tampilkan pesan — jangan crash.
+  // Performa ringan: database panduan (85 KB, 246 entri) TIDAK lagi
+  // dimuat saat boot — hanya saat halaman Buku Panduan dibuka.
+  // Bila file gagal dimuat, tampilkan pesan — jangan crash (fallback lama).
+  if (typeof GUIDE_DATA === 'undefined') {
+    try { await loadGuideData(); } catch { /* fallback di bawah */ }
+  }
+  // Database panduan (public/js/guide-data.js, dimuat on-demand di atas).
   const GUIDE = (typeof GUIDE_DATA !== 'undefined' && Array.isArray(GUIDE_DATA)) ? GUIDE_DATA : [];
   const CATS = (typeof GUIDE_CATEGORIES !== 'undefined' && Array.isArray(GUIDE_CATEGORIES)) ? GUIDE_CATEGORIES : [];
   const catOf = (id) => CATS.find((c) => c.id === id) || { icon: '📄', label: id };

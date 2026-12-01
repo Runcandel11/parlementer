@@ -16,8 +16,9 @@
 //   (8) Hemat data (v7.0.40): navigator.connection.saveData = true →
 //       preload latar dilewati sepenuhnya (__preloadedBgs kosong, tidak
 //       ada Image latar yang diminta);
-//   (9) Script utama memakai defer (v7.0.40): guide-data, i18n, app.js —
-//       HTML ter-paint dulu sebelum 798 KB JS di-parse;
+//   (9) Script utama memakai defer (v7.0.40): i18n, app.js — HTML
+//       ter-paint dulu sebelum JS di-parse; guide-data.js TIDAK lagi di
+//       boot (performa ringan: lazy-load saat #/book, lihat perf-dom.js);
 //   (10) Thread CS (v7.0.40): renderCsThread tidak membangun ulang DOM
 //       bila tidak ada perubahan (node pesan yang sama tetap terpasang
 //       setelah render kedua).
@@ -137,8 +138,10 @@ async function main() {
     check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9) Script utama memakai defer (v7.0.40, optimasi low-end).
+    // Performa ringan: guide-data.js TIDAK lagi dimuat di boot — lazy-load
+    // saat #/book (lihat loadGuideData di app.js); i18n + app tetap defer.
     const indexHtml = await (await fetch(BASE + '/')).text();
-    check('index: guide-data.js memakai defer', indexHtml.includes('<script src="/js/guide-data.js" defer>'));
+    check('index: guide-data.js TIDAK dimuat di boot (lazy-load saat #/book)', !indexHtml.includes('guide-data.js'));
     check('index: i18n.js memakai defer', indexHtml.includes('<script src="/js/i18n.js" defer>'));
     check('index: app.js memakai defer', indexHtml.includes('<script src="/js/app.js" defer>'));
 

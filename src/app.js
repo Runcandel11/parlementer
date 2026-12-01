@@ -227,6 +227,10 @@ export function createApp() {
   function sendIndex(req, res) {
     if (!STRIP_AD_SCRIPTS) return res.sendFile(INDEX_PATH);
     try {
+      // Samakan dengan express.static untuk .html: max-age=0 tanpa
+      // stale-while-revalidate (pintu masuk aplikasi harus divalidasi).
+      // Tanpa ini, mode tes menyajikan / tanpa header Cache-Control.
+      res.setHeader('Cache-Control', 'public, max-age=0');
       res.type('html').send(stripAdScripts(fs.readFileSync(INDEX_PATH, 'utf8')));
     } catch { res.sendFile(INDEX_PATH); }
   }
@@ -247,7 +251,26 @@ export function createApp() {
 
   // Frontend statis + SPA fallback.
   if (STRIP_AD_SCRIPTS) app.get(['/', '/index.html'], (req, res) => sendIndex(req, res));
-  app.use(express.static(path.join(__dirname, '..', 'public')));
+  // Performa ringan (ukur dulu, 1 Des 2026): express.static default
+  // mengirim `Cache-Control: public, max-age=0`, sehingga TIAP kunjungan
+  // memvalidasi ulang semua aset (JS/CSS/gambar) ke server — di koneksi
+  // lambat itu 6+ round trip sebelum halaman bisa dipakai. Ditambah
+  // `stale-while-revalidate=86400`: browser memakai salinan cache
+  // LANGSUNG sambil memvalidasi di latar belakang — kunjungan ulang
+  // terasa instan, dan kunjungan berikutnya sudah memakai file baru bila
+  // ada deploy. File .html (index.html, ads-frame.html) TETAP max-age=0
+  // tanpa SWR: itu pintu masuk aplikasi, harus selalu divalidasi supaya
+  // perubahan struktur langsung terlihat. ETag tetap dikirim (bawaan
+  // express.static) sehingga validasi latar tetap murah (304).
+  app.use(express.static(path.join(__dirname, '..', 'public'), {
+    setHeaders(res, filePath) {
+      if (/\.html?$/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'public, max-age=0');
+      } else {
+        res.setHeader('Cache-Control', 'public, max-age=0, stale-while-revalidate=86400');
+      }
+    },
+  }));
   app.get('*', (req, res) => {
     if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Endpoint tidak ditemukan.' });
     sendIndex(req, res);
