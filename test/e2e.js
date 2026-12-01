@@ -7000,7 +7000,15 @@ async function main() {
   check('Nyalakan auto-kerja mode brutal', r.status === 200 && r.data.autoWork?.active === true && r.data.autoWork?.mode === 'brutal', `status=${r.status} mode=${r.data.autoWork?.mode}`);
   setEnergy68(brId, 100);
   meBR = (await BR68.get('/api/me')).data;
-  check('/api/me: mode brutal + drinks 0 (runner no-op di energi 100)', meBR.autoWork?.mode === 'brutal' && meBR.autoWork?.drinks === 0, `mode=${meBR.autoWork?.mode} drinks=${meBR.autoWork?.drinks}`);
+  check('/api/me: mode brutal + drinks 0', meBR.autoWork?.mode === 'brutal' && meBR.autoWork?.drinks === 0, `mode=${meBR.autoWork?.mode} drinks=${meBR.autoWork?.drinks}`);
+  // FLAKY CI run #46584699635: GET /api/me di atas memicu runner
+  // fire-and-forget — di energi 100 runner MENJALANKAN 1 shift (bukan
+  // no-op), sehingga penghitung shifts sudah 1 sebelum (a) dan total
+  // jadi 2. Tunggu runner trailing selesai (tanpa request, runner tidak
+  // jalan — pola yang sama dipakai (b)/(c) dengan sleep 1500), lalu
+  // NOL-kan penghitung + setel energi 60 untuk (a).
+  await sleep(1500);
+  db68.prepare('UPDATE citizens SET auto_work_shifts = 0, auto_work_drinks = 0 WHERE id = ?').run(brId);
   setEnergy68(brId, 60);
   await trigger68(BR68);
   let c64r = cit68(brId);
