@@ -114,7 +114,7 @@ async function main() {
   const appSrc = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/css/style.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
-  check('Statis: applyPageBg lewati DOM bila latar sama', /if\s*\(\s*name\s*===\s*currentBgName\s*\)\s*return;/.test(appSrc));
+  check('Statis: applyPageBg lewati DOM bila latar sama', /if\s*\(\s*name\s*===\s*currentBgName\s*&&\s*CURRENT_BG\s*===\s*currentBgUrl\s*\)\s*return;/.test(appSrc));
   check('Statis: preloadPageBgs ada + new Image() per latar', /function preloadPageBgs\(\)[\s\S]*?new Image\(\)/.test(appSrc));
   check('Statis: applyPageBg pakai lapisan #page-bg-next', /#page-bg-next/.test(appSrc) && /next\.classList\.add\('on'\)/.test(appSrc));
   check('Statis: route() tunda skeleton 200 ms + guard konten lama', /skelTimer\s*=\s*setTimeout[\s\S]*?200\)/.test(appSrc) && /prevHtml/.test(appSrc));
@@ -158,12 +158,16 @@ async function main() {
     check('Dashboard: latar city.jpg', bgOf().includes('city.jpg'), bgOf());
     check('Render pertama: #app BELUM punya class routed (animasi masuk jalan)', !!appEl && !appEl.classList.contains('routed'));
 
-    // --- (B) Preload: semua 12 gambar latar diminta sekali setelah boot ---
+    // --- (B) Preload v7.0.5x (website-ringan fase 1): HANYA 3 latar inti
+    // diminta sekali setelah boot (dulu semua 12) ---
     await sleep(1200);
     const srcs = window.__imgSrcs || [];
+    const bgCore = ['city', 'market', 'night'];
     const bgNames = ['book', 'city', 'convoy', 'factory', 'map', 'market', 'night', 'parliament', 'press', 'profile', 'shop', 'war'];
-    const missingPreload = bgNames.filter((n) => !srcs.some((s) => s.includes(`/img/backgrounds/${n}.jpg`)));
-    check('Preload: 12 gambar latar diminta via new Image()', missingPreload.length === 0, missingPreload.join(',') || `${srcs.length} src tercatat`);
+    const missingPreload = bgCore.filter((n) => !srcs.some((s) => s.includes(`/img/backgrounds/${n}.jpg`)));
+    check('Preload: 3 latar inti diminta via new Image()', missingPreload.length === 0, missingPreload.join(',') || `${srcs.length} src tercatat`);
+    const extraPreload = bgNames.filter((n) => !bgCore.includes(n) && srcs.some((s) => s.includes(`/img/backgrounds/${n}.jpg`)));
+    check('Preload: TIDAK ada latar di luar inti yang diminta', extraPreload.length === 0, extraPreload.join(','));
 
     // --- (C) Latar sama (city → city): DOM latar TIDAK disentuh ---
     let bgMutations = 0;
