@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Pemilu Wajib (v7.0.31, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.39;
+//   (1) /api/world melaporkan versi 7.0.40;
 //   (2) Statis: entri panduan politik-18 ada (total 244); kunci i18n
 //       mustVote.* ada di kamus id + en; guard di app.js ada (route guard
 //       + redirect refreshMe + spanduk #must-vote-banner + refreshMe
@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3522;
 const DB_PATH = '/tmp/parlementer-pemilu-wajib-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.39';
+const EXPECTED_VERSION = '7.0.40';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -132,7 +132,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.39', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.40', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Statis: panduan + i18n + guard klien.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
