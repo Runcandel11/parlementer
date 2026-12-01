@@ -35,7 +35,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3507;
 const DB_PATH = '/tmp/parlementer-lag-fix-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.53';
+const EXPECTED_VERSION = '7.0.54';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -165,7 +165,7 @@ async function main() {
     check('Koneksi 3g: Image yang diminta tepat 3 latar', slowSrcs.length === 3, `${slowSrcs.length} src`);
     check('Koneksi 3g: dashboard tetap tampil + latar city', !!domSlow.window.document.querySelector('#app') && (domSlow.window.document.querySelector('#page-bg')?.style?.backgroundImage || '').includes('city.jpg'), domSlow.window.document.querySelector('#page-bg')?.style?.backgroundImage || '');
 
-    // (3) v7.0.5x (website-ringan fase 1): preload idle DIBATASI ke 3 inti
+    // (3) v7.0.54 (website-ringan fase 1): preload idle DIBATASI ke 3 inti
     // di SEMUA kondisi (dulu desktop/jsdom memuat semua 12 latar).
     domFast = await bootDom(BASE + '/#/dashboard', jarA, null);
     await sleep(1000);

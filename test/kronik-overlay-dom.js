@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3513;
 const DB_PATH = '/tmp/parlementer-kronik-overlay-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.53';
+const EXPECTED_VERSION = '7.0.54';
 
 // Semua kunci tugas Kronik (Babak 1–5, 20 tugas) — untuk menandai selesai via DB.
 const ALL_TASK_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country',

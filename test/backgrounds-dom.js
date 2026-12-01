@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3476;
 const DB_PATH = '/tmp/parlementer-backgrounds-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.53';
+const EXPECTED_VERSION = '7.0.54';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -96,7 +96,7 @@ async function main() {
     const ok = fs.existsSync(p) && fs.statSync(p).size > 10 * 1024;
     check(`Statis: file ${f}.jpg ada (>10 KB)`, ok, ok ? `${Math.round(fs.statSync(p).size / 1024)} KB` : 'hilang/kecil');
   }
-  // v7.0.5x (website-ringan fase 1): varian AVIF + 800w buat HP.
+  // v7.0.54 (website-ringan fase 1): varian AVIF + 800w buat HP.
   for (const f of files) {
     const av = path.join(bgDir, f + '.avif');
     const okAv = fs.existsSync(av) && fs.statSync(av).size > 5 * 1024;
@@ -194,7 +194,7 @@ async function main() {
     check('Route tak dikenal: fallback city.jpg', /city\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/war-world');
     check('Dunia Perang: latar war (sub-route)', /war\.(jpg|avif)/.test(bgOf()), bgOf());
-    // v7.0.5x (website-ringan fase 1): preload idle HANYA 3 inti.
+    // v7.0.54 (website-ringan fase 1): preload idle HANYA 3 inti.
     const pre = dom.window.__preloadedBgs || [];
     check('Preload idle: tepat 3 latar inti (city, night, market)', pre.length === 3 && ['city', 'night', 'market'].every((n) => pre.includes(n)), pre.join(',') || 'kosong');
     check('Preload idle: TIDAK ada latar di luar inti', !pre.some((n) => !['city', 'night', 'market'].includes(n)), pre.join(','));

@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3508;
 const DB_PATH = '/tmp/parlementer-ui-overhaul-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.53';
+const EXPECTED_VERSION = '7.0.54';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -177,7 +177,7 @@ async function main() {
     check('lag-kompresi: chrome tetap berkaca (HUD 18px, modal 8px)',
       lastRule(css, '.hud').includes('backdrop-filter: blur(8px) saturate(1.4);')
       && lastRule(css, '.modal-overlay').includes('backdrop-filter: blur(8px) saturate(1.2);'));
-    // v7.0.5x (website-ringan fase 1): preload TIDAK LAGI dibatasi
+    // v7.0.54 (website-ringan fase 1): preload TIDAK LAGI dibatasi
     // hanya di layar kecil — sekarang 3 inti + latar halaman saat ini
     // di SEMUA kondisi (dulu desktop/4g memuat semua 12 latar).
     // Perilaku runtime-nya dibuktikan lag-fix-dom/perf-dom

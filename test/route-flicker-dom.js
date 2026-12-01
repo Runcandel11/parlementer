@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3480;
 const DB_PATH = '/tmp/parlementer-route-flicker-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.53';
+const EXPECTED_VERSION = '7.0.54';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -158,7 +158,7 @@ async function main() {
     check('Dashboard: latar city.jpg', bgOf().includes('city.jpg'), bgOf());
     check('Render pertama: #app BELUM punya class routed (animasi masuk jalan)', !!appEl && !appEl.classList.contains('routed'));
 
-    // --- (B) Preload v7.0.5x (website-ringan fase 1): HANYA 3 latar inti
+    // --- (B) Preload v7.0.54 (website-ringan fase 1): HANYA 3 latar inti
     // diminta sekali setelah boot (dulu semua 12) ---
     await sleep(1200);
     const srcs = window.__imgSrcs || [];

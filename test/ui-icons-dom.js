@@ -95,7 +95,7 @@ async function main() {
     const html = await htmlRes.text();
     dom = new JSDOM(html);
     const document = dom.window.document;
-    // v7.0.5x (website-ringan fase 2): index.html memuat stylesheet
+    // v7.0.54 (website-ringan fase 2): index.html memuat stylesheet
     // MINIFY (style.min.css) — bukan style.css lagi.
     check('HTML memakai stylesheet /css/style.min.css',
       !!document.querySelector('link[href="/css/style.min.css"]'));
