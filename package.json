@@ -91,6 +91,7 @@
     "test:law-dom": "node test/law-dom.js",
     "test:company-delete-dom": "node test/company-delete-dom.js",
     "test:drawer-redesign": "node test/drawer-redesign-dom.js",
+    "test:discord-button": "node test/discord-button-dom.js",
     "test:footer-credit": "node test/footer-credit-dom.js",
     "test:toast-sekali": "node test/toast-sekali-dom.js",
     "test:bahan-bakar": "node test/bahan-bakar-dom.js",

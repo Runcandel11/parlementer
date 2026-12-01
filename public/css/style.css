@@ -1531,6 +1531,18 @@ body {
    — sebelumnya panel hanya max-height tanpa tinggi pasti sehingga
    daftar tidak menyusut dan pesan bawah terpotong tak terjangkau. */
 .cs-float { position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 45; width: 46px; height: 46px; border-radius: 12px 0 0 12px; border: 1px solid var(--gold-dim); border-right: none; background: linear-gradient(180deg, var(--gold-bright), var(--gold)); color: #1a1206; font-size: 20px; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: -4px 0 16px rgba(0,0,0,.45); }
+/* ---------- Tombol Discord mengambang (v7.0.54) ----------
+   Tepat di bawah tombol CS: top calc(50% + 29px) = bawah CS (50% +
+   23px, tinggi 46px) + celah 6px. Ukuran/gaya tab mengambang sama
+   (46px, radius kiri 12px, tepi kanan), branding Discord blurple
+   #5865F2 + logo Discord SVG putih (bukan emoji). Tetap terlihat
+   saat panel CS terbuka (panel menempel di right: 52px, tombol ini
+   di right: 0 — tidak bertumpuk); tidak menyentuh bottom nav
+   (tengah layar, jauh dari bawah). */
+.discord-float { position: fixed; right: 0; top: calc(50% + 29px); z-index: 45; width: 46px; height: 46px; border-radius: 12px 0 0 12px; border: 1px solid #4752c4; border-right: none; background: linear-gradient(180deg, #7289da, #5865F2); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: -4px 0 16px rgba(0,0,0,.45); text-decoration: none; }
+.discord-float svg { width: 26px; height: 26px; }
+.discord-float:hover, .discord-float:focus-visible { filter: brightness(1.12); }
+.discord-float:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .cs-float .badge { top: -7px; right: 4px; }
 .cs-panel { position: fixed; right: 52px; top: 12px; bottom: 12px; z-index: 65; width: min(340px, calc(100vw - 64px)); background: #0d1526; border: 1px solid var(--gold-dim); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.6); display: flex; flex-direction: column; overflow: hidden; }
 .cs-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--gold-bright); }
