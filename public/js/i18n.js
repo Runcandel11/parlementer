@@ -244,7 +244,7 @@ const I18N_DICT = {
     'law.payTax': 'Bayar Pajak',
     'law.taxPaidUntil': 'Lunas sampai',
     'law.taxOverdue': 'JATUH TEMPO — kendaraan terkunci',
-    'law.vehicleTaxNote': 'Pajak kendaraan = 3% dari nilai kendaraan per minggu (harga emas × kurs tengah FX; bila belum ada penawaran, kurs acuan Rp183.000/emas). Dibayar manual tiap minggu pakai Rupiah — minggu pertama sudah termasuk saat beli. Lewat jatuh tempo = kendaraan terkunci sampai pajak dibayar. Uang pajak masuk kas negaramu.',
+    'law.vehicleTaxNote': 'Pajak kendaraan = 3% dari nilai kendaraan per minggu (harga emas × kurs tengah FX; bila belum ada penawaran, kurs acuan Rp183.000/emas). Dibayar manual tiap minggu pakai mata uang daerahmu — minggu pertama sudah termasuk saat beli. Lewat jatuh tempo = kendaraan terkunci sampai pajak dibayar. Uang pajak masuk kas negaramu.',
     'nav.military': 'Militer',
     'nav.war': 'Perang Tanah Air',
     'nav.warworld': 'Perang Dunia',

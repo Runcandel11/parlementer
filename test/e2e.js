@@ -14,10 +14,22 @@ const ROOT = path.join(__dirname, '..');
 const PORT = 3456;
 const DB_PATH = '/tmp/parlementer-e2e.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.44';
+const EXPECTED_VERSION = '7.0.45';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
+// v7.0.45: saldo tersimpan dalam UNIT LOKAL mata uang daerah; di kurs 1
+// (keadaan e2e — tick tidak jalan kecuali dipaksa, kurs default 1),
+// 1 USD acuan = 18.300 unit lokal. toLocal(X) = saldo lokal setara X USD.
+const toLocal = (usd) => usd * 18300;
+// v7.0.45: harga pasar diketik dalam unit lokal penjual/pembeli — kirim
+// harga X USD acuan sebagai X × 18300 ÷ kurs domisili saat ini (kurs
+// bergerak tiap tick yang dipaksa, jadi baca kurs dulu, jangan hardcode).
+const localPrice = async (client, usd) => {
+  const me = (await client.get('/api/me')).data;
+  const rate = me.regionCurrency?.rate || 1;
+  return Math.round(usd * 18300 / rate);
+};
 let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -112,7 +124,7 @@ async function main() {
   r = await A.get('/api/me');
   const me0 = r.data.citizen;
   check('Level 1, XP 0, energi 100', me0.level === 1 && me0.xp === 0 && me0.energy === 100, `level=${me0.level} xp=${me0.xp} energi=${me0.energy}`);
-  check('Paket awal: 50 emas, 500 USD', me0.gold === 50 && me0.usd === 500, `emas=${me0.gold} usd=${me0.usd}`);
+  check('Paket awal: 50 emas, 500 USD (9.150.000 lokal @ kurs 1)', me0.gold === 50 && me0.usd === toLocal(500), `emas=${me0.gold} usd=${me0.usd}`);
   check('Wilayah awal adalah salah satu wilayah yang ada (acak, bukan hardcode)', (await A.get('/api/regions')).data.regions.some((x) => x.id === me0.region_id), `region=${r.data.region.name} (id ${me0.region_id})`);
   check('Populasi dunia = 1 (tanpa bot)', r.data.population === 1, `populasi=${r.data.population}`);
   check('Tidak ada perang aktif', r.data.activeWars.length === 0);
@@ -130,7 +142,7 @@ async function main() {
   r = await A.post('/api/claim');
   check('Klaim kedua di hari yang sama ditolak', r.status === 400);
   r = await A.get('/api/me');
-  check('Saldo setelah klaim: 55 emas, 550 USD, XP 80 (level 1–9 ×2)', r.data.citizen.gold === 55 && r.data.citizen.usd === 550 && r.data.citizen.xp === 80);
+  check('Saldo setelah klaim: 55 emas, 550 USD (10.065.000 lokal), XP 80 (level 1–9 ×2)', r.data.citizen.gold === 55 && r.data.citizen.usd === toLocal(550) && r.data.citizen.xp === 80);
 
   console.log('\n[4] Latihan atribut');
   r = await A.post('/api/train', { attr: 'str' });
@@ -178,7 +190,7 @@ async function main() {
   // Conversion tracking (v5.3.0): shift pertama A menandai firstShift=true.
   check('Shift pertama A: firstShift=true (pemicu event mulai_bermain)', r.data.firstShift === true, `firstShift=${r.data.firstShift}`);
   r = await A.get('/api/me');
-  check('Energi 0 setelah shift, USD tetap 550 (tanpa gaji uang)', r.data.citizen.energy === 0 && eq(r.data.citizen.usd, 550), `energi=${r.data.citizen.energy} usd=${r.data.citizen.usd}`);
+  check('Energi 0 setelah shift, USD tetap 550 (10.065.000 lokal, tanpa gaji uang)', r.data.citizen.energy === 0 && eq(r.data.citizen.usd, toLocal(550)), `energi=${r.data.citizen.energy} usd=${r.data.citizen.usd}`);
   r = await A.get('/api/inventory');
   const besi = r.data.items.find((i) => i.name === 'Besi Mentah');
   check(`Inventaris: ${job.effectiveQty}× Besi Mentah T1 dari shift`, besi && besi.qty === job.effectiveQty && besi.tier === 1, `besi=${besi?.qty}`);
@@ -282,7 +294,7 @@ async function main() {
   db6b.close();
 
   console.log('\n[7] Pasar — aturan & transaksi jual/beli');
-  r = await A.post('/api/market/sell', { scope: 'local', commodity_id: makanan.id, tier: 1, qty: 3, price: 9 });
+  r = await A.post('/api/market/sell', { scope: 'local', commodity_id: makanan.id, tier: 1, qty: 3, price: toLocal(9) });
   check('Jual < 10 unit ditolak (minimum penawaran)', r.status === 400, r.data.error || '');
   // Daftarkan penjual B, beri stok lewat DB tes (setup tes, bukan jalur produksi).
   r = await B.post('/api/auth/register', { email: 'warga2@test.local', password: 'rahasia123', username: 'warga_dua' });
@@ -300,8 +312,8 @@ async function main() {
   const regionA7 = (await A.get('/api/me')).data.citizen.home_region_id;
   db7.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(regionA7, regionA7, meB.data.citizen.id);
   db7.close();
-  r = await B.post('/api/market/sell', { scope: 'local', commodity_id: makanan.id, tier: 1, qty: 10, price: 9 });
-  check('B memasang penawaran jual 10× Makanan @ 9 USD', r.status === 200 && !!r.data.offerId, `offerId=${r.data.offerId}`);
+  r = await B.post('/api/market/sell', { scope: 'local', commodity_id: makanan.id, tier: 1, qty: 10, price: toLocal(9) });
+  check('B memasang penawaran jual 10× Makanan @ 9 USD (164.700 lokal)', r.status === 200 && !!r.data.offerId, `offerId=${r.data.offerId}`);
   const offerId = r.data.offerId;
   r = await A.get('/api/market?scope=local');
   check('Pasar lokal kini 1 penawaran', r.data.stats.offers === 1);
@@ -309,9 +321,9 @@ async function main() {
   check('A membeli 5 unit: bayar 45 USD', r.status === 200 && eq(r.data.total, 45), `total=${r.data.total}`);
   check('Penjual terima 44,10 USD (setelah pajak 2%)', eq(r.data.sellerReceives, 44.1), `diterima=${r.data.sellerReceives}`);
   r = await A.get('/api/me');
-  check('Saldo A: 505 USD (550 − 45)', eq(r.data.citizen.usd, 505), `usd=${r.data.citizen.usd}`);
+  check('Saldo A: 505 USD (550 − 45 = 9.241.500 lokal)', eq(r.data.citizen.usd, toLocal(505)), `usd=${r.data.citizen.usd}`);
   r = await B.get('/api/me');
-  check('Saldo B: 544,10 USD', eq(r.data.citizen.usd, 544.1), `usd=${r.data.citizen.usd}`);
+  check('Saldo B: 544,10 USD (9.957.030 lokal)', eq(r.data.citizen.usd, toLocal(544.1)), `usd=${r.data.citizen.usd}`);
   r = await A.get('/api/market?scope=local');
   check('Sisa penawaran B: 5 unit', r.data.offers.length === 1 && r.data.offers[0].qty === 5);
   r = await B.post('/api/market/cancel', { offer_id: offerId });
@@ -327,7 +339,7 @@ async function main() {
   r = await A.post('/api/fx/mint', { gold: 1 });
   check('Cetak 1 emas → +10 USD', r.status === 200 && r.data.usd === 10);
   r = await A.get('/api/me');
-  check('Emas 63, USD 515', r.data.citizen.gold === 63 && eq(r.data.citizen.usd, 515), `emas=${r.data.citizen.gold} usd=${r.data.citizen.usd}`);
+  check('Emas 63, USD 515 (9.424.500 lokal)', r.data.citizen.gold === 63 && eq(r.data.citizen.usd, toLocal(515)), `emas=${r.data.citizen.gold} usd=${r.data.citizen.usd}`);
 
   console.log('\n[9] Peta & perjalanan (kunjungan + waktu tempuh, 27 Nov 2026)');
   r = await A.get('/api/regions');
@@ -993,11 +1005,15 @@ async function main() {
   // Hadiah massal Rupiah (konversi Rp→USD): admin mengetik Rp9.150 yang
   // dikirim sebagai 0,5 USD (pecahan) — JANGAN dibulatkan ke bawah, kalau
   // tidak hadiahnya jadi 0 dan ditolak. Notifikasi menampilkan Rupiah.
-  const beforeUsdR = (await R.get('/api/me')).data.citizen.usd;
+  // v7.0.45: hadiah dikreditkan sebagai unit lokal di kurs penerima
+  // (0,5 USD × 18300 ÷ kurs) — baca kurs R dulu supaya ekspektasi tepat.
+  const meR0 = (await R.get('/api/me')).data;
+  const beforeUsdR = meR0.citizen.usd;
+  const rateGiftR = meR0.regionCurrency?.rate || 1;
   r = await ADM.post('/api/admin/gift-all', { kind: 'usd', amount: 0.5, message: 'Bonus Rupiah!' });
   check('Hadiah massal Rp9.150 (0,5 USD) terkirim, tidak terpotong jadi 0', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   r = await R.get('/api/me');
-  check('R menerima +0,5 USD dari hadiah massal Rupiah', eq(r.data.citizen.usd, beforeUsdR + 0.5), `usd=${r.data.citizen.usd} sebelum=${beforeUsdR}`);
+  check('R menerima +0,5 USD dari hadiah massal Rupiah (dalam lokal @ kurs R)', Math.abs(r.data.citizen.usd - (beforeUsdR + 0.5 * 18300 / rateGiftR)) < 1, `usd=${r.data.citizen.usd} sebelum=${beforeUsdR} kurs=${rateGiftR}`);
   r = await R.get('/api/notifications');
   const nMassRp = r.data.notifications.find((n) => n.title === 'Hadiah dari admin' && (n.content || '').includes('Rp9.150'));
   check('Notifikasi hadiah massal Rupiah: "+Rp9.150"', !!nMassRp, nMassRp?.content || '');
@@ -1242,16 +1258,16 @@ async function main() {
   // median 10 → batas 2,5–40. Band median DIHAPUS (perintah pemilik
   // 30 Nov 2026: "gada median, ga bebas dong") — harga berapa pun diterima.
   // Penawaran/order uji dibatalkan lagi supaya tidak mengotori seksi berikut.
-  r = await C.post('/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 100 });
+  r = await C.post('/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: toLocal(100) });
   check('Jual @100 (10× median lama) DITERIMA — harga bebas', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
   const freeOfferId = r.data.offerId;
   const bandFlags = db4.prepare("SELECT COUNT(*) AS n FROM market_flags WHERE kind = 'price_band'").get();
   check('Tidak ada lagi tanda price_band di market_flags', Number(bandFlags.n) === 0, `n=${bandFlags.n}`);
   r = await C.post('/api/market/cancel', { offer_id: freeOfferId });
   check('Batalkan penawaran uji @100', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-  r = await C.post('/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 10 });
+  r = await C.post('/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: toLocal(10) });
   check('Jual @10 berhasil', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
-  r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 100 });
+  r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: toLocal(100) });
   check('Order beli @100 DITERIMA — harga bebas', r.status === 200 && !!r.data.orderId, `status=${r.status} ${r.data.error || ''}`);
   r = await C.post('/api/market/buy-order/cancel', { order_id: r.data.orderId });
   check('Batalkan order beli uji @100', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
@@ -1275,9 +1291,9 @@ async function main() {
   setInv(cId, tembagaId, 20);
   setInv(dId, tembagaId, 20);
   // Lokal: Rp36.000 (1,97 USD) tetap lolos; @100 juga lolos sekarang.
-  r = await C.post('/api/market/sell', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: 1.97 });
+  r = await C.post('/api/market/sell', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: toLocal(1.97) });
   check('Jual lokal Tembaga @1,97 USD (Rp36.000, sesuai nilai inventori) berhasil', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
-  r = await C.post('/api/market/sell', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: 100 });
+  r = await C.post('/api/market/sell', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: toLocal(100) });
   check('Jual lokal @100 DITERIMA — harga bebas', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
   r = await C.post('/api/market/cancel', { offer_id: r.data.offerId });
   check('Batalkan penawaran uji lokal @100', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
@@ -1294,20 +1310,26 @@ async function main() {
   r = await D.post('/api/market/cancel', { offer_id: r.data.offerId });
   check('Batalkan penawaran uji global @2 emas', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   // Order beli: jalur yang sama — harga bebas, per scope.
-  r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: 1.97 });
+  r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: toLocal(1.97) });
   check('Order beli lokal Tembaga @1,97 USD berhasil', r.status === 200 && !!r.data.orderId, `status=${r.status} ${r.data.error || ''}`);
-  r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: 100 });
+  r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: tembagaId, tier: 1, qty: 10, price: toLocal(100) });
   check('Order beli lokal @100 DITERIMA — harga bebas', r.status === 200 && !!r.data.orderId, `status=${r.status} ${r.data.error || ''}`);
   r = await C.post('/api/market/buy-order/cancel', { order_id: r.data.orderId });
   check('Batalkan order beli uji lokal @100', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
 
   console.log('  [22c] Order beli tanpa escrow + pajak ke kas negara');
+  // v7.0.45: C/D mendaftar SETELAH tick (kurs wilayah sudah bergerak dari
+  // 1), jadi saldo awal lokal mereka bukan 9.150.000. Samakan dulu: kurs
+  // semua wilayah → 1 dan saldo C/D → 500 USD lokal, supaya aritmetika
+  // seksi ini (500 → 446, terima 52,92) tetap deterministik.
+  db4.prepare('UPDATE regions SET exchange_rate = 1').run();
+  db4.prepare('UPDATE citizens SET usd = ? WHERE id IN (?, ?)').run(toLocal(500), cId, dId);
   const usdC0 = (await C.get('/api/me')).data.citizen.usd;
-  check('C mulai dengan 500 USD', usdC0 === 500, `usd=${usdC0}`);
-  r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 9 });
+  check('C mulai dengan 500 USD (9.150.000 lokal @ kurs 1)', usdC0 === toLocal(500), `usd=${usdC0}`);
+  r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: toLocal(9) });
   check('Order beli 10× Besi @9 dipasang', r.status === 200 && !!r.data.orderId, `status=${r.status} ${r.data.error || ''}`);
   const buyOrderId = r.data.orderId;
-  check('Pasang order TIDAK memotong saldo (tetap 500 USD)', (await C.get('/api/me')).data.citizen.usd === 500);
+  check('Pasang order TIDAK memotong saldo (tetap 500 USD)', (await C.get('/api/me')).data.citizen.usd === toLocal(500));
   r = await C.get('/api/market?scope=local');
   const listedOrder = (r.data.buyOrders || []).find((o) => o.id === buyOrderId);
   check('Order beli tampil di order book', !!listedOrder && listedOrder.buyer === 'tahap4_c' && listedOrder.qty - listedOrder.qty_filled === 10);
@@ -1316,8 +1338,8 @@ async function main() {
   const usdD0 = (await D.get('/api/me')).data.citizen.usd;
   r = await D.post('/api/market/sell-to-order', { order_id: buyOrderId, qty: 6 });
   check('Jual 6 unit ke order beli berhasil', r.status === 200 && r.data.sellerReceives === 52.92, `status=${r.status} ${JSON.stringify(r.data)}`);
-  check('Pembeli dipotong 54 USD saat barang dibeli (500 → 446)', eq((await C.get('/api/me')).data.citizen.usd, 446));
-  check('Penjual terima 52,92 USD (54 − pajak 2%)', eq((await D.get('/api/me')).data.citizen.usd, usdD0 + 52.92));
+  check('Pembeli dipotong 54 USD saat barang dibeli (500 → 446 = 8.161.800 lokal)', eq((await C.get('/api/me')).data.citizen.usd, toLocal(446)));
+  check('Penjual terima 52,92 USD (54 − pajak 2% = 968.436 lokal)', eq((await D.get('/api/me')).data.citizen.usd, usdD0 + toLocal(52.92)));
   check('Pembeli terima 6× Besi (10 → 16)', invQty(cId, besiId) === 16, `besi=${invQty(cId, besiId)}`);
   r = await C.get('/api/market?scope=local');
   const myOrder = (r.data.myBuyOrders || []).find((o) => o.id === buyOrderId);
@@ -1331,25 +1353,25 @@ async function main() {
   r = await C.post('/api/market/sell-to-order', { order_id: buyOrderId, qty: 1 });
   check('Jual ke order beli sendiri ditolak (400)', r.status === 400);
   r = await C.post('/api/market/buy-order/cancel', { order_id: buyOrderId });
-  check('Batal order: tanpa refund, saldo tetap 446', r.status === 200 && eq(r.data.refund, 0) && (await C.get('/api/me')).data.citizen.usd === 446, `status=${r.status} ${JSON.stringify(r.data)}`);
+  check('Batal order: tanpa refund, saldo tetap 446', r.status === 200 && eq(r.data.refund, 0) && (await C.get('/api/me')).data.citizen.usd === toLocal(446), `status=${r.status} ${JSON.stringify(r.data)}`);
 
   // Pembeli dipotong SAAT barang dibeli: bila saldo habis saat dipenuhi,
   // jual gagal 400 dan tidak ada yang berubah.
-  r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 9 });
-  check('Order beli baru dipasang (saldo tetap 446)', r.status === 200 && !!r.data.orderId && (await C.get('/api/me')).data.citizen.usd === 446, `status=${r.status} ${r.data.error || ''}`);
+  r = await C.post('/api/market/buy-order', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: toLocal(9) });
+  check('Order beli baru dipasang (saldo tetap 446)', r.status === 200 && !!r.data.orderId && (await C.get('/api/me')).data.citizen.usd === toLocal(446), `status=${r.status} ${r.data.error || ''}`);
   const buyOrderId2 = r.data.orderId;
   const usdD1 = (await D.get('/api/me')).data.citizen.usd;
   const besiD1 = invQty(dId, besiId);
-  db4.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(50, cId);
+  db4.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(toLocal(50), cId);
   r = await D.post('/api/market/sell-to-order', { order_id: buyOrderId2, qty: 10 });
   check('Jual ke order yang pembelinya kehabisan saldo ditolak (400)', r.status === 400 && /Saldo pembeli tidak cukup/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
   check('Gagal jual: saldo penjual utuh', eq((await D.get('/api/me')).data.citizen.usd, usdD1));
   check('Gagal jual: barang penjual utuh', invQty(dId, besiId) === besiD1, `besi=${invQty(dId, besiId)}`);
-  check('Gagal jual: saldo pembeli tetap 50', (await C.get('/api/me')).data.citizen.usd === 50);
+  check('Gagal jual: saldo pembeli tetap 50', (await C.get('/api/me')).data.citizen.usd === toLocal(50));
   r = await C.get('/api/market?scope=local');
   const myOrder2 = (r.data.myBuyOrders || []).find((o) => o.id === buyOrderId2);
   check('Gagal jual: order tetap 0/10', !!myOrder2 && myOrder2.qty_filled === 0, JSON.stringify(myOrder2));
-  db4.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(446, cId);
+  db4.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(toLocal(446), cId);
   r = await C.post('/api/market/buy-order/cancel', { order_id: buyOrderId2 });
   check('Batal order kedua berhasil', r.status === 200, `status=${r.status}`);
 
@@ -1363,19 +1385,19 @@ async function main() {
   const usdA0 = (await A.get('/api/me')).data.citizen.usd;
   const usdB0 = (await B.get('/api/me')).data.citizen.usd;
   setInv(2, makananId, 10);
-  r = await B.post('/api/market/sell', { scope: 'local', commodity_id: makananId, tier: 1, qty: 10, price: 9 });
+  r = await B.post('/api/market/sell', { scope: 'local', commodity_id: makananId, tier: 1, qty: 10, price: toLocal(9) });
   check('B pasang jual 10× Makanan @9', r.status === 200 && !!r.data.offerId, `status=${r.status}`);
   r = await A.post('/api/market/buy', { offer_id: r.data.offerId, qty: 10 });
   check('A membeli 10× Makanan', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-  check('A bayar 90 USD', eq((await A.get('/api/me')).data.citizen.usd, usdA0 - 90));
-  check('B terima 88,20 USD (90 − pajak 2%)', eq((await B.get('/api/me')).data.citizen.usd, usdB0 + 88.2));
+  check('A bayar 90 USD', eq((await A.get('/api/me')).data.citizen.usd, usdA0 - toLocal(90)));
+  check('B terima 88,20 USD (90 − pajak 2%)', eq((await B.get('/api/me')).data.citizen.usd, usdB0 + toLocal(88.2)));
   const treasury3 = (await A.get('/api/country')).data.country.treasury_usd;
   check('Pajak 1,80 USD masuk kas negara', eq(treasury3 - treasury2, 1.8), `delta=${treasury3 - treasury2}`);
 
   console.log('  [22e] Deteksi wash trading');
   setInv(fId, besiId, 40);
   for (let i = 0; i < 3; i++) {
-    const sell = await F.post('/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 10 });
+    const sell = await F.post('/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: toLocal(10) });
     check(`Wash ${i + 1}/3: F pasang jual`, sell.status === 200, `status=${sell.status}`);
     const buy = await E.post('/api/market/buy', { offer_id: sell.data.offerId, qty: 10 });
     check(`Wash ${i + 1}/3: E membeli`, buy.status === 200, `status=${buy.status}`);
@@ -2073,15 +2095,18 @@ async function main() {
   check('Halaman Parlemen menampilkan tarif berlaku 4%', r.data.effects?.taxIncome === 4, `effects=${JSON.stringify(r.data.effects)}`);
   r = await C.get('/api/market?scope=local');
   check('Pasar menampilkan tarif pajak 4%', r.data.taxRate === 4, `taxRate=${r.data.taxRate}`);
+  // v7.0.45: tick barusan menghitung ulang kurs (bukan 1 lagi) — samakan
+  // ke 1 supaya harga lokal toLocal(9) = 9 USD acuan seperti dulu.
+  db5.prepare('UPDATE regions SET exchange_rate = 1').run();
   const usdB5 = (await B.get('/api/me')).data.citizen.usd;
   const treasury5a = country5().treasury_usd;
   setInv5(2, makananId, 10);
-  r = await B.post('/api/market/sell', { scope: 'local', commodity_id: makananId, tier: 1, qty: 10, price: 9 });
+  r = await B.post('/api/market/sell', { scope: 'local', commodity_id: makananId, tier: 1, qty: 10, price: toLocal(9) });
   const offer5 = r.data.offerId;
   check('B pasang jual 10× Makanan @9 (tarif 4%)', r.status === 200 && !!offer5, `status=${r.status}`);
   r = await A.post('/api/market/buy', { offer_id: offer5, qty: 10 });
   check('A membeli: B terima 86,40 USD (90 − pajak 4%)', r.status === 200 && eq(r.data.sellerReceives, 86.4), JSON.stringify(r.data));
-  check('Saldo B bertambah 86,40 USD', eq((await B.get('/api/me')).data.citizen.usd, usdB5 + 86.4));
+  check('Saldo B bertambah 86,40 USD (1.581.120 lokal @ kurs 1)', eq((await B.get('/api/me')).data.citizen.usd, usdB5 + toLocal(86.4)));
   check('Pajak 3,60 USD masuk kas negara', eq(country5().treasury_usd - treasury5a, 3.6), `delta=${country5().treasury_usd - treasury5a}`);
 
   console.log('  [23d] UU upah ADMIN + biaya perjalanan');
@@ -2201,7 +2226,7 @@ async function main() {
   check('F bergabung Org Bela Tes', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   const usdF5 = (await F.get('/api/me')).data.citizen.usd;
   setInv5(eId, makananId, 10);
-  r = await E.post('/api/market/sell', { scope: 'local', commodity_id: makananId, tier: 1, qty: 10, price: 9 });
+  r = await E.post('/api/market/sell', { scope: 'local', commodity_id: makananId, tier: 1, qty: 10, price: await localPrice(E, 9) });
   check('E pasang jual 10× Makanan @9 (pakta dagang aktif)', r.status === 200 && !!r.data.offerId, `status=${r.status}`);
   const eOfferId = r.data.offerId;
   r = await E.get('/api/market?scope=local');
@@ -2760,7 +2785,7 @@ async function main() {
 
   // --- (a) #23 Ubah penawaran pasar.
   dbN.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,?)').run(meT1.citizen.id, besiN, 20);
-  r = await T1.post('/api/market/sell', { scope: 'local', commodity_id: besiN, tier: 1, qty: 10, price: 9 });
+  r = await T1.post('/api/market/sell', { scope: 'local', commodity_id: besiN, tier: 1, qty: 10, price: await localPrice(T1, 9) });
   check('T1 pasang penawaran jual 10× Besi @9', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await T1.get('/api/market?scope=local');
   const offerN = (r.data.mine || []).find((o) => o.commodity_id === besiN);
@@ -2773,18 +2798,18 @@ async function main() {
   r = await T1.patch('/api/market/offers/' + offerN.id, { qty: 12 });
   check('Ubah penawaran: jumlah 15 → 12 (3 kembali ke inventaris)', r.status === 200 && r.data.offer.qty === 12, `qty=${r.data.offer?.qty}`);
   check('Inventaris Besi kembali 5 → 8', invQtyN(meT1.citizen.id, besiN) === 8, `besi=${invQtyN(meT1.citizen.id, besiN)}`);
-  r = await T1.patch('/api/market/offers/' + offerN.id, { price: 10 });
+  r = await T1.patch('/api/market/offers/' + offerN.id, { price: await localPrice(T1, 10) });
   check('Ubah harga penawaran 9 → 10', r.status === 200 && eq(r.data.offer.price, 10), `price=${r.data.offer?.price}`);
   r = await T2.patch('/api/market/offers/' + offerN.id, { qty: 11 });
   check('Ubah penawaran orang lain ditolak (404)', r.status === 404, `status=${r.status}`);
   r = await T1.patch('/api/market/offers/999999', { qty: 11 });
   check('Ubah penawaran yang tidak ada ditolak (404)', r.status === 404, `status=${r.status}`);
-  r = await T2.post('/api/market/buy-order', { scope: 'local', commodity_id: besiN, tier: 1, qty: 10, price: 9 });
+  r = await T2.post('/api/market/buy-order', { scope: 'local', commodity_id: besiN, tier: 1, qty: 10, price: await localPrice(T2, 9) });
   check('T2 pasang order beli 10× Besi @9 (tanpa escrow v2.3.0)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   r = await T2.get('/api/market?scope=local');
   const orderN = (r.data.myBuyOrders || []).find((o) => o.commodity_id === besiN);
   check('Order beli T2 tampil di Order Beliku', !!orderN);
-  r = await T2.patch('/api/market/buy-orders/' + orderN.id, { qty: 20, price: 10 });
+  r = await T2.patch('/api/market/buy-orders/' + orderN.id, { qty: 20, price: await localPrice(T2, 10) });
   check('Ubah order beli: 10 → 20 @10', r.status === 200 && r.data.order.qty === 20 && eq(r.data.order.price, 10), `qty=${r.data.order?.qty} price=${r.data.order?.price}`);
   r = await T2.patch('/api/market/buy-orders/' + orderN.id, { qty: 5 });
   check('Ubah order beli di bawah min 10 ditolak (400)', r.status === 400, `status=${r.status}`);
@@ -2934,6 +2959,12 @@ async function main() {
   const safeRegionO = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].find((x) => x !== regionA && x !== regionB);
   dbS6.prepare("UPDATE regions SET country_id = NULL, controller = 'bebas', controller_id = NULL WHERE id = ?").run(safeRegionO);
   dbS6.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(safeRegionO, safeRegionO, m1Id);
+  // v7.0.45: saldo M1 disetel eksplisit 1000 USD dalam lokal @ kurs
+  // safeRegionO — saldo awal registrasi (500 USD) dalam lokal bergantung
+  // pada kurs acak wilayah registrasi (3,05 jt @ kurs 3 s.d. 45,75 jt @
+  // kurs 0,2) dan tidak pasti cukup untuk total biaya rekrut (~380 USD).
+  const rateSafeO0 = dbS6.prepare('SELECT exchange_rate FROM regions WHERE id = ?').get(safeRegionO).exchange_rate;
+  dbS6.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(round2(1000 * 18300 / rateSafeO0), m1Id);
 
   // --- (a) Militer: rekrut / bubarkan / batas / biaya.
   setInvO(m1Id, senjataO, 100); setInvO(m1Id, droneO, 50); setInvO(m1Id, bahanO, 50);
@@ -2947,9 +2978,13 @@ async function main() {
   check('Rekrut 0 unit ditolak (400)', r.status === 400, `status=${r.status}`);
   r = await M1.post('/api/military/recruit', { type: 'infantry', qty: 51 });
   check('Rekrut 51 unit ditolak (400, maks 50)', r.status === 400, `status=${r.status}`);
+  // v7.0.45: rekrut dibayar dalam unit lokal di kurs wilayah domisili
+  // (safeRegionO) — baca kurs + saldo sebelum rekrut, bandingkan delta.
+  const rateSafeO = dbS6.prepare('SELECT exchange_rate FROM regions WHERE id = ?').get(safeRegionO).exchange_rate;
+  const usdM1BeforeRecruit = (await M1.get('/api/me')).data.citizen.usd;
   r = await M1.post('/api/military/recruit', { type: 'infantry', qty: 10 });
   check('Rekrut 10 Infanteri: kekuatan 20, pengali 1,10, perawatan 10', r.status === 200 && r.data.power === 20 && r.data.mult === 1.1 && r.data.upkeep === 10 && r.data.count === 10, JSON.stringify({ power: r.data.power, mult: r.data.mult }));
-  check('Rekrut 10 Infanteri: 10 Senjata + 50 USD terpotong', invQtyO(m1Id, senjataO) === 90 && (await M1.get('/api/me')).data.citizen.usd === 450, `senjata=${invQtyO(m1Id, senjataO)}`);
+  check('Rekrut 10 Infanteri: 10 Senjata + 50 USD terpotong (dalam lokal @ kurs domisili)', invQtyO(m1Id, senjataO) === 90 && eq((await M1.get('/api/me')).data.citizen.usd, usdM1BeforeRecruit - round2(50 * 18300 / rateSafeO)), `senjata=${invQtyO(m1Id, senjataO)} kurs=${rateSafeO}`);
   r = await M1.post('/api/military/recruit', { type: 'drone', qty: 10 });
   check('Rekrut 10 Drone: kekuatan 70, pengali 1,35, perawatan 30', r.status === 200 && r.data.power === 70 && r.data.mult === 1.35 && r.data.upkeep === 30, JSON.stringify({ power: r.data.power, mult: r.data.mult }));
   r = await M1.post('/api/military/recruit', { type: 'heavy', qty: 2 });
@@ -2991,14 +3026,19 @@ async function main() {
   await M1.post('/api/military/disband', { type: 'infantry', qty: 10 });
 
   // --- (c) SATU tick: penutupan perang (kepemilikan) + perawatan + produksi.
-  // M2: 5 Infanteri + 5 Drone (perawatan 15 USD/hari) tapi saldo hanya 5 USD
-  // -> Drone (termahal) desersi, Infanteri bertahan, saldo habis.
+  // M2: 5 Infanteri + 5 Drone (perawatan 20 USD/hari) tapi saldo hanya
+  // 8 USD — Drone (termahal) desersi, Infanteri bertahan. v7.0.45: saldo
+  // dalam unit lokal; tick menghitung ulang kurs SEBELUM perawatan, jadi
+  // pakai 8 USD (bukan 5 pas) supaya Infanteri tetap selamat walau kurs
+  // bergerak sedikit — asersi saldo jadi "berkurang, sisa > 0".
   setInvO(m2Id, senjataO, 5); setInvO(m2Id, droneO, 5);
   r = await M2.post('/api/military/recruit', { type: 'infantry', qty: 5 });
   check('M2 merekrut 5 Infanteri', r.status === 200 && r.data.power === 10);
   r = await M2.post('/api/military/recruit', { type: 'drone', qty: 5 });
   check('M2 merekrut 5 Drone', r.status === 200 && r.data.power === 35);
-  dbS6.prepare('UPDATE citizens SET usd = 5 WHERE id = ?').run(m2Id);
+  const rateM2O = dbS6.prepare('SELECT exchange_rate FROM regions WHERE id = (SELECT home_region_id FROM citizens WHERE id = ?)').get(m2Id).exchange_rate;
+  const usdM2BeforeUpkeep = round2(8 * 18300 / rateM2O);
+  dbS6.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(usdM2BeforeUpkeep, m2Id);
   // M3: Industri Ringan + 5 Gandum -> produksi 5 Makanan (butuh 8, bahan 5).
   dbS6.prepare('UPDATE citizens SET gold = 1000 WHERE id = ?').run(m3Id);
   seedBuildMaterials(dbS6, m3Id, 100); // v6.0.31: bahan konstruksi pendirian
@@ -3054,7 +3094,7 @@ async function main() {
   for (let i = 0; i < 20; i++) {
     const droneLeft = dbS6.prepare("SELECT COUNT(*) AS n FROM military_units WHERE citizen_id = ? AND unit_type = 'drone'").get(m2Id).n;
     const usdLeft = dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m2Id).usd;
-    if (droneLeft === 0 && usdLeft === 0) break;
+    if (droneLeft === 0 && usdLeft < usdM2BeforeUpkeep) break;
     await sleep(500);
   }
   const warARow = dbS6.prepare('SELECT status, winner FROM wars WHERE id = ?').get(warAId);
@@ -3074,7 +3114,7 @@ async function main() {
   check('M1 diberitahu: Kamu menguasai wilayah A', (r.data.notifications || []).some((n) => n.title && n.title.startsWith('Kamu menguasai')), JSON.stringify((r.data.notifications || []).map((n) => n.title)));
   const m2Units = unitsO(m2Id);
   check('Perawatan: Drone M2 desersi (saldo kurang), Infanteri bertahan', m2Units.some((u) => u.unit_type === 'infantry' && u.qty === 5) && !m2Units.some((u) => u.unit_type === 'drone'), JSON.stringify(m2Units));
-  check('Perawatan: saldo M2 habis (5 → 0)', dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m2Id).usd === 0, `usd=${dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m2Id).usd}`);
+  check('Perawatan: saldo M2 berkurang (perawatan Infanteri 5 USD dibayar, sisa > 0)', (() => { const u = dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m2Id).usd; return u > 0 && u < usdM2BeforeUpkeep; })(), `usd=${dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m2Id).usd} sebelum=${usdM2BeforeUpkeep}`);
   r = await M2.get('/api/notifications');
   check('M2 diberitahu: Pasukanmu desersi', (r.data.notifications || []).some((n) => n.title === 'Pasukanmu desersi'));
   check('Produksi Ringan: 5 Gandum -> 5 Makanan (bahan membatasi)', invQtyO(m3Id, comIdO('Makanan')) === makananM3Before + 5 && stockQtyO(dapurEnamId, gandumO) === 0, `makanan=${invQtyO(m3Id, comIdO('Makanan'))} stokGandum=${stockQtyO(dapurEnamId, gandumO)}`);
@@ -3084,7 +3124,7 @@ async function main() {
 
   // --- (d) Reputasi dagang: transaksi selesai + tier.
   setInvO(m5Id, besiO, 30);
-  r = await M5.post('/api/market/sell', { scope: 'local', commodity_id: besiO, tier: 1, qty: 10, price: 9 });
+  r = await M5.post('/api/market/sell', { scope: 'local', commodity_id: besiO, tier: 1, qty: 10, price: await localPrice(M5, 9) });
   check('M5 pasang penawaran 10× Besi @9', r.status === 200 && !!r.data.offerId, `status=${r.status}`);
   const offerO1 = r.data.offerId;
   r = await M6.post('/api/market/buy', { offer_id: offerO1, qty: 10 });
@@ -3092,7 +3132,7 @@ async function main() {
   check('Reputasi: penjual + pembeli masing-masing +1 transaksi', dbS6.prepare('SELECT trades_completed FROM citizens WHERE id = ?').get(m5Id).trades_completed === 1 && dbS6.prepare('SELECT trades_completed FROM citizens WHERE id = ?').get(m6Id).trades_completed === 1, `m5=${dbS6.prepare('SELECT trades_completed FROM citizens WHERE id = ?').get(m5Id).trades_completed} m6=${dbS6.prepare('SELECT trades_completed FROM citizens WHERE id = ?').get(m6Id).trades_completed}`);
   r = await M5.get('/api/profile/tahap6_m5');
   check('Profil M5: reputasi Pedagang Baru, 1 transaksi', r.data.profile?.trade_reputation === 'Pedagang Baru' && r.data.profile?.trades_completed === 1, JSON.stringify({ rep: r.data.profile?.trade_reputation, n: r.data.profile?.trades_completed }));
-  r = await M5.post('/api/market/sell', { scope: 'local', commodity_id: besiO, tier: 1, qty: 10, price: 9 });
+  r = await M5.post('/api/market/sell', { scope: 'local', commodity_id: besiO, tier: 1, qty: 10, price: await localPrice(M5, 9) });
   const offerO2 = r.data.offerId;
   r = await M5.get('/api/market?scope=local');
   const offerRowO = (r.data.offers || []).find((o) => o.id === offerO2);
@@ -3102,7 +3142,7 @@ async function main() {
   check('M6 membeli penawaran kedua M5', r.status === 200 && r.data.ok);
   r = await M5.get('/api/profile/tahap6_m5');
   check('Reputasi: 50 transaksi -> Pedagang Terpercaya', r.data.profile?.trade_reputation === 'Pedagang Terpercaya' && r.data.profile?.trades_completed === 50, JSON.stringify({ rep: r.data.profile?.trade_reputation, n: r.data.profile?.trades_completed }));
-  r = await M6.post('/api/market/buy-order', { scope: 'local', commodity_id: besiO, tier: 1, qty: 10, price: 9 });
+  r = await M6.post('/api/market/buy-order', { scope: 'local', commodity_id: besiO, tier: 1, qty: 10, price: await localPrice(M6, 9) });
   check('M6 pasang order beli 10× Besi @9', r.status === 200 && !!r.data.orderId, `status=${r.status}`);
   r = await M5.post('/api/market/sell-to-order', { order_id: r.data.orderId, qty: 10 });
   check('M5 menjual ke order beli M6', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
@@ -3219,14 +3259,19 @@ async function main() {
   const m5UsdBefore = dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m5Id).usd;
   const m1UsdBefore = dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m1Id).usd;
   const treasuryBefore = dbS6.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(nusOId).treasury_usd;
-  r = await M5.post('/api/market/sell', { scope: 'local', commodity_id: besiO, tier: 1, qty: 10, price: 10 });
+  // v7.0.45: pajak 2 USD mengalir ke panglima dalam unit lokal panglima
+  // (domisili safeRegionO); penjual terima 98 USD dalam unit lokalnya
+  // (domisili freeRegionO) — baca kedua kurs dari DB.
+  const rateM1O = dbS6.prepare('SELECT exchange_rate FROM regions WHERE id = ?').get(safeRegionO).exchange_rate;
+  const rateM5O = dbS6.prepare('SELECT exchange_rate FROM regions WHERE id = ?').get(freeRegionO).exchange_rate;
+  r = await M5.post('/api/market/sell', { scope: 'local', commodity_id: besiO, tier: 1, qty: 10, price: await localPrice(M5, 10) });
   check('M5 pasang penawaran 10× Besi @10 (dari wilayah taklukan)', r.status === 200 && !!r.data.offerId, `status=${r.status}`);
   r = await M6.post('/api/market/buy', { offer_id: r.data.offerId, qty: 10 });
   check('M6 membeli penawaran M5', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   const m1UsdAfter = dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m1Id).usd;
   const treasuryAfter = dbS6.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(nusOId).treasury_usd;
-  check('Pajak 2 USD (2% dari 100) mengalir ke panglima M1, bukan kas negara', m1UsdAfter === m1UsdBefore + 2 && treasuryAfter === treasuryBefore, `m1 usd ${m1UsdBefore} → ${m1UsdAfter}, kas ${treasuryBefore} → ${treasuryAfter}`);
-  check('Penjual M5 menerima 98 USD (100 − pajak 2%)', dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m5Id).usd === m5UsdBefore + 98, `usd ${m5UsdBefore} → ${dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m5Id).usd}`);
+  check('Pajak 2 USD (2% dari 100) mengalir ke panglima M1, bukan kas negara', eq(m1UsdAfter, m1UsdBefore + round2(2 * 18300 / rateM1O)) && treasuryAfter === treasuryBefore, `m1 usd ${m1UsdBefore} → ${m1UsdAfter}, kas ${treasuryBefore} → ${treasuryAfter}`);
+  check('Penjual M5 menerima 98 USD (100 − pajak 2%)', eq(dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m5Id).usd, m5UsdBefore + round2(98 * 18300 / rateM5O)), `usd ${m5UsdBefore} → ${dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m5Id).usd}`);
   r = await M1.get('/api/notifications');
   check('M1 diberitahu: Pajak wilayah taklukan', (r.data.notifications || []).some((n) => n.title === 'Pajak wilayah taklukan'));
 
@@ -3262,7 +3307,7 @@ async function main() {
   // fixture ini dulu company_id NULL (gaji dicetak); kini ditempel ke
   // Dapur Enam (milik M3) dan saldo M3 dipastikan cukup untuk 2 shift.
   const dapur7Id = dbS6.prepare("SELECT id FROM companies WHERE name = 'Dapur Enam'").get().id;
-  dbS6.prepare('UPDATE citizens SET usd = 10000 WHERE id = (SELECT owner_id FROM companies WHERE id = ?)').run(dapur7Id);
+  dbS6.prepare('UPDATE citizens SET usd = ? WHERE id = (SELECT owner_id FROM companies WHERE id = ?)').run(toLocal(10000), dapur7Id);
   const job7 = dbS6.prepare("INSERT INTO jobs (company_id, is_admin, title, salary, salary_type, resource, pay_qty, level_min, tier, seats, seats_taken, region_id, description, created_at) VALUES (?,0,'Pekerja Uji Shift',48,'fixed','',0,1,1,10,0,?, 'uji Tahap 7', ?)").run(dapur7Id, safeRegionO, Date.now());
   const job7Id = Number(job7.lastInsertRowid);
   dbS6.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(safeRegionO, freeRegionO, m2Id);
@@ -3418,7 +3463,7 @@ async function main() {
     return txs.length >= 3 ? txs[Math.floor(txs.length / 2)] : fallback;
   };
   const priceN = fairPrice(comN.id, 'local', Math.max(1, Math.round(Number(comN.ref_usd) || 1)));
-  r = await NW.post('/api/market/sell', { scope: 'local', commodity_id: comN.id, tier: 1, qty: 10, price: priceN });
+  r = await NW.post('/api/market/sell', { scope: 'local', commodity_id: comN.id, tier: 1, qty: 10, price: await localPrice(NW, priceN) });
   check(`NW memasang penawaran jual 10× ${matN.name} @ ${priceN}`, r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
   const marketB = (await B.get('/api/market?scope=global')).data;
   const invB = (await B.get('/api/inventory')).data.items;
@@ -3742,6 +3787,12 @@ async function main() {
   // --- (c) Stok + upah perusahaan.
   const meS3 = (await S3.get('/api/me')).data;
   dbS33.prepare('UPDATE citizens SET gold = 1000 WHERE id = ?').run(meS3.citizen.id);
+  // v7.0.45: saldo pemilik 1000 USD dalam lokal @ kurs domisili S3 —
+  // toLocal(1000) (kurs 1) tidak cukup bila kurs S3 < 0,5: upah 500 USD
+  // = 9.150.000/kurs lokal > saldo 18.300.000 (flaky antar-run, kurs
+  // wilayah registrasi acak).
+  const rateS33 = dbS33.prepare('SELECT exchange_rate FROM regions WHERE id = ?').get(meS3.citizen.home_region_id).exchange_rate;
+  dbS33.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(round2(1000 * 18300 / rateS33), meS3.citizen.id);
   seedBuildMaterials(dbS33, meS3.citizen.id, 100); // v6.0.31: bahan konstruksi 2 pendirian
   r = await S3.post('/api/companies', { type: 'factory', name: 'Pabrik 33' });
   check('S3 mendirikan Pabrik (100 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
@@ -3764,17 +3815,17 @@ async function main() {
   check('Stok melebihi inventaris → 400', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
   r = await S3.post(`/api/companies/${tambang33Id}/stock`, { commodity: 'Besi Mentah', qty: 1 });
   check('Tambang (tanpa input) isi stok → 400', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
-  r = await S3.post(`/api/companies/${pabrik33Id}/job`, { title: 'Operator 33', salary: 100, salary_type: 'fixed', seats: 4 });
+  r = await S3.post(`/api/companies/${pabrik33Id}/job`, { title: 'Operator 33', salary: await localPrice(S3, 100), salary_type: 'fixed', seats: 4 });
   check('S3 membuka lowongan di Pabrik', r.status === 200 && !!r.data.jobId, `status=${r.status} ${r.data.error || ''}`);
   const job33Id = r.data.jobId;
-  r = await S3.patch(`/api/jobs/${job33Id}`, { salary: 500 });
+  r = await S3.patch(`/api/jobs/${job33Id}`, { salary: await localPrice(S3, 500) });
   check('Pemilik edit upah → 200 (500 USD)', r.status === 200 && Number(r.data.job?.salary) === 500, `status=${r.status} ${JSON.stringify(r.data.job)}`);
-  r = await S4.patch(`/api/jobs/${job33Id}`, { salary: 600 });
+  r = await S4.patch(`/api/jobs/${job33Id}`, { salary: await localPrice(S4, 600) });
   check('Bukan pemilik edit upah → 403', r.status === 403, `status=${r.status}`);
   r = await S3.patch(`/api/jobs/${job33Id}`, { salary: 0 });
   check('Upah 0 → 400', r.status === 400, `status=${r.status}`);
-  r = await S3.patch(`/api/jobs/${job33Id}`, { salary: 1001 });
-  check('Upah 1001 (> saldo pemilik 500) → 400', r.status === 400, `status=${r.status}`);
+  r = await S3.patch(`/api/jobs/${job33Id}`, { salary: await localPrice(S3, 1001) });
+  check('Upah 1001 (> saldo pemilik 1000) → 400', r.status === 400, `status=${r.status}`);
   r = await S3.patch(`/api/jobs/${adminS2.id}`, { salary: 500 });
   check('Upah lowongan ADMIN → 403', r.status === 403, `status=${r.status}`);
 
@@ -3801,7 +3852,7 @@ async function main() {
   check('Donasi 0 emas → 400', r.status === 400, `status=${r.status}`);
   r = await S5.post('/api/country/donate', { type: 'gold', amount: 99999999 });
   check('Donasi melebihi saldo emas → 400', r.status === 400, `status=${r.status}`);
-  r = await S5.post('/api/country/donate', { type: 'usd', amount: 183 });
+  r = await S5.post('/api/country/donate', { type: 'usd', amount: await localPrice(S5, 183) });
   check('Donasi 183 USD: kas Rupiah +183', r.status === 200 && Math.abs(r.data.treasury_usd - (treasUsdBefore + 183)) < 0.01, `status=${r.status} ${JSON.stringify(r.data)}`);
   const besiA = dbS33.prepare("SELECT id FROM commodities WHERE name = 'Besi Mentah'").get().id;
   const besiRef = dbS33.prepare('SELECT ref_usd FROM commodities WHERE id = ?').get(besiA).ref_usd;
@@ -3849,7 +3900,12 @@ async function main() {
   // G1: Level 10 + 1000 emas + 10000 USD, pindah ke wilayah merdeka, dirikan
   // negara (supaya pajak gaji pekerja bisa dicek masuk kas negara).
   const free34 = dbS34.prepare('SELECT id FROM regions WHERE country_id IS NULL ORDER BY id LIMIT 1').get();
-  dbS34.prepare('UPDATE citizens SET level = 10, gold = 1000, usd = 10000, region_id = ?, home_region_id = ? WHERE id = ?').run(free34.id, free34.id, meG1.citizen.id);
+  // v7.0.45: semua saldo di seksi ini dalam unit lokal wilayah free34 —
+  // L34(X) = X USD dalam unit lokal di kurs free34 (dibaca dari DB, tidak
+  // ada tick di seksi ini jadi kurs tidak berubah).
+  const rate34 = dbS34.prepare('SELECT exchange_rate FROM regions WHERE id = ?').get(free34.id).exchange_rate;
+  const L34 = (usd) => round2(usd * 18300 / rate34);
+  dbS34.prepare('UPDATE citizens SET level = 10, gold = 1000, usd = ?, region_id = ?, home_region_id = ? WHERE id = ?').run(L34(10000), free34.id, free34.id, meG1.citizen.id);
   seedBuildMaterials(dbS34, meG1.citizen.id, 100); // v6.0.31: bahan konstruksi 2 pendirian
   r = await G1.post('/api/countries', { name: 'Negara 34', ideology: 'Konservatisme', system: 'presidensial' });
   check('G1 mendirikan negara (untuk tes pajak gaji)', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
@@ -3859,26 +3915,26 @@ async function main() {
   const tambang34Id = r.data.companyId;
 
   // --- (a) Buat lowongan: gaji > saldo pemilik ditolak (bukan cap tetap).
-  r = await G1.post(`/api/companies/${tambang34Id}/job`, { title: 'Operator Mahal', salary: 15000, salary_type: 'fixed', seats: 4 });
+  r = await G1.post(`/api/companies/${tambang34Id}/job`, { title: 'Operator Mahal', salary: await localPrice(G1, 15000), salary_type: 'fixed', seats: 4 });
   check('Buka lowongan gaji 15000 (> saldo 10000) → 400', r.status === 400 && /maksimal/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
-  r = await G1.post(`/api/companies/${tambang34Id}/job`, { title: 'Operator 34', salary: 100, salary_type: 'fixed', seats: 4 });
+  r = await G1.post(`/api/companies/${tambang34Id}/job`, { title: 'Operator 34', salary: await localPrice(G1, 100), salary_type: 'fixed', seats: 4 });
   check('Buka lowongan gaji 100 (≤ saldo) → 200', r.status === 200 && !!r.data.jobId, `status=${r.status} ${r.data.error || ''}`);
   const jobFixed34 = r.data.jobId;
-  r = await G1.post(`/api/companies/${tambang34Id}/job`, { title: 'Bagi Hasil 34', salary: 100, salary_type: 'share', seats: 4 });
+  r = await G1.post(`/api/companies/${tambang34Id}/job`, { title: 'Bagi Hasil 34', salary: await localPrice(G1, 100), salary_type: 'share', seats: 4 });
   check('Buka lowongan bagi hasil gaji 100 → 200', r.status === 200 && !!r.data.jobId, `status=${r.status} ${r.data.error || ''}`);
   const jobShare34 = r.data.jobId;
-  r = await G1.post(`/api/companies/${tambang34Id}/job`, { title: 'Bagi Hasil Mahal', salary: 15000, salary_type: 'share', seats: 4 });
+  r = await G1.post(`/api/companies/${tambang34Id}/job`, { title: 'Bagi Hasil Mahal', salary: await localPrice(G1, 15000), salary_type: 'share', seats: 4 });
   check('Buka lowongan bagi hasil 15000 (> saldo) → 400', r.status === 400, `status=${r.status}`);
 
   // --- (b) Edit upah: > saldo ditolak; di atas cap lama (1000) tapi ≤ saldo DIIZINKAN.
-  r = await G1.patch(`/api/jobs/${jobFixed34}`, { salary: 15000 });
+  r = await G1.patch(`/api/jobs/${jobFixed34}`, { salary: await localPrice(G1, 15000) });
   check('Edit upah 15000 (> saldo) → 400', r.status === 400, `status=${r.status}`);
-  dbS34.prepare('UPDATE citizens SET usd = 20000 WHERE id = ?').run(meG1.citizen.id);
-  r = await G1.patch(`/api/jobs/${jobFixed34}`, { salary: 1500 });
+  dbS34.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(L34(20000), meG1.citizen.id);
+  r = await G1.patch(`/api/jobs/${jobFixed34}`, { salary: await localPrice(G1, 1500) });
   check('Edit upah 1500 (> cap lama 1000, ≤ saldo 20000) → 200: cap tetap HILANG', r.status === 200 && Number(r.data.job?.salary) === 1500, `status=${r.status} ${JSON.stringify(r.data.job)}`);
-  r = await G1.patch(`/api/jobs/${jobFixed34}`, { salary: 100 });
+  r = await G1.patch(`/api/jobs/${jobFixed34}`, { salary: await localPrice(G1, 100) });
   check('Edit upah kembali 100 (untuk tes shift)', r.status === 200 && Number(r.data.job?.salary) === 100, `status=${r.status}`);
-  dbS34.prepare('UPDATE citizens SET usd = 10000 WHERE id = ?').run(meG1.citizen.id);
+  dbS34.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(L34(10000), meG1.citizen.id);
 
   // Tarif pajak dari event dunia saat ini (hari 1 = Panen Raya → 2%;
   // bila minggu booming, −1 poin) — dihitung, bukan di-hardcode.
@@ -3902,8 +3958,8 @@ async function main() {
   const t1UsdA = (await G1.get('/api/me')).data.citizen.usd;
   const t2UsdA = (await G2.get('/api/me')).data.citizen.usd;
   const treasA = (await G1.get('/api/country')).data.country.treasury_usd;
-  check('Pemilik dipotong GROSS 100 (bukan cetak)', Math.abs(t1UsdA - (t1UsdB - 100)) < 0.01, `pemilik ${t1UsdB} -> ${t1UsdA}`);
-  check('Pekerja terima NET (bukan gross)', Math.abs(t2UsdA - (t2UsdB + expNet34)) < 0.01, `pekerja ${t2UsdB} -> ${t2UsdA} (net ${expNet34})`);
+  check('Pemilik dipotong GROSS 100 (bukan cetak)', Math.abs(t1UsdA - (t1UsdB - L34(100))) < 0.01, `pemilik ${t1UsdB} -> ${t1UsdA}`);
+  check('Pekerja terima NET (bukan gross)', Math.abs(t2UsdA - (t2UsdB + L34(expNet34))) < 0.01, `pekerja ${t2UsdB} -> ${t2UsdA} (net ${expNet34})`);
   check('Pajak masuk kas negara pekerja', Math.abs(treasA - (treasB + expTax34)) < 0.01, `kas ${treasB} -> ${treasA}`);
   check('Pemilik dapat bonus material +50 Besi Mentah', r.data.companyBonus?.qty === 50 && r.data.companyBonus?.product === 'Besi Mentah', JSON.stringify(r.data.companyBonus));
   check('Catatan shift: gaji dibayar dari uang pemilik', /dibayar dari uang pemilik/.test(r.data.note || ''), r.data.note);
@@ -3912,15 +3968,15 @@ async function main() {
   check('Bonus material benar-benar di inventaris PEMILIK', Number(besiT1a) >= 50, `qty=${besiT1a}`);
 
   // --- (d) Pemilik tidak mampu bayar: shift gagal rapi, tidak ada yang berubah.
-  dbS34.prepare('UPDATE citizens SET usd = 50, energy = 100 WHERE id = ?').run(meG1.citizen.id);
+  dbS34.prepare('UPDATE citizens SET usd = ?, energy = 100 WHERE id = ?').run(L34(50), meG1.citizen.id);
   dbS34.prepare('UPDATE citizens SET energy = 100 WHERE id = ?').run(meG2.citizen.id);
   const t2UsdBeforeFail = (await G2.get('/api/me')).data.citizen.usd;
   r = await G2.post('/api/jobs/shift');
   check('Pemilik saldo 50 < gaji 100: shift → 400 "tidak mampu membayar"', r.status === 400 && /tidak mampu membayar/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
   const t2AfterFail = (await G2.get('/api/me')).data.citizen;
   const t1AfterFail = (await G1.get('/api/me')).data.citizen;
-  check('Shift gagal: USD pekerja + energi pekerja + USD pemilik TIDAK berubah', Math.abs(t2AfterFail.usd - t2UsdBeforeFail) < 0.01 && t2AfterFail.energy === 100 && Math.abs(t1AfterFail.usd - 50) < 0.01, `pekerja usd=${t2AfterFail.usd} energi=${t2AfterFail.energy} pemilik usd=${t1AfterFail.usd}`);
-  dbS34.prepare('UPDATE citizens SET usd = 10000 WHERE id = ?').run(meG1.citizen.id);
+  check('Shift gagal: USD pekerja + energi pekerja + USD pemilik TIDAK berubah', Math.abs(t2AfterFail.usd - t2UsdBeforeFail) < 0.01 && t2AfterFail.energy === 100 && Math.abs(t1AfterFail.usd - L34(50)) < 0.01, `pekerja usd=${t2AfterFail.usd} energi=${t2AfterFail.energy} pemilik usd=${t1AfterFail.usd}`);
+  dbS34.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(L34(10000), meG1.citizen.id);
 
   // --- (e) Pemilik bekerja di perusahaannya sendiri: net nol, bonus tetap jalan.
   r = await G1.post('/api/jobs/apply', { job_id: jobFixed34 });
@@ -3948,27 +4004,27 @@ async function main() {
   check('Bagi hasil: pekerja dapat barang (90% × gaji / harga acuan)', r.data.goodsQty === expShareUnits && r.data.goodsName === 'Besi Mentah', `goods=${r.data.goodsQty}×${r.data.goodsName} (ekspektasi ${expShareUnits})`);
   const t1UsdA3 = (await G1.get('/api/me')).data.citizen.usd;
   const t3UsdA = (await G3.get('/api/me')).data.citizen.usd;
-  check('Bagi hasil: pemilik membayar nilai barang (bukan cetak)', Math.abs(t1UsdA3 - (t1UsdB3 - expShareCost)) < 0.01, `pemilik ${t1UsdB3} -> ${t1UsdA3} (biaya ${expShareCost})`);
-  check('Bagi hasil: USD pekerja berkurang sebesar pajak upah natura (v7.0.1)', Math.abs((t3UsdB - t3UsdA) - Number(r.data.tax || 0)) < 0.01, `pekerja ${t3UsdB} -> ${t3UsdA} pajak=${r.data.tax}`);
+  check('Bagi hasil: pemilik membayar nilai barang (bukan cetak)', Math.abs(t1UsdA3 - (t1UsdB3 - L34(expShareCost))) < 0.01, `pemilik ${t1UsdB3} -> ${t1UsdA3} (biaya ${expShareCost})`);
+  check('Bagi hasil: USD pekerja berkurang sebesar pajak upah natura (v7.0.1)', Math.abs((t3UsdB - t3UsdA) - L34(Number(r.data.tax || 0))) < 0.01, `pekerja ${t3UsdB} -> ${t3UsdA} pajak=${r.data.tax}`);
   const besiT3 = dbS34.prepare('SELECT COALESCE(SUM(qty),0) AS q FROM inventory WHERE citizen_id = ? AND commodity_id = ?').get(meG3.citizen.id, besiId34).q;
   check('Bagi hasil: barang benar-benar di inventaris PEKERJA', Number(besiT3) === expShareUnits, `qty=${besiT3}`);
   check('Bagi hasil: pemilik juga dapat bonus +50 Besi', r.data.companyBonus?.qty === 50 && r.data.companyBonus?.product === 'Besi Mentah', JSON.stringify(r.data.companyBonus));
 
   // --- (f2) Bagi hasil saat pemilik tidak mampu bayar nilai barangnya.
-  dbS34.prepare('UPDATE citizens SET usd = 1 WHERE id = ?').run(meG1.citizen.id);
+  dbS34.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(L34(1), meG1.citizen.id);
   dbS34.prepare('UPDATE citizens SET energy = 100 WHERE id = ?').run(meG3.citizen.id);
   r = await G3.post('/api/jobs/shift');
   check('Bagi hasil, pemilik saldo 1: shift → 400 "tidak mampu membayar"', r.status === 400 && /tidak mampu membayar/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
   const t3AfterFail2 = (await G3.get('/api/me')).data.citizen;
   check('Bagi hasil gagal: energi pekerja tetap 100, tidak ada barang', t3AfterFail2.energy === 100, `energi=${t3AfterFail2.energy}`);
-  dbS34.prepare('UPDATE citizens SET usd = 10000 WHERE id = ?').run(meG1.citizen.id);
+  dbS34.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(L34(10000), meG1.citizen.id);
 
   // --- (f3) Bagi hasil Pabrik: tanpa stok bahan → gagal; dengan stok 12 Besi
   // → 5× Bahan Bangunan (90/17,85) dari 10 Besi + bonus 1× dari 2 Besi sisa.
   r = await G1.post('/api/companies', { type: 'factory', name: 'Pabrik 34', resource: 'Bahan Bangunan' });
   check('G1 mendirikan Pabrik (100 emas)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
   const pabrik34Id = r.data.companyId;
-  r = await G1.post(`/api/companies/${pabrik34Id}/job`, { title: 'Bagi Hasil Pabrik 34', salary: 100, salary_type: 'share', seats: 4 });
+  r = await G1.post(`/api/companies/${pabrik34Id}/job`, { title: 'Bagi Hasil Pabrik 34', salary: await localPrice(G1, 100), salary_type: 'share', seats: 4 });
   check('Buka lowongan bagi hasil Pabrik', r.status === 200 && !!r.data.jobId, `status=${r.status} ${r.data.error || ''}`);
   const jobShareFab34 = r.data.jobId;
   r = await G3.post('/api/jobs/apply', { job_id: jobShareFab34 });
@@ -3986,7 +4042,7 @@ async function main() {
   check('Bagi hasil Pabrik dengan stok: 200', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   check('Bagi hasil Pabrik: unit dibatasi stok (5, bukan 40+)', r.data.goodsQty === expFabUnits && r.data.goodsName === 'Bahan Bangunan', `goods=${r.data.goodsQty}×${r.data.goodsName} (ekspektasi ${expFabUnits})`);
   const t1UsdA4 = (await G1.get('/api/me')).data.citizen.usd;
-  check('Bagi hasil Pabrik: pemilik membayar nilai barang', Math.abs(t1UsdA4 - (t1UsdB4 - expFabCost)) < 0.01, `pemilik ${t1UsdB4} -> ${t1UsdA4} (biaya ${expFabCost})`);
+  check('Bagi hasil Pabrik: pemilik membayar nilai barang', Math.abs(t1UsdA4 - (t1UsdB4 - L34(expFabCost))) < 0.01, `pemilik ${t1UsdB4} -> ${t1UsdA4} (biaya ${expFabCost})`);
   check('Bagi hasil Pabrik: bonus 1× Bahan Bangunan dari sisa stok', r.data.companyBonus?.qty === 1 && r.data.companyBonus?.product === 'Bahan Bangunan', JSON.stringify(r.data.companyBonus));
   const fabStock = (await G1.get('/api/companies')).data.companies.find((x) => x.id === pabrik34Id);
   check('Stok Pabrik habis setelah shift (10 dipakai barang + 2 dipakai bonus)', ((fabStock?.stock || []).find((s) => s.commodity === 'Besi Mentah')?.qty || 0) === 0, JSON.stringify(fabStock?.stock));
@@ -4002,7 +4058,10 @@ async function main() {
   r = await G4.post('/api/jobs/shift');
   check('Shift ADMIN tetap dibayar BAHAN MENTAH (bukan USD pemilik)', r.status === 200 && (r.data.goodsQty || 0) > 0, `status=${r.status} goods=${r.data.goodsQty} ${r.data.error || ''}`);
   const t4UsdA = (await G4.get('/api/me')).data.citizen.usd;
-  check('Shift ADMIN: USD pekerja berkurang sebesar pajak upah natura (v7.0.1)', Math.abs((t4UsdB - t4UsdA) - Number(r.data.tax || 0)) < 0.01, `pekerja ${t4UsdB} -> ${t4UsdA} pajak=${r.data.tax}`);
+  // v7.0.45: pajak upah natura (r.data.tax, acuan USD) dipotong dari saldo
+  // lokal pekerja — G4 domisili di wilayah registrasi (bukan region ADMIN).
+  const rateG4 = dbS34.prepare('SELECT exchange_rate FROM regions WHERE id = (SELECT home_region_id FROM citizens WHERE id = ?)').get(meG4.citizen.id).exchange_rate;
+  check('Shift ADMIN: USD pekerja berkurang sebesar pajak upah natura (v7.0.1)', Math.abs((t4UsdB - t4UsdA) - round2(Number(r.data.tax || 0) * 18300 / rateG4)) < 0.01, `pekerja ${t4UsdB} -> ${t4UsdA} pajak=${r.data.tax}`);
   dbS34.close();
 
   console.log('\n[35] v5.0.1 — Bagikan artikel ke chat + lowongan duplikat ditolak (laporan Vincent)');
@@ -4016,7 +4075,7 @@ async function main() {
   const dbS35 = new DatabaseSync(DB_PATH);
   const meH1 = (await H1.get('/api/me')).data.citizen;
   const meH2 = (await H2.get('/api/me')).data.citizen;
-  dbS35.prepare('UPDATE citizens SET gold = 1000, usd = 10000 WHERE id = ?').run(meH1.id);
+  dbS35.prepare('UPDATE citizens SET gold = 1000, usd = ? WHERE id = ?').run(toLocal(10000), meH1.id);
   seedBuildMaterials(dbS35, meH1.id, 100); // v6.0.31: bahan konstruksi pendirian
   // H2 tinggal di wilayah H1 supaya bisa melamar lowongan perusahaan H1.
   dbS35.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(meH1.region_id, meH1.region_id, meH2.id);
@@ -4038,17 +4097,17 @@ async function main() {
   r = await H1.post('/api/companies', { type: 'resource', name: 'PT H1', resource: 'Besi Mentah' });
   check('H1 mendirikan perusahaan', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
   const coH = r.data.companyId;
-  r = await H1.post(`/api/companies/${coH}/job`, { title: 'Kerja', salary: 100, salary_type: 'fixed', seats: 4 });
+  r = await H1.post(`/api/companies/${coH}/job`, { title: 'Kerja', salary: await localPrice(H1, 100), salary_type: 'fixed', seats: 4 });
   check('Buka lowongan Kerja $100', r.status === 200 && !!r.data.jobId, `status=${r.status} ${r.data.error || ''}`);
   const jobH1 = r.data.jobId;
-  r = await H1.post(`/api/companies/${coH}/job`, { title: 'Kerja', salary: 100, salary_type: 'fixed', seats: 4 });
+  r = await H1.post(`/api/companies/${coH}/job`, { title: 'Kerja', salary: await localPrice(H1, 100), salary_type: 'fixed', seats: 4 });
   check('Buka lowongan identik: 400 sudah terbuka', r.status === 400 && /sudah terbuka/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
-  r = await H1.post(`/api/companies/${coH}/job`, { title: 'Kerja', salary: 150, salary_type: 'fixed', seats: 4 });
+  r = await H1.post(`/api/companies/${coH}/job`, { title: 'Kerja', salary: await localPrice(H1, 150), salary_type: 'fixed', seats: 4 });
   check('Buka lowongan judul sama gaji beda: 200', r.status === 200 && !!r.data.jobId, `status=${r.status} ${r.data.error || ''}`);
   const jobH2 = r.data.jobId;
-  r = await H1.patch(`/api/jobs/${jobH2}`, { salary: 100 });
+  r = await H1.patch(`/api/jobs/${jobH2}`, { salary: await localPrice(H1, 100) });
   check('Edit upah jadi duplikat lowongan terbuka: 400', r.status === 400 && /sama dengan/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
-  r = await H1.patch(`/api/jobs/${jobH2}`, { salary: 120 });
+  r = await H1.patch(`/api/jobs/${jobH2}`, { salary: await localPrice(H1, 120) });
   check('Edit upah jadi 120 (tidak duplikat): 200', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await H2.post('/api/jobs/apply', { job_id: jobH1 });
   check('H2 melamar lowongan pertama (pemegang tidak boleh hilang saat dedup)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
@@ -5290,7 +5349,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.44', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.45', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5779,7 +5838,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.44', r.version === EXPECTED_VERSION, `version=${r.version}`);
+  check('Versi dunia 7.0.45', r.version === EXPECTED_VERSION, `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -6336,7 +6395,10 @@ async function main() {
   const mtId = meMT.citizen.id;
   const mtRegion = meMT.citizen.region_id;
   db59.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id IN (?,?,?)').run(mtRegion, mtRegion, meWT.citizen.id, meWT2.citizen.id, mtId);
-  db59.prepare('UPDATE citizens SET gold = 5000, usd = 10000 WHERE id = ?').run(mtId);
+  db59.prepare('UPDATE citizens SET gold = 5000, usd = ? WHERE id = ?').run(toLocal(10000), mtId);
+  // v7.0.45: delta saldo pemilik dalam unit lokal di kurs mtRegion.
+  const rateMT59 = db59.prepare('SELECT exchange_rate FROM regions WHERE id = ?').get(mtRegion).exchange_rate;
+  const L59 = (usd) => round2(usd * 18300 / rateMT59);
   const com59 = (name) => db59.prepare('SELECT id, ref_usd FROM commodities WHERE name = ?').get(name);
   const besi59 = com59('Besi Mentah'); const gandum59 = com59('Gandum Mentah');
   const give59 = (cid, tier, qty) => db59.prepare(
@@ -6405,7 +6467,7 @@ async function main() {
   // untuk bonus, sisa 12 untuk tick (6 unit).
   r = await MT.post(`/api/companies/${dapur59Id}/stock`, { commodity: 'Gandum Mentah', tier: 2, qty: 60 });
   check('Stok Dapur 59: 60× Gandum Mentah T2', r.status === 200 && r.data.stock?.some((s) => s.tier === 2 && s.qty === 60), `status=${r.status}`);
-  r = await MT.post(`/api/companies/${dapur59Id}/job`, { title: 'Bagi Hasil Dapur 59', salary: 100, salary_type: 'share', seats: 4 });
+  r = await MT.post(`/api/companies/${dapur59Id}/job`, { title: 'Bagi Hasil Dapur 59', salary: await localPrice(MT, 100), salary_type: 'share', seats: 4 });
   check('Buka lowongan bagi hasil Dapur 59', r.status === 200 && !!r.data.jobId, `status=${r.status}`);
   const jobShare59 = r.data.jobId;
   r = await WT2.post('/api/jobs/apply', { job_id: jobShare59 });
@@ -6420,7 +6482,7 @@ async function main() {
   check('Bagi hasil T2: pemilik juga dapat bonus 20× Makanan T2', r.data.companyBonus?.qty === 20 && r.data.companyBonus?.product === 'Makanan T2', JSON.stringify(r.data.companyBonus));
   check('Bagi hasil T2: 2× Gandum T2 per unit dari stok (+ bonus 40)', stock59(dapur59Id, gandum59.id, 2) === 60 - expShare59 * 2 - 40, `stok=${stock59(dapur59Id, gandum59.id, 2)}`);
   const usdAfter59 = (await MT.get('/api/me')).data.citizen.usd;
-  check('Bagi hasil T2: pemilik membayar nilai barang (ref ×2)', Math.abs(usdAfter59 - (usdBefore59 - expCost59)) < 0.01, `pemilik ${usdBefore59} -> ${usdAfter59} (biaya ${expCost59})`);
+  check('Bagi hasil T2: pemilik membayar nilai barang (ref ×2)', Math.abs(usdAfter59 - (usdBefore59 - L59(expCost59))) < 0.01, `pemilik ${usdBefore59} -> ${usdAfter59} (biaya ${expCost59})`);
   // (f) Tick: Pabrik T3 (stok 24 → 4 unit), Tambang T1 +20, Tambang T5 +4, Dapur T2 (stok sisa → 6 unit).
   // CATATAN: day dibaca LANGSUNG dari DB, bukan /api/world — endpoint itu
   // punya cache 30 detik dan seksi lain memanipulasi day via setDayO,
@@ -6457,7 +6519,7 @@ async function main() {
     check('Panduan tingkat perusahaan: ekonomi-13 menjelaskan sistem tier v6.0.24', gText.includes("id: 'ekonomi-13'") && gText.includes('perusahaan tingkat n menghasilkan barang tingkat n'), 'tier dijelaskan');
     const idxRes = await fetch(BASE + '/');
     const idxText = await idxRes.text();
-    check('index.html memuat /js/guide-data.js SEBELUM app.js (defer, v7.0.44)', idxText.indexOf('<script src="/js/guide-data.js" defer>') !== -1 && idxText.indexOf('<script src="/js/guide-data.js" defer>') < idxText.indexOf('<script src="/js/app.js" defer>'), 'urutan tag script benar');
+    check('index.html memuat /js/guide-data.js SEBELUM app.js (defer, v7.0.45)', idxText.indexOf('<script src="/js/guide-data.js" defer>') !== -1 && idxText.indexOf('<script src="/js/guide-data.js" defer>') < idxText.indexOf('<script src="/js/app.js" defer>'), 'urutan tag script benar');
     const appRes = await fetch(BASE + '/js/app.js');
     const appText = await appRes.text();
     check('ROUTES.book memakai GUIDE_DATA + pencarian + chip', appText.includes('GUIDE_DATA') && appText.includes('guide-search') && appText.includes('guide-chip'), 'book baru');
@@ -6784,11 +6846,12 @@ async function main() {
     check(`${name64}: regen tetap 2,0 (50 + 10 mnt = 70)`, c64.energy === 70 && c64.regenPerMin === 2, `energi=${c64.energy} regenPerMin=${c64.regenPerMin}`);
     delConvoy64(b64);
   }
-  // Migrasi: kolom energy_frac_milli ada + skema 55 (mata uang daerah; kolom energy_frac_milli dari leaderboard chat skema 54).
+  // Migrasi: kolom energy_frac_milli ada + skema 60 (uang daerah pegangan;
+  // kolom energy_frac_milli dari leaderboard chat skema 54).
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 59 setelah migrasi', Number(ver64?.value) === 59, `schema=${ver64?.value}`);
+  check('Skema 60 setelah migrasi', Number(ver64?.value) === 60, `schema=${ver64?.value}`);
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
   // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
@@ -7022,7 +7085,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.44', w64.version === EXPECTED_VERSION, `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.45', w64.version === EXPECTED_VERSION, `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -7034,7 +7097,7 @@ async function main() {
 
   console.log('\n[66] v6.0.38 — Bahasa Inggris (i18n fase 1): kerangka + landing/auth/menu/dashboard/Pengaturan');
   const i18nHtml = await (await fetch(BASE + '/')).text();
-  check('i18n: index.html memuat /js/i18n.js SEBELUM /js/app.js (defer, v7.0.44)',
+  check('i18n: index.html memuat /js/i18n.js SEBELUM /js/app.js (defer, v7.0.45)',
     i18nHtml.includes('<script src="/js/i18n.js" defer></script>') && i18nHtml.indexOf('<script src="/js/i18n.js"') < i18nHtml.indexOf('<script src="/js/app.js"'));
   check('i18n: toggle bahasa pre-login ada (id=lang-switch, tombol ID + EN)',
     i18nHtml.includes('id="lang-switch"') && i18nHtml.includes('data-lang="id"') && i18nHtml.includes('data-lang="en"'));
@@ -7055,7 +7118,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.44', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.45', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -7193,6 +7256,10 @@ async function main() {
 
   console.log('\n[72] v7.0.1 — Penegakan Hukum + Transportasi: korupsi, KPK, polisi, pajak, penjara, mobil, pesawat');
   const db72 = new DatabaseSync(DB_PATH);
+  // v7.0.45: saldo dalam unit lokal — L72(X) = X USD dalam unit lokal di
+  // kurs wilayah target (dibaca dari DB; tidak ada tick di seksi ini).
+  const rateTarget72 = db72.prepare('SELECT exchange_rate FROM regions WHERE id = ?').get(targetRegionId).exchange_rate;
+  const L72 = (usd) => round2(usd * 18300 / rateTarget72);
   // Negara target: tarif pajak 5% (maksimal) + kas Rp1.000.000 supaya cap
   // korupsi = min(5% kas, Rp50.000) = Rp50.000. W41 presiden negara target
   // (menang di [71](d)). Tarif efektif dibaca dari /api/market (bisa 4%
@@ -7204,7 +7271,7 @@ async function main() {
     const rr = await C.post('/api/auth/register', { email: `w72_${suffix}@test.local`, password: 'rahasia123', username: `w72_${suffix}` });
     check(`[72] Daftar w72_${suffix}`, rr.status === 200 && rr.data.ok, `status=${rr.status}`);
     const id = (await C.get('/api/me')).data.citizen.id;
-    db72.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 5, gold = 3000, usd = 100000 WHERE id = ?').run(targetRegionId, targetRegionId, id);
+    db72.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 5, gold = 3000, usd = ? WHERE id = ?').run(targetRegionId, targetRegionId, L72(100000), id);
     return { C, id };
   };
   const K72 = await mk72('kpk', '127.0.0.72');
@@ -7213,7 +7280,7 @@ async function main() {
   const V72 = await mk72('korban', '127.0.0.75');
   const C72 = await mk72('klaim', '127.0.0.76');
   const N72 = await mk72('luar', '127.0.0.77');
-  db72.prepare('UPDATE citizens SET usd = 20000 WHERE id = ?').run(V72.id);
+  db72.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(L72(20000), V72.id);
   // N72 tinggal di wilayah BEBAS (bukan negara target) — untuk uji
   // lintas-negara. Region 1 tidak aman (bisa milik negara target).
   const free72 = db72.prepare('SELECT id FROM regions WHERE id != ? AND (country_id IS NULL OR country_id != ?) LIMIT 1').get(targetRegionId, targetCountryId);
@@ -7247,12 +7314,14 @@ async function main() {
   check('[72] Audit kedua langsung DITOLAK (jeda 12 jam)', r.status === 400, `status=${r.status}`);
   r = await P72.C.post('/api/law/audit', {});
   check('[72] Polisi audit DITOLAK (hanya KPK)', r.status === 403, `status=${r.status}`);
-  // (c) Korupsi presiden.
+  // (c) Korupsi presiden. v7.0.45: 10.000 USD dikreditkan sebagai unit
+  // lokal di kurs domisili presiden — baca kurs W41 dari DB.
   const w41Before = db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(w41Id).usd;
+  const rateW41 = db72.prepare('SELECT exchange_rate FROM regions WHERE id = (SELECT home_region_id FROM citizens WHERE id = ?)').get(w41Id).exchange_rate;
   r = await W41.post('/api/law/corrupt', { amount_usd: 10000 });
   check('[72] Presiden korupsi Rp10.000 berhasil', r.status === 200 && r.data.ok && r.data.amount === 10000, `status=${r.status} ${r.data.error || ''}`);
   check('[72] Korupsi: kas negara −10.000', db72.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountryId).treasury_usd === 990000);
-  check('[72] Korupsi: Rupiah presiden +10.000', db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(w41Id).usd === w41Before + 10000);
+  check('[72] Korupsi: Rupiah presiden +10.000 (dalam lokal @ kurs domisili)', Math.abs(db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(w41Id).usd - (w41Before + round2(10000 * 18300 / rateW41))) < 0.01, `kurs=${rateW41}`);
   check('[72] Korupsi tercatat di corruption_acts', db72.prepare('SELECT COUNT(*) AS n FROM corruption_acts WHERE official_id = ? AND amount_usd = 10000').get(w41Id).n === 1);
   r = await W41.post('/api/law/corrupt', { amount_usd: 1000 });
   check('[72] Korupsi kedua langsung DITOLAK (jeda 24 jam)', r.status === 400, `status=${r.status}`);
@@ -7302,7 +7371,7 @@ async function main() {
   r = await T72.C.post('/api/law/seize', { target_id: V72.id, amount_usd: 5000, reason: 'Tunggakan pajak perusahaan' });
   check('[72] Petugas Pajak mengajukan penyitaan Rp5.000', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   check('[72] SEBELUM keputusan admin: saldo target + kas TIDAK berubah',
-    db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd === 20000
+    db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd === L72(20000)
     && db72.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountryId).treasury_usd === 990000);
   r = await P72.C.post('/api/law/seize', { target_id: V72.id, amount_usd: 1000, reason: 'Tunggakan pajak perusahaan' });
   check('[72] Bukan Petugas Pajak: penyitaan DITOLAK (403)', r.status === 403, `status=${r.status}`);
@@ -7311,7 +7380,7 @@ async function main() {
   const seize72 = db72.prepare("SELECT * FROM law_requests WHERE kind = 'sita' AND target_id = ? AND status = 'menunggu'").get(V72.id);
   r = await ADM.post(`/api/admin/law/requests/${seize72.id}/decision`, { approve: true });
   check('[72] Admin MENYETUJUI penyitaan', r.status === 200 && r.data.ok && r.data.status === 'disetujui', `status=${r.status}`);
-  check('[72] Penyitaan: saldo target −5.000', db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd === 15000);
+  check('[72] Penyitaan: saldo target −5.000 (dalam lokal)', Math.abs(db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd - L72(15000)) < 0.01, `usd=${db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd} ekspektasi=${L72(15000)}`);
   check('[72] Penyitaan: kas negara +5.000', db72.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountryId).treasury_usd === 995000);
   // (f) Pajak atas SEMUA pemasukan (tarif efektif rate72).
   const treasBefore72 = db72.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountryId).treasury_usd;
@@ -8123,9 +8192,9 @@ async function main() {
     goldAfter79 === goldBefore79 + r.data.reward, `sebelum=${goldBefore79} sesudah=${goldAfter79} reward=${r.data.reward}`);
   r = await KG.post('/api/chronicle/claim', { chapter: 1 });
   check('[80] (e) Klaim Babak 1 kedua kali ditolak (sudah diklaim)', r.status === 400, `status=${r.status}`);
-  // (f) Versi dunia 7.0.44.
+  // (f) Versi dunia 7.0.45.
   const w79 = await (await fetch(BASE + '/api/world')).json();
-  check('[80] (f) /api/world: versi 7.0.44', w79.version === EXPECTED_VERSION, `version=${w79.version}`);
+  check('[80] (f) /api/world: versi 7.0.45', w79.version === EXPECTED_VERSION, `version=${w79.version}`);
   console.log('\n[81] v7.0.16 — Bahan tingkat atas = produksi lebih murah (1× T+1 = 2× setingkat)');
   // (a) Tick Pabrik T1 stok 0× T1 + 5× Besi T2 → +5 Bahan Bangunan (nilai 10, 2/unit).
   const TD = new Client();
@@ -8293,13 +8362,16 @@ async function main() {
   check('[82] (b) Kurs di [0,20 ... 3,00], indeks di [20, 300]',
     curs82.every((c) => c.rate >= 0.2 && c.rate <= 3 && c.cityIndex >= 20 && c.cityIndex <= 300),
     `rate ${Math.min(...curs82.map((c) => c.rate))}–${Math.max(...curs82.map((c) => c.rate))}`);
-  // (c) /api/me: konversi saldo.
+  // (c) /api/me: konversi saldo. v7.0.45: citizens.usd tersimpan dalam
+  // unit lokal — balanceLocal = saldo lokal itu sendiri, balanceRp =
+  // lokal × kurs (nilai Rupiah acuan).
   const me82b = (await T82.get('/api/me')).data;
   const mine82 = curs82.find((c) => c.regionId === home82);
-  check('[82] (c) /api/me regionCurrency: kode domisili + balanceLocal = Rupiah/kurs',
+  check('[82] (c) /api/me regionCurrency: kode domisili + balanceLocal = saldo lokal, balanceRp = lokal × kurs',
     me82b.regionCurrency?.code === mine82.code
-    && Math.abs(round2(me82b.citizen.usd * 18300 / me82b.regionCurrency.rate) - round2(me82b.regionCurrency.balanceLocal)) < 0.01,
-    `code=${me82b.regionCurrency?.code} local=${me82b.regionCurrency?.balanceLocal}`);
+    && Math.abs(round2(me82b.regionCurrency.balanceLocal) - round2(me82b.citizen.usd)) < 0.01
+    && Math.abs(round2(me82b.regionCurrency.balanceRp) - round2(me82b.citizen.usd * me82b.regionCurrency.rate)) < 0.01,
+    `code=${me82b.regionCurrency?.code} local=${me82b.regionCurrency?.balanceLocal} rp=${me82b.regionCurrency?.balanceRp}`);
   // (d) Pasar lokal: penawaran membawa mata uang daerah penjual (harga
   // 0,01 = termurah supaya masuk 100 teratas di DB e2e yang ramai).
   const besi82 = db82.prepare("SELECT id FROM commodities WHERE name = 'Besi Mentah'").get()?.id;
@@ -8310,13 +8382,13 @@ async function main() {
   check('[82] (d) GET /api/market: penawaran membawa seller_currency_code + rate penjual',
     offer82?.seller_currency_code === mine82.code && Number(offer82?.seller_exchange_rate) === Number(mine82.rate),
     `code=${offer82?.seller_currency_code} rate=${offer82?.seller_exchange_rate}`);
-  // (e) Panduan ekonomi-22 (total 244) + /api/world 7.0.44.
+  // (e) Panduan ekonomi-22 (total 244) + /api/world 7.0.45.
   const guide82 = await (await fetch(BASE + '/js/guide-data.js')).text();
   check("[82] (e) Panduan ekonomi-22 'Mata uang daerah' ada (total 244)",
     guide82.includes("id: 'ekonomi-22'") && (guide82.match(/\{ id: '[^']+', cat: '/g) || []).length === 244,
     `total=${(guide82.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const world82 = await (await fetch(BASE + '/api/world')).json();
-  check('[82] (e) /api/world: versi 7.0.44', world82.version === EXPECTED_VERSION, `version=${world82.version}`);
+  check('[82] (e) /api/world: versi 7.0.45', world82.version === EXPECTED_VERSION, `version=${world82.version}`);
   console.log('\n[83] v7.0.31 — Pemilu Wajib (belum memilih tidak bisa main)');
   // Deterministik soal wilayah merdeka: jumlah wilayah merdeka saat [83]
   // mulai tidak menentu (tergantung pendaratan acak + pendirian negara di
@@ -8474,9 +8546,9 @@ async function main() {
   check('[83] (i) app.js: route guard ME.mustVote → #/elections + spanduk #must-vote-banner ada',
     appJs80.includes('ME?.mustVote') && appJs80.includes("location.hash = '#/elections'") && appJs80.includes('must-vote-banner'),
     'guard ada');
-  // (j) Versi dunia 7.0.44.
+  // (j) Versi dunia 7.0.45.
   const w80 = await (await fetch(BASE + '/api/world')).json();
-  check('[83] (j) /api/world: versi 7.0.44', w80.version === EXPECTED_VERSION, `version=${w80.version}`);
+  check('[83] (j) /api/world: versi 7.0.45', w80.version === EXPECTED_VERSION, `version=${w80.version}`);
 
   db82.close();
 
@@ -8507,8 +8579,14 @@ async function main() {
   // Tanpa negara: pindah home_region ke wilayah yang belum bernegara.
   const free84 = db84.prepare('SELECT id FROM regions WHERE country_id IS NULL LIMIT 1').get();
   if (free84) db84.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(free84.id, meTN.id);
-  db84.prepare('UPDATE citizens SET gold = 5000, usd = 5000 WHERE id = ?').run(meTT.id);
-  db84.prepare('UPDATE citizens SET gold = 100, usd = 1000 WHERE id = ?').run(meTR.id);
+  // v7.0.45: saldo dalam unit lokal — LTT84/LTR84 = X USD dalam unit lokal
+  // pengirim/penerima (kurs dibaca dari DB; tidak ada tick di seksi ini).
+  const rateTT84 = db84.prepare('SELECT exchange_rate FROM regions WHERE id = (SELECT home_region_id FROM citizens WHERE id = ?)').get(meTT.id).exchange_rate;
+  const rateTR84 = db84.prepare('SELECT exchange_rate FROM regions WHERE id = (SELECT home_region_id FROM citizens WHERE id = ?)').get(meTR.id).exchange_rate;
+  const LTT84 = (usd) => round2(usd * 18300 / rateTT84);
+  const LTR84 = (usd) => round2(usd * 18300 / rateTR84);
+  db84.prepare('UPDATE citizens SET gold = 5000, usd = ? WHERE id = ?').run(LTT84(5000), meTT.id);
+  db84.prepare('UPDATE citizens SET gold = 100, usd = ? WHERE id = ?').run(LTR84(1000), meTR.id);
   const banks84 = await TT.get('/api/transfer/banks');
   const bl84 = banks84.data.banks || [];
   check('[84] (a) GET /api/transfer/banks: 3 bank + batas Rp5.000.000/500 emas',
@@ -8569,14 +8647,18 @@ async function main() {
   const rE82b = (await TR.get('/api/me')).data.citizen;
   check('[84] (e) Setelah jatuh tempo + tick: penerima emas 110 + 20 = 130', Math.abs(rE82b.gold - 130) < 0.01, `gold=${rE82b.gold}`);
   // (f) Transfer Rupiah instan (bank pilihan Kilat, 10 USD, biaya 0,5 USD).
+  // v7.0.45: jumlah diketik dalam unit lokal pengirim (10 USD = LTT84(10));
+  // penerima menerima nilai Rp-nya dalam unit lokalnya (respons
+  // receiverAmount) — bukan 10 unit lokal mentah.
   r = await TT.post('/api/transfer/bank', { bank: 'kilat' });
   check('[84] (f) Ganti bank pilihan ke Kilat lagi: ok', r.status === 200 && r.data.bank?.id === 'kilat', `status=${r.status}`);
-  r = await TT.post('/api/transfer', { currency: 'idr', receiver_id: meTR.id, amount: 10 });
+  const amtF84 = LTT84(10);
+  r = await TT.post('/api/transfer', { currency: 'idr', receiver_id: meTR.id, amount: amtF84 });
   check('[84] (f) Transfer Rupiah instan: ok, done', r.status === 200 && r.data.status === 'done', `status=${r.status}`);
   const sF84 = (await TT.get('/api/me')).data.citizen;
   const rF84 = (await TR.get('/api/me')).data.citizen;
-  check('[84] (f) Rupiah: pengirim usd 5000 − 10,5 = 4989,5', Math.abs(sF84.usd - 4989.5) < 0.01, `usd=${sF84.usd}`);
-  check('[84] (f) Rupiah: penerima usd 1000 + 10 = 1010', Math.abs(rF84.usd - 1010) < 0.01, `usd=${rF84.usd}`);
+  check('[84] (f) Rupiah: pengirim usd 5000 − 10,5 = 4989,5 (dalam lokal)', Math.abs(sF84.usd - (LTT84(5000) - amtF84 - Number(r.data.fee || 0))) < 0.01, `usd=${sF84.usd}`);
+  check('[84] (f) Rupiah: penerima usd 1000 + 10 = 1010 (dalam lokal)', Math.abs(rF84.usd - (LTR84(1000) + Number(r.data.receiverAmount || 0))) < 0.01, `usd=${rF84.usd}`);
   // (g) Batas harian emas 500/hari (terpakai: 10 + 20 = 30).
   r = await TT.post('/api/transfer/bank', { bank: 'parlementer' });
   check('[84] (g) Ganti bank pilihan ke Parlementer lagi: ok', r.status === 200, `status=${r.status}`);
@@ -8590,7 +8672,7 @@ async function main() {
     guide84.includes("id: 'ekonomi-23'") && (guide84.match(/\{ id: '[^']+', cat: '/g) || []).length === 244,
     `total=${(guide84.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w84 = await (await fetch(BASE + '/api/world')).json();
-  check('[84] (h) /api/world: versi 7.0.44', w84.version === EXPECTED_VERSION, `version=${w84.version}`);
+  check('[84] (h) /api/world: versi 7.0.45', w84.version === EXPECTED_VERSION, `version=${w84.version}`);
   db84.close();
 
   console.log('\n[86] v7.0.33 — Deposito bank + pengawasan rekening KPK & Dirjen Pajak');
@@ -8775,7 +8857,7 @@ async function main() {
     guide86.includes("id: 'ekonomi-24'") && (guide86.match(/\{ id: '[^']+', cat: '/g) || []).length === 244,
     `total=${(guide86.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w86 = await (await fetch(BASE + '/api/world')).json();
-  check('[86] (j) /api/world: versi 7.0.44', w86.version === EXPECTED_VERSION, `version=${w86.version}`);
+  check('[86] (j) /api/world: versi 7.0.45', w86.version === EXPECTED_VERSION, `version=${w86.version}`);
   db86.close();
 
   console.log('\n[87] v7.0.38 — Pajak kendaraan mingguan: 3% nilai kendaraan, kurs tengah FX, bayar manual (Rupiah), jatuh tempo = terkunci');
@@ -8794,12 +8876,12 @@ async function main() {
     const rr = await C.post('/api/auth/register', { email: `w87_${suffix}@test.local`, password: 'rahasia123', username: `w87_${suffix}` });
     check(`[87] Daftar w87_${suffix}`, rr.status === 200 && rr.data.ok, `status=${rr.status}`);
     const id = (await C.get('/api/me')).data.citizen.id;
-    db87.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 5, gold = 3000, usd = 100000 WHERE id = ?').run(targetRegion87, targetRegion87, id);
+    db87.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 5, gold = 3000, usd = ? WHERE id = ?').run(targetRegion87, targetRegion87, toLocal(100000), id);
     return { C, id };
   };
   const V87 = await mk87('pajak', '127.0.0.87');
   const W87 = (await V87.C.get('/api/world')).data;
-  check('[87] /api/world: versi 7.0.44', W87.version === EXPECTED_VERSION, `version=${W87.version}`);
+  check('[87] /api/world: versi 7.0.45', W87.version === EXPECTED_VERSION, `version=${W87.version}`);
   // (a) Beli kendaraan: minggu pertama pajak sudah termasuk.
   const tBuy87 = Date.now();
   r = await V87.C.post('/api/shop/car', {});
@@ -8818,7 +8900,10 @@ async function main() {
     && r.data.carTaxPerWeek === 150 && r.data.planeTaxPerWeek === 600
     && r.data.carValueUsd === 5000 && r.data.planeValueUsd === 20000,
     `rate=${r.data.goldFxRate} car=${r.data.carTaxPerWeek} plane=${r.data.planeTaxPerWeek}`);
-  // (b) Bayar pajak: tarif + masuk kas negara.
+  // (b) Bayar pajak: tarif + masuk kas negara. v7.0.45: pajak (acuan USD)
+  // dibayar dalam unit lokal di kurs domisili — L87(X) = X USD lokal.
+  const rate87 = db87.prepare('SELECT exchange_rate FROM regions WHERE id = ?').get(targetRegion87).exchange_rate;
+  const L87 = (usd) => round2(usd * 18300 / rate87);
   const treasBefore87 = db87.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountry87).treasury_usd;
   const usdBefore87 = db87.prepare('SELECT usd FROM citizens WHERE id = ?').get(V87.id).usd;
   const carUntil87 = db87.prepare('SELECT car_tax_until FROM citizens WHERE id = ?').get(V87.id).car_tax_until;
@@ -8827,7 +8912,7 @@ async function main() {
   check('[87] (b) Bayar mobil: paidUntil ≈ jatuh tempo lama + 7 hari',
     Math.abs(Number(r.data.paidUntil) - (carUntil87 + 7 * 86400000)) <= 120000, `paidUntil=${r.data.paidUntil}`);
   check('[87] (b) Bayar mobil: saldo −150, kas negara +150',
-    db87.prepare('SELECT usd FROM citizens WHERE id = ?').get(V87.id).usd === usdBefore87 - 150
+    Math.abs(db87.prepare('SELECT usd FROM citizens WHERE id = ?').get(V87.id).usd - (usdBefore87 - L87(150))) < 0.01
     && db87.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountry87).treasury_usd === treasBefore87 + 150);
   check('[87] (b) Pajak kendaraan tercatat di treasury_tx (kind pajak_kendaraan)',
     db87.prepare("SELECT COUNT(*) AS n FROM treasury_tx WHERE country_id = ? AND kind = 'pajak_kendaraan' AND amount = 150").get(targetCountry87).n === 1);
@@ -9025,9 +9110,9 @@ async function main() {
   check('[88] (f) Periksa PL tidak ada: 404', r.status === 404, `status=${r.status}`);
   // (g) Versi.
   const w88 = await (await fetch(BASE + '/api/world')).json();
-  check('[88] (g) /api/world: versi 7.0.44', w88.version === EXPECTED_VERSION, `version=${w88.version}`);
-  // [89] v7.0.44 — Sensus: TERKAYA tampil dalam mata uang daerah pemain.
-  console.log('\n[89] v7.0.44 — Sensus TERKAYA dalam mata uang daerah masing-masing pemain');
+  check('[88] (g) /api/world: versi 7.0.45', w88.version === EXPECTED_VERSION, `version=${w88.version}`);
+  // [89] v7.0.45 — Sensus: TERKAYA tampil dalam mata uang daerah pemain.
+  console.log('\n[89] v7.0.45 — Sensus TERKAYA dalam mata uang daerah masing-masing pemain');
   const db89 = new DatabaseSync(DB_PATH);
   const jkt89 = db89.prepare("SELECT id FROM regions WHERE name = 'Jakarta'").get();
   const jbr89 = db89.prepare("SELECT id FROM regions WHERE name = 'Jawa Barat'").get();
@@ -9047,7 +9132,7 @@ async function main() {
   const K89b = await mk89('jbr', '127.0.0.89', 8000000, jbr89.id);
   const K89c = await mk89('non', '127.0.0.90', 7000000, 9999);
   const W89 = (await K89a.C.get('/api/world')).data;
-  check('[89] /api/world: versi 7.0.44', W89.version === EXPECTED_VERSION, `version=${W89.version}`);
+  check('[89] /api/world: versi 7.0.45', W89.version === EXPECTED_VERSION, `version=${W89.version}`);
   r = await K89a.C.get('/api/census');
   check('[89] GET /api/census: 200 + 6 ranking', r.status === 200
     && Array.isArray(r.data.richest) && Array.isArray(r.data.strongest) && Array.isArray(r.data.press)
@@ -9066,6 +9151,86 @@ async function main() {
   check('[89] richest: usd tetap apa adanya (konversi hanya tampilan)',
     rich89[0]?.usd === 1000 && rich89[1]?.usd === 1000 && rich89[2]?.usd === 1000,
     `usd=${rich89.slice(0, 3).map((x) => x.usd).join(',')}`);
+
+  console.log('\n[90] v7.0.45 — Uang daerah sebagai mata uang pegangan: saldo lokal, transfer via Rp, pindah konversi, kurs bergerak');
+  // Jakarta kurs 2 (JRp) + Jawa Barat kurs 1,5 (JWRp) sudah disetel [89].
+  const db90 = new DatabaseSync(DB_PATH);
+  const mk90 = async (suffix, ip, homeRegion, usdLocal) => {
+    const C = new Client(); C.extraHeaders = { 'X-Forwarded-For': ip };
+    const rr = await C.post('/api/auth/register', { email: `uang90_${suffix}@test.local`, password: 'rahasia123', username: `uang90_${suffix}` });
+    check(`[90] Daftar uang90_${suffix}`, rr.status === 200 && rr.data.ok, `status=${rr.status}`);
+    const id = (await C.get('/api/me')).data.citizen.id;
+    db90.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, usd = ? WHERE id = ?').run(homeRegion, homeRegion, usdLocal, id);
+    return { C, id };
+  };
+  const A90 = await mk90('a', '127.0.0.91', jkt89.id, 10000000); // Jakarta, JRp, kurs 2
+  const B90 = await mk90('b', '127.0.0.92', jbr89.id, 1000000); // Jawa Barat, JWRp, kurs 1,5
+  // Transfer butuh kewarganegaraan (getMyCountry): wilayah [89] belum
+  // punya negara — beri keduanya sebuah negara yang sudah ada.
+  const anyCountry90 = db90.prepare('SELECT id FROM country LIMIT 1').get()?.id;
+  if (anyCountry90) db90.prepare('UPDATE regions SET country_id = ? WHERE id IN (?, ?)').run(anyCountry90, jkt89.id, jbr89.id);
+  // (a) Migrasi 1:1 — flag sekali jalan + nilai Rp = lokal × kurs.
+  check('[90] (a) Migrasi lokal sudah jalan sekali (flag local_currency_migrated=1)',
+    db90.prepare("SELECT value FROM db_meta WHERE key = 'local_currency_migrated'").get()?.value === '1');
+  const meA90 = (await A90.C.get('/api/me')).data;
+  check('[90] (a) /api/me A: balanceLocal = saldo lokal 10.000.000, balanceRp = lokal × kurs 2 = 20.000.000',
+    meA90.regionCurrency?.code === 'JRp' && meA90.regionCurrency?.balanceLocal === 10000000
+    && Math.abs(meA90.regionCurrency.balanceRp - 20000000) < 0.01,
+    `code=${meA90.regionCurrency?.code} local=${meA90.regionCurrency?.balanceLocal} rp=${meA90.regionCurrency?.balanceRp}`);
+  // (b) Transfer lintas wilayah via Rp (Kilat instan, fee 5%):
+  // A kirim 1.830.000 JRp (= Rp3.660.000) → B terima 3.660.000 ÷ 1,5 = 2.440.000 JWRp.
+  r = await A90.C.post('/api/transfer/bank', { bank: 'kilat' });
+  check('[90] (b) A ganti bank pilihan ke Kilat', r.status === 200 && r.data.bank?.id === 'kilat', `status=${r.status}`);
+  r = await A90.C.post('/api/transfer', { currency: 'idr', receiver_id: B90.id, amount: 1830000 });
+  check('[90] (b) Transfer 1.830.000 JRp instan: done, fee 91.500 (5%), amountRp 3.660.000, B terima 2.440.000 JWRp',
+    r.status === 200 && r.data.status === 'done' && r.data.fee === 91500 && r.data.amountRp === 3660000 && r.data.receiverAmount === 2440000,
+    `status=${r.status} ${JSON.stringify(r.data)}`);
+  const aAfter90 = (await A90.C.get('/api/me')).data.citizen;
+  const bAfter90 = (await B90.C.get('/api/me')).data.citizen;
+  check('[90] (b) A dipotong 1.830.000 + fee 91.500 = 8.078.500', aAfter90.usd === 8078500, `usd=${aAfter90.usd}`);
+  check('[90] (b) B bertambah 2.440.000 = 3.440.000', bAfter90.usd === 3440000, `usd=${bAfter90.usd}`);
+  r = await A90.C.get('/api/transfer/history');
+  const hist90 = (r.data.transfers || []).find((x) => x.amountRp === 3660000);
+  check('[90] (b) Riwayat transfer: amountRp 3.660.000 + unit local', !!hist90 && hist90.unit === 'local', JSON.stringify(hist90));
+  // (c) Pindah kewarganegaraan Jakarta → Jawa Barat: saldo dikonversi,
+  // nilai Rp TIDAK berubah (8.078.500 × 2 = 16.157.000 Rp → ÷ 1,5).
+  // Ekspektasi dihitung dengan round2 yang sama seperti server (hindari
+  // selisih 0,01 dari pembulatan berantai).
+  const expLocal90 = round2(16157000 / 1.5);
+  const expRp90 = round2(expLocal90 * 1.5);
+  db90.prepare('UPDATE citizens SET region_id = ? WHERE id = ?').run(jbr89.id, A90.id); // simulasi tiba di Jawa Barat
+  r = await A90.C.post('/api/regions/move', { region_id: jbr89.id });
+  check('[90] (c) Pindah ke Jawa Barat: ok, balanceLocal ≈ 10.771.333,33, balanceRp tetap 16.157.000',
+    r.status === 200 && Math.abs(r.data.balanceLocal - expLocal90) < 0.01 && Math.abs(r.data.balanceRp - expRp90) < 0.01 && r.data.currency?.code === 'JWRp',
+    `status=${r.status} ${JSON.stringify(r.data)}`);
+  const meA90b = (await A90.C.get('/api/me')).data;
+  check('[90] (c) /api/me setelah pindah: kode JWRp, saldo lokal ≈ 10.771.333,33',
+    meA90b.regionCurrency?.code === 'JWRp' && Math.abs(meA90b.citizen.usd - expLocal90) < 0.01,
+    `code=${meA90b.regionCurrency?.code} usd=${meA90b.citizen.usd}`);
+  // (d) Kurs bergerak: lokal tetap, nilai Rp menyusut/naik.
+  db90.prepare('UPDATE regions SET exchange_rate = 1 WHERE id = ?').run(jbr89.id);
+  const meA90c = (await A90.C.get('/api/me')).data;
+  check('[90] (d) Kurs turun 1,5 → 1: lokal tetap ≈ 10.771.333,33, nilai Rp menyusut → ≈ 10.771.333,33',
+    Math.abs(meA90c.citizen.usd - expLocal90) < 0.01 && Math.abs(meA90c.regionCurrency.balanceRp - round2(expLocal90 * 1)) < 0.01,
+    `local=${meA90c.citizen.usd} rp=${meA90c.regionCurrency.balanceRp}`);
+  db90.prepare('UPDATE regions SET exchange_rate = 3 WHERE id = ?').run(jbr89.id);
+  const meA90d = (await A90.C.get('/api/me')).data;
+  check('[90] (d) Kurs naik 1 → 3: lokal tetap, nilai Rp naik → ≈ 32.314.000',
+    Math.abs(meA90d.citizen.usd - expLocal90) < 0.01 && Math.abs(meA90d.regionCurrency.balanceRp - round2(expLocal90 * 3)) < 0.01,
+    `local=${meA90d.citizen.usd} rp=${meA90d.regionCurrency.balanceRp}`);
+  // (e) Fallback Rp tanpa wilayah (K89c, home 9999): regionCurrency null.
+  const meC89 = (await K89c.C.get('/api/me')).data;
+  check('[90] (e) Tanpa wilayah: regionCurrency null (saldo = Rp apa adanya)',
+    meC89.regionCurrency === null && meC89.citizen.usd === 1000, `rc=${JSON.stringify(meC89.regionCurrency)} usd=${meC89.citizen.usd}`);
+  // (f) Sensus TERKAYA menampilkan A dalam JWRp (kurs 3) — beri emas besar
+  // supaya A pasti teratas (DB e2e sudah berisi banyak warga kaya).
+  db90.prepare('UPDATE citizens SET gold = 10000000 WHERE id = ?').run(A90.id);
+  r = await A90.C.get('/api/census');
+  const rich90 = (r.data.richest || []).find((x) => x.username === 'uang90_a');
+  check('[90] (f) Sensus TERKAYA: uang90_a tampil curCode JWRp + curRate 3 + usd lokal',
+    !!rich90 && rich90.curCode === 'JWRp' && rich90.curRate === 3 && Math.abs(rich90.usd - expLocal90) < 0.01,
+    JSON.stringify(rich90));
+  db90.close();
   db88.close();
   db89.close();
 

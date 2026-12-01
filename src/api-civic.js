@@ -1,7 +1,7 @@
 // API kewargaan Parlementer: negara, partai, parlemen, pemilu, perang, pers, chat, DM.
 import { sql, one, run, tx, forUpdate, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, bumpMissionValue, markChronicleDone } from './db.js';
-import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp } from './util.js';
-import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_PETITION_FIRST, WAR_DECLARE_NOTICE_MS, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD } from './game.js';
+import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp, homeCurrencyFor } from './util.js';
+import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_PETITION_FIRST, WAR_DECLARE_NOTICE_MS, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD, usdToLocal, localToUsd } from './game.js';
 import { countChatForLeaderboard, getChatLeaderboard } from './chat-leaderboard.js';
 import { requireNotJailed } from './api-law.js';
 import { countChatRoom } from './chat-missions.js';
@@ -323,7 +323,14 @@ export async function goldFxMidRate(t) {
 // hangus (bukan utang). Tanpa negara = tarif 0% = tidak ada pajak.
 // Mengembalikan { usdTax, goldTax } (angka bulat 2 desimal).
 export async function applyIncomeTax(t, citizen, { usd = 0, gold = 0 } = {}, note = 'Pajak penghasilan') {
-  const out = { usdTax: 0, goldTax: 0 };
+  // v7.0.45: saldo tersimpan dalam UNIT LOKAL (kolom citizens.usd dipakai
+  // ulang). { usd } di sini tetap jumlah ACUAN USD; pajak yang dipotong
+  // dari dompet = usdToLocal(terutang, kurs_domisisli); kas negara menerima
+  // kembali nilai USD-nya (localToUsd) supaya treasury_usd tetap dalam
+  // USD. Return: usdTax = nilai USD yang masuk kas (dipakai respons API
+  // sebagai jumlah acuan), localTax = yang benar-benar terpotong dari
+  // dompet lokal, goldTax tidak berubah (emas tetap emas).
+  const out = { usdTax: 0, goldTax: 0, localTax: 0 };
   const country = await getMyCountry(t, citizen);
   if (!country) return out;
   const rate = getIncomeTaxRate(t, country, await getWorldDay(t));
@@ -331,14 +338,18 @@ export async function applyIncomeTax(t, citizen, { usd = 0, gold = 0 } = {}, not
   const round2 = (n) => Math.round(n * 100) / 100;
   if (usd > 0) {
     const owed = round2(usd * rate);
+    const cur = await homeCurrencyFor(t, citizen);
+    const owedLocal = usdToLocal(owed, cur.rate);
     const have = Number((await t.one('SELECT usd FROM citizens WHERE id = ?', [citizen.id]))?.usd || 0);
-    const take = Math.min(owed, have);
-    if (take > 0) {
-      await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ?', [take, citizen.id]);
-      await t.run('UPDATE country SET treasury_usd = treasury_usd + ? WHERE id = ?', [take, country.id]);
+    const takeLocal = Math.min(owedLocal, have);
+    if (takeLocal > 0) {
+      const takeUsd = localToUsd(takeLocal, cur.rate);
+      await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ?', [takeLocal, citizen.id]);
+      await t.run('UPDATE country SET treasury_usd = treasury_usd + ? WHERE id = ?', [takeUsd, country.id]);
       await t.run('INSERT INTO treasury_tx (kind, currency, amount, note, country_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id',
-        ['pajak_pendapatan', 'usd', take, note, country.id, Date.now()]);
-      out.usdTax = take;
+        ['pajak_pendapatan', 'usd', takeUsd, note, country.id, Date.now()]);
+      out.usdTax = takeUsd;
+      out.localTax = takeLocal;
     }
   }
   if (gold > 0) {
@@ -991,8 +1002,8 @@ export function registerCivic(app) {
   // Warga menyumbang ke kas NEGARANYA SENDIRI (kewarganegaraan mengikuti
   // home_region_id — getMyCountry; tanpa negara → 400). Tiga bentuk:
   //   gold: emas langsung → country.treasury.
-  //   usd: Rupiah (klien mengirim USD hasil konversi Rp; server menerima
-  //     USD) → country.treasury_usd.
+  //   usd: v7.0.45 klien mengirim UNIT LOKAL (bukan USD); server menerima
+  //     lokal, kas negara menerima nilai USD-nya → country.treasury_usd.
   //   item: bahan/barang dari inventaris (tier 1) — dikonversi ke nilai
   //     USD acuan (ref_usd) lalu masuk treasury_usd; kas negara tidak
   //     menyimpan inventaris barang, jadi konversi adalah pencatatannya
@@ -1023,14 +1034,18 @@ export function registerCivic(app) {
         return { type, amount: n, treasury: Number(lockedCountry.treasury) + n, treasury_usd: Number(lockedCountry.treasury_usd) };
       }
       if (type === 'usd') {
-        const n = Number(amount);
-        if (!Number.isFinite(n) || n <= 0) throw Object.assign(new Error('Jumlah Rupiah harus lebih dari 0.'), { status: 400 });
-        const upd = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [n, locked.id, n]);
+        // v7.0.45: klien mengirim jumlah dalam UNIT LOKAL; kas negara
+        // menerima nilai USD-nya. Respons amount tetap acuan USD.
+        const nLocal = Number(amount);
+        if (!Number.isFinite(nLocal) || nLocal <= 0) throw Object.assign(new Error('Jumlah Rupiah harus lebih dari 0.'), { status: 400 });
+        const donorCur = await homeCurrencyFor(t, locked);
+        const n = localToUsd(nLocal, donorCur.rate);
+        const upd = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [nLocal, locked.id, nLocal]);
         if (!upd.changes) throw Object.assign(new Error('Saldomu tidak cukup.'), { status: 400 });
         await t.run('UPDATE country SET treasury_usd = treasury_usd + ? WHERE id = ?', [n, country.id]);
         await t.run("INSERT INTO treasury_tx (kind, currency, amount, note, country_id, created_at) VALUES ('sumbangan','usd',?,?,?,?) RETURNING id",
           [n, `Sumbangan ${username}: +${fmtRp(n)}`, country.id, Date.now()]);
-        return { type, amount: n, treasury: Number(lockedCountry.treasury), treasury_usd: Number(lockedCountry.treasury_usd) + n };
+        return { type, amount: n, amountLocal: nLocal, treasury: Number(lockedCountry.treasury), treasury_usd: Number(lockedCountry.treasury_usd) + n };
       }
       // item: bahan dari inventaris → nilai USD acuan → kas Rupiah.
       const q = Number(qty);

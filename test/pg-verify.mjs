@@ -2273,6 +2273,56 @@ async function main() {
   await pool.query('DELETE FROM citizens WHERE id IN (999077, 999078)');
   await pool.query('DELETE FROM users WHERE id IN (999077, 999078)');
 
+  console.log('\n[56] Migrasi uang daerah sebagai mata uang pegangan (v7.0.45, skema 60)');
+  // PELAJARAN OUTAGE 30 Nov 2026: SQL migrasi yang hanya jalan di Postgres
+  // sungguhan WAJIB diverifikasi terhadap Postgres sungguhan — migrasi ini
+  // (migrateLocalCurrency) tidak teruji hijau pg-mem. Seksi ini menjalankannya
+  // di Postgres sungguhan: seed warga bersaldo USD (pra-migrasi) di wilayah
+  // berkurs 2 / 0,5 / 0 / tanpa wilayah, hapus flag, initDb, lalu tegaskan
+  // konversi 1:1 di kurs migrasi (nilai Rupiah tidak berubah).
+  // Simpan kurs asli wilayah 2/3/4 untuk dipulihkan di akhir seksi.
+  const rates56 = await pool.query('SELECT id, exchange_rate FROM regions WHERE id IN (2,3,4) ORDER BY id');
+  const rateMap56 = Object.fromEntries(rates56.rows.map((r) => [r.id, r.exchange_rate]));
+  await pool.query('UPDATE regions SET exchange_rate = 2 WHERE id = 2');
+  await pool.query('UPDATE regions SET exchange_rate = 0.5 WHERE id = 3');
+  await pool.query('UPDATE regions SET exchange_rate = 0 WHERE id = 4');
+  // (a) Migrasi di tabel citizens kosong (seksi sebelumnya membersihkan
+  // seednya) tidak crash — UPDATE 0 baris.
+  await pool.query("DELETE FROM db_meta WHERE key = 'local_currency_migrated'");
+  let init56aOk = false; let init56aErr = '';
+  try { await resetVersion(); await initDb(); init56aOk = true; }
+  catch (e) { init56aErr = e.message || String(e); }
+  check('initDb + migrasi di citizens kosong TIDAK crash', init56aOk, init56aErr);
+  // (b) Seed 4 warga bersaldo 100 USD (pra-migrasi) di kurs berbeda.
+  for (const [uid, home] of [[999081, 2], [999082, 3], [999083, 4], [999084, 9999]]) {
+    await pool.query('INSERT INTO users (id, email, username, pass_hash, created_at) VALUES ($1, $2, $3, \'x\', 0)', [uid, `w56_${uid}@test.local`, `w56_${uid}`]);
+    await pool.query('INSERT INTO citizens (id, user_id, level, xp, energy, gold, usd, total_salary, region_id, home_region_id, created_at) VALUES ($1, $1, 1, 0, 100, 0, 100, 0, $2, $2, 0)', [uid, home]);
+  }
+  await pool.query("DELETE FROM db_meta WHERE key = 'local_currency_migrated'");
+  let init56bOk = false; let init56bErr = '';
+  try { await resetVersion(); await initDb(); init56bOk = true; }
+  catch (e) { init56bErr = e.message || String(e); }
+  check('initDb + migrasi lokal jalan (flag dihapus dulu)', init56bOk, init56bErr);
+  const bal56 = async (id) => Number((await pool.query('SELECT usd FROM citizens WHERE id = $1', [id])).rows[0]?.usd);
+  check('100 USD @ kurs 2 → 915.000 lokal (1:1, Rp 1.830.000 tetap)', Math.abs((await bal56(999081)) - 915000) < 0.01, `usd=${await bal56(999081)}`);
+  check('100 USD @ kurs 0,5 → 3.660.000 lokal (1:1)', Math.abs((await bal56(999082)) - 3660000) < 0.01, `usd=${await bal56(999082)}`);
+  check('100 USD @ kurs 0 → fallback 1 → 1.830.000 lokal', Math.abs((await bal56(999083)) - 1830000) < 0.01, `usd=${await bal56(999083)}`);
+  check('100 USD tanpa wilayah (home 9999) → fallback 1 → 1.830.000 lokal', Math.abs((await bal56(999084)) - 1830000) < 0.01, `usd=${await bal56(999084)}`);
+  const flag56 = await pool.query("SELECT value FROM db_meta WHERE key = 'local_currency_migrated'");
+  check('Flag local_currency_migrated ditulis (= 1)', flag56.rows[0]?.value === '1', `value=${flag56.rows[0]?.value}`);
+  const col56 = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'transfers' AND column_name = 'amount_rp'");
+  check('Kolom transfers.amount_rp ada', col56.rows.length === 1, `n=${col56.rows.length}`);
+  const ver56 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
+  check('Skema 60 setelah migrasi', Number(ver56.rows[0]?.value) === 60, `schema=${ver56.rows[0]?.value}`);
+  // (c) Idempotensi: initDb lagi TANPA menghapus flag — saldo tidak berubah
+  // (tidak ada konversi ganda).
+  await resetVersion(); await initDb();
+  check('Idempotensi: initDb ke-2 (flag ada) tidak mengubah saldo', Math.abs((await bal56(999081)) - 915000) < 0.01 && Math.abs((await bal56(999082)) - 3660000) < 0.01, `a=${await bal56(999081)} b=${await bal56(999082)}`);
+  // Bersihkan seed + pulihkan kurs wilayah.
+  await pool.query('DELETE FROM citizens WHERE id IN (999081, 999082, 999083, 999084)');
+  await pool.query('DELETE FROM users WHERE id IN (999081, 999082, 999083, 999084)');
+  for (const [id, rate] of Object.entries(rateMap56)) await pool.query('UPDATE regions SET exchange_rate = $1 WHERE id = $2', [rate, Number(id)]);
+
   await pool.end();
   console.log(`\n[pg-verify] SELESAI: ${passed} lolos, ${failed} gagal`);
   process.exit(failed ? 1 : 0);

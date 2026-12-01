@@ -398,6 +398,15 @@ CREATE TABLE IF NOT EXISTS citizens (
   -- (epoch ms; 0 = belum pernah) — cooldown maks 1 pengingat/hari.
   last_offline_notif_at BIGINT NOT NULL DEFAULT 0,
   gold REAL NOT NULL DEFAULT 50 CHECK (gold >= 0),
+  -- v7.0.45 UANG DAERAH SEBAGAI MATA UANG PEGANGAN: kolom "usd" ini
+  -- MENYIMPAN UNIT LOKAL mata uang daerah wilayah domisili pemain
+  -- (home_region_id), BUKAN USD — nama kolom dipertahankan supaya ~130
+  -- pemakai tidak perlu diganti. Nilai Rupiah = usd × exchange_rate
+  -- wilayah domisili (kurs = Rp per 1 unit lokal). Tanpa wilayah:
+  -- kurs 1 → unit lokal = Rupiah. Semua jumlah acuan (harga, gaji,
+  -- pajak, treasury) tetap USD dan dikonversi di boundary transaksi
+  -- (usdToLocal/localToUsd, game.js). Migrasi 1:1 ada di
+  -- migrateLocalCurrency (skema 60): usd_lama × 18300 ÷ kurs.
   usd REAL NOT NULL DEFAULT 500 CHECK (usd >= 0),
   attr_str INTEGER NOT NULL DEFAULT 0,
   attr_edu INTEGER NOT NULL DEFAULT 0,
@@ -1621,6 +1630,7 @@ export async function initDb() {
     await migrateTransfers(t);
     await migrateDeposits(t);
     await migrateVehicleTax(t);
+    await migrateLocalCurrency(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1743,7 +1753,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 59;
+const SCHEMA_VERSION = 60;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3246,6 +3256,10 @@ export async function migrateTransfers(t) {
   receiver_id INTEGER NOT NULL REFERENCES citizens(id),
   currency TEXT NOT NULL,
   amount REAL NOT NULL CHECK (amount > 0),
+  -- v7.0.45: amount untuk currency 'idr' adalah UNIT LOKAL pengirim;
+  -- amount_rp = nilai Rupiah saat dibuat (dipakai pencairan + limit
+  -- harian; NULL = baris legacy pra-7.0.45, amount dihitung sebagai USD).
+  amount_rp REAL,
   fee REAL NOT NULL CHECK (fee >= 0),
   bank TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending',
@@ -3361,6 +3375,46 @@ export async function migrateVehicleTax(t) {
   const graceUntil = Date.now() + 7 * 24 * 60 * 60 * 1000;
   await t.run('UPDATE citizens SET car_tax_until = ? WHERE has_car = 1 AND car_tax_until = 0', [graceUntil]);
   await t.run('UPDATE citizens SET plane_tax_until = ? WHERE has_plane = 1 AND plane_tax_until = 0', [graceUntil]);
+  return { ok: true };
+}
+
+// v7.0.45 UANG DAERAH SEBAGAI MATA UANG PEGANGAN (perintah pemilik 1 Des
+// 2026 ~10:18 WIB): saldo tersimpan dalam unit lokal mata uang daerah
+// (kolom citizens.usd dipakai ulang — lihat komentar di CREATE TABLE
+// citizens). Migrasi SEKALI JALAN, idempotent lewat flag db_meta
+// 'local_currency_migrated':
+//   1. Tambah kolom transfers.amount_rp (REAL, nullable): nilai Rupiah
+//      transfer saat dibuat — dipakai saat pencairan (transfer tertunda
+//      dikonversi ke lokal penerima di kurs saat cair) + cek limit harian
+//      dalam Rupiah. NULL = baris legacy (pra-7.0.45): amount dihitung
+//      sebagai USD (×18300) di kedua jalur itu.
+//   2. Konversi saldo: usd = usd × 18300 ÷ kurs_wilayah_domisili
+//      (fallback kurs 1 bila tanpa wilayah / kurs 0 — pemain tanpa wilayah
+//      memegang Rupiah, jadi saldonya tidak berubah nilainya).
+//      1:1 di kurs migrasi: nilai Rupiah sebelum = sesudah.
+//      Aman di tabel kosong (UPDATE 0 baris, tanpa setval) — pelajaran
+//      outage 30 Nov: jalur ini WAJIB teruji di Postgres sungguhan
+//      (pg-verify §56), bukan cuma pg-mem.
+//   3. Flag ditulis SETELAH konversi sukses, dalam transaksi yang sama
+//      (initDb) — bila gagal, rollback membatalkan keduanya dan migrasi
+//      mengulang dari awal di cold start berikutnya.
+export async function migrateLocalCurrency(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('transfers', 'amount_rp', 'REAL');
+  const done = await t.one("SELECT value FROM db_meta WHERE key = 'local_currency_migrated'");
+  if (done) {
+    console.log('[migrasi uang-daerah] sudah pernah jalan — dilewati.');
+    return { skipped: true };
+  }
+  await t.run(`UPDATE citizens SET usd = usd * 18300 / COALESCE(NULLIF((SELECT exchange_rate FROM regions WHERE regions.id = citizens.home_region_id), 0), 1)`);
+  await t.run("INSERT INTO db_meta (key, value) VALUES ('local_currency_migrated', '1')");
   return { ok: true };
 }
 

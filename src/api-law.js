@@ -4,7 +4,7 @@
 // 'menunggu'; yang memberlakukan hanyalah endpoint admin di bawah
 // (adminOnly + logAction). Pelanggaran aturan ini = gagal total.
 import { sql, one, run, tx, forUpdate } from './db.js';
-import { authRequired, citizenRequired, fmtRp, RP_PER_USD, publicId } from './util.js';
+import { authRequired, citizenRequired, fmtRp, fmtLocalMoney, homeCurrencyFor, RP_PER_USD, publicId } from './util.js';
 import { adminOnly, logAction } from './api-admin.js';
 import { TRANSFER_BANKS } from './api-transfer.js';
 import { getMyCountry, getIncomeTaxRate, isMpCitizen, officialRole, lawJobKindOf, notify, countryDisplayName, goldFxMidRate } from './api-civic.js';
@@ -15,6 +15,7 @@ import {
   LAW_AUDIT_COOLDOWN_MS, LAW_AUDIT_ENERGY_COST, DAY_MS,
   VEHICLE_TAX_WEEK_MS, VEHICLE_TAX_MAX_WEEKS, GOLD_FX_FALLBACK_RATE_USD,
   vehicleTaxValueUsd, vehicleTaxWeeklyUsd, vehicleTaxOverdue,
+  usdToLocal, localToUsd,
 } from './game.js';
 
 // Penjara: warga yang jailed_until-nya masih di masa depan TIDAK BOLEH
@@ -137,7 +138,10 @@ export function registerLaw(app) {
       }
       const detected = Math.random() < CORRUPT_DETECT_CHANCE ? 1 : 0;
       await t.run('UPDATE country SET treasury_usd = treasury_usd - ? WHERE id = ? AND treasury_usd >= ?', [amount, co.id, amount]);
-      await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [amount, locked.id]);
+      // v7.0.45: hasil korupsi (acuan USD) masuk dompet pejabat sebagai
+      // unit lokal di kurs domisilinya. treasury_tx tetap mencatat USD.
+      const offCur = await homeCurrencyFor(t, locked);
+      await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [usdToLocal(amount, offCur.rate), locked.id]);
       await t.run('INSERT INTO treasury_tx (kind, currency, amount, note, country_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id',
         ['korupsi', 'usd', amount, `Korupsi oleh pejabat (${role})`, co.id, Date.now()]);
       const act = await t.one('INSERT INTO corruption_acts (official_id, country_id, amount_usd, detected, created_at) VALUES (?,?,?,?,?) RETURNING id',
@@ -345,22 +349,34 @@ export function registerLaw(app) {
     ].sort((a, b) => b.created_at - a.created_at).slice(0, 30)
       .map((x) => ({
         id: x.id, direction: x.direction, currency: x.currency, amount: x.amount,
+        // v7.0.45: amount 'idr' = unit lokal pengirim; amountRp = nilai
+        // Rupiah-nya (NULL = baris legacy, amount sebagai USD).
+        amountRp: x.amount_rp ?? (x.currency === 'idr' ? x.amount * 18300 : null),
+        unit: x.currency === 'gold' ? 'gold' : (x.amount_rp != null ? 'local' : 'usd'),
         fee: x.fee, bank: x.bank, status: x.status, created_at: x.created_at,
         deliver_at: x.deliver_at, delivered_at: x.delivered_at,
         other_name: x.other_name, other_plId: publicId(x.other_user_id),
       }));
+    // v7.0.45: saldo target (usd) kini UNIT LOKAL — sertakan mata uang
+    // domisilinya supaya klien bisa menampilkan + nilai Rupiah-nya.
+    // Deposito target (pokok/bunga acuan USD) ikut dikonversi ke lokal
+    // target di kurs saat dibaca.
+    const targetCur = await homeCurrencyFor({ one }, target);
     res.json({
       target: {
         id: target.id, username: target.username, plId: publicId(target.user_id), level: target.level,
         country: targetCountry ? countryDisplayName(targetCountry) : null,
         bank: { id: bank.id, name: bank.name },
         usd: Number(target.usd), gold: Number(target.gold),
+        currency: targetCur, balanceRp: targetCur.rate * Number(target.usd || 0),
       },
       deposits: deposits.map((d) => ({
         id: d.id, currency: d.currency, amount: d.amount, bank: d.bank,
         bankName: (TRANSFER_BANKS.find((b) => b.id === d.bank) || {}).name || d.bank,
         term_days: d.term_days, rate: d.rate, interest: d.interest, status: d.status,
         created_at: d.created_at, mature_at: d.mature_at, closed_at: d.closed_at,
+        amountLocal: d.currency === 'idr' ? usdToLocal(d.amount, targetCur.rate) : d.amount,
+        interestLocal: d.currency === 'idr' ? usdToLocal(d.interest, targetCur.rate) : d.interest,
       })),
       transfers,
     });
@@ -431,11 +447,15 @@ export function registerLaw(app) {
       const rate = mid ?? GOLD_FX_FALLBACK_RATE_USD;
       const perWeek = vehicleTaxWeeklyUsd(vehicle, rate);
       const cost = Math.round(perWeek * weeks * 100) / 100;
-      if (Number(locked.usd || 0) < cost) throw Object.assign(new Error(`Butuh ${fmtRp(cost)} untuk pajak ${label} ${weeks} minggu.`), { status: 400 });
+      // v7.0.45: pajak kendaraan (acuan USD) dibayar dalam unit lokal di
+      // kurs domisili; kas negara menerima nilai USD-nya.
+      const myCur = await homeCurrencyFor(t, locked);
+      const costLocal = usdToLocal(cost, myCur.rate);
+      if (Number(locked.usd || 0) < costLocal) throw Object.assign(new Error(`Butuh ${fmtLocalMoney(costLocal, myCur.code)} untuk pajak ${label} ${weeks} minggu.`), { status: 400 });
       const untilCol = vehicle === 'car' ? 'car_tax_until' : 'plane_tax_until';
       const base = Math.max(Number(locked[untilCol] || 0), Date.now());
       const paidUntil = base + weeks * VEHICLE_TAX_WEEK_MS;
-      await t.run('UPDATE citizens SET usd = usd - ?, ' + untilCol + ' = ? WHERE id = ?', [cost, paidUntil, locked.id]);
+      await t.run('UPDATE citizens SET usd = usd - ?, ' + untilCol + ' = ? WHERE id = ?', [costLocal, paidUntil, locked.id]);
       const country = await getMyCountry(t, locked);
       if (country) {
         await t.run('UPDATE country SET treasury_usd = treasury_usd + ? WHERE id = ?', [cost, country.id]);
@@ -461,24 +481,27 @@ export function registerLaw(app) {
     if (!Number.isInteger(qty) || qty < 1 || qty > 1000) return res.status(400).json({ error: 'Jumlah 1–1000 unit.' });
     const name = kind === 'bensin' ? FUEL_BENSIN_NAME : kind === 'pertamax' ? FUEL_PERTAMAX_NAME : FUEL_AVTUR_NAME;
     // Harga toko dalam RUPIAH (FUEL_*_PRICE_RP) — saldo citizens.usd
-    // disimpan dalam USD, jadi konversi dulu: cost (USD) = harga Rp ÷
-    // RP_PER_USD (18300). v7.0.26: dulu cost = price * qty langsung
-    // dipotong dari usd — 1000 Bensin ditagih 3000 USD = Rp54,9 jt
+    // tersimpan dalam UNIT LOKAL (v7.0.45), jadi konversi dua langkah:
+    // cost (USD acuan) = harga Rp ÷ RP_PER_USD (18300), lalu ke lokal
+    // di kurs domisili (usdToLocal). v7.0.26: dulu cost = price * qty
+    // langsung dipotong dari usd — 1000 Bensin ditagih 3000 USD = Rp54,9 jt
     // (tiket Vincent PL-000038), padahal UI/panduan menjanjikan Rp3.000.
     // Revisi harga 14:17 WIB 30 Nov 2026 (perintah pemilik): Bensin
     // Rp3 → Rp10.000; Pertamax Rp18.000 (baru). Revisi harga 14:40 WIB
     // 30 Nov 2026 (perintah pemilik, v7.0.30): Avtur Rp8 → Rp23.315/liter
     // (harga dunia nyata per 1 Nov 2026 — Kemenhub).
-    // Respons tetap bersatuan USD (konvensi API: "nilai di database & API
-    // tetap USD", util.js) — klien menampilkan fmtRp(cost).
+    // Respons tetap bersatuan USD acuan (konvensi API) — klien menampilkan
+    // fmtLocal(cost, kurs domisili).
     const priceRp = kind === 'bensin' ? FUEL_BENSIN_PRICE_RP : kind === 'pertamax' ? FUEL_PERTAMAX_PRICE_RP : FUEL_AVTUR_PRICE_RP;
     const cost = (priceRp * qty) / RP_PER_USD;
     const priceEach = priceRp / RP_PER_USD;
     const com = await one('SELECT id FROM commodities WHERE name = ?', [name]);
     if (!com) return res.status(500).json({ error: `${name} belum tersedia.` });
+    const myCur = await homeCurrencyFor({ one }, req.citizen);
+    const costLocal = usdToLocal(cost, myCur.rate);
     await tx(async (t) => {
-      const upd = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [cost, req.citizen.id, cost]);
-      if (!upd.changes) throw Object.assign(new Error(`Butuh ${fmtRp(cost)} untuk ${qty} unit ${name}.`), { status: 400 });
+      const upd = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [costLocal, req.citizen.id, costLocal]);
+      if (!upd.changes) throw Object.assign(new Error(`Butuh ${fmtLocalMoney(costLocal, myCur.code)} untuk ${qty} unit ${name}.`), { status: 400 });
       await addItem(req.citizen.id, com.id, 1, qty, t);
     });
     res.json({ ok: true, kind, qty, cost, priceEach });
@@ -520,18 +543,24 @@ export function registerLaw(app) {
           [rq.requester_id, 'HUKUM', 'Penangkapan disetujui', `Admin menyetujui pengajuan penangkapanmu. Target dipenjara 24 jam.`, Date.now()]);
       } else if (approve && rq.kind === 'sita') {
         const target = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [rq.target_id]);
-        const seized = Math.min(Number(rq.amount_usd) || 0, Math.max(0, Number(target?.usd || 0)));
-        if (seized > 0) {
-          await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ?', [seized, rq.target_id]);
-          await t.run('UPDATE country SET treasury_usd = treasury_usd + ? WHERE id = ?', [seized, rq.country_id]);
+        // v7.0.45: jumlah sita (acuan USD) dipotong dari saldo lokal
+        // target (dibatasi saldo lokalnya); kas negara menerima nilai
+        // USD-nya kembali. Pesan memakai unit lokal target.
+        const targetCur = await homeCurrencyFor(t, target);
+        const wantedLocal = usdToLocal(Number(rq.amount_usd) || 0, targetCur.rate);
+        const seizedLocal = Math.min(wantedLocal, Math.max(0, Number(target?.usd || 0)));
+        const seizedUsd = localToUsd(seizedLocal, targetCur.rate);
+        if (seizedLocal > 0) {
+          await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ?', [seizedLocal, rq.target_id]);
+          await t.run('UPDATE country SET treasury_usd = treasury_usd + ? WHERE id = ?', [seizedUsd, rq.country_id]);
           await t.run('INSERT INTO treasury_tx (kind, currency, amount, note, country_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id',
-            ['sita', 'usd', seized, `Penyitaan oleh Petugas Pajak (disetujui admin)`, rq.country_id, Date.now()]);
+            ['sita', 'usd', seizedUsd, `Penyitaan oleh Petugas Pajak (disetujui admin)`, rq.country_id, Date.now()]);
         }
-        detail = `Penyitaan disetujui — ${fmtRp(seized)} masuk kas negara.`;
+        detail = `Penyitaan disetujui — ${fmtLocalMoney(seizedLocal, targetCur.code)} masuk kas negara.`;
         await t.run("INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id",
-          [rq.target_id, 'HUKUM', 'Uangmu disita!', `Admin menyetujui penyitaan ${fmtRp(seized)} darimu. Uang masuk kas negara. Alasan: ${rq.reason}`, Date.now()]);
+          [rq.target_id, 'HUKUM', 'Uangmu disita!', `Admin menyetujui penyitaan ${fmtLocalMoney(seizedLocal, targetCur.code)} darimu. Uang masuk kas negara. Alasan: ${rq.reason}`, Date.now()]);
         await t.run("INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id",
-          [rq.requester_id, 'HUKUM', 'Penyitaan disetujui', `Admin menyetujui pengajuan penyitaanmu: ${fmtRp(seized)} masuk kas negara.`, Date.now()]);
+          [rq.requester_id, 'HUKUM', 'Penyitaan disetujui', `Admin menyetujui pengajuan penyitaanmu: ${fmtLocalMoney(seizedLocal, targetCur.code)} masuk kas negara.`, Date.now()]);
       } else {
         detail = `Pengajuan ${rq.kind === 'tangkap' ? 'penangkapan' : 'penyitaan'} ditolak admin.`;
         await t.run("INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?) RETURNING id",

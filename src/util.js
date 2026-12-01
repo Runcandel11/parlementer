@@ -307,10 +307,36 @@ export function todayStr(d = new Date()) {
 }
 
 // Kurs tampilan Rupiah — SATU tempat: 1 USD = Rp18.300. Semua teks yang
-// dilihat pemain memakai fmtRp; nilai di database & API tetap USD.
+// dilihat pemain memakai fmtRp; nilai acuan di database & API tetap USD.
+// v7.0.45: saldo pemain (citizens.usd) BUKAN lagi USD — tersimpan dalam
+// UNIT LOKAL mata uang daerah (lihat game.js). fmtRp tetap dipakai untuk
+// jumlah ACUAN USD (harga, gaji, pajak, treasury); untuk saldo / jumlah
+// lokal pakai fmtLocalMoney di bawah.
 export const RP_PER_USD = 18300;
 export function fmtRp(usd) {
   return 'Rp' + Math.round(Number(usd || 0) * RP_PER_USD).toLocaleString('id-ID');
+}
+
+// v7.0.45: format jumlah UNIT LOKAL: "1.234,56 JWRp" (2 desimal, kode
+// mata uang daerah). Tanpa kode (pemain tanpa wilayah) → fallback Rupiah
+// polos, karena unit lokal = Rupiah di sana.
+export function fmtLocalMoney(local, code) {
+  const n = Number(local || 0);
+  if (!code) return fmtIDR(n);
+  return n.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ' + code;
+}
+
+// v7.0.45: mata uang daerah domisili seorang warga: { code, rate }.
+// t = transaksi/koneksi db (punya .one). Tanpa wilayah → { code: 'Rp',
+// rate: 1 } (unit lokal = Rupiah). rate di-clamp > 0 supaya tidak pernah
+// membagi nol. Dipakai semua endpoint yang memotong/mengredit saldo.
+export async function homeCurrencyFor(t, citizen) {
+  const homeId = citizen?.home_region_id ?? citizen?.region_id;
+  if (!homeId) return { code: 'Rp', rate: 1 };
+  const row = await t.one('SELECT currency_code AS code, exchange_rate FROM regions WHERE id = ?', [homeId]);
+  if (!row) return { code: 'Rp', rate: 1 };
+  const rate = Number(row.exchange_rate) || 1;
+  return { code: row.code || 'Rp', rate: rate > 0 ? rate : 1 };
 }
 
 // Rupiah POLOS — untuk nilai yang memang sudah Rupiah di database (saldo

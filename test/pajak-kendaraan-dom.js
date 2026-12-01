@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Pajak Kendaraan mingguan (v7.0.38, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.40; skema 59 (kolom car_tax_until,
+//   (1) /api/world melaporkan versi 7.0.45; skema 60 (kolom car_tax_until,
 //       plane_tax_until, car_tax_notified_at, plane_tax_notified_at ada).
 //   (2) Beli mobil/pesawat SUDAH termasuk minggu pertama pajak: jatuh tempo
 //       ≈ sekarang + 7 hari (GET /api/law/status: carTaxUntil/planeTaxUntil).
@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-pajak-kendaraan-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.44';
+const EXPECTED_VERSION = '7.0.45';
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -110,14 +110,14 @@ async function main() {
     if (!up) { console.log('[pajak-kendaraan-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.40', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.45', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 59: db_meta schema_version = 55',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '59',
+    check('Skema 60: db_meta schema_version = 60',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '60',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     const cols = db.prepare('PRAGMA table_info(citizens)').all().map((c) => c.name);
-    check('Skema 59: kolom pajak kendaraan ada',
+    check('Skema 60: kolom pajak kendaraan ada',
       ['car_tax_until', 'plane_tax_until', 'car_tax_notified_at', 'plane_tax_notified_at'].every((c) => cols.includes(c)), cols.join(','));
 
     // --- Warga P: beli kendaraan, pajak minggu pertama termasuk ---
@@ -127,7 +127,10 @@ async function main() {
     await api(jar, '/api/tutorial/done', { via: 'test' });
     await api(jar, '/api/announcements/read', { all: true });
     const meId = (await jar('/api/me').then((x) => x.json())).citizen.id;
-    db.prepare('UPDATE citizens SET level = 5, gold = 3000, usd = 100000 WHERE id = ?').run(meId);
+    // v7.0.45: saldo dalam unit lokal — 50.000.000 lokal @ kurs 1 cukup
+    // untuk pajak mobil 1 minggu (Rp2.745.000) + pesawat 2 minggu
+    // (Rp21.960.000) + bayar lagi nanti (Rp2.745.000).
+    db.prepare('UPDATE citizens SET level = 5, gold = 3000, usd = 50000000 WHERE id = ?').run(meId);
     const jktId = db.prepare("SELECT id FROM regions WHERE name = 'Jakarta'").get().id;
     db.prepare('UPDATE citizens SET region_id = ? WHERE id = ?').run(jktId, meId);
     const regions = (await jar('/api/regions').then((x) => x.json())).regions || [];
@@ -162,8 +165,8 @@ async function main() {
     check('Bayar pajak mobil 1 minggu = 150 USD (Rp2.745.000)', r.status === 200 && r.data.ok && r.data.cost === 150, `status=${r.status} cost=${r.data.cost}`);
     check('Bayar pajak mobil: paidUntil ≈ jatuh tempo lama + 7 hari',
       approx(r.data.paidUntil, carUntilBefore + WEEK_MS), `paidUntil=${r.data.paidUntil}`);
-    check('Bayar pajak mobil: saldo Rupiah −150',
-      db.prepare('SELECT usd FROM citizens WHERE id = ?').get(meId).usd === usdBefore - 150);
+    check('Bayar pajak mobil: saldo Rupiah −Rp2.745.000 (lokal @ kurs 1)',
+      db.prepare('SELECT usd FROM citizens WHERE id = ?').get(meId).usd === usdBefore - 2745000);
     const planeUntilBefore = db.prepare('SELECT plane_tax_until FROM citizens WHERE id = ?').get(meId).plane_tax_until;
     r = await api(jar, '/api/law/vehicle-tax/pay', { vehicle: 'plane', weeks: 2 });
     check('Bayar pajak pesawat 2 minggu = 1200 USD (Rp21.960.000)', r.status === 200 && r.data.ok && r.data.cost === 1200, `status=${r.status} cost=${r.data.cost}`);
@@ -183,8 +186,8 @@ async function main() {
     check('Belum punya mobil: bayar pajak DITOLAK (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
     db.prepare('UPDATE citizens SET usd = 500 WHERE id = ?').run(meId);
     r = await api(jar, '/api/law/vehicle-tax/pay', { vehicle: 'plane', weeks: 1 });
-    check('Saldo kurang (500 < 600 USD): bayar DITOLAK (400)', r.status === 400 && String(r.data.error || '').includes('Butuh'), `status=${r.status} ${r.data.error || ''}`);
-    db.prepare('UPDATE citizens SET usd = 100000 WHERE id = ?').run(meId);
+    check('Saldo kurang (500 lokal < Rp10.980.000): bayar DITOLAK (400)', r.status === 400 && String(r.data.error || '').includes('Butuh'), `status=${r.status} ${r.data.error || ''}`);
+    db.prepare('UPDATE citizens SET usd = 10000000 WHERE id = ?').run(meId);
 
     // --- (5) Kunci: pajak jatuh tempo → travel ditolak ---
     db.prepare('UPDATE citizens SET car_tax_until = ?, plane_tax_until = ? WHERE id = ?').run(Date.now() - 1000, Date.now() - 1000, meId);
@@ -246,7 +249,9 @@ async function main() {
     await api(jarR, '/api/auth/register', { email: 'warga_pesawat@test.local', password: 'rahasia123', username: 'warga_pesawat' });
     await api(jarR, '/api/tutorial/done', { via: 'test' });
     const rId = (await jarR('/api/me').then((x) => x.json())).citizen.id;
-    db.prepare('UPDATE citizens SET level = 5, gold = 3000, usd = 100000, region_id = ? WHERE id = ?').run(jktId, rId);
+    // v7.0.45: saldo lokal — 20.000.000 cukup untuk pajak pesawat 1 minggu
+    // (Rp10.980.000) + Avtur 10 (Rp233.150).
+    db.prepare('UPDATE citizens SET level = 5, gold = 3000, usd = 20000000, region_id = ? WHERE id = ?').run(jktId, rId);
     r = await api(jarR, '/api/shop/plane', {});
     check('Warga kedua beli pesawat', r.status === 200 && r.data.ok, `status=${r.status}`);
     db.prepare('UPDATE citizens SET plane_tax_until = ? WHERE id = ?').run(Date.now() - 1000, rId);

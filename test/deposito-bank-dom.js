@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Deposito Bank + Pengawasan Rekening (v7.0.33, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 10:25 WIB + tambahan bank pilihan 10:26 WIB):
-//   (1) /api/world melaporkan versi 7.0.40; skema 59 (tabel deposits +
-//       account_inspections ada; citizens.bank_code ada; db_meta = 59);
+//   (1) /api/world melaporkan versi 7.0.45; skema 60 (tabel deposits +
+//       account_inspections ada; citizens.bank_code ada; db_meta = 60);
 //   (2) GET /api/deposit/banks: 3 bank + suku bunga deposito per jangka
 //       (Kilat 0,5%/2%/11,5%; Parlementer 1%/2,5%/12%; Rakyat 1,5%/3%/12,5%)
 //       + bank pilihan pemain (default Parlementer) + batas;
@@ -14,7 +14,7 @@
 //       aktif di bank pembuat; tarik dini = pokok kembali, bunga hangus;
 //   (6) Jatuh tempo + tick: pokok + bunga kembali otomatis + notifikasi
 //       DEPOSIT; klaim manual setelah jatuh tempo juga berbunga;
-//   (7) Deposito Rupiah (Rp183.000 = 10 USD) ikut jalan;
+//   (7) Deposito Rupiah (183.000 unit lokal = Rp183.000 = 10 USD @ kurs 1) ikut jalan;
 //   (8) Deposito lama TETAP di bank asal walau pemain pindah bank;
 //   (9) Pengawasan rekening: Agen KPK + Petugas Pajak bisa memeriksa
 //       rekening warga negaranya (saldo, bank, deposito, riwayat transfer
@@ -41,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-deposito-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.44';
+const EXPECTED_VERSION = '7.0.45';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -130,14 +130,14 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.40', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.45', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 59: db_meta schema_version = 59', schemaRow?.value === '59', `schema=${schemaRow?.value}`);
-    check('Skema 59: tabel deposits ada',
+    check('Skema 60: db_meta schema_version = 60', schemaRow?.value === '60', `schema=${schemaRow?.value}`);
+    check('Skema 60: tabel deposits ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'deposits'").get());
-    check('Skema 59: tabel account_inspections ada',
+    check('Skema 60: tabel account_inspections ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'account_inspections'").get());
-    check('Skema 59: kolom citizens.bank_code ada',
+    check('Skema 60: kolom citizens.bank_code ada',
       db.prepare('PRAGMA table_info(citizens)').all().some((c) => c.name === 'bank_code'));
 
     // (2) Daftar pemain.
@@ -277,11 +277,15 @@ async function main() {
       wd3.status === 200 && wd3.data.matured === true && approx(wd3.data.interest, 0.2) && approx(wd3.data.returned, 20.2),
       `status=${wd3.status} ${JSON.stringify(wd3.data)}`);
 
-    // (7) Deposito Rupiah: Rp183.000 (= 10 USD), 3 hari, bunga 0,1 USD.
-    const d4 = await api(jarS, '/api/deposit', { currency: 'idr', term_days: 3, amount: 10 });
+    // (7) Deposito Rupiah: 183.000 unit lokal (= Rp183.000 = 10 USD @ kurs 1),
+    // 3 hari, bunga 0,1 USD. v7.0.45: jumlah dikirim dalam unit lokal;
+    // pengirim diisi 1.000.000 lokal dulu (saldo 5000 lokal dari (3) tidak
+    // cukup untuk 183.000). `interest`/`returned` respons tetap acuan-USD.
+    db.prepare('UPDATE citizens SET usd = 1000000 WHERE id = ?').run(sender.id);
+    const d4 = await api(jarS, '/api/deposit', { currency: 'idr', term_days: 3, amount: 183000 });
     check('Deposito Rupiah 10 USD/3 hari: ok, bunga 0,1', d4.status === 200 && approx(d4.data.interest, 0.1), `status=${d4.status}`);
     const sAfterD4 = await me(jarS);
-    check('Deposito Rupiah: usd 5000 − 10 = 4990', approx(sAfterD4.usd, 4990), `usd=${sAfterD4.usd}`);
+    check('Deposito Rupiah: usd 1.000.000 − 183.000 = 817.000', approx(sAfterD4.usd, 817000), `usd=${sAfterD4.usd}`);
     const wd4 = await api(jarS, '/api/deposit/' + d4.data.id + '/withdraw', {});
     check('Tarik dini Rupiah: kembali 10 USD, bunga hangus', wd4.status === 200 && approx(wd4.data.returned, 10), `status=${wd4.status}`);
 

@@ -7,8 +7,8 @@ import { grantChatDayRewards } from './chat-leaderboard.js';
 import { settleChatMissionFines } from './chat-missions.js';
 import { processDueTransfers } from './api-transfer.js';
 import { processDueDeposits } from './api-deposit.js';
-import { fmtRp } from './util.js';
-import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE } from './game.js';
+import { fmtRp, fmtLocalMoney, homeCurrencyFor } from './util.js';
+import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE, usdToLocal } from './game.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
 
@@ -533,11 +533,16 @@ export async function runDailyTick() {
   }
 
   // 6) Penawaran valas kedaluwarsa -> kembalikan dana yang dikunci.
+  // v7.0.45: refund dana terkunci (nilai Rupiah dipertahankan) —
+  // dikonversi ke lokal pemilik di kurs SAAT INI.
   const expired = await sql('SELECT * FROM fx_offers WHERE expires_at <= ?', [now]);
   for (const o of expired) {
     const remaining = o.qty_gold - o.qty_filled;
     if (o.direction === 'sell') await run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [remaining, o.citizen_id]);
-    else await run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [o.price * remaining, o.citizen_id]);
+    else {
+      const ownerCur = await homeCurrencyFor({ one }, { home_region_id: (await one('SELECT home_region_id FROM citizens WHERE id = ?', [o.citizen_id]))?.home_region_id });
+      await run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [usdToLocal(o.price * remaining, ownerCur.rate), o.citizen_id]);
+    }
     await run('DELETE FROM fx_offers WHERE id = ?', [o.id]);
   }
 
@@ -564,6 +569,8 @@ export async function runDailyTick() {
   // saldo pemilik kurang, unit termahal desersi dulu (dihapus) sampai
   // biayanya cukup — saldo tidak pernah dibuat negatif. Pemilik diberi
   // tahu bila ada desersi.
+  // v7.0.45: upkeep (acuan USD) dibayar dalam unit lokal pemilik di kurs
+  // hari itu; desersi dihitung dalam lokal juga.
   const unitHolders = await sql('SELECT citizen_id, unit_type, qty FROM military_units WHERE qty > 0');
   const byCitizen = new Map();
   for (const u of unitHolders) {
@@ -574,10 +581,11 @@ export async function runDailyTick() {
   for (const [citizenId, units] of byCitizen) {
     const upkeep = units.reduce((s, u) => s + (MILITARY_UNITS[u.unit_type]?.upkeep || 0) * u.qty, 0);
     if (upkeep <= 0) continue;
-    const owner = await one('SELECT usd FROM citizens WHERE id = ?', [citizenId]);
+    const owner = await one('SELECT usd, home_region_id FROM citizens WHERE id = ?', [citizenId]);
     if (!owner) continue;
     const balance = Number(owner.usd) || 0;
-    let due = upkeep;
+    const ownerCur = await homeCurrencyFor({ one }, owner);
+    let due = usdToLocal(upkeep, ownerCur.rate);
     if (balance >= due) {
       await run('UPDATE citizens SET usd = usd - ? WHERE id = ?', [due, citizenId]);
       continue;
@@ -590,10 +598,10 @@ export async function runDailyTick() {
       if (balance >= due) break;
       deserted.push(`${u.qty}× ${MILITARY_UNITS[u.unit_type]?.name || u.unit_type}`);
       await run('DELETE FROM military_units WHERE citizen_id = ? AND unit_type = ?', [citizenId, u.unit_type]);
-      due -= (MILITARY_UNITS[u.unit_type]?.upkeep || 0) * u.qty;
+      due -= usdToLocal((MILITARY_UNITS[u.unit_type]?.upkeep || 0) * u.qty, ownerCur.rate);
     }
     if (due > 0) await run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [due, citizenId, due]);
-    await notify(citizenId, 'PERANG', 'Pasukanmu desersi', `Kamu tidak mampu membayar perawatan ${fmtRp(upkeep)}/hari (saldo ${fmtRp(balance)}) — desersi: ${deserted.join(', ')}.`);
+    await notify(citizenId, 'PERANG', 'Pasukanmu desersi', `Kamu tidak mampu membayar perawatan ${fmtRp(upkeep)}/hari (saldo ${fmtLocalMoney(balance, ownerCur.code)}) — desersi: ${deserted.join(', ')}.`);
   }
 
   // 10) Event dunia mingguan (Tahap 6): bila minggu berganti, umumkan

@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Transfer Rupiah & Emas lewat bank (v7.0.33, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 09:36 WIB — prioritas):
-//   (1) /api/world melaporkan versi 7.0.40;
+//   (1) /api/world melaporkan versi 7.0.45;
 //   (2) GET /api/transfer/banks: 3 bank (Kilat instan 5%, Parlementer 1 jam 2%,
 //       Rakyat 6 jam 0,5%) + batas harian Rp5.000.000 / 500 emas + bank
 //       pilihan pemain (default Parlementer, v7.0.33);
@@ -13,7 +13,7 @@
 //   (6) Transfer tertunda (Parlementer, emas): dana dipotong saat dibuat,
 //       penerima BELUM bertambah, status pending; setelah deliver_at
 //       dilewati + tick, dana masuk + status done;
-//   (7) Transfer Rupiah instan (Kilat, Rp183.000 = 10 USD): usd bergerak;
+//   (7) Transfer Rupiah instan (Kilat, 183.000 unit lokal = Rp183.000 = 10 USD @ kurs 1): usd bergerak;
 //   (8) Batas harian emas 500/hari: 300 ok, 300 lagi ditolak 400;
 //   (9) Statis: ROUTES.transfer + tautan drawer + panduan ekonomi-22
 //       (total 244) + i18n nav.transfer & transfer.* id+en;
@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3524;
 const DB_PATH = '/tmp/parlementer-transfer-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.44';
+const EXPECTED_VERSION = '7.0.45';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -121,12 +121,12 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.40', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    // (1b) Skema 59: tabel transfers ada + db_meta = 55.
+    check('API /api/world: versi 7.0.45', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    // (1b) Skema 60: tabel transfers ada + db_meta = 60.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 59: db_meta schema_version = 59', schemaRow?.value === '59', `schema=${schemaRow?.value}`);
+    check('Skema 60: db_meta schema_version = 60', schemaRow?.value === '60', `schema=${schemaRow?.value}`);
     const trTable = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'transfers'").get();
-    check('Skema 59: tabel transfers ada', !!trTable);
+    check('Skema 60: tabel transfers ada', !!trTable);
 
     // (2) Daftar bank + batas harian.
     const jarS = makeJar(BASE);
@@ -226,15 +226,19 @@ async function main() {
     check('Setelah tick: transfer Parlementer jadi done',
       (histS2.data.transfers || []).some((x) => x.bank === 'parlementer' && x.status === 'done' && approx(x.amount, 20)), JSON.stringify((histS2.data.transfers || []).map((x) => [x.bank, x.status])));
 
-    // (8) Transfer Rupiah instan (bank pilihan Kilat, Rp183.000 = 10 USD, biaya 5% = 0,5 USD).
+    // (8) Transfer Rupiah instan (bank pilihan Kilat, 183.000 unit lokal =
+    // Rp183.000 = 10 USD @ kurs 1, biaya 5% = 9.150 lokal). v7.0.45:
+    // jumlah dikirim dalam unit lokal; pengirim diisi 1.000.000 lokal dulu
+    // (saldo 1000 lokal dari (5) tidak cukup untuk 183.000).
     const sw3 = await api(jarS, '/api/transfer/bank', { bank: 'kilat' });
     check('Ganti bank pilihan ke Kilat lagi: ok', sw3.status === 200 && sw3.data.bank?.id === 'kilat', `status=${sw3.status}`);
-    const t3 = await api(jarS, '/api/transfer', { currency: 'idr', receiver_id: receiver.id, amount: 10 });
-    check('Transfer Rupiah instan: ok, status done', t3.status === 200 && t3.data.status === 'done' && approx(t3.data.fee, 0.5), `status=${t3.status} fee=${t3.data.fee}`);
+    db.prepare('UPDATE citizens SET usd = 1000000 WHERE id = ?').run(sender.id);
+    const t3 = await api(jarS, '/api/transfer', { currency: 'idr', receiver_id: receiver.id, amount: 183000 });
+    check('Transfer Rupiah instan: ok, status done', t3.status === 200 && t3.data.status === 'done' && approx(t3.data.fee, 9150), `status=${t3.status} fee=${t3.data.fee}`);
     const sAfter3 = await me(jarS);
     const rAfter3 = await me(jarR);
-    check('Rupiah: pengirim usd 1000 − 10,5 = 989,5', approx(sAfter3.usd, 989.5), `usd=${sAfter3.usd}`);
-    check('Rupiah: penerima usd 500 + 10 = 510', approx(rAfter3.usd, 510), `usd=${rAfter3.usd}`);
+    check('Rupiah: pengirim usd 1.000.000 − 192.150 = 807.850', approx(sAfter3.usd, 807850), `usd=${sAfter3.usd}`);
+    check('Rupiah: penerima usd 9.150.000 + 183.000 = 9.333.000', approx(rAfter3.usd, 9333000), `usd=${rAfter3.usd}`);
 
     // (9) Batas harian emas 500/hari (terpakai hari ini: 10 + 20 = 30).
     db.prepare('UPDATE citizens SET gold = 2000 WHERE id = ?').run(sender.id);

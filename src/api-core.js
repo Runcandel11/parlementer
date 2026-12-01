@@ -6,7 +6,7 @@ import { sql, one, run, tx, forUpdate, generateReferralCode, convoyBuildings, ge
 import {
   signToken, cookieOptions, COOKIE_NAME, authRequired, citizenRequired,
   loadCitizen, isValidEmail, isValidUsername, todayStr, publicId,
-  getUserIdFromReq, bootstrapCodeMatches, fmtRp, parseImageDataUrl,
+  getUserIdFromReq, bootstrapCodeMatches, fmtRp, fmtLocalMoney, homeCurrencyFor, parseImageDataUrl,
   isHeicDataUrl, HEIC_ERROR_MESSAGE, RP_PER_USD,
   requireCredit, creditScoreSettled,
 } from './util.js';
@@ -30,7 +30,7 @@ import {
   MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor, worldEventEndsDay, worldEventNext,
   DAY_MS, FX_OFFER_TTL_MS, REBEL_COST, REBEL_COST_CAPITAL, REBEL_CAPITAL_NAME, WAR_DURATION_MS,
   ONLINE_WINDOW_MS, onlineStatus, INACTIVE_AFTER_MS,
-  regionCurrencyCode, rupiahToLocal,
+  regionCurrencyCode, rupiahToLocal, localToRupiah, usdToLocal, localToUsd,
   ADINPLAY_PROPERTY_ID, AD_REWARD_GOLD, AD_TOKEN_TTL_MS, AD_MIN_INTERVAL_MS,
   ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_VIEW_MS, MONETAG_BANNER_ZONE,
   PREMIUM_GOLD_PER_DAY, PREMIUM_MAX_TOTAL_DAYS, ADS_FREE_MIN_DAYS,
@@ -227,9 +227,17 @@ export function registerCore(app) {
     const region = await t.one('SELECT controller, controller_id, occupied_by FROM regions WHERE id = ?', [seller.region_id]);
     if (region?.controller === 'pemberontak' && region.controller_id) {
       const col = currency === 'gold' ? 'gold' : 'usd';
-      await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [a, region.controller_id]);
+      // v7.0.45: pajak (acuan USD) masuk ke panglima dalam unit lokalnya.
+      let payAmount = a, payCode = 'Rupiah';
+      if (currency !== 'gold') {
+        const warlord = await t.one('SELECT home_region_id FROM citizens WHERE id = ?', [region.controller_id]);
+        const warCur = await homeCurrencyFor(t, warlord);
+        payAmount = usdToLocal(a, warCur.rate);
+        payCode = warCur.code;
+      }
+      await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [payAmount, region.controller_id]);
       await notify(region.controller_id, 'EKONOMI', 'Pajak wilayah taklukan',
-        `Pajak penjualan ${note} di wilayah yang kamu kuasai: +${a} ${currency === 'gold' ? 'emas' : 'Rupiah'}.`, t);
+        `Pajak penjualan ${note} di wilayah yang kamu kuasai: +${currency === 'gold' ? a + ' emas' : fmtLocalMoney(payAmount, payCode)}.`, t);
       return;
     }
     if (region?.occupied_by) {
@@ -238,6 +246,29 @@ export function registerCore(app) {
     }
     await recordTreasury(t, currency, amount, note, sellerCountry?.id || null);
   }
+
+  // v7.0.45: potong/terima pasar lokal — harga acuan USD dikonversi ke
+  // unit lokal masing-masing pihak di kurs domisilinya (pembeli membayar
+  // di kursnya, penjual menerima di kursnya). Global (emas) tidak berubah.
+  // Mengembalikan { pay, receive, buyerCode } — pay/receive dalam unit
+  // lokal bila currency 'usd', emas bila 'gold'.
+  async function marketLocalAmounts(t, currency, buyer, seller, total, sellerReceives) {
+    if (currency !== 'usd') return { pay: total, receive: sellerReceives, buyerCode: 'Rupiah' };
+    const buyerCur = await homeCurrencyFor(t, buyer);
+    const sellerCur = await homeCurrencyFor(t, seller);
+    return { pay: usdToLocal(total, buyerCur.rate), receive: usdToLocal(sellerReceives, sellerCur.rate), buyerCode: buyerCur.code };
+  }
+
+  // v7.0.45: harga lokal → USD acuan (2 desimal). Harga yang terlalu
+  // kecil membulat ke 0 dan melanggar CHECK price > 0 di tabel penawaran
+  // (dulu 500 "Terjadi kesalahan server"); tolak 400 dengan pesan yang
+  // jelas. 0,01 USD = harga terkecil yang bisa disimpan.
+  function localPriceToUsd(p, cur) {
+    const pUsd = localToUsd(p, cur.rate);
+    if (pUsd < 0.01) throw Object.assign(new Error(`Harga terlalu kecil — minimal ${fmtLocalMoney(usdToLocal(0.01, cur.rate), cur.code)} per unit di kurs saat ini.`), { status: 400 });
+    return pUsd;
+  }
+
   // (v7.0.21, perintah pemilik 30 Nov 2026: "gada median, ga bebas dong")
   // Band median HARGA PASAR DIHAPUS SELURUHNYA — dulu checkPriceBand di
   // sini menghitung median 14 hari market_tx per scope dan menolak harga
@@ -331,12 +362,16 @@ export function registerCore(app) {
       // tetap merata tanpa hardcode jumlah. region_id dan home_region_id
       // diisi region acak yang sama. Fallback 1 hanya bila tabel regions
       // kosong (tidak pernah terjadi: seed selalu membuat 17 region).
-      const startRegion = await t.one('SELECT id, name FROM regions ORDER BY RANDOM() LIMIT 1');
+      const startRegion = await t.one('SELECT id, name, exchange_rate FROM regions ORDER BY RANDOM() LIMIT 1');
       const startRegionId = startRegion ? startRegion.id : 1;
+      // v7.0.45: paket awal 500 USD acuan → dikonversi ke unit lokal di
+      // kurs wilayah awal (Rp9.150.000 ÷ kurs); tanpa wilayah/kurs 0 →
+      // fallback kurs 1 (unit lokal = Rupiah).
+      const startLocal = usdToLocal(500, Number(startRegion?.exchange_rate) || 1);
       const citizen = await t.run(
         `INSERT INTO citizens (user_id, level, xp, energy, energy_updated_at, gold, usd, region_id, home_region_id, home_changed_at, credit_score, credit_updated_at, created_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-        [user.id, 1, 0, 100, now, 50, 500, startRegionId, startRegionId, 0, 100, now, now]);
+        [user.id, 1, 0, 100, now, 50, startLocal, startRegionId, startRegionId, 0, 100, now, now]);
       // Pendidikan kota (v6.0.14): warga baru mengubah rata-rata Pendidikan
       // wilayah awalnya (semua warga baru ber-attr_edu 0) — hitung ulang.
       await recomputeRegionEducation(t, startRegionId);
@@ -450,17 +485,17 @@ export function registerCore(app) {
   }
 
   // ---------- DASHBOARD / WARGA ----------
-  // Mata uang daerah (v7.0.25): tampilan konversi saldo Rupiah ke mata
-  // uang wilayah — { regionId, regionName, code, rate, cityIndex,
-  // balanceLocal }. Saldo disimpan dalam USD internal; Rupiah tampilan =
-  // USD × 18300 (RP_PER_USD), lalu dibagi kurs (Rupiah per 1 unit mata
-  // uang daerah). Konversi hanya tampilan — ledger tetap USD/Rupiah.
+  // Mata uang daerah (v7.0.25 tampilan, v7.0.45 PEGANGAN): saldo tersimpan
+  // dalam UNIT LOKAL mata uang daerah wilayah domisili (kolom citizens.usd
+  // dipakai ulang — lihat db.js). { regionId, regionName, code, rate,
+  // cityIndex, balanceLocal, balanceRp }: balanceLocal = saldo lokal
+  // (apa adanya), balanceRp = nilai Rupiah acuan (lokal × kurs).
   // Kode kosong (baris lama sebelum migrasi) dihitung ulang dari nama
   // wilayah sebagai pengaman.
   function regionCurrencyView(r, usd) {
     const code = r.currency_code || regionCurrencyCode(r.name);
     const rate = Number(r.exchange_rate) || 1;
-    return { regionId: r.id, regionName: r.name, code, rate, cityIndex: Number(r.city_index) || 100, balanceLocal: rupiahToLocal(Number(usd || 0) * RP_PER_USD, rate) };
+    return { regionId: r.id, regionName: r.name, code, rate, cityIndex: Number(r.city_index) || 100, balanceLocal: Number(usd || 0), balanceRp: localToRupiah(Number(usd || 0), rate) };
   }
 
   app.get('/api/me', authRequired, citizenRequired, r(async (req, res) => {
@@ -657,9 +692,9 @@ export function registerCore(app) {
       tradeReputation: tradeReputation(c.trades_completed || 0),
       referral,
       region, homeRegion: homeRegion ? { id: homeRegion.id, name: homeRegion.name, type: homeRegion.type, country_id: homeRegion.country_id, country_name: homeRegion.country_name } : null,
-      // Mata uang daerah (v7.0.25): saldo Rupiah pemain dikonversi ke
-      // mata uang wilayah domisili (kewarganegaraan) + wilayah saat ini
-      // — tampilan saja, ledger tetap Rupiah (lihat regionCurrencyView).
+      // Mata uang daerah (v7.0.25 tampilan, v7.0.45 pegangan): saldo
+      // tersimpan dalam unit lokal (lihat regionCurrencyView) — balanceLocal
+      // = saldo lokal, balanceRp = nilai Rupiah acuan (lokal × kurs).
       regionCurrency: homeRegion ? regionCurrencyView(homeRegion, c.usd) : null,
       currentRegionCurrency: region ? regionCurrencyView(region, c.usd) : null,
       travel, country: countrySummary(country),
@@ -729,7 +764,12 @@ export function registerCore(app) {
       const bonus = Math.max(budgetBonus, ideologyBonus);
       const streak = row.last_claim_date === yesterday ? (row.claim_streak || 0) + 1 : 1;
       const streakGold = claimStreakGold(streak);
-      const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ?, claim_streak = ? WHERE id = ? AND last_claim_date <> ?', [streakGold + bonus, DAILY_CLAIM.usd, today, streak, req.citizen.id, today]);
+      // v7.0.45: pasokan 50 USD acuan dikreditkan sebagai unit lokal di
+      // kurs domisili (usdToLocal) — pajaknya dipotong applyIncomeTax
+      // dalam lokal juga; reward.usd di respons tetap acuan USD.
+      const claimCur = await homeCurrencyFor(t, row);
+      const claimLocal = usdToLocal(DAILY_CLAIM.usd, claimCur.rate);
+      const upd = await t.run('UPDATE citizens SET gold = gold + ?, usd = usd + ?, last_claim_date = ?, claim_streak = ? WHERE id = ? AND last_claim_date <> ?', [streakGold + bonus, claimLocal, today, streak, req.citizen.id, today]);
       if (!upd.changes) throw Object.assign(new Error('Pasokan hari ini sudah diambil. Kembali besok.'), { status: 400 });
       // v7.0.27 (bug peti): tandai tugas Kronik 'claim' DI DALAM transaksi
       // yang sama dengan pemberian pasokan. Dulu chronicleDone dipanggil
@@ -1477,7 +1517,7 @@ export function registerCore(app) {
   // dikecualikan — pola filter yang sama persis seperti admin.
   app.get('/api/census', authRequired, citizenRequired, r(async (req, res) => {
     const top = async (q, limit = 5) => sql(q, [limit]);
-    const richest = await top(`SELECT u.username, c.title, c.gold, c.usd, c.level, r.currency_code, r.exchange_rate, r.name AS region_name FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN regions r ON r.id = c.home_region_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.gold + c.usd / 18300 DESC LIMIT ?`);
+    const richest = await top(`SELECT u.username, c.title, c.gold, c.usd, c.level, r.currency_code, r.exchange_rate, r.name AS region_name FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN regions r ON r.id = c.home_region_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.gold * 183000 + c.usd * COALESCE(r.exchange_rate, 1) DESC LIMIT ?`);
     const strongest = await top(`SELECT u.username, c.title, c.attr_str, c.level, c.total_damage FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.attr_str DESC, c.total_damage DESC LIMIT ?`);
     const press = await top(`SELECT u.username, c.title, COALESCE(SUM(a.views),0) AS views, COUNT(a.id) AS articles FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN articles a ON a.author_id = c.id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 GROUP BY c.id, u.username, c.title HAVING COUNT(a.id) > 0 ORDER BY views DESC LIMIT ?`);
     // "Paling banyak begadang": pesan chat jam 00:00–04:59 (waktu server).
@@ -1491,7 +1531,10 @@ export function registerCore(app) {
     // v7.0.42: TERKAYA tampil dalam mata uang daerah masing-masing pemain —
     // kode + kurs wilayah asal (home_region_id, sumber kurs yang sama seperti
     // /api/currencies: regions.exchange_rate). Tanpa wilayah → null, client
-    // fallback tampil Rupiah seperti sebelumnya. Ranking TIDAK berubah.
+    // fallback tampil Rupiah seperti sebelumnya.
+    // v7.0.45: c.usd kini UNIT LOKAL pemain itu sendiri (bukan USD) — client
+    // menampilkannya langsung (fmtMoney); ranking dihitung dari nilai
+    // Rupiah kekayaan: emas × Rp183.000 (kurs FX fallback) + lokal × kurs.
     const richestLocal = richest.map((x) => ({
       ...x,
       curCode: x.region_name ? (x.currency_code || regionCurrencyCode(x.region_name)) : null,
@@ -2079,11 +2122,15 @@ export function registerCore(app) {
         const scaledNet = Math.round(net * s.fraction * 100) / 100;
         const scaledTax = Math.round(scaledGross * taxRate * 100) / 100;
         if (scaledTax > 0) await recordTreasury(t, 'usd', scaledTax, `Pajak penghasilan shift ${c.username} (penegak hukum)`, myCountry?.id, 'pajak_gaji');
-        await t.run('UPDATE citizens SET usd = usd + ?, total_salary = total_salary + ? WHERE id = ?', [scaledNet, scaledNet, c.id]);
-        return { ...s, gross: scaledGross, net: scaledNet, tax: scaledTax };
+        // v7.0.45: gaji negara (acuan USD) dikreditkan sebagai unit lokal
+        // di kurs domisili; total_salary tetap acuan USD (angka audit).
+        const stateCur = await homeCurrencyFor(t, c);
+        const netLocal = usdToLocal(scaledNet, stateCur.rate);
+        await t.run('UPDATE citizens SET usd = usd + ?, total_salary = total_salary + ? WHERE id = ?', [netLocal, scaledNet, c.id]);
+        return { ...s, gross: scaledGross, net: scaledNet, tax: scaledTax, netLocal, netCode: stateCur.code };
       });
       const xp = await rewardShift(spent);
-      return { ok: true, gross: spent.gross, net: spent.net, tax: spent.tax, goods: '', goodsQty: 0, goodsName: '', note: `${shiftPrefix(spent)}Gaji negara ${fmtRp(spent.net)} (pajak ${fmtRp(spent.tax)} masuk kas negara).` + xpNoteSuffix(xp), companyBonus: null, companyShortage: false, xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, lowLevelXp: xp.lowLevelXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
+      return { ok: true, gross: spent.gross, net: spent.net, tax: spent.tax, goods: '', goodsQty: 0, goodsName: '', note: `${shiftPrefix(spent)}Gaji negara ${fmtLocalMoney(spent.netLocal ?? spent.net, spent.netCode)} (pajak ${fmtRp(spent.tax)} masuk kas negara).` + xpNoteSuffix(xp), companyBonus: null, companyShortage: false, xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, lowLevelXp: xp.lowLevelXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
     }
     if (job.salary_type === 'share') {
       // Bagi hasil (v5.0.0): 80–98% nilai gaji dibayar dalam bentuk barang
@@ -2121,10 +2168,14 @@ export function registerCore(app) {
         }
         const cost = Math.round(units * refUsd * 100) / 100;
         if (cost > 0 && co.owner_id !== c.id) {
-          const pay = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [cost, co.owner_id, cost]);
+          // v7.0.45: pemilik membayar nilai acuan USD dalam unit lokalnya.
+          const ownerRow = await t.one('SELECT home_region_id, usd FROM citizens WHERE id = ?', [co.owner_id]);
+          const ownerCur = await homeCurrencyFor(t, ownerRow);
+          const costLocal = usdToLocal(cost, ownerCur.rate);
+          const pay = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [costLocal, co.owner_id, costLocal]);
           if (!pay.changes) {
-            const ownerUsd = (await t.one('SELECT usd FROM citizens WHERE id = ?', [co.owner_id]))?.usd ?? 0;
-            throw Object.assign(new Error(`Pemilik ${co.name} tidak mampu membayar bagi hasilmu (${fmtRp(cost)}; uang pemilik sekarang ${fmtRp(ownerUsd)}). Shift dibatalkan — barang tidak dicetak.`), { status: 400 });
+            const ownerUsd = Number(ownerRow?.usd ?? 0);
+            throw Object.assign(new Error(`Pemilik ${co.name} tidak mampu membayar bagi hasilmu (${fmtLocalMoney(costLocal, ownerCur.code)}; uang pemilik sekarang ${fmtLocalMoney(ownerUsd, ownerCur.code)}). Shift dibatalkan — barang tidak dicetak.`), { status: 400 });
           }
         }
         if (units > 0) await addItem(c.id, com.id, level, units, t);
@@ -2160,6 +2211,7 @@ export function registerCore(app) {
       const co = await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [job.company_id]);
       if (!co) throw Object.assign(new Error('Perusahaan tempatmu bekerja sudah tidak ada.'), { status: 400 });
       let ownJob = false;
+      let netLocal = 0, netCode = null; // v7.0.45: NET dalam unit lokal pekerja (untuk catatan shift).
       if (co.owner_id === c.id) {
         // Pemilik bekerja di perusahaannya sendiri: tidak ada transfer
         // (net nol) — tapi bonus material + XP tetap jalan.
@@ -2167,19 +2219,28 @@ export function registerCore(app) {
         scaledNet = 0;
         scaledTax = 0;
       } else {
-        const pay = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [scaledGross, co.owner_id, scaledGross]);
+        // v7.0.45: pemilik membayar GROSS (acuan USD) dalam unit lokalnya;
+        // pekerja menerima NET dalam unit lokalnya; pajak (acuan USD)
+        // masuk kas negara; total_salary tetap acuan USD (angka audit).
+        const ownerRow = await t.one('SELECT home_region_id, usd FROM citizens WHERE id = ?', [co.owner_id]);
+        const ownerCur = await homeCurrencyFor(t, ownerRow);
+        const grossLocal = usdToLocal(scaledGross, ownerCur.rate);
+        const pay = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [grossLocal, co.owner_id, grossLocal]);
         if (!pay.changes) {
-          const ownerUsd = (await t.one('SELECT usd FROM citizens WHERE id = ?', [co.owner_id]))?.usd ?? 0;
-          throw Object.assign(new Error(`Pemilik ${co.name} tidak mampu membayar gajimu (${fmtRp(scaledGross)}; uang pemilik sekarang ${fmtRp(ownerUsd)}). Shift dibatalkan — gaji tidak dicetak.`), { status: 400 });
+          const ownerUsd = Number(ownerRow?.usd ?? 0);
+          throw Object.assign(new Error(`Pemilik ${co.name} tidak mampu membayar gajimu (${fmtLocalMoney(grossLocal, ownerCur.code)}; uang pemilik sekarang ${fmtLocalMoney(ownerUsd, ownerCur.code)}). Shift dibatalkan — gaji tidak dicetak.`), { status: 400 });
         }
         if (scaledTax > 0) await recordTreasury(t, 'usd', scaledTax, `Pajak penghasilan shift ${c.username} (${co.name})`, myCountry?.id, 'pajak_gaji');
-        await t.run('UPDATE citizens SET usd = usd + ?, total_salary = total_salary + ? WHERE id = ?', [scaledNet, scaledNet, c.id]);
+        const workerCur = await homeCurrencyFor(t, c);
+        netLocal = usdToLocal(scaledNet, workerCur.rate);
+        netCode = workerCur.code;
+        await t.run('UPDATE citizens SET usd = usd + ?, total_salary = total_salary + ? WHERE id = ?', [netLocal, scaledNet, c.id]);
       }
       const bonus = await grantCompanyShiftBonus(t, job, s, c);
-      return { ...s, gross: scaledGross, net: scaledNet, tax: scaledTax, bonus, ownJob };
+      return { ...s, gross: scaledGross, net: scaledNet, tax: scaledTax, bonus, ownJob, netLocal, netCode };
     });
     const xp = await rewardShift(spent);
-    const baseNote = `${spent.full ? '' : `Shift ${spent.used} energi (${Math.round(spent.fraction * 100)}%).`}${spent.ownJob ? ' Kerja di perusahaan sendiri — gaji tidak ditransfer.' : ` Gaji dibayar dari uang pemilik perusahaan (${fmtRp(spent.net)}).`}${bonusNote(spent.bonus)}`.trim();
+    const baseNote = `${spent.full ? '' : `Shift ${spent.used} energi (${Math.round(spent.fraction * 100)}%).`}${spent.ownJob ? ' Kerja di perusahaan sendiri — gaji tidak ditransfer.' : ` Gaji dibayar dari uang pemilik perusahaan (${fmtLocalMoney(spent.netLocal ?? spent.net, spent.netCode)}).`}${bonusNote(spent.bonus)}`.trim();
     return { ok: true, gross: spent.gross, net: spent.net, tax: spent.tax, goods: '', goodsQty: 0, goodsName: '', note: (baseNote + xpNoteSuffix(xp)).trim(), companyBonus: spent.bonus || null, companyShortage: !!(spent.bonus && spent.bonus.shortage), xpGained: xp.xpGained, doubleXp: xp.doubleXp, festivalXp: xp.festivalXp, lowLevelXp: xp.lowLevelXp, energyUsed: spent.used, energyPct: Math.round(spent.fraction * 100) };
   }
 
@@ -2506,10 +2567,11 @@ export function registerCore(app) {
   // Edit upah lowongan perusahaan (v4.6.0, saran LIO; rework v5.0.0):
   // HANYA pemilik perusahaan pemilik lowongan. Lowongan ADMIN (is_admin=1)
   // bukan milik warga — tidak bisa diubah. Yang bisa diubah: salary (gaji
-  // per shift, dalam USD seperti penyimpanan server; klien menampilkan
-  // Rupiah). ATURAN BARU (perintah pemilik 28 Nov 2026 11:35 WIB): TIDAK
-  // ADA batas tetap (cap 1000 USD DIHAPUS) — gaji maksimal = uang (USD)
-  // yang SEDANG dipegang pemilik; lebih dari itu → 400.
+  // per shift — v7.0.45 klien mengirim UNIT LOKAL pemilik, disimpan sebagai
+  // acuan USD supaya shiftSalary tetap bekerja; klien menampilkan Rupiah).
+  // ATURAN BARU (perintah pemilik 28 Nov 2026 11:35 WIB): TIDAK ADA batas
+  // tetap (cap 1000 USD DIHAPUS) — gaji maksimal = uang (lokal) yang
+  // SEDANG dipegang pemilik; lebih dari itu → 400.
   app.patch('/api/jobs/:id', authRequired, citizenRequired, r(async (req, res) => {
     const job = await one('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
     if (!job) return res.status(404).json({ error: 'Lowongan tidak ditemukan.' });
@@ -2517,15 +2579,17 @@ export function registerCore(app) {
     if (!job.company_id) return res.status(403).json({ error: 'Lowongan ini bukan milik perusahaan.' });
     const co = await one('SELECT * FROM companies WHERE id = ?', [job.company_id]);
     if (!co || co.owner_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya pemilik perusahaan yang bisa mengubah upah ini.' });
-    const salary = Number((req.body || {}).salary);
-    if (!Number.isFinite(salary) || salary <= 0) {
+    const salaryLocal = Number((req.body || {}).salary);
+    if (!Number.isFinite(salaryLocal) || salaryLocal <= 0) {
       return res.status(400).json({ error: 'Upah harus angka lebih dari 0.' });
     }
-    const owner = await one('SELECT usd FROM citizens WHERE id = ?', [co.owner_id]);
+    const owner = await one('SELECT home_region_id, usd FROM citizens WHERE id = ?', [co.owner_id]);
+    const ownerCur = await homeCurrencyFor({ one }, owner);
     const balance = owner?.usd ?? 0;
-    if (salary > balance) {
-      return res.status(400).json({ error: `Upah maksimal ${fmtRp(balance)} — sesuai uang yang sedang kamu pegang.` });
+    if (salaryLocal > balance) {
+      return res.status(400).json({ error: `Upah maksimal ${fmtLocalMoney(balance, ownerCur.code)} — sesuai uang yang sedang kamu pegang.` });
     }
+    const salary = localToUsd(salaryLocal, ownerCur.rate);
     // v5.0.1: edit upah tidak boleh menciptakan duplikat — bila upah baru
     // membuat lowongan ini identik dengan lowongan lain yang masih terbuka
     // di perusahaan yang sama, tolak (halaman Pekerjaan menggabungkan
@@ -2545,8 +2609,10 @@ export function registerCore(app) {
     if (!co) return res.status(404).json({ error: 'Perusahaan tidak ditemukan.' });
     if (co.owner_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya pemilik yang bisa membuka lowongan.' });
     const { title, salary, salary_type, seats } = req.body || {};
-    const salaryUsd = Number(salary);
-    if (!title || !Number.isFinite(salaryUsd) || salaryUsd <= 0) return res.status(400).json({ error: 'Judul dan gaji wajib diisi (gaji harus angka lebih dari 0).' });
+    // v7.0.45: klien mengirim gaji dalam UNIT LOKAL pemilik; disimpan
+    // sebagai acuan USD (localToUsd); cap = saldo lokal pemilik.
+    const salaryLocal = Number(salary);
+    if (!title || !Number.isFinite(salaryLocal) || salaryLocal <= 0) return res.status(400).json({ error: 'Judul dan gaji wajib diisi (gaji harus angka lebih dari 0).' });
     const cleanTitle = title.slice(0, 80);
     const cleanType = salary_type === 'share' ? 'share' : 'fixed';
     // ATURAN BARU (v5.0.0): gaji maksimal = uang yang SEDANG dipegang
@@ -2559,11 +2625,13 @@ export function registerCore(app) {
     // bersamaan tidak bisa sama-sama lolos.
     const jobId = await tx(async (t) => {
       await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [co.id]);
-      const owner = await t.one('SELECT usd FROM citizens WHERE id = ?', [co.owner_id]);
+      const owner = await t.one('SELECT home_region_id, usd FROM citizens WHERE id = ?', [co.owner_id]);
+      const ownerCur = await homeCurrencyFor(t, owner);
       const balance = owner?.usd ?? 0;
-      if (salaryUsd > balance) {
-        throw Object.assign(new Error(`Gaji maksimal ${fmtRp(balance)} — sesuai uang yang sedang kamu pegang.`), { status: 400 });
+      if (salaryLocal > balance) {
+        throw Object.assign(new Error(`Gaji maksimal ${fmtLocalMoney(balance, ownerCur.code)} — sesuai uang yang sedang kamu pegang.`), { status: 400 });
       }
+      const salaryUsd = localToUsd(salaryLocal, ownerCur.rate);
       const dup = await t.one(
         `SELECT id FROM jobs WHERE company_id = ? AND is_admin = 0 AND title = ? AND salary = ?
          AND salary_type = ? AND region_id = ? AND level_min = 1 AND tier = 1 AND seats_taken < seats`,
@@ -2806,9 +2874,13 @@ export function registerCore(app) {
       const pactDiscount = await hasTradePact(t, buyerId, sellerId);
       if (pactDiscount) taxRate *= TRADE_PACT_TAX_MULT;
       const sellerReceives = offer.price * q * (1 - taxRate);
-      const pay = await t.run(`UPDATE citizens SET ${currency} = ${currency} - ? WHERE id = ? AND ${currency} >= ?`, [total, buyer.id, total]);
-      if (!pay.changes) throw Object.assign(new Error(`Saldo ${currency === 'gold' ? 'emas' : 'Rupiah'} tidak cukup.`), { status: 400 });
-      await t.run(`UPDATE citizens SET ${currency} = ${currency} + ? WHERE id = ?`, [sellerReceives, seller.id]);
+      // v7.0.45: pembeli membayar dalam unit lokalnya, penjual menerima
+      // dalam unit lokalnya (kurs masing-masing); respons + market_tx
+      // tetap acuan USD.
+      const amounts = await marketLocalAmounts(t, currency, buyer, seller, total, sellerReceives);
+      const pay = await t.run(`UPDATE citizens SET ${currency} = ${currency} - ? WHERE id = ? AND ${currency} >= ?`, [amounts.pay, buyer.id, amounts.pay]);
+      if (!pay.changes) throw Object.assign(new Error(`Saldo ${currency === 'gold' ? 'emas' : amounts.buyerCode} tidak cukup.`), { status: 400 });
+      await t.run(`UPDATE citizens SET ${currency} = ${currency} + ? WHERE id = ?`, [amounts.receive, seller.id]);
       // Tahap 4 (BUG-8): pajak masuk kas negara, bukan menguap.
       // Lokal (USD): pajak dari harga jual -> kas negara PENJUAL.
       // Global (emas): pajak penjual -> kas negara penjual; pajak impor
@@ -2865,9 +2937,17 @@ export function registerCore(app) {
       await tx.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
       const ok = await takeItem(req.citizen.id, commodity_id, t, q, tx);
       if (!ok) throw Object.assign(new Error('Jumlah di inventaris tidak mencukupi.'), { status: 400 });
+      // v7.0.45: harga lokal diketik dalam unit lokal penjual, disimpan
+      // sebagai acuan USD; global tetap emas.
+      const sc = scope === 'global' ? 'global' : 'local';
+      let pUsd = p;
+      if (sc === 'local') {
+        const sellerCur = await homeCurrencyFor(tx, req.citizen);
+        pUsd = localPriceToUsd(p, sellerCur);
+      }
       const o = await tx.run(
         'INSERT INTO market_offers (seller_id, scope, commodity_id, tier, qty, price, created_at) VALUES (?,?,?,?,?,?,?) RETURNING id',
-        [req.citizen.id, scope === 'global' ? 'global' : 'local', commodity_id, t, q, p, Date.now()]);
+        [req.citizen.id, sc, commodity_id, t, q, pUsd, Date.now()]);
       return o.id;
     });
     await chronicleDone(req.citizen, 'sell');
@@ -2910,7 +2990,13 @@ export function registerCore(app) {
       const offer = await t.one(forUpdate('SELECT * FROM market_offers WHERE id = ? AND seller_id = ?'), [offerId, req.citizen.id]);
       if (!offer) throw Object.assign(new Error('Penawaran tidak ditemukan.'), { status: 404 });
       const qty2 = newQty ?? offer.qty;
-      const price2 = newPrice ?? offer.price;
+      // v7.0.45: harga lokal baru diketik dalam unit lokal penjual,
+      // disimpan sebagai acuan USD; global tetap emas.
+      let price2 = newPrice ?? offer.price;
+      if (newPrice !== null && offer.scope === 'local') {
+        const sellerCur = await homeCurrencyFor(t, req.citizen);
+        price2 = localPriceToUsd(newPrice, sellerCur);
+      }
       if (qty2 > offer.qty) {
         const ok = await takeItem(req.citizen.id, offer.commodity_id, offer.tier, qty2 - offer.qty, t);
         if (!ok) throw Object.assign(new Error('Jumlah di inventaris tidak mencukupi untuk menambah penawaran.'), { status: 400 });
@@ -2941,9 +3027,18 @@ export function registerCore(app) {
     const sc = scope === 'global' ? 'global' : 'local';
     // (v7.0.21) Harga pasar bebas — tidak ada lagi batas median.
     // Order hanya mencatat — saldo pembeli TIDAK dipotong di sini.
-    const o = await tx(async (tx) => tx.run(
-      'INSERT INTO market_buy_orders (buyer_id, scope, commodity_id, tier, qty, qty_filled, price, created_at) VALUES (?,?,?,?,?,0,?,?) RETURNING id',
-      [req.citizen.id, sc, commodity_id, t, q, p, Date.now()]));
+    // v7.0.45: harga lokal diketik dalam unit lokal pembeli, disimpan
+    // sebagai acuan USD; global tetap emas.
+    const o = await tx(async (tx) => {
+      let pUsd = p;
+      if (sc === 'local') {
+        const buyerCur = await homeCurrencyFor(tx, req.citizen);
+        pUsd = localPriceToUsd(p, buyerCur);
+      }
+      return tx.run(
+        'INSERT INTO market_buy_orders (buyer_id, scope, commodity_id, tier, qty, qty_filled, price, created_at) VALUES (?,?,?,?,?,0,?,?) RETURNING id',
+        [req.citizen.id, sc, commodity_id, t, q, pUsd, Date.now()]);
+    });
     res.json({ ok: true, orderId: o.id });
   }));
 
@@ -2981,9 +3076,12 @@ export function registerCore(app) {
       // dengan pembayaran penjual + perpindahan barang. Bila saldo pembeli
       // tidak cukup saat order dipenuhi, seluruh penjualan gagal (400) dan
       // tidak ada yang berubah (transaksi dibatalkan utuh).
-      const pay = await t.run(`UPDATE citizens SET ${currency} = ${currency} - ? WHERE id = ? AND ${currency} >= ?`, [gross, buyer.id, gross]);
+      // v7.0.45: pembeli membayar dalam unit lokalnya, penjual menerima
+      // dalam unit lokalnya (kurs masing-masing); respons tetap acuan USD.
+      const amounts = await marketLocalAmounts(t, currency, buyer, seller, gross, sellerReceives);
+      const pay = await t.run(`UPDATE citizens SET ${currency} = ${currency} - ? WHERE id = ? AND ${currency} >= ?`, [amounts.pay, buyer.id, amounts.pay]);
       if (!pay.changes) throw Object.assign(new Error('Saldo pembeli tidak cukup untuk order ini.'), { status: 400 });
-      await t.run(`UPDATE citizens SET ${currency} = ${currency} + ? WHERE id = ?`, [sellerReceives, seller.id]);
+      await t.run(`UPDATE citizens SET ${currency} = ${currency} + ? WHERE id = ?`, [amounts.receive, seller.id]);
       const upd = await t.run('UPDATE market_buy_orders SET qty_filled = qty_filled + ? WHERE id = ? AND qty_filled + ? <= qty', [q, order.id, q]);
       if (!upd.changes) throw Object.assign(new Error('Order beli sudah berubah.'), { status: 400 });
       // Terisi penuh: order selesai dan dihapus dari order book (seperti
@@ -3047,7 +3145,13 @@ export function registerCore(app) {
       const order = await t.one(forUpdate('SELECT * FROM market_buy_orders WHERE id = ? AND buyer_id = ?'), [orderId, req.citizen.id]);
       if (!order) throw Object.assign(new Error('Order beli tidak ditemukan.'), { status: 404 });
       const qty2 = newQty ?? order.qty;
-      const price2 = newPrice ?? order.price;
+      // v7.0.45: harga lokal baru diketik dalam unit lokal pembeli,
+      // disimpan sebagai acuan USD; global tetap emas.
+      let price2 = newPrice ?? order.price;
+      if (newPrice !== null && order.scope === 'local') {
+        const buyerCur = await homeCurrencyFor(t, req.citizen);
+        price2 = localPriceToUsd(newPrice, buyerCur);
+      }
       if (qty2 < order.qty_filled) throw Object.assign(new Error(`Jumlah tidak boleh di bawah ${order.qty_filled} unit yang sudah terpenuhi.`), { status: 400 });
       const upd = await t.run('UPDATE market_buy_orders SET qty = ?, price = ? WHERE id = ? AND qty = ? AND qty_filled = ?', [qty2, price2, order.id, order.qty, order.qty_filled]);
       if (!upd.changes) throw Object.assign(new Error('Order beli sudah berubah.'), { status: 400 });
@@ -3084,9 +3188,12 @@ export function registerCore(app) {
     const gold = Math.floor(Number(req.body?.gold) || 0);
     if (gold <= 0) return res.status(400).json({ error: 'Jumlah emas harus lebih dari 0.' });
     // Atomik: kunci baris warga + UPDATE bersyarat (gold >= jumlah).
+    // v7.0.45: hasil cetak (MINT_RATE USD/emas, acuan) dikreditkan sebagai
+    // unit lokal di kurs domisili; respons tetap acuan USD.
     await tx(async (t) => {
-      await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
-      const upd = await t.run('UPDATE citizens SET gold = gold - ?, usd = usd + ? WHERE id = ? AND gold >= ?', [gold, gold * MINT_RATE, req.citizen.id, gold]);
+      const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
+      const myCur = await homeCurrencyFor(t, locked);
+      const upd = await t.run('UPDATE citizens SET gold = gold - ?, usd = usd + ? WHERE id = ? AND gold >= ?', [gold, usdToLocal(gold * MINT_RATE, myCur.rate), req.citizen.id, gold]);
       if (!upd.changes) throw Object.assign(new Error('Emas tidak cukup.'), { status: 400 });
     });
     await chronicleDone(req.citizen, 'fx');
@@ -3102,19 +3209,26 @@ export function registerCore(app) {
     // penguncian dana jalan di dalam tx yang sama, jadi dua penawaran
     // paralel ke arah yang sama tidak bisa lolos dua-duanya.
     const offerId = await tx(async (t) => {
-      await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
+      const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
       const existing = await t.one('SELECT id FROM fx_offers WHERE citizen_id = ? AND direction = ? AND expires_at > ?', [req.citizen.id, direction, Date.now()]);
       if (existing) throw Object.assign(new Error('Kamu sudah punya 1 penawaran terbuka ke arah ini. Batalkan dulu.'), { status: 400 });
+      // v7.0.45: harga diketik dalam UNIT LOKAL (Rp per emas → lokal per
+      // emas), disimpan sebagai acuan USD; dana yang dikunci untuk beli
+      // = harga acuan × jumlah, dikonversi ke lokal di kurs saat ini.
+      // Nilai Rupiah dana yang dikunci dipertahankan (escrow Rp).
+      const myCur = await homeCurrencyFor(t, locked);
+      const pUsd = localPriceToUsd(p, myCur);
       // Kunci dana: jual -> emas dikunci; beli -> USD dikunci.
       if (direction === 'sell') {
         const upd = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [q, req.citizen.id, q]);
         if (!upd.changes) throw Object.assign(new Error('Emas tidak cukup untuk penawaran jual ini.'), { status: 400 });
       } else {
-        const upd = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [p * q, req.citizen.id, p * q]);
-        if (!upd.changes) throw Object.assign(new Error('Rupiah tidak cukup untuk penawaran beli ini.'), { status: 400 });
+        const lockLocal = usdToLocal(pUsd * q, myCur.rate);
+        const upd = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [lockLocal, req.citizen.id, lockLocal]);
+        if (!upd.changes) throw Object.assign(new Error(`${myCur.code} tidak cukup untuk penawaran beli ini.`), { status: 400 });
       }
       const o = await t.run('INSERT INTO fx_offers (citizen_id, direction, price, qty_gold, expires_at, created_at) VALUES (?,?,?,?,?,?) RETURNING id',
-        [req.citizen.id, direction, p, q, Date.now() + FX_OFFER_TTL_MS, Date.now()]);
+        [req.citizen.id, direction, pUsd, q, Date.now() + FX_OFFER_TTL_MS, Date.now()]);
       return o.id;
     });
     await chronicleDone(req.citizen, 'fx');
@@ -3139,14 +3253,23 @@ export function registerCore(app) {
       await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [firstId]);
       await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [secondId]);
       const usd = offer.price * q;
+      // v7.0.45: harga penawaran dalam acuan USD; tiap pihak membayar /
+      // menerima dalam unit lokalnya di kurs domisilinya. fx_history
+      // tetap mencatat harga acuan USD.
+      const meRow = await t.one('SELECT home_region_id FROM citizens WHERE id = ?', [meId]);
+      const otherRow = await t.one('SELECT home_region_id FROM citizens WHERE id = ?', [otherId]);
+      const meCur = await homeCurrencyFor(t, meRow);
+      const otherCur = await homeCurrencyFor(t, otherRow);
+      const usdLocalMe = usdToLocal(usd, meCur.rate);
+      const usdLocalOther = usdToLocal(usd, otherCur.rate);
       if (offer.direction === 'sell') {
         // Saya membeli emas: bayar USD, terima emas (emas penjual sudah dikunci saat pasang).
-        const upd = await t.run('UPDATE citizens SET usd = usd - ?, gold = gold + ? WHERE id = ? AND usd >= ?', [usd, q, meId, usd]);
-        if (!upd.changes) throw Object.assign(new Error('Rupiah tidak cukup.'), { status: 400 });
-        await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [usd, otherId]);
+        const upd = await t.run('UPDATE citizens SET usd = usd - ?, gold = gold + ? WHERE id = ? AND usd >= ?', [usdLocalMe, q, meId, usdLocalMe]);
+        if (!upd.changes) throw Object.assign(new Error(`${meCur.code} tidak cukup.`), { status: 400 });
+        await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [usdLocalOther, otherId]);
       } else {
         // Saya menjual emas ke penawaran beli: terima USD (USD pembeli sudah dikunci).
-        const upd = await t.run('UPDATE citizens SET gold = gold - ?, usd = usd + ? WHERE id = ? AND gold >= ?', [q, usd, meId, q]);
+        const upd = await t.run('UPDATE citizens SET gold = gold - ?, usd = usd + ? WHERE id = ? AND gold >= ?', [q, usdLocalMe, meId, q]);
         if (!upd.changes) throw Object.assign(new Error('Emas tidak cukup.'), { status: 400 });
         await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [q, otherId]);
       }
@@ -3170,7 +3293,12 @@ export function registerCore(app) {
     await tx(async (t) => {
       await t.run('DELETE FROM fx_offers WHERE id = ?', [offer.id]);
       if (offer.direction === 'sell') await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [remaining, req.citizen.id]);
-      else await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [offer.price * remaining, req.citizen.id]);
+      else {
+        // v7.0.45: refund dana terkunci (nilai Rupiah dipertahankan) —
+        // dikonversi ke lokal di kurs SAAT INI, bukan kurs saat pasang.
+        const myCur = await homeCurrencyFor(t, req.citizen);
+        await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [usdToLocal(offer.price * remaining, myCur.rate), req.citizen.id]);
+      }
     });
     res.json({ ok: true });
   }));
@@ -3377,21 +3505,38 @@ export function registerCore(app) {
       const days = Math.ceil((c.home_changed_at + MOVE_COOLDOWN_MS - Date.now()) / (DAY_MS));
       return res.status(400).json({ error: `Pindah kewarganegaraan bisa dilakukan lagi dalam ${days} hari.` });
     }
-    // UPDATE bersyarat = penjaga race: bila perjalanan dimulai bersamaan
-    // atau jeda belum lewat, perubahan tidak terjadi (changes = 0).
-    const upd = await run(
-      'UPDATE citizens SET home_region_id = ?, home_changed_at = ? WHERE id = ? AND travel_to_region_id IS NULL AND region_id = ? AND home_region_id <> ? AND (home_changed_at = 0 OR home_changed_at <= ?)',
-      [target.id, Date.now(), c.id, target.id, target.id, Date.now() - MOVE_COOLDOWN_MS]);
-    if (!upd.changes) return res.status(400).json({ error: 'Tidak bisa pindah kewarganegaraan sekarang. Pastikan kamu sudah tiba, sedang berada di wilayah tujuan, dan jeda 7 hari sudah lewat.' });
+    // v7.0.45: pindah kewarganegaraan MENGONVERSI saldo ke mata uang daerah
+    // wilayah baru (via Rupiah: lokal_lama × kurs_lama ÷ kurs_baru) —
+    // nilai Rupiah kekayaan TIDAK berubah saat pindah. Dijalankan dalam
+    // SATU tx dengan kunci baris warga (FOR UPDATE): penjaga race +
+    // konversi atomik; penjaga lama (UPDATE bersyarat) diganti pengecekan
+    // ulang di baris yang sudah terkunci.
+    const result = await tx(async (t) => {
+      const locked = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);
+      if (!locked) throw Object.assign(new Error('Warga tidak ditemukan.'), { status: 400 });
+      if (locked.travel_to_region_id) throw Object.assign(new Error('Kamu sedang dalam perjalanan. Pindah kewarganegaraan bisa dilakukan setelah tiba.'), { status: 400 });
+      if (locked.region_id !== target.id) throw Object.assign(new Error(`Kamu harus berada di ${target.name} dulu untuk pindah kewarganegaraan ke sana. Bepergian ke sana dulu.`), { status: 400 });
+      if (locked.home_region_id === target.id) throw Object.assign(new Error(`${target.name} sudah menjadi wilayah kewarganegaraanmu.`), { status: 400 });
+      if (locked.home_changed_at && Date.now() - locked.home_changed_at < MOVE_COOLDOWN_MS) {
+        const days = Math.ceil((locked.home_changed_at + MOVE_COOLDOWN_MS - Date.now()) / (DAY_MS));
+        throw Object.assign(new Error(`Pindah kewarganegaraan bisa dilakukan lagi dalam ${days} hari.`), { status: 400 });
+      }
+      const oldCur = await homeCurrencyFor(t, locked);
+      const newCur = { code: target.currency_code || regionCurrencyCode(target.name), rate: Number(target.exchange_rate) || 1 };
+      const oldLocal = Number(locked.usd || 0);
+      const newLocal = rupiahToLocal(localToRupiah(oldLocal, oldCur.rate), newCur.rate);
+      await t.run('UPDATE citizens SET home_region_id = ?, home_changed_at = ?, usd = ? WHERE id = ?', [target.id, Date.now(), newLocal, c.id]);
+      return { oldCur, newCur, oldLocal, newLocal };
+    });
     const country = await getMyCountry({ one }, { ...c, home_region_id: target.id });
-    await notify(c.id, 'SISTEM', 'Kewarganegaraan pindah', `Kewarganegaraanmu kini ${target.name}${country ? ` — kamu kini warga ${countryDisplayName(country)}.` : ' (belum bernegara).'}`);
+    await notify(c.id, 'SISTEM', 'Kewarganegaraan pindah', `Kewarganegaraanmu kini ${target.name}${country ? ` — kamu kini warga ${countryDisplayName(country)}.` : ' (belum bernegara).'} Saldo dikonversi ke ${result.newCur.code}: ${fmtLocalMoney(result.newLocal, result.newCur.code)} (nilai Rupiah tidak berubah).`);
     // Pendidikan kota (v6.0.14): pindah kewarganegaraan mengubah rata-rata
     // Pendidikan wilayah lama DAN wilayah baru — hitung ulang keduanya.
     try {
       await recomputeRegionEducation({ one, run }, c.home_region_id);
       await recomputeRegionEducation({ one, run }, target.id);
     } catch (e) { console.error('[pendidikan-kota] hitung ulang pindah gagal:', e.message); }
-    res.json({ ok: true, region: target.name, country: country ? countryDisplayName(country) : null });
+    res.json({ ok: true, region: target.name, country: country ? countryDisplayName(country) : null, balanceLocal: result.newLocal, balanceRp: localToRupiah(result.newLocal, result.newCur.rate), currency: result.newCur });
   }));
 
   app.post('/api/regions/rebel', authRequired, citizenRequired, r(async (req, res) => {
