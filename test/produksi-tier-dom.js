@@ -1,6 +1,6 @@
-// Parlementer — tes DOM pilih tingkat produksi perusahaan (v7.0.50, jsdom + server sungguhan).
+// Parlementer — tes DOM pilih tingkat produksi perusahaan (v7.0.63, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) Statis: SCHEMA_VERSION = 62 di src/db.js + migrateProductionTier ada;
+//   (1) Statis: SCHEMA_VERSION = 63 di src/db.js + migrateProductionTier ada;
 //       entri panduan perusahaan-16 ada (total 247); companyProductionTierOf ada.
 //   (2) API: perusahaan T3 baru → production_tier null, efektif 3, label T3;
 //       set tier 1 → ok; tier di atas tingkat → 400; bukan pemilik → 403.
@@ -85,7 +85,7 @@ async function main() {
 
   // (1) Statis.
   const dbJs = fs.readFileSync(ROOT + 'src/db.js', 'utf8');
-  check('Statis: SCHEMA_VERSION = 62', dbJs.includes('SCHEMA_VERSION = 62'));
+  check('Statis: SCHEMA_VERSION = 63', dbJs.includes('SCHEMA_VERSION = 63'));
   check('Statis: migrateProductionTier ada', dbJs.includes('migrateProductionTier'));
   const guideJs = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
   const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];

@@ -1647,6 +1647,7 @@ export async function initDb() {
     await migrateLocalCurrency(t);
     await migrateKtp(t);
     await migrateProductionTier(t);
+    await migratePartyRedistribution(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1769,7 +1770,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 62;
+const SCHEMA_VERSION = 63;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3509,6 +3510,124 @@ export async function migrateProductionTier(t) {
   };
   await addCol('companies', 'production_tier', 'INTEGER');
   return { ok: true };
+}
+
+// Sebar anggota partai terbesar (perintah pemilik 1 Des 2026, "Sekali
+// aja, pas update live"): SATU KALI saat update ini live, 10% anggota
+// partai terbesar (berdasarkan jumlah anggota) dipindah paksa ke
+// MASING-MASING partai lain yang bertipe terbuka (open). Per partai
+// tujuan: floor(10% × jumlah anggota sumber), min 1 selama masih ada
+// anggota yang bisa dipindah. Yang dipindah anggota acak — ketua TIDAK
+// PERNAH pindah; yang dipindah jadi member biasa (role 'member') di
+// partai tujuan. Bila anggota non-ketua tak cukup untuk semua tujuan,
+// dibagi round-robin (tiap tujuan dapat giliran) sampai habis.
+// Mekanisme sekali-jalan (dua lapis, pola migrateLocalCurrency):
+// (1) SCHEMA_VERSION 62 → 63 — rantai migrasi initDb hanya jalan bila
+// penanda versi tersimpan masih lama; (2) flag db_meta
+// 'party_redistribution_done' — bila rantai migrasi dijalankan ulang
+// dengan penanda versi yang dimundurkan pun, fungsi ini tetap dilewati.
+// Kedua penanda ditulis dalam tx initDb yang sama — gagal = rollback
+// total, cold start berikutnya mengulang dari awal (bukan setengah jalan).
+// CATATAN TABRAKAN SKEMA (diselesaikan saat merge v7.0.65): cabang ini
+// mengklaim skema 62 — sama dengan produksi-tier yang sudah live. Di
+// merge ini migrasi menjadi skema 63 + asersi skema di test/ disapu.
+// Efek samping yang diperiksa (bukan asumsi):
+// - Chat partai: akses ruang party_<id> dihitung dari citizens.party_id
+//   tiap request (validateRoom) — yang dipindah otomatis dapat chat
+//   partai baru + kehilangan chat partai lama. Tidak ada yang disimpan.
+// - Kursi parlemen (party_seats) per partai — TIDAK berubah karena yang
+//   pindah hanya anggota, bukan partai. Status anggota parlemen
+//   (isMpCitizen) dihitung dari party_id + kursi partainya di negara
+//   warga — yang dipindah bisa kehilangan/mendapat status MP persis
+//   seperti bila ia keluar lalu gabung manual; bukan data basi.
+// - Pendaftaran pemilu (register-party) + nominasi presiden hanya boleh
+//   dilakukan ketua — ketua tidak pernah pindah, jadi tidak terpengaruh.
+//   Pengecualian: warga yang sedang jadi kandidat di pemilu presiden
+//   yang OPEN dikecualikan dari kolam — baris election_candidates
+//   menyimpan party_id lama, memindahnya akan membuat surat suara
+//   menunjuk partai yang salah.
+// - Kronik 'party' + jabatan menteri tidak terkait partai — tidak
+//   terpengaruh. Sekretaris yang dipindah jadi member biasa (kehilangan
+//   jabatan sekretaris di partai lama).
+// - Pelamar 'pending' BUKAN anggota (citizens.party_id-nya NULL) —
+//   tidak dihitung, tidak dipindah.
+export async function migratePartyRedistribution(t) {
+  const done = await t.one("SELECT value FROM db_meta WHERE key = 'party_redistribution_done'");
+  if (done) {
+    console.log('[migrasi sebar-partai] sudah pernah jalan — dilewati.');
+    return { skipped: true };
+  }
+  const finish = async (result) => {
+    await t.run("INSERT INTO db_meta (key, value) VALUES ('party_redistribution_done', '1')");
+    return result;
+  };
+  // Sumber = partai terbesar berdasarkan jumlah anggota (role leader /
+  // secretary / member; citizens.party_id adalah penanda kanonik
+  // keanggotaan — baris ganda peninggalan quirk lama tidak ikut
+  // terhitung). Seri dipecah id partai terkecil (deterministik).
+  const counts = await t.sql(`
+    SELECT p.id AS party_id, p.name AS party_name, p.leader_id AS leader_id,
+      COUNT(*) AS n
+    FROM parties p
+    JOIN party_members pm ON pm.party_id = p.id AND pm.role IN ('leader','secretary','member')
+    JOIN citizens c ON c.id = pm.citizen_id AND c.party_id = p.id
+    GROUP BY p.id ORDER BY n DESC, p.id ASC`);
+  if (!counts.length) return finish({ ok: true, moved: 0, reason: 'tidak ada partai' });
+  const source = counts[0];
+  const totalMembers = Number(source.n);
+  // Tujuan = partai LAIN yang bertipe terbuka saja (closed/application
+  // dilewati — pindah paksa ke sana melanggar aturan partai itu sendiri).
+  const dests = await t.sql(`SELECT id, name FROM parties WHERE id <> ? AND type = 'open' ORDER BY id ASC`, [source.party_id]);
+  if (!dests.length) return finish({ ok: true, moved: 0, reason: 'tidak ada partai open lain' });
+  // Kolam = anggota sumber selain ketua. Kandidat pemilu OPEN
+  // dikecualikan (disaring di JS — pola migrateKtp — supaya aman di
+  // SQLite/pg-mem/Postgres tanpa subquery berkorelasi).
+  const openCandidates = new Set((await t.sql(
+    `SELECT ec.citizen_id AS citizen_id FROM election_candidates ec JOIN elections e ON e.id = ec.election_id WHERE e.status = 'open'`
+  )).map((r) => Number(r.citizen_id)));
+  const pool = (await t.sql(`
+    SELECT pm.citizen_id AS citizen_id, c.region_id AS region_id, c.home_region_id AS home_region_id
+    FROM party_members pm JOIN citizens c ON c.id = pm.citizen_id AND c.party_id = ?
+    WHERE pm.party_id = ? AND pm.role IN ('secretary','member') AND pm.citizen_id <> ?
+    `, [source.party_id, source.party_id, source.leader_id]))
+    .filter((m) => !openCandidates.has(Number(m.citizen_id)));
+  if (!pool.length) return finish({ ok: true, moved: 0, reason: 'sumber hanya ketua / kolam kosong' });
+  // Kuota per tujuan = floor(10% × total anggota sumber), min 1.
+  const quota = Math.max(1, Math.floor(totalMembers * 0.10));
+  // Acak kolam (Fisher-Yates di JS) lalu bagi round-robin: tiap tujuan
+  // dapat giliran sampai kuotanya penuh atau kolam habis. Urutan tujuan
+  // id menaik (deterministik — bisa diaudit dari data).
+  const shuffled = [...pool];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const movedPerDest = new Map(dests.map((d) => [Number(d.id), 0]));
+  const moves = [];
+  let idx = 0;
+  while (idx < shuffled.length) {
+    let progress = false;
+    for (const d of dests) {
+      if (idx >= shuffled.length) break;
+      if ((movedPerDest.get(Number(d.id)) || 0) >= quota) continue;
+      moves.push({ citizen: shuffled[idx++], dest: d });
+      movedPerDest.set(Number(d.id), (movedPerDest.get(Number(d.id)) || 0) + 1);
+      progress = true;
+    }
+    if (!progress) break;
+  }
+  const now = Date.now();
+  for (const m of moves) {
+    const branchRegion = m.citizen.region_id || m.citizen.home_region_id || null;
+    await t.run('DELETE FROM party_members WHERE party_id = ? AND citizen_id = ?', [source.party_id, m.citizen.citizen_id]);
+    await t.run('INSERT INTO party_members (party_id, citizen_id, role, region_id, joined_at) VALUES (?,?,?,?,?)', [m.dest.id, m.citizen.citizen_id, 'member', branchRegion, now]);
+    await t.run('UPDATE citizens SET party_id = ? WHERE id = ?', [m.dest.id, m.citizen.citizen_id]);
+    await t.run('INSERT INTO notifications (citizen_id, category, title, content, created_at) VALUES (?,?,?,?,?)',
+      [m.citizen.citizen_id, 'PARTAI', 'Kamu dipindah ke partai lain',
+        `Untuk penyeimbangan partai, kamu dipindah dari ${source.party_name} ke ${m.dest.name}. Kamu kini anggota ${m.dest.name}.`, now]);
+  }
+  console.log(`[migrasi sebar-partai] ${moves.length} anggota dipindah dari ${source.party_name} (${totalMembers} anggota) ke ${dests.length} partai open (kuota ${quota} per partai).`);
+  return finish({ ok: true, moved: moves.length, source: source.party_name, quota });
 }
 
 export async function migrateV5710ParliamentFirstElection(t) {

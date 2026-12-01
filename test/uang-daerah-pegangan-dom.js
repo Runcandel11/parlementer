@@ -50,7 +50,7 @@ const PORT = 3527;
 const DB_PATH = '/tmp/parlementer-uang-daerah-dom.db';
 const MIGRATE_DB = '/tmp/parlementer-uang-daerah-migrate.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.64';
+const EXPECTED_VERSION = '7.0.65';
 // Saldo awal: 500 USD acuan @ kurs 1 = 9.150.000 unit lokal.
 const START_LOCAL = 9150000;
 
@@ -194,7 +194,7 @@ async function main() {
     const tCols = db.prepare('PRAGMA table_info(transfers)').all().map((c) => c.name);
     check('Skema: transfers punya amount_rp', tCols.includes('amount_rp'), tCols.join(','));
     const schemaVer = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value;
-    check('Skema: schema_version = 62', schemaVer === '62', `value=${schemaVer}`);
+    check('Skema: schema_version = 63', schemaVer === '63', `value=${schemaVer}`);
 
     // ---------- (4) Daftar A + B; A dirikan negara (syarat transfer) ----------
     const jarA = makeJar(BASE);

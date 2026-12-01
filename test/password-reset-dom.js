@@ -20,7 +20,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3470;
 const DB_PATH = '/tmp/parlementer-password-reset-dom.db';
-const EXPECTED_VERSION = '7.0.64';
+const EXPECTED_VERSION = '7.0.65';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

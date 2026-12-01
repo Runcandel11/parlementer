@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Menu Freelance Brand Ambassador (v7.0.6, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) Skema 62: tabel ambassador_applications ada + db_meta = 62.
+//   (1) Skema 63: tabel ambassador_applications ada + db_meta = 63.
 //   (2) Apply: alasan <10 karakter ditolak; alasan valid → pending;
 //       apply kedua saat pending ditolak; sosmed >120 karakter ditolak;
 //       admin tidak bisa apply; yang sudah ambassador tidak bisa apply.
@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3519);
 const DB_PATH = testDbPath('/tmp/parlementer-freelance-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.64';
+const EXPECTED_VERSION = '7.0.65';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -126,12 +126,12 @@ async function main() {
     const meA = (await api(jarA, '/api/me', undefined, 'GET')).data;
     const meB = (await api(jarB, '/api/me', undefined, 'GET')).data;
 
-    // --- (1) Skema 62 ---
+    // --- (1) Skema 63 ---
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 62: tabel ambassador_applications ada',
+    check('Skema 63: tabel ambassador_applications ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='ambassador_applications'").get().n === 1);
-    check('Skema 62: db_meta schema_version = 62',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '62',
+    check('Skema 63: db_meta schema_version = 63',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '63',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
 
     // --- (2) Apply: validasi + pending ---
