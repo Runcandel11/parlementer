@@ -6947,7 +6947,7 @@ ROUTES.regions = async (id) => {
   if (id) {
     const d = await api('/api/regions/' + id);
     const r = d.region;
-    // Konversi mata uang daerah (v7.0.42): 1 unit mata uang wilayah ini =
+    // Konversi mata uang daerah (v7.0.43): 1 unit mata uang wilayah ini =
     // berapa dalam mata uang daerah wilayah lain (rasio kurs: kurs wilayah
     // ini ÷ kurs wilayah lain). Data dari /api/currencies yang sudah ada;
     // gagal dimuat → blok disembunyikan, halaman tetap jalan.

@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Mata Uang Daerah (v7.0.25, tampilan v7.0.28, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.42;
+//   (1) /api/world melaporkan versi 7.0.43;
 //   (2) Statis (fungsi murni src/game.js): aturan kode mata uang —
 //       Riau→RRp, Jakarta→JRp, Jawa Barat→JWRp (contoh pemilik), peta
 //       lengkap 17 wilayah, tabrakan diperpanjang (Jawa Timur→JaTRp,
@@ -34,7 +34,7 @@
 //   mata uang daerah penjual, Rupiah hanya catatan kecil (Rp…/unit),
 //   tanpa baris "mata uang … penjual" yang duplikat; nama penjual tampil
 //   utuh + CSS .offer-top membungkus supaya tidak terhimpit vertikal.
-// (11) Tabel konversi di halaman wilayah (v7.0.42): blok 🔁 KONVERSI di
+// (11) Tabel konversi di halaman wilayah (v7.0.43): blok 🔁 KONVERSI di
 //   panel MATA UANG DAERAH — 1 unit mata uang wilayah ini = rasio kurs di
 //   tiap mata uang daerah lain (diurutkan kode), baris Rp tetap ada,
 //   wilayah sendiri tidak masuk daftar; data kurs lain kosong → blok
@@ -56,7 +56,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3523;
 const DB_PATH = '/tmp/parlementer-mata-uang-daerah-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.42';
+const EXPECTED_VERSION = '7.0.43';
 
 // Peta kode yang diharapkan (aturan regionCurrencyCode, id menaik).
 const EXPECTED_CODES = {
@@ -209,7 +209,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.42', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.43', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9) Statis: panduan + i18n + penanda client.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
@@ -227,7 +227,7 @@ async function main() {
     check('app.js: fmtLocal + panel MATA UANG DAERAH + regionCurrency + seller_currency_code ada',
       appText.includes('const fmtLocal') && appText.includes('MATA UANG DAERAH')
       && appText.includes('ME.regionCurrency') && appText.includes('seller_currency_code'));
-    check("app.js (v7.0.42): blok KONVERSI di panel wilayah ada (fetch /api/currencies + rasio kurs)",
+    check("app.js (v7.0.43): blok KONVERSI di panel wilayah ada (fetch /api/currencies + rasio kurs)",
       appText.includes('KONVERSI') && appText.includes("api('/api/currencies')"),
       'blok konversi tidak ditemukan');
 
@@ -366,7 +366,7 @@ async function main() {
       !!regionTxt && regionTxt.includes(otherRegion.code) && regionTxt.includes('Kurs') && regionTxt.includes('Indeks kota'),
       regionTxt ? regionTxt.slice(regionTxt.indexOf('MATA UANG DAERAH'), regionTxt.indexOf('MATA UANG DAERAH') + 120) : 'panel tidak muncul');
 
-    // (11) Tabel konversi (v7.0.42): blok 🔁 KONVERSI di panel yang sama.
+    // (11) Tabel konversi (v7.0.43): blok 🔁 KONVERSI di panel yang sama.
     {
       const target = curs2.filter((c) => c.regionId !== otherRegion.regionId)
         .sort((a, b) => String(a.code).localeCompare(String(b.code)))[0];
