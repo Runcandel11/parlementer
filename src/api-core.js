@@ -19,7 +19,7 @@ import {
   xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, xpMultForLevel, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
   energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, FIXED_DAILY_MISSIONS, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
-  PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor,
+  PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor, nextConvoySlotLevel,
   FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct, substitutableValue, planTierSubstitution,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
   FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME, fuelUnitsForMinutes, carTravelMinutes, regionIslandOf,
@@ -3630,7 +3630,7 @@ export function registerCore(app) {
   // ---------- KONVOI ----------
   app.get('/api/convoy', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
-    const slots = 1 + (c.level >= 25 ? 1 : 0) + (c.level >= 50 ? 1 : 0) + (c.level >= 100 ? 1 : 0) + (c.premium_until > Date.now() ? 1 : 0);
+    const slots = convoySlotsFor(c);
     const rows = await sql('SELECT * FROM convoys WHERE citizen_id = ? ORDER BY slot', [c.id]);
     // Jumlah bahan yang dimiliki per resep (tiket #20): UI menampilkan
     // "punya X / butuh Y" sebelum membangun.
@@ -3646,7 +3646,10 @@ export function registerCore(app) {
       ...b,
       cost: b.cost.map((it) => ({ ...it, owned: owned[it.name] || 0 })),
     }));
-    res.json({ slots, used: rows.length, convoys: rows, buildings });
+    // nextSlotLevel (#86): ambang level berikutnya yang memberi +1 slot
+    // (null bila sudah melewati semua ambang) — ditampilkan di halaman
+    // konvoi supaya pemain tahu kapan slot berikutnya terbuka.
+    res.json({ slots, used: rows.length, convoys: rows, buildings, nextSlotLevel: nextConvoySlotLevel(c) });
   }));
 
   app.post('/api/convoy/build', authRequired, citizenRequired, r(async (req, res) => {
@@ -3654,14 +3657,24 @@ export function registerCore(app) {
     const def = CONVOY_BUILDINGS.find((b) => b.type === building);
     if (!def) return res.status(400).json({ error: 'Bangunan tidak dikenal.' });
     const c = req.citizen;
-    const slots = 1 + (c.level >= 25 ? 1 : 0) + (c.level >= 50 ? 1 : 0) + (c.level >= 100 ? 1 : 0) + (c.premium_until > Date.now() ? 1 : 0);
+    const slots = convoySlotsFor(c);
     // Biaya BAHAN (tiket #20 LIO, v3.1.0) — bukan lagi 10 emas. Atomik:
     // kunci baris warga, cek slot + cek SEMUA bahan dulu, baru potong
     // semuanya; bila satu bahan kurang, tidak ada yang terpotong.
     const convoyId = await tx(async (t) => {
       await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [c.id]);
       const existing = await t.sql('SELECT * FROM convoys WHERE citizen_id = ?', [c.id]);
-      if (existing.length >= slots) throw Object.assign(new Error('Slot konvoi penuh. Naik level / Premium untuk slot tambahan.'), { status: 400 });
+      // Pesan "slot penuh" dinamis (#86): pemain yang SUDAH Premium jangan
+      // disuruh beli Premium lagi — sebutkan ambang level berikutnya saja.
+      // Pemain non-Premium tetap mendapat pesan lama (naik level / Premium).
+      if (existing.length >= slots) {
+        const isPremium = (c.premium_until || 0) > Date.now();
+        const nextLv = nextConvoySlotLevel(c);
+        const msg = isPremium
+          ? (nextLv ? `Slot konvoi penuh. Slot berikutnya di Level ${nextLv}.` : 'Slot konvoi penuh. Semua slot konvoi sudah terpakai.')
+          : 'Slot konvoi penuh. Naik level / Premium untuk slot tambahan.';
+        throw Object.assign(new Error(msg), { status: 400 });
+      }
       if (existing.some((x) => x.building === building)) throw Object.assign(new Error('Satu bangunan per jenis dalam satu waktu.'), { status: 400 });
       const missing = [];
       const items = [];

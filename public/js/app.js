@@ -3916,7 +3916,10 @@ ROUTES.inventory = async () => {
 // ---------- KONVOI ----------
 ROUTES.convoy = async () => {
   const cv = await api('/api/convoy');
-  $('#page').innerHTML = page('KONVOI', `${cv.used}/${cv.slots} slot terpakai · tiap bangunan berdiri 7 hari lalu roboh`, `
+  // Info slot berikutnya (#86): ambang level yang memberi +1 slot, supaya
+  // pemain tahu kapan slot berikutnya terbuka tanpa harus menabrak error.
+  const nextHint = cv.nextSlotLevel ? ` · slot level berikutnya di Level ${cv.nextSlotLevel}` : '';
+  $('#page').innerHTML = page('KONVOI', `${cv.used}/${cv.slots} slot terpakai · tiap bangunan berdiri 7 hari lalu roboh${nextHint}`, `
   <div class="panel"><h3>🏗️ BANGUN KONVOI</h3>
     <p class="muted small">Satu bangunan per jenis dalam satu waktu. Biaya dibayar BAHAN MENTAH dari inventarismu (bukan emas lagi). Bahan tingkat atas bisa menggantikan: 1× T2 = 2× T1 (komoditas sama). Slot tambahan di Level 25 / 50 / 100 dan Premium.</p>
     ${cv.buildings.map((b) => {
@@ -4082,6 +4085,7 @@ ROUTES.profile = async (username) => {
     <div class="kv"><span class="k">Partai</span><span class="v">${pr.party ? esc(pr.party.name) + ' [' + esc(pr.party.tag) + ']' : '—'}</span></div>
     <div class="kv"><span class="k">Bergabung</span><span class="v">${fmtDate(pr.created_at)}</span></div>
     <div class="kv"><span class="k">Status</span><span class="v">${pr.online ? '<span class="online-badge">● Online</span>' : esc(pr.last_seen_label || (pr.last_seen_at ? 'Terakhir online ' + ago(pr.last_seen_at) : 'Belum pernah terlihat online'))}</span></div>
+    ${isSelf ? `<div class="kv" id="profile-premium-row"><span class="k">Premium</span><span class="v">${pr.isPremium ? 'Aktif sampai ' + fmtDate(ME.citizen.premium_until) : 'Tidak aktif'}</span></div>` : ''}
     <div class="kv"><span class="k">Skor Kredit</span><span class="v"><b style="color:${pr.credit?.color || '#3fb950'}">${pr.credit_score ?? 100}/100 · ${esc(pr.credit?.label || 'Baik')}</b></span></div>
     <div class="kv"><span class="k">Reputasi Dagang</span><span class="v"><b>${esc(pr.trade_reputation || 'Pedagang Baru')}</b> · ${fmt(pr.trades_completed || 0)} transaksi selesai</span></div>
     <div class="kv"><span class="k">Kekuatan Militer</span><span class="v">⚔️ ${pr.military_power ?? 0}</span></div>

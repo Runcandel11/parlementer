@@ -1549,6 +1549,14 @@ export function convoySlotsFor(citizen) {
   return 1 + levelSlots + premiumSlot;
 }
 
+// Ambang level berikutnya yang memberi +1 slot konvoi (null bila sudah
+// melewati semua ambang 25/50/100) — dipakai pesan "slot penuh" (#86)
+// supaya pemain Premium tidak disuruh beli Premium lagi, dan info slot
+// berikutnya di halaman konvoi.
+export function nextConvoySlotLevel(citizen) {
+  return CONVOY_SLOT_LEVELS.find((lv) => (citizen?.level || 0) < lv) ?? null;
+}
+
 // --- Minuman energi (tiket #17 LIO, 28 Nov 2026) ---
 // Kaleng minuman energi: dibeli di Inventaris seharga 0,10 emas/kaleng,
 // sekali minum +1 energi (dibatasi cap energi pemain).
