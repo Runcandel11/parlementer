@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-law-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.68';
+const EXPECTED_VERSION = '7.0.69';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -115,10 +115,10 @@ async function main() {
     check('Tandai semua pengumuman dibaca (API)', r.status === 200 && r.data.ok);
     const meId = (await jar('/api/me').then((x) => x.json())).citizen.id;
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 64: tabel corruption_acts + law_requests ada',
+    check('Skema 65: tabel corruption_acts + law_requests ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('corruption_acts','law_requests')").get().n === 2);
-    check('Skema 64: db_meta schema_version = 64',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '64',
+    check('Skema 65: db_meta schema_version = 65',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '65',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     r = await api(jar, '/api/jobs');
     const lawJobs = (r.data.jobs || []).filter((j) => j.kind === 'polisi' || j.kind === 'kpk' || j.kind === 'pajak');
