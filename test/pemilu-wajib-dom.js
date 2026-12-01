@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3522;
 const DB_PATH = '/tmp/parlementer-pemilu-wajib-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.63';
+const EXPECTED_VERSION = '7.0.64';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

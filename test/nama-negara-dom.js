@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Nama Negara selamat dari migrasi (bug #81, v7.0.48,
 // jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.63; panduan total 247
+//   (1) /api/world melaporkan versi 7.0.64; panduan total 247
 //       (tidak ada panduan baru);
 //   (2) Migrasi boot (migrateV570Columns) terhadap SQLite sungguhan
 //       — skrip terpisah test/nama-negara-check.mjs:
@@ -30,7 +30,7 @@ const PORT = 3542;
 const DB_PATH = '/tmp/parlementer-nama-negara-dom.db';
 const MIGRATE_DB = '/tmp/parlementer-nama-negara-migrate.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.63';
+const EXPECTED_VERSION = '7.0.64';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
