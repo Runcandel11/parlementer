@@ -320,6 +320,30 @@ export function fmtIDR(n) {
   return 'Rp' + Number(n || 0).toLocaleString('id-ID');
 }
 
+// v7.0.46 (port verbatim dari master untuk adaptasi bank-pemain v7.0.66):
+// format jumlah UNIT LOKAL: "1.234,56 JWRp" (2 desimal, kode mata uang
+// daerah). Tanpa kode (pemain tanpa wilayah) → fallback Rupiah polos,
+// karena unit lokal = Rupiah di sana.
+export function fmtLocalMoney(local, code) {
+  const n = Number(local || 0);
+  if (!code) return fmtIDR(n);
+  return n.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ' + code;
+}
+
+// v7.0.46 (port verbatim dari master untuk adaptasi bank-pemain v7.0.66):
+// mata uang daerah domisili seorang warga: { code, rate }.
+// t = transaksi/koneksi db (punya .one). Tanpa wilayah → { code: 'Rp',
+// rate: 1 } (unit lokal = Rupiah). rate di-clamp > 0 supaya tidak pernah
+// membagi nol. Dipakai semua endpoint yang memotong/mengredit saldo.
+export async function homeCurrencyFor(t, citizen) {
+  const homeId = citizen?.home_region_id ?? citizen?.region_id;
+  if (!homeId) return { code: 'Rp', rate: 1 };
+  const row = await t.one('SELECT currency_code AS code, exchange_rate FROM regions WHERE id = ?', [homeId]);
+  if (!row) return { code: 'Rp', rate: 1 };
+  const rate = Number(row.exchange_rate) || 1;
+  return { code: row.code || 'Rp', rate: rate > 0 ? rate : 1 };
+}
+
 export function fmtGold(n) {
   return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 }

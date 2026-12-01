@@ -1695,7 +1695,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 56;
+const SCHEMA_VERSION = 64;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3132,7 +3132,8 @@ export async function migrateTransfers(t) {
   await t.exec('CREATE INDEX IF NOT EXISTS idx_transfers_receiver ON transfers(receiver_id, created_at DESC)');
   return { ok: true };
 }
-// ---------- BANK PEMAIN + PINJAMAN (v7.0.25, skema 55 -> 56) ----------
+// ---------- BANK PEMAIN + PINJAMAN (v7.0.25, skema 63 -> 64; adaptasi
+// v7.0.66 ke model mata uang daerah) ----------
 // player_banks: bank yang didirikan pemain Level 10+ (biaya 500 emas,
 // max 1 per pemain; code 'pb_<id>'); bank_loans: pinjaman dari bank mana
 // saja (sistem/pemain) — pokok + bunga flat per jangka + denda telat.
@@ -3199,6 +3200,14 @@ export async function migratePlayerBanks(t) {
   await t.exec("CREATE INDEX IF NOT EXISTS idx_bank_loans_due ON bank_loans(status, due_at)");
   await addCol('citizens', 'bank_code', "TEXT NOT NULL DEFAULT 'parlementer'");
   await addCol('citizens', 'savings_accrued_at', 'BIGINT NOT NULL DEFAULT 0');
+  // v7.0.66 ADAPTASI MATA UANG DAERAH: cabang ini fork v7.0.20 (pra-v7.0.46)
+  // sehingga tabel regions belum punya currency_code / exchange_rate yang
+  // dibaca homeCurrencyFor (util.js). Backfill di sini (idempotent via
+  // addCol) supaya endpoint bank bisa mengonversi saldo lokal ↔ acuan USD.
+  // Master SUDAH punya kedua kolom ini (migrasi mata uang daerah) — saat
+  // merge, baris addCol ini redundan dan tinggal dibuang.
+  await addCol('regions', 'currency_code', "TEXT NOT NULL DEFAULT ''");
+  await addCol('regions', 'exchange_rate', 'REAL NOT NULL DEFAULT 1');
   return { ok: true };
 }
 export async function migrateV5710ParliamentFirstElection(t) {

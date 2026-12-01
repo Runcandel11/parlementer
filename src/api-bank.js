@@ -1,9 +1,37 @@
-// ---------- BANK PEMAIN + PINJAMAN (v7.0.25) ----------
+// ---------- BANK PEMAIN + PINJAMAN (v7.0.25; adaptasi v7.0.66) ----------
 // Pemain Level 10+ bisa mendirikan bank sendiri; pemain lain bisa memilih
 // bank itu sebagai bank pilihan + menabung di sana. Pemilik bank mengatur
 // bunga tabungan + bunga pinjaman sendiri dan untung dari selisihnya
 // (spread): bunga pinjaman yang dibayar peminjam masuk ke pemilik bank,
 // bunga tabungan dibayar pemilik bank ke penabung.
+//
+// ADAPTASI v7.0.66 KE MODEL MATA UANG DAERAH (v7.0.46 — perintah parent,
+// mengikuti preseden deposito yang sudah live): sejak v7.0.46,
+// citizens.usd BUKAN lagi saldo Rupiah/acuan USD — tersimpan dalam UNIT
+// LOKAL mata uang daerah domisili pemain. Cabang ini (fork v7.0.20) masih
+// memakai semantik lama dan itu BERBAHAYA: loanLimit() membaca unit lokal
+// sebagai USD → limit pinjaman ~10.000× terlalu besar (contoh: JWRp
+// 10.554.000 kurs 1,734 ≈ USD 1.000 dibaca kekayaan USD 10.554.000 → limit
+// ~Rp1,93 triliun); bunga bank sistem masuk treasury_usd mencampur unit
+// lokal ke kas USD. Perbaikan (pola deposito persis):
+//   - Denominasi INTERNAL semua pinjaman = ACUAN USD (pokok, bunga, denda,
+//     limit, pagu bank, interest_earned/paid). Klien mengirim + menerima
+//     UNIT LOKAL; konversi HANYA di boundary transaksi via localToUsd /
+//     usdToLocal + homeCurrencyFor (kurs domisili masing-masing pihak).
+//   - KEKAYAAN = localToUsd(saldo lokal, kurs domisili) + emas × kurs tengah
+//     FX. Limit 10× kekayaan TETAP (perintah pemilik 30 Nov 2026).
+//   - PAGU BANK (total simpanan ≤ pinjaman) dihitung dalam acuan USD:
+//     jumlahkan localToUsd(tabungan tiap penabung, kurs domisili penabung)
+//     — tiap penabung kursnya beda, konversi per penabung.
+//   - Bunga tabungan harian: dihitung dari nilai acuan-USD simpanan;
+//     penabung menerima dalam lokalnya, pemilik membayar dalam lokalnya
+//     (kurs masing-masing — bisa beda wilayah).
+//   - Bunga bank sistem masuk treasury_usd dalam acuan USD (sudah benar —
+//     yang diperbaiki adalah nilai gain-nya kini acuan USD, bukan lokal).
+//   - Respons API mengembalikan BOTH: nilai acuan USD (field lama, stabil)
+//     + nilai lokal penampil (field *_local + curCode) — klien tampilkan
+//     yang lokal. Minimum pinjam Rp100.000 dicek dalam Rupiah
+//     (localToRupiah), bukan dalam unit lokal mentah.
 //
 // MODEL BANK PILIHAN (titik integrasi — baca sebelum merge):
 //   - citizens.bank_code TEXT DEFAULT 'parlementer' (skema 56): bank
@@ -41,8 +69,9 @@
 //   - Maks = 10× KEKAYAAN pemain (perintah pemilik 30 Nov 2026 12:12 WIB:
 //     "limit pinjaman itu 10× kekayaan pemain") — menggantikan aturan lama
 //     level-based (Rupiah level × Rp500.000, emas level × 5).
-//   - KEKAYAAN = total kekayaan LIKUID = saldo Rupiah + emas × kurs tengah
-//     FX (goldFxMidRate; bila belum ada penawaran FX, kurs acuan MINT_RATE
+//   - KEKAYAAN = total kekayaan LIKUID = saldo (unit lokal domisili,
+//     dikonversi ke acuan USD via kurs wilayah — v7.0.66) + emas × kurs
+//     tengah FX (goldFxMidRate; bila belum ada penawaran FX, kurs acuan
 //     = 10 USD/emas = Rp183.000/emas — sama nilainya dengan
 //     GOLD_FX_FALLBACK_RATE_USD di branch pajak-kendaraan). Game BELUM
 //     punya konsep kekayaan/net worth sebelum ini (grep 'kekayaan' hanya
@@ -61,10 +90,10 @@
 //   - Syarat memakai bank (pilih bank / dirikan / pinjam): HARUS
 //     berkewarganegaraan — sejalan dengan transfer + desain KTP.
 import { sql, one, run, tx } from './db.js';
-import { authRequired, citizenRequired, RP_PER_USD, fmtRp, publicId } from './util.js';
+import { authRequired, citizenRequired, RP_PER_USD, fmtRp, fmtIDR, fmtLocalMoney, homeCurrencyFor, publicId } from './util.js';
 import { getMyCountry, notify, goldFxMidRate } from './api-civic.js';
 import { TRANSFER_BANKS } from './api-transfer.js';
-import { DAY_MS, MINT_RATE } from './game.js';
+import { DAY_MS, MINT_RATE, usdToLocal, localToUsd, localToRupiah } from './game.js';
 
 export const BANK_FOUND_FEE_GOLD = 500; // biaya pendirian bank pemain (emas) — perusahaan biasa 100 emas, bank lebih mahal
 export const BANK_MIN_LEVEL = 10;
@@ -86,27 +115,33 @@ export const LOAN_MIN_GOLD = 1;
 export const LOAN_LIMIT_WEALTH_MULT = 10; // maks pinjam = 10× kekayaan pemain
 export const LOAN_LATE_PENALTY_PER_DAY = 0.01; // +1% per hari telat
 export const LOAN_LATE_PENALTY_CAP = 0.30; // maks +30%
-export const LOAN_MIN_IDR = LOAN_MIN_IDR_RP / RP_PER_USD;
+export const LOAN_MIN_IDR = LOAN_MIN_IDR_RP / RP_PER_USD; // LEGACY pra-v7.0.46: Rp100.000 dinyatakan dalam acuan USD. JANGAN dipakai untuk cek minimum — pasca-v7.0.46 klien mengirim unit lokal, jadi cek minimum memakai LOAN_MIN_IDR_RP via localToRupiah (lihat POST /api/bank/loan). Dipertahankan sebagai export supaya import lama tidak pecah.
 
 // Kekayaan likuid pemain (USD) + limit pinjaman per mata uang.
-// wealthUsd = saldo Rupiah (kolom usd) + emas × kurs tengah FX
-// (goldFxMidRate; tanpa penawaran FX → MINT_RATE = 10 USD/emas).
-// limit: Rupiah = 10 × wealthUsd; emas = 10 × wealthUsd ÷ kurs.
+// v7.0.66: wealthUsd = localToUsd(saldo LOKAL, kurs domisili) + emas ×
+// kurs tengah FX (goldFxMidRate; tanpa penawaran FX → MINT_RATE =
+// 10 USD/emas). Sebelum adaptasi, citizen.usd dibaca mentah sebagai USD —
+// pasca-v7.0.46 itu unit lokal, jadi limit bisa ~10.000× terlalu besar
+// (JWRp 10.554.000 kurs 1,734 ≈ USD 1.000 dibaca USD 10.554.000).
+// limit: Rupiah = 10 × wealthUsd (acuan USD); emas = 10 × wealthUsd ÷ kurs.
 // Kekayaan 0 → limit 0. Dipakai endpoint POST /api/bank/loan.
 export async function loanLimit(citizen, currency) {
   const mid = await goldFxMidRate(null);
   const rate = mid ?? MINT_RATE;
-  const wealthUsd = Number(citizen.usd || 0) + Number(citizen.gold || 0) * rate;
+  const myCur = await homeCurrencyFor({ one }, citizen);
+  const wealthUsd = localToUsd(citizen.usd, myCur.rate) + Number(citizen.gold || 0) * rate;
   const limit = currency === 'idr'
     ? LOAN_LIMIT_WEALTH_MULT * wealthUsd
     : (LOAN_LIMIT_WEALTH_MULT * wealthUsd) / rate;
-  return { limit, wealthUsd, rate };
+  return { limit, wealthUsd, rate, cur: myCur };
 }
 
 const round2 = (x) => Math.round(Number(x) * 100) / 100;
 const round4 = (x) => Math.round(Number(x) * 10000) / 10000;
 const colOf = (currency) => (currency === 'idr' ? 'usd' : 'gold');
-const fmtAmount = (currency, amount) => (currency === 'idr' ? fmtRp(amount) : `${Number(amount).toLocaleString('id-ID', { maximumFractionDigits: 2 })} emas`);
+// v7.0.66: amount 'idr' di sini = nilai LOKAL untuk ditampilkan
+// (code = kode mata uang daerah penampil); jumlah acuan USD diformat Rp.
+const fmtAmount = (currency, amount, code) => (currency === 'idr' ? fmtLocalMoney(amount, code) : `${Number(amount).toLocaleString('id-ID', { maximumFractionDigits: 2 })} emas`);
 
 export function playerBankCode(id) { return `pb_${id}`; }
 function isPlayerBankCode(code) { return typeof code === 'string' && /^pb_\d+$/.test(code); }
@@ -132,10 +167,21 @@ export async function resolveBank(code) {
 
 // Total simpanan di satu bank (per mata uang) = SUM saldo warga yang
 // bank_code-nya bank itu. Dipakai sebagai pagu pinjaman bank.
+// v7.0.66: nilai kembalian SELALU acuan USD. Emas = emas (tanpa konversi).
+// 'idr': tiap penabung dikonversi localToUsd(saldo lokal, kurs domisili
+// penabung) lalu dijumlah — kurs tiap penabung bisa beda wilayah, jadi
+// TIDAK BOLEH sekadar SUM(citizens.usd) mentah (itu mencampur unit lokal
+// beda kurs — dan sebelum adaptasi, nilai itu juga disamakan dengan USD).
 async function bankDeposits(code, currency) {
-  const col = colOf(currency);
-  const row = await one(`SELECT COALESCE(SUM(${col}),0) AS s FROM citizens WHERE bank_code = ?`, [code]);
-  return Number(row?.s || 0);
+  if (currency === 'gold') {
+    const row = await one(`SELECT COALESCE(SUM(gold),0) AS s FROM citizens WHERE bank_code = ?`, [code]);
+    return Number(row?.s || 0);
+  }
+  const rows = await sql(`SELECT c.usd, r.exchange_rate AS rate FROM citizens c
+    LEFT JOIN regions r ON r.id = c.home_region_id WHERE c.bank_code = ?`, [code]);
+  let total = 0;
+  for (const d of rows) total += localToUsd(d.usd, Number(d.rate) || 1);
+  return round2(total);
 }
 
 // Total pokok pinjaman yang masih berjalan di satu bank (per mata uang).
@@ -180,6 +226,9 @@ export function registerBank(app) {
   // Daftar semua bank (sistem + pemain) + bank pilihan saya.
   app.get('/api/bank/list', authRequired, citizenRequired, r(async (req, res) => {
     const me = req.citizen;
+    // v7.0.66: deposits_idr = acuan USD (stabil, dipakai pagu bank);
+    // deposits_idr_local = nilai itu dalam mata uang daerah pemanggil.
+    const myCur = await homeCurrencyFor({ one }, me);
     const rows = await sql(`SELECT pb.*, u.username AS owner_name FROM player_banks pb
       JOIN users u ON u.id = (SELECT user_id FROM citizens WHERE id = pb.owner_id) ORDER BY pb.created_at ASC`);
     const banks = [];
@@ -188,6 +237,7 @@ export function registerBank(app) {
       bank.loan_rates = loanRatesForBank(bank);
       bank.depositors = Number((await one('SELECT COUNT(*) AS n FROM citizens WHERE bank_code = ?', [sys.id]))?.n || 0);
       bank.deposits_idr = round2(await bankDeposits(sys.id, 'idr'));
+      bank.deposits_idr_local = usdToLocal(bank.deposits_idr, myCur.rate);
       bank.deposits_gold = round2(await bankDeposits(sys.id, 'gold'));
       banks.push(bank);
     }
@@ -201,10 +251,11 @@ export function registerBank(app) {
       bank.loan_rates = loanRatesForBank(bank);
       bank.depositors = Number((await one('SELECT COUNT(*) AS n FROM citizens WHERE bank_code = ?', [row.code]))?.n || 0);
       bank.deposits_idr = round2(await bankDeposits(row.code, 'idr'));
+      bank.deposits_idr_local = usdToLocal(bank.deposits_idr, myCur.rate);
       bank.deposits_gold = round2(await bankDeposits(row.code, 'gold'));
       banks.push(bank);
     }
-    res.json({ myBank: me.bank_code || 'parlementer', banks });
+    res.json({ myBank: me.bank_code || 'parlementer', banks, curCode: myCur.code });
   }));
 
   // Pilih bank (bank pilihan — saldo ikut pindah atribusi, gratis instan).
@@ -283,26 +334,53 @@ export function registerBank(app) {
   app.get('/api/bank/mine', authRequired, citizenRequired, r(async (req, res) => {
     const bank = await one('SELECT * FROM player_banks WHERE owner_id = ?', [req.citizen.id]);
     if (!bank) return res.status(404).json({ error: 'Kamu belum punya bank.' });
-    const depositors = await sql(`SELECT c.id, c.usd, c.gold, c.bank_code, u.username FROM citizens c
-      JOIN users u ON u.id = c.user_id WHERE c.bank_code = ? ORDER BY c.usd DESC LIMIT 50`, [bank.code]);
+    // v7.0.66: saldo penabung (usd) = unit LOKAL masing-masing; total
+    // simpanan dijumlah dalam acuan USD (localToUsd per penabung) lalu
+    // ditampilkan juga dalam lokal pemilik.
+    const ownerCur = await homeCurrencyFor({ one }, req.citizen);
+    const depositors = await sql(`SELECT c.id, c.usd, c.gold, c.bank_code, c.home_region_id, r.currency_code AS cur_code, r.exchange_rate AS rate, u.username FROM citizens c
+      JOIN users u ON u.id = c.user_id LEFT JOIN regions r ON r.id = c.home_region_id WHERE c.bank_code = ? ORDER BY c.usd DESC LIMIT 50`, [bank.code]);
     const loans = await sql(`SELECT bl.*, u.username AS borrower_name FROM bank_loans bl
       JOIN citizens c ON c.id = bl.borrower_id JOIN users u ON u.id = c.user_id
       WHERE bl.bank_code = ? ORDER BY bl.created_at DESC LIMIT 50`, [bank.code]);
+    let depositsUsd = 0;
+    for (const d of depositors) depositsUsd += localToUsd(d.usd, Number(d.rate) || 1);
+    depositsUsd = round2(depositsUsd);
+    const bankOut = {
+      code: bank.code, name: bank.name, savings_rate: Number(bank.savings_rate), loan_rate: Number(bank.loan_rate),
+      interest_earned_idr: Number(bank.interest_earned_idr || 0), interest_earned_gold: Number(bank.interest_earned_gold || 0),
+      interest_paid_idr: Number(bank.interest_paid_idr || 0), interest_paid_gold: Number(bank.interest_paid_gold || 0),
+      interest_earned_idr_local: usdToLocal(Number(bank.interest_earned_idr || 0), ownerCur.rate),
+      interest_paid_idr_local: usdToLocal(Number(bank.interest_paid_idr || 0), ownerCur.rate),
+      created_at: bank.created_at,
+    };
     res.json({
-      bank: {
-        code: bank.code, name: bank.name, savings_rate: Number(bank.savings_rate), loan_rate: Number(bank.loan_rate),
-        interest_earned_idr: Number(bank.interest_earned_idr || 0), interest_earned_gold: Number(bank.interest_earned_gold || 0),
-        interest_paid_idr: Number(bank.interest_paid_idr || 0), interest_paid_gold: Number(bank.interest_paid_gold || 0),
-        created_at: bank.created_at,
-      },
-      depositors: depositors.map((d) => ({ id: d.id, username: d.username, plId: publicId(d.id), usd: d.usd, gold: d.gold })),
-      deposits_idr: round2(depositors.reduce((a, d) => a + Number(d.usd || 0), 0)),
+      bank: bankOut,
+      depositors: depositors.map((d) => ({ id: d.id, username: d.username, plId: publicId(d.id), usd: d.usd, gold: d.gold, curCode: d.cur_code || 'Rp' })),
+      deposits_idr: depositsUsd,
+      deposits_idr_local: usdToLocal(depositsUsd, ownerCur.rate),
       deposits_gold: round2(depositors.reduce((a, d) => a + Number(d.gold || 0), 0)),
-      loans: loans.map((x) => loanPublic({ ...x, borrower_plId: publicId(x.borrower_id), bank_name: bank.name })),
+      curCode: ownerCur.code,
+      loans: loans.map((x) => {
+        const pub = loanPublic({ ...x, borrower_plId: publicId(x.borrower_id), bank_name: bank.name });
+        // v7.0.66: pokok/bunga pinjaman tersimpan acuan USD; tampilkan juga
+        // dalam mata uang daerah pemilik bank.
+        if (x.currency === 'idr') {
+          pub.principalLocal = usdToLocal(x.principal, ownerCur.rate);
+          pub.interestLocal = usdToLocal(x.interest, ownerCur.rate);
+        } else { pub.principalLocal = x.principal; pub.interestLocal = x.interest; }
+        return pub;
+      }),
     });
   }));
 
   // Pinjam dari bank mana saja (sistem atau pemain).
+  // v7.0.66 — ALUR UANG (model mata uang daerah, preseden deposito):
+  // klien mengirim jumlah dalam UNIT LOKAL domisilinya (idr) / emas (gold).
+  // Internal SEMUA acuan USD: amountUsd = localToUsd(amt, kurs peminjam);
+  // limit, pokok, bunga, pagu bank dibandingkan dalam acuan USD; saldo
+  // peminjam dikredit unit LOKAL (amt mentah); principal tersimpan acuan
+  // USD; respons membawa *_local untuk tampilan.
   app.post('/api/bank/loan', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
     const { bank_code, currency, amount, term_days } = req.body || {};
@@ -311,11 +389,22 @@ export function registerBank(app) {
     if (!LOAN_TERMS_DAYS.includes(term)) return res.status(400).json({ error: 'Jangka waktu pinjaman: 7, 14, atau 30 hari dunia.' });
     const bank = await resolveBank(bank_code);
     if (!bank) return res.status(400).json({ error: 'Bank tidak dikenal.' });
-    const amt = Number(amount);
-    const minAmt = currency === 'idr' ? LOAN_MIN_IDR : LOAN_MIN_GOLD;
-    if (!Number.isFinite(amt) || amt < minAmt) {
-      return res.status(400).json({ error: `Jumlah pinjaman minimal ${currency === 'idr' ? fmtRp(LOAN_MIN_IDR_RP) : `${LOAN_MIN_GOLD} emas`}.` });
+    const amt = Number(amount); // idr: unit LOKAL peminjam; gold: emas
+    const myCur = await homeCurrencyFor({ one }, c);
+    // v7.0.66: minimum Rp100.000 dicek dalam RUPIAH (localToRupiah) —
+    // LOAN_MIN_IDR lama (= 100.000/18300 ≈ 5,46) membandingkan unit lokal
+    // mentah dengan nilai acuan USD, jadi minimumnya jadi 5,46 unit lokal.
+    // (Juga diperbaiki: pesan error lama memakai fmtRp(LOAN_MIN_IDR_RP)
+    // yang menampilkan Rp1.830.000.000 — fmtRp mengalikan 18300; kini
+    // fmtIDR, karena nilainya memang sudah Rupiah.)
+    if (!Number.isFinite(amt) || amt <= 0) return res.status(400).json({ error: 'Jumlah pinjaman tidak valid.' });
+    if (currency === 'idr' && localToRupiah(amt, myCur.rate) < LOAN_MIN_IDR_RP) {
+      return res.status(400).json({ error: `Jumlah pinjaman minimal ${fmtIDR(LOAN_MIN_IDR_RP)} (Rp100.000).` });
     }
+    if (currency === 'gold' && amt < LOAN_MIN_GOLD) {
+      return res.status(400).json({ error: `Jumlah pinjaman minimal ${LOAN_MIN_GOLD} emas.` });
+    }
+    const amountUsd = currency === 'idr' ? localToUsd(amt, myCur.rate) : amt;
     const myCountry = await getMyCountry({ one }, c);
     if (!myCountry) return res.status(400).json({ error: 'Pinjaman bank butuh kewarganegaraan — dirikan atau gabung negara dulu.' });
     if (await hasOverdueLoan(c.id)) {
@@ -323,30 +412,42 @@ export function registerBank(app) {
     }
     const { limit, wealthUsd, rate: fxRate } = await loanLimit(c, currency);
     const outstanding = await playerOutstanding(c.id, currency);
-    if (outstanding + amt > limit + 1e-9) {
-      return res.status(400).json({ error: `Batas pinjamanmu ${fmtAmount(currency, limit)} (10× kekayaanmu ${fmtRp(wealthUsd)} — saldo + emas × kurs ${fxRate} USD/emas) — yang masih berjalan ${fmtAmount(currency, outstanding)}.` });
+    if (outstanding + amountUsd > limit + 1e-9) {
+      const limitLocal = currency === 'idr' ? usdToLocal(limit, myCur.rate) : limit;
+      const outLocal = currency === 'idr' ? usdToLocal(outstanding, myCur.rate) : outstanding;
+      return res.status(400).json({ error: `Batas pinjamanmu ${fmtAmount(currency, limitLocal, myCur.code)} (10× kekayaanmu ${fmtRp(wealthUsd)} — saldo + emas × kurs ${fxRate} USD/emas) — yang masih berjalan ${fmtAmount(currency, outLocal, myCur.code)}.` });
     }
     const bankCap = await bankDeposits(bank.code, currency);
     const bankOut = await bankOutstanding(bank.code, currency);
-    if (bankOut + amt > bankCap + 1e-9) {
-      return res.status(400).json({ error: `Bank ${bank.name} hanya bisa meminjamkan sampai total simpanannya (${fmtAmount(currency, bankCap)}; sudah dipinjamkan ${fmtAmount(currency, bankOut)}).` });
+    if (bankOut + amountUsd > bankCap + 1e-9) {
+      const capLocal = currency === 'idr' ? usdToLocal(bankCap, myCur.rate) : bankCap;
+      const outLocal = currency === 'idr' ? usdToLocal(bankOut, myCur.rate) : bankOut;
+      return res.status(400).json({ error: `Bank ${bank.name} hanya bisa meminjamkan sampai total simpanannya (${fmtAmount(currency, capLocal, myCur.code)}; sudah dipinjamkan ${fmtAmount(currency, outLocal, myCur.code)}).` });
     }
     const rate = loanRatesForBank(bank)[term];
-    const interest = round2(amt * rate);
+    const interest = round2(amountUsd * rate);
     const now = Date.now();
     const dueAt = now + term * DAY_MS;
     const col = colOf(currency);
     const loanId = await tx(async (t) => {
+      // Kredit ke saldo peminjam: UNIT LOKAL untuk idr (amt mentah),
+      // emas untuk gold. Principal tersimpan ACUAN USD.
       await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [amt, c.id]);
       const ins = await t.run(`INSERT INTO bank_loans (borrower_id, bank_code, currency, principal, rate, interest, term_days, status, created_at, due_at, repaid_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-        [c.id, bank.code, currency, round2(amt), rate, interest, term, 'active', now, dueAt, 0]);
+        [c.id, bank.code, currency, round2(amountUsd), rate, interest, term, 'active', now, dueAt, 0]);
       return ins.id;
     });
-    res.json({ ok: true, id: loanId, bank_name: bank.name, principal: round2(amt), rate, interest, due_at: dueAt, total_due: round2(amt + interest) });
+    res.json({ ok: true, id: loanId, bank_name: bank.name, principal: round2(amountUsd), principalLocal: currency === 'idr' ? amt : round2(amountUsd), rate, interest, interestLocal: currency === 'idr' ? round2(amt * rate) : interest, due_at: dueAt, total_due: round2(amountUsd + interest), totalDueLocal: currency === 'idr' ? round2(amt + amt * rate) : round2(amountUsd + interest), curCode: myCur.code });
   }));
 
   // Lunasi pinjaman (pokok + bunga + denda bila telat).
+  // v7.0.66: due.* tersimpan ACUAN USD. Peminjam membayar dalam UNIT
+  // LOKALnya (dueLocal = usdToLocal(due.total, kurs peminjam)); gain
+  // (bunga+denda, acuan USD) masuk ke pemilik bank dalam LOKAL pemilik
+  // (usdToLocal(gain, kurs pemilik)) — interest_earned_* tetap acuan USD.
+  // Bank sistem: gain masuk treasury_usd dalam acuan USD (sudah benar —
+  // yang diperbaiki adalah nilai gain-nya kini acuan USD, bukan lokal).
   app.post('/api/bank/loan/:id/repay', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
     const loanId = Number(req.params.id);
@@ -359,16 +460,24 @@ export function registerBank(app) {
     const col = colOf(loan.currency);
     const bank = await resolveBank(loan.bank_code);
     const myCountry = await getMyCountry({ one }, c);
+    const borrowerCur = await homeCurrencyFor({ one }, c);
+    const dueLocal = loan.currency === 'idr' ? usdToLocal(due.total, borrowerCur.rate) : due.total;
+    let ownerCur = borrowerCur;
+    if (bank?.kind === 'player') {
+      const ownerRow = await one('SELECT home_region_id FROM citizens WHERE id = ?', [bank.owner_id]);
+      ownerCur = await homeCurrencyFor({ one }, ownerRow || {});
+    }
     try {
       await tx(async (t) => {
-        const upd = await t.run(`UPDATE citizens SET ${col} = ${col} - ? WHERE id = ? AND ${col} >= ?`, [due.total, c.id, due.total]);
-        if (!upd.changes) throw Object.assign(new Error(`Saldo tidak cukup — butuh ${fmtAmount(loan.currency, due.total)} untuk melunasi.`), { status: 400 });
+        const upd = await t.run(`UPDATE citizens SET ${col} = ${col} - ? WHERE id = ? AND ${col} >= ?`, [dueLocal, c.id, dueLocal]);
+        if (!upd.changes) throw Object.assign(new Error(`Saldo tidak cukup — butuh ${fmtAmount(loan.currency, dueLocal, borrowerCur.code)} untuk melunasi.`), { status: 400 });
         const done = await t.run("UPDATE bank_loans SET status = 'repaid', repaid_at = ? WHERE id = ? AND status IN ('active','overdue')", [now, loan.id]);
         if (!done.changes) throw Object.assign(new Error('Pinjaman sudah dilunasi (balapan).'), { status: 400 });
         const gain = round2(due.interest + due.penalty);
         if (gain > 0) {
           if (bank?.kind === 'player') {
-            await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [gain, bank.owner_id]);
+            const gainLocal = loan.currency === 'idr' ? usdToLocal(gain, ownerCur.rate) : gain;
+            await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [gainLocal, bank.owner_id]);
             await t.run(`UPDATE player_banks SET ${loan.currency === 'idr' ? 'interest_earned_idr' : 'interest_earned_gold'} = ${loan.currency === 'idr' ? 'interest_earned_idr' : 'interest_earned_gold'} + ? WHERE code = ?`, [gain, loan.bank_code]);
           } else if (myCountry) {
             const tcol = loan.currency === 'idr' ? 'treasury_usd' : 'treasury';
@@ -384,10 +493,12 @@ export function registerBank(app) {
     }
     if (bank?.kind === 'player') {
       try {
-        await notify(bank.owner_id, 'BANK', 'Pinjaman dilunasi', `${c.username || 'Seorang warga'} melunasi pinjaman ${fmtAmount(loan.currency, loan.principal)} di ${bank.name} — bunga ${fmtAmount(loan.currency, round2(due.interest + due.penalty))} masuk ke saldomu.`);
+        const princLocal = loan.currency === 'idr' ? usdToLocal(loan.principal, ownerCur.rate) : loan.principal;
+        const gainLocal = loan.currency === 'idr' ? usdToLocal(round2(due.interest + due.penalty), ownerCur.rate) : round2(due.interest + due.penalty);
+        await notify(bank.owner_id, 'BANK', 'Pinjaman dilunasi', `${c.username || 'Seorang warga'} melunasi pinjaman ${fmtAmount(loan.currency, princLocal, ownerCur.code)} di ${bank.name} — bunga ${fmtAmount(loan.currency, gainLocal, ownerCur.code)} masuk ke saldomu.`);
       } catch {}
     }
-    res.json({ ok: true, paid: due.total, principal: due.principal, interest: due.interest, penalty: due.penalty });
+    res.json({ ok: true, paid: due.total, paidLocal: dueLocal, curCode: borrowerCur.code, principal: due.principal, interest: due.interest, penalty: due.penalty });
   }));
 
   // Riwayat pinjamanku + status blokir (punya pinjaman telat?).
@@ -404,11 +515,27 @@ export function registerBank(app) {
       }
     }
     const blocked = await hasOverdueLoan(me.id);
+    // v7.0.66: amount_due/principal/interest tersimpan acuan USD; tambahkan
+    // *_local dalam mata uang daerah peminjam untuk tampilan.
+    const myCur = await homeCurrencyFor({ one }, me);
     res.json({
       blocked,
+      curCode: myCur.code,
       loans: rows.map((x) => {
         const d = loanAmountDue(x);
-        return { ...loanPublic({ ...x, borrower_plId: publicId(x.borrower_id), bank_name: bankNames[x.bank_code] }), amount_due: d.total, penalty: d.penalty, days_late: d.daysLate };
+        const pub = { ...loanPublic({ ...x, borrower_plId: publicId(x.borrower_id), bank_name: bankNames[x.bank_code] }), amount_due: d.total, penalty: d.penalty, days_late: d.daysLate };
+        if (x.currency === 'idr') {
+          pub.principalLocal = usdToLocal(x.principal, myCur.rate);
+          pub.interestLocal = usdToLocal(x.interest, myCur.rate);
+          pub.amountDueLocal = usdToLocal(d.total, myCur.rate);
+          pub.penaltyLocal = usdToLocal(d.penalty, myCur.rate);
+        } else {
+          pub.principalLocal = x.principal;
+          pub.interestLocal = x.interest;
+          pub.amountDueLocal = d.total;
+          pub.penaltyLocal = d.penalty;
+        }
+        return pub;
       }),
     });
   }));
@@ -430,19 +557,42 @@ export async function processBankDaily() {
     if (!marked) continue;
     try {
       const bank = await resolveBank(ln.bank_code);
+      // v7.0.66: principal tersimpan acuan USD — tampilkan dalam lokal
+      // masing-masing penerima notifikasi (peminjam / pemilik bank).
+      const borrRow = await one('SELECT home_region_id FROM citizens WHERE id = ?', [ln.borrower_id]);
+      const borrCur = await homeCurrencyFor({ one }, borrRow || {});
+      const princBorr = ln.currency === 'idr' ? usdToLocal(ln.principal, borrCur.rate) : ln.principal;
       await notify(ln.borrower_id, 'BANK', 'Pinjaman jatuh tempo!',
-        `Pinjamanmu ${fmtAmount(ln.currency, ln.principal)} di ${bank?.name || ln.bank_code} sudah jatuh tempo — denda +1% per hari (maks +30%) dan kamu diblokir pinjam baru sampai lunas.`);
+        `Pinjamanmu ${fmtAmount(ln.currency, princBorr, borrCur.code)} di ${bank?.name || ln.bank_code} sudah jatuh tempo — denda +1% per hari (maks +30%) dan kamu diblokir pinjam baru sampai lunas.`);
       if (bank?.kind === 'player') {
+        const ownerRow = await one('SELECT home_region_id FROM citizens WHERE id = ?', [bank.owner_id]);
+        const ownerCur = await homeCurrencyFor({ one }, ownerRow || {});
+        const princOwner = ln.currency === 'idr' ? usdToLocal(ln.principal, ownerCur.rate) : ln.principal;
         await notify(bank.owner_id, 'BANK', 'Peminjam telat bayar',
-          `Pinjaman ${fmtAmount(ln.currency, ln.principal)} di ${bank.name} telat dibayar — denda berjalan +1% per hari.`);
+          `Pinjaman ${fmtAmount(ln.currency, princOwner, ownerCur.code)} di ${bank.name} telat dibayar — denda berjalan +1% per hari.`);
       }
     } catch (e) { console.error('[bank] notifikasi telat gagal:', ln.id, e.message); }
   }
   // (2) Bunga tabungan harian (bank pemain saja).
+  // v7.0.66: bunga dihitung dari nilai ACUAN USD simpanan penabung
+  // (localToUsd(saldo lokal, kurs penabung)); penabung menerima bunga
+  // dalam LOKALnya, pemilik membayar dalam LOKALnya (kurs masing-masing —
+  // bisa beda wilayah). interest_paid_idr tetap ACUAN USD. Emas: tanpa
+  // konversi (jumlah emas sama di kedua sisi, seperti sebelumnya).
   const banks = await sql('SELECT * FROM player_banks');
   if (!banks.length) return;
   const byCode = Object.fromEntries(banks.map((b) => [b.code, b]));
-  const depositors = await sql(`SELECT c.* FROM citizens c WHERE c.bank_code LIKE 'pb_%' AND (c.usd > 0 OR c.gold > 0) LIMIT 500`);
+  const depositors = await sql(`SELECT c.*, r.exchange_rate AS rate FROM citizens c
+    LEFT JOIN regions r ON r.id = c.home_region_id
+    WHERE c.bank_code LIKE 'pb_%' AND (c.usd > 0 OR c.gold > 0) LIMIT 500`);
+  const ownerCurCache = {};
+  async function ownerCurFor(bank) {
+    if (!ownerCurCache[bank.code]) {
+      const ownerRow = await one('SELECT home_region_id FROM citizens WHERE id = ?', [bank.owner_id]);
+      ownerCurCache[bank.code] = await homeCurrencyFor({ one }, ownerRow || {});
+    }
+    return ownerCurCache[bank.code];
+  }
   for (const dep of depositors) {
     const bank = byCode[dep.bank_code];
     if (!bank) continue;
@@ -457,9 +607,13 @@ export async function processBankDaily() {
     }
     const days = Math.min(30, Math.floor((now - last) / DAY_MS));
     if (days < 1) continue;
-    const idrInterest = round2(Number(dep.usd || 0) * rate / 30 * days);
+    const depRate = Number(dep.rate) || 1;
+    const ownerCur = await ownerCurFor(bank);
+    const idrInterestUsd = round2(localToUsd(dep.usd, depRate) * rate / 30 * days);
+    const idrInterestDep = usdToLocal(idrInterestUsd, depRate); // diterima penabung (lokal penabung)
+    const idrInterestOwner = usdToLocal(idrInterestUsd, ownerCur.rate); // dibayar pemilik (lokal pemilik)
     const goldInterest = round2(Number(dep.gold || 0) * rate / 30 * days);
-    if (idrInterest <= 0 && goldInterest <= 0) {
+    if (idrInterestUsd <= 0 && goldInterest <= 0) {
       await sql('UPDATE citizens SET savings_accrued_at = ? WHERE id = ?', [now, dep.id]).catch(() => {});
       continue;
     }
@@ -469,18 +623,18 @@ export async function processBankDaily() {
       await tx(async (t) => {
         const owner = await t.one('SELECT usd, gold FROM citizens WHERE id = ?', [bank.owner_id]);
         if (!owner) throw new Error('pemilik tidak ada');
-        if (idrInterest > 0 && Number(owner.usd) < idrInterest) throw new Error('saldo pemilik kurang (idr)');
+        if (idrInterestUsd > 0 && Number(owner.usd) < idrInterestOwner) throw new Error('saldo pemilik kurang (idr)');
         if (goldInterest > 0 && Number(owner.gold) < goldInterest) throw new Error('saldo pemilik kurang (gold)');
-        if (idrInterest > 0) {
-          await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [idrInterest, dep.id]);
-          await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ?', [idrInterest, bank.owner_id]);
+        if (idrInterestUsd > 0) {
+          await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [idrInterestDep, dep.id]);
+          await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ?', [idrInterestOwner, bank.owner_id]);
         }
         if (goldInterest > 0) {
           await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [goldInterest, dep.id]);
           await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ?', [goldInterest, bank.owner_id]);
         }
         await t.run('UPDATE citizens SET savings_accrued_at = ? WHERE id = ?', [now, dep.id]);
-        if (idrInterest > 0) await t.run('UPDATE player_banks SET interest_paid_idr = interest_paid_idr + ? WHERE id = ?', [idrInterest, bank.id]);
+        if (idrInterestUsd > 0) await t.run('UPDATE player_banks SET interest_paid_idr = interest_paid_idr + ? WHERE id = ?', [idrInterestUsd, bank.id]);
         if (goldInterest > 0) await t.run('UPDATE player_banks SET interest_paid_gold = interest_paid_gold + ? WHERE id = ?', [goldInterest, bank.id]);
       });
     } catch (e) {

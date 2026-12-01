@@ -1,7 +1,8 @@
-// Parlementer — tes DOM Bank Pemain + Pinjaman (v7.0.25, jsdom + server sungguhan).
+// Parlementer — tes DOM Bank Pemain + Pinjaman (v7.0.66, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 10:32–10:34 WIB):
-//   (1) /api/world melaporkan versi 7.0.25; skema 56 (player_banks,
-//       bank_loans, citizens.bank_code + savings_accrued_at);
+//   (1) /api/world melaporkan versi 7.0.66; skema 64 (player_banks,
+//       bank_loans, citizens.bank_code + savings_accrued_at,
+//       regions.currency_code + exchange_rate — backfill v7.0.46);
 //   (2) GET /api/bank/list: 3 bank sistem (Kilat 30h 8%, Parlementer 5%,
 //       Rakyat 3%) + bank pemain sesudah didirikan; bank pilihan default
 //       'parlementer';
@@ -20,13 +21,28 @@
 //   (8) Bunga tabungan harian (bank pemain saja): penabung +saldo×(bunga/30)
 //       per hari, dibayar dari saldo pemilik; pemilik tidak dibungai;
 //   (9) Panel pemilik: penabung + pinjaman + bunga diterima/dibayar;
-//  (10) Statis: ROUTES.transfer memanggil /api/bank/* + panduan ekonomi-23
+//  (10) Statis: ROUTES.transfer memanggil /api/bank/* + panduan ekonomi-25
 //       (total 241) + i18n bank.* id+en; halaman #/transfer ter-render
 //       (DAFTAR BANK + Bank Nusantara Jaya + PINJAMAN (HUTANG)).
+//  (12) MATA UANG DAERAH (v7.0.66 — adaptasi dari semantik lama):
+//       pemain JWRp 10.554.000 kurs 1,734 (≈ USD 1.000) limitnya ≈ 10.000
+//       USD (≈ 105,5 jt lokal) — BUKAN triliunan. Di semantik lama
+//       (citizens.usd dibaca mentah sebagai USD), limitnya jadi
+//       105.540.000 USD dan pinjaman 200.000.000 lokal akan LOLOS —
+//       cek (12) membedakan keduanya (lihat kontrol negatif di laporan).
+// SEMANTIK PASCA-v7.0.46 (lihat src/api-bank.js): citizens.usd = UNIT LOKAL
+// mata uang daerah domisili; semua pinjaman tersimpan ACUAN USD; klien
+// mengirim/menerima unit lokal. Fixture di sini memakai wilayah kurs 1,83
+// (faktor tepat 10.000 lokal per USD — angka bulat): usd 10.000 lama → 100.000.000
+// lokal; usd 1.000 → 10.000.000 lokal; pinjaman 5.000 USD → 50.000.000 lokal.
+// Emas TIDAK berubah. deposits_idr (API) = acuan USD; deposits_idr_local =
+// nilai itu dalam mata uang daerah pemanggil. Bunga tabungan: dihitung dari
+// nilai acuan-USD simpanan (13,33 USD / 2 hari) lalu dibayar dalam lokal
+// (133.300) — BUKAN 13.333,33 (pembulatan USD dulu, seperti deposito).
 // Aturan yang disengaja (lihat src/api-bank.js): bunga flat per jangka
 // (1 hari dunia = 24 jam nyata); pelunasan sekaligus; denda telat +1%/hari
-// maks +30%; batas pinjaman 10× kekayaan (saldo + emas × kurs tengah FX),
-// kekayaan 0 = tidak bisa pinjam;
+// maks +30%; batas pinjaman 10× kekayaan (saldo lokal → acuan USD + emas ×
+// kurs tengah FX), kekayaan 0 = tidak bisa pinjam;
 // bank tidak boleh meminjamkan melebihi total simpanannya; bunga pinjaman
 // bank pemain masuk ke pemilik, bank sistem masuk kas negara peminjam;
 // memakai bank butuh kewarganegaraan (seperti transfer + KTP).
@@ -41,7 +57,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-bank-pemain-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.25';
+const EXPECTED_VERSION = '7.0.66';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -131,16 +147,18 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.25', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.66', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 56: db_meta schema_version = 56', schemaRow?.value === '56', `schema=${schemaRow?.value}`);
+    check('Skema 64: db_meta schema_version = 64', schemaRow?.value === '64', `schema=${schemaRow?.value}`);
     for (const tbl of ['player_banks', 'bank_loans']) {
       const t = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(tbl);
-      check(`Skema 56: tabel ${tbl} ada`, !!t);
+      check(`Skema 64: tabel ${tbl} ada`, !!t);
     }
     const cols = db.prepare('PRAGMA table_info(citizens)').all().map((c) => c.name);
-    check('Skema 56: citizens.bank_code ada', cols.includes('bank_code'));
-    check('Skema 56: citizens.savings_accrued_at ada', cols.includes('savings_accrued_at'));
+    check('Skema 64: citizens.bank_code ada', cols.includes('bank_code'));
+    check('Skema 64: citizens.savings_accrued_at ada', cols.includes('savings_accrued_at'));
+    const regionCols = db.prepare('PRAGMA table_info(regions)').all().map((c) => c.name);
+    check('Skema 64: regions.currency_code + exchange_rate ada (backfill v7.0.46)', regionCols.includes('currency_code') && regionCols.includes('exchange_rate'));
 
     // (2) Daftar 4 pemain: pemilik, penabung, peminjam, tanpa-negara.
     const jarO = makeJar(BASE);
@@ -165,19 +183,23 @@ async function main() {
     const zeroW = await me(jarZ);
 
     // Pemilik: Level 10 + emas, lalu dirikan negara (syarat bank).
-    db.prepare('UPDATE citizens SET level = 10, gold = 2000, usd = 10000 WHERE id = ?').run(owner.id);
+    // v7.0.66: saldo dalam UNIT LOKAL. Wilayah negara ini kurs 1,83
+    // (faktor tepat 10.000 lokal per USD): usd 10.000 lama = 100.000.000 lokal.
+    db.prepare('UPDATE citizens SET level = 10, gold = 2000, usd = 100000000 WHERE id = ?').run(owner.id);
     const found = await api(jarO, '/api/countries', { ideology: 'Konservatisme', system: 'presidensial' });
     check('Pemilik mendirikan negara (syarat bank)', found.status === 200, `status=${found.status} ${found.data.error || ''}`);
     const owned = db.prepare('SELECT id FROM regions WHERE country_id IS NOT NULL LIMIT 1').get();
+    db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned.id, owner.id);
+    db.prepare("UPDATE regions SET currency_code = 'JWRp', exchange_rate = 1.83 WHERE id = ?").run(owned.id);
     // Penabung + peminjam jadi warga negara itu (pindah home_region).
     db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned.id, depos.id);
     db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned.id, borr.id);
-    db.prepare('UPDATE citizens SET level = 10, gold = 100, usd = 1000 WHERE id = ?').run(borr.id);
+    db.prepare('UPDATE citizens SET level = 10, gold = 100, usd = 10000000 WHERE id = ?').run(borr.id);
     // Kaya-nol: Level 10 tapi saldo + emas 0 → kekayaan 0 → limit pinjam 0
     // (membuktikan limit ikut kekayaan, bukan level).
     db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned.id, zeroW.id);
     db.prepare('UPDATE citizens SET level = 10, gold = 0, usd = 0 WHERE id = ?').run(zeroW.id);
-    db.prepare('UPDATE citizens SET gold = 1000, usd = 10000 WHERE id = ?').run(depos.id);
+    db.prepare('UPDATE citizens SET gold = 1000, usd = 100000000 WHERE id = ?').run(depos.id);
     // Pemilik: emas 2000 − 100 (negara) = 1900.
     const oAfter = await me(jarO);
     check('Setelah dirikan negara: pemilik emas 1900', approx(oAfter.gold, 1900), `gold=${oAfter.gold}`);
@@ -240,8 +262,10 @@ async function main() {
     const list3 = await api(jarO, '/api/bank/list');
     const pb3 = (list3.data.banks || []).find((b) => b.code === pbCode);
     check('Bank pemain kini 2 penabung (pemilik + penabung)', pb3?.depositors === 2, `depositors=${pb3?.depositors}`);
-    check('Total simpanan bank pemain: usd 10000 + 10000 = 20000, emas 1400 + 1000 = 2400',
+    check('Total simpanan bank pemain: usd 100000000 + 100000000 lokal = 20000 USD, emas 1400 + 1000 = 2400',
       approx(pb3?.deposits_idr, 20000) && approx(pb3?.deposits_gold, 2400), `idr=${pb3?.deposits_idr} gold=${pb3?.deposits_gold}`);
+    check('Total simpanan bank pemain (lokal): deposits_idr_local ≈ 200.000.000',
+      approx(pb3?.deposits_idr_local, 200000000), `idr_local=${pb3?.deposits_idr_local}`);
 
     // (4b) Ubah bunga: pemilik naikkan tabungan 2% → 3% (pakai 2% untuk
     // perhitungan bunga di bawah — jadi kembalikan ke 2% dulu).
@@ -263,10 +287,13 @@ async function main() {
     check('Pinjam 0,5 emas: DITOLAK 400 (min 1 emas)', lnMin.status === 400, `status=${lnMin.status}`);
     const lnCap = await api(jarB, '/api/bank/loan', { bank_code: 'rakyat', currency: 'gold', amount: 5, term_days: 30 });
     check('Pinjam dari Rakyat (simpanan 0): DITOLAK 400 (pagu bank)', lnCap.status === 400, `status=${lnCap.status} ${lnCap.data.error || ''}`);
-    // Peminjam: usd 1000 + emas 100 × kurs acuan 10 = kekayaan 2000 USD →
-    // limit 10× = 20000 USD (Rupiah) / 2000 emas.
-    const lnLimitIdr = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 25000, term_days: 30 });
-    check('Pinjam 25000 USD (> 10× kekayaan ≈ 20000 USD): DITOLAK 400', lnLimitIdr.status === 400 && (lnLimitIdr.data.error || '').includes('10× kekayaan'), `status=${lnLimitIdr.status} ${lnLimitIdr.data.error || ''}`);
+    // Peminjam: usd 10.000.000 lokal (= 1.000 USD kurs 1,83) + emas 100 ×
+    // kurs acuan 10 = kekayaan 2000 USD → limit 10× = 20000 USD
+    // (200.000.000 lokal) / 2000 emas.
+    const lnMinIdr = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 5000, term_days: 30 });
+    check('Pinjam 5.000 lokal (= Rp9.150 < Rp100.000): DITOLAK 400 (min Rp100.000)', lnMinIdr.status === 400, `status=${lnMinIdr.status} ${lnMinIdr.data.error || ''}`);
+    const lnLimitIdr = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 250000000, term_days: 30 });
+    check('Pinjam 250.000.000 lokal (> 10× kekayaan ≈ 200.000.000 lokal): DITOLAK 400', lnLimitIdr.status === 400 && (lnLimitIdr.data.error || '').includes('10× kekayaan'), `status=${lnLimitIdr.status} ${lnLimitIdr.data.error || ''}`);
     const lnLimitGold = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'gold', amount: 2100, term_days: 30 });
     check('Pinjam 2100 emas (> 10× kekayaan ≈ 2000 emas): DITOLAK 400', lnLimitGold.status === 400 && (lnLimitGold.data.error || '').includes('2.000 emas'), `status=${lnLimitGold.status} ${lnLimitGold.data.error || ''}`);
     const lnZero = await api(jarZ, '/api/bank/loan', { bank_code: pbCode, currency: 'gold', amount: 1, term_days: 30 });
@@ -282,14 +309,16 @@ async function main() {
     check('Pinjam 10 emas 7h: ok, bunga ≈ 0,23', l2.status === 200 && approx(l2.data.rate, 0.0233) && approx(l2.data.interest, 0.23), `status=${l2.status} rate=${l2.data.rate} interest=${l2.data.interest}`);
     const bAfter2 = await me(jarB);
     check('Peminjam emas kini 120', approx(bAfter2.gold, 120), `gold=${bAfter2.gold}`);
-    // Pinjam Rupiah 5000 USD 30h dari bank pemain (bunga 10% = 500 USD):
-    // jauh di atas batas LAMA (level 10 × Rp500.000 ≈ 273 USD) tapi masih
-    // dalam batas BARU (10× kekayaan 2000 USD = 20000 USD) — pemain kaya
-    // bisa pinjam besar. Pagu bank: simpanan usd 20000, masih cukup.
-    const l3 = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 5000, term_days: 30 });
-    check('Pinjam 5000 USD 30h: ok, bunga 500 USD', l3.status === 200 && approx(l3.data.interest, 500), `status=${l3.status} interest=${l3.data.interest}`);
+    // Pinjam 50.000.000 lokal (= 5000 USD kurs 1,83) 30h dari bank pemain
+    // (bunga 10% = 500 USD): jauh di atas batas LAMA (level 10 × Rp500.000
+    // ≈ 273 USD) tapi masih dalam batas BARU (10× kekayaan 2000 USD =
+    // 20000 USD) — pemain kaya bisa pinjam besar. Pagu bank: simpanan
+    // 20000 USD, masih cukup.
+    const l3 = await api(jarB, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 50000000, term_days: 30 });
+    check('Pinjam 50.000.000 lokal 30h: ok, bunga 500 USD, principal 5000 USD', l3.status === 200 && approx(l3.data.interest, 500) && approx(l3.data.principal, 5000), `status=${l3.status} interest=${l3.data.interest} principal=${l3.data.principal}`);
+    check('Pinjam lokal: principalLocal 50.000.000 + totalDueLocal 55.000.000', approx(l3.data.principalLocal, 50000000) && approx(l3.data.totalDueLocal, 55000000), `principalLocal=${l3.data.principalLocal} totalDueLocal=${l3.data.totalDueLocal}`);
     const bAfter3 = await me(jarB);
-    check('Peminjam usd 1000 + 5000 = 6000', approx(bAfter3.usd, 6000), `usd=${bAfter3.usd}`);
+    check('Peminjam usd 10.000.000 + 50.000.000 = 60.000.000', approx(bAfter3.usd, 60000000), `usd=${bAfter3.usd}`);
     const loansB = await api(jarB, '/api/bank/loans');
     check('Riwayat peminjam: 3 pinjaman aktif, blocked=false', (loansB.data.loans || []).length === 3 && loansB.data.blocked === false, `n=${(loansB.data.loans || []).length} blocked=${loansB.data.blocked}`);
 
@@ -326,17 +355,19 @@ async function main() {
     const loansB3 = await api(jarB, '/api/bank/loans');
     check('Setelah lunas telat: blocked=false lagi', loansB3.data.blocked === false, `blocked=${loansB3.data.blocked}`);
 
-    // (8) Bunga tabungan harian: penabung (usd 10000, emas 1000) 2 hari
-    // di bank pemain bunga 2%/30h → usd +13,33, emas +1,33; dibayar pemilik.
-    db.prepare('UPDATE citizens SET usd = 10000, gold = 1000, savings_accrued_at = ? WHERE id = ?').run(Date.now() - 2 * DAY_MS, depos.id);
-    // Pemilik: usd 10000, emas 1401,34 (cukup untuk membayar bunga).
+    // (8) Bunga tabungan harian: penabung (usd 100.000.000 lokal = 10.000 USD,
+    // emas 1000) 2 hari di bank pemain bunga 2%/30h → bunga acuan-USD 13,33
+    // → dibayar dalam lokal 133.300 (pembulatan USD dulu); emas +1,33;
+    // dibayar pemilik (lokalnya juga 133.300 — kurs sama di sini).
+    db.prepare('UPDATE citizens SET usd = 100000000, gold = 1000, savings_accrued_at = ? WHERE id = ?').run(Date.now() - 2 * DAY_MS, depos.id);
+    // Pemilik: usd 100.000.000, emas 1401,34 (cukup untuk membayar bunga).
     await api(jarD, '/api/me'); // picu tick
     await sleep(500);
     const dAfterSav = await me(jarD);
     const oAfterSav = await me(jarO);
-    check('Bunga tabungan 2 hari: penabung usd 10000 + 13,33 = 10013,33', approx(dAfterSav.usd, 10013.33), `usd=${dAfterSav.usd}`);
+    check('Bunga tabungan 2 hari: penabung usd 100.000.000 + 133.300 = 100.133.300', approx(dAfterSav.usd, 100133300), `usd=${dAfterSav.usd}`);
     check('Bunga tabungan 2 hari: penabung emas 1000 + 1,33 = 1001,33', approx(dAfterSav.gold, 1001.33), `gold=${dAfterSav.gold}`);
-    check('Bunga dibayar pemilik: pemilik usd 10000 − 13,33 = 9986,67', approx(oAfterSav.usd, 9986.67), `usd=${oAfterSav.usd}`);
+    check('Bunga dibayar pemilik: pemilik usd 100.000.000 − 133.300 = 99.866.700', approx(oAfterSav.usd, 99866700), `usd=${oAfterSav.usd}`);
     check('Bunga dibayar pemilik: pemilik emas 1401,34 − 1,33 = 1400,01', approx(oAfterSav.gold, 1400.01), `gold=${oAfterSav.gold}`);
 
     // (9) Panel pemilik.
@@ -346,13 +377,27 @@ async function main() {
       (mine.data.depositors || []).some((d) => d.username === 'penabung_bank'), `n=${(mine.data.depositors || []).length}`);
     check('Panel pemilik: bunga diterima emas ≈ 1,34 (0,23 + 1,11)',
       approx(mine.data.bank?.interest_earned_gold, 1.34), `earned_gold=${mine.data.bank?.interest_earned_gold}`);
-    check('Panel pemilik: bunga dibayar usd ≈ 13,33, emas ≈ 1,33',
+    check('Panel pemilik: bunga dibayar usd ≈ 13,33 (acuan USD), emas ≈ 1,33',
       approx(mine.data.bank?.interest_paid_idr, 13.33) && approx(mine.data.bank?.interest_paid_gold, 1.33),
       `paid_idr=${mine.data.bank?.interest_paid_idr} paid_gold=${mine.data.bank?.interest_paid_gold}`);
+    check('Panel pemilik: deposits_idr ≈ 20000 USD + deposits_idr_local ≈ 200.000.000',
+      approx(mine.data.deposits_idr, 20000) && approx(mine.data.deposits_idr_local, 200000000),
+      `idr=${mine.data.deposits_idr} idr_local=${mine.data.deposits_idr_local}`);
     check('Panel pemilik: pinjaman di bankku = 3',
       (mine.data.loans || []).length === 3, `n=${(mine.data.loans || []).length}`);
     const mineNone = await api(jarD, '/api/bank/mine');
     check('Bukan pemilik: panel 404', mineNone.status === 404, `status=${mineNone.status}`);
+
+    // (9b) Lunasi pinjaman idr (l3): pokok 5000 USD + bunga 500 USD = 5500 USD
+    // → dibayar dalam lokal 55.000.000; bunga masuk pemilik dalam lokalnya
+    // (500 USD = 5.000.000 lokal kurs 1,83).
+    const repay3 = await api(jarB, `/api/bank/loan/${l3.data.id}/repay`, {});
+    check('Lunasi pinjaman idr: bayar 5500 USD / 55.000.000 lokal', repay3.status === 200 && approx(repay3.data.paid, 5500) && approx(repay3.data.paidLocal, 55000000),
+      `status=${repay3.status} paid=${repay3.data.paid} paidLocal=${repay3.data.paidLocal}`);
+    const bAfterIdr = await me(jarB);
+    const oAfterIdr = await me(jarO);
+    check('Setelah lunas idr: peminjam usd 60.000.000 − 55.000.000 = 5.000.000', approx(bAfterIdr.usd, 5000000), `usd=${bAfterIdr.usd}`);
+    check('Bunga idr masuk pemilik: pemilik usd 99.866.700 + 5.000.000 = 104.866.700', approx(oAfterIdr.usd, 104866700), `usd=${oAfterIdr.usd}`);
 
     // (10) Statis: route + panduan + i18n.
     const appText = await (await fetch(BASE + '/js/app.js')).text();
@@ -364,8 +409,11 @@ async function main() {
       'choose/rates/repay');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-23 ada (total 241)",
-      guideJs.includes("id: 'ekonomi-23'") && guideIds.length === 241, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-25 ada (total 241)",
+      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 241, `total=${guideIds.length}`);
+    check("Statis: form pinjam kirim jumlah LOKAL (amount: amtLocal, bukan rpToUsd)",
+      appText.includes('amount: amtLocal') && !/ln-amount[\s\S]{0,400}rpToUsd/.test(appText),
+      'loan form lokal');
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("Statis: i18n bank.title + bank.loans ada (id+en)",
       (i18nJs.match(/'bank\.title'/g) || []).length >= 2 && (i18nJs.match(/'bank\.loans'/g) || []).length >= 2,
@@ -379,6 +427,34 @@ async function main() {
       return (t.includes('DAFTAR BANK') && t.includes('Bank Nusantara Jaya') && t.includes('PINJAMAN (HUTANG)')) ? t : null;
     }, 12000);
     check('Halaman #/transfer ter-render (DAFTAR BANK + Bank Nusantara Jaya + PINJAMAN (HUTANG))', !!rendered);
+
+    // (12) MATA UANG DAERAH — contoh JWRp dari laporan merge (v7.0.66):
+    // pemain JWRp 10.554.000 kurs 1,734 ≈ USD 1.000,03 → kekayaan ≈ 1.000,03 USD
+    // → limit ≈ 10.000,30 USD (≈ 105.539.498 lokal). Di SEMANTIK LAMA
+    // (usd dibaca mentah sebagai USD), kekayaannya dibaca USD 10.554.000 →
+    // limit 105.540.000 USD dan pinjaman 200.000.000 lokal akan LOLOS.
+    // Maka: 200.000.000 lokal HARUS 400, 50.000.000 lokal HARUS 200.
+    const ownedCountry = db.prepare('SELECT country_id FROM regions WHERE id = ?').get(owned.id);
+    const jwRegion = db.prepare('SELECT id FROM regions WHERE country_id IS NULL AND id <> ? LIMIT 1').get(owned.id);
+    db.prepare("UPDATE regions SET country_id = ?, currency_code = 'JWRp', exchange_rate = 1.734 WHERE id = ?").run(ownedCountry.country_id, jwRegion.id);
+    const jarJ = makeJar(BASE);
+    const rJ = await api(jarJ, '/api/auth/register', { email: 'domBkJ@test.local', password: 'rahasia123', username: 'jw_bank' });
+    check('Daftar jw_bank (API)', rJ.status === 200 && rJ.data.ok, `status=${rJ.status}`);
+    const jw = await me(jarJ);
+    db.prepare('UPDATE citizens SET home_region_id = ?, level = 10, gold = 0, usd = 10554000 WHERE id = ?').run(jwRegion.id, jw.id);
+    const lnJwHuge = await api(jarJ, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 200000000, term_days: 30 });
+    check('JWRp 10.554.000: pinjam 200.000.000 lokal (> limit ≈ 105,5 jt) DITOLAK 400',
+      lnJwHuge.status === 400 && (lnJwHuge.data.error || '').includes('10× kekayaan'),
+      `status=${lnJwHuge.status} ${lnJwHuge.data.error || ''}`);
+    check('JWRp: pesan batas menyebut limit lokal ≈ 105.539.498 (bukan triliunan)',
+      (lnJwHuge.data.error || '').includes('105.539'),
+      `${lnJwHuge.data.error || ''}`);
+    const lnJwOk = await api(jarJ, '/api/bank/loan', { bank_code: pbCode, currency: 'idr', amount: 50000000, term_days: 30 });
+    check('JWRp 10.554.000: pinjam 50.000.000 lokal (≈ 4.737,70 USD) ok, principal ≈ 4737,7 USD',
+      lnJwOk.status === 200 && approx(lnJwOk.data.principal, 4737.7) && approx(lnJwOk.data.principalLocal, 50000000),
+      `status=${lnJwOk.status} principal=${lnJwOk.data.principal} principalLocal=${lnJwOk.data.principalLocal}`);
+    const jwAfter = await me(jarJ);
+    check('JWRp: saldo 10.554.000 + 50.000.000 = 60.554.000', approx(jwAfter.usd, 60554000), `usd=${jwAfter.usd}`);
   } finally {
     for (const d of doms) { try { d.window.close(); } catch {} }
     try { db.close(); } catch {}

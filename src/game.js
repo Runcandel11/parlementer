@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.25';
+export const VERSION = '7.0.66';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -271,6 +271,25 @@ export function creditInfo(score) {
 
 export const WA_TOPUP_URL = 'https://wa.me/6285220743283';
 export const MINT_RATE = 10; // 1 emas dicetak jadi 10 USD
+// v7.0.46 UANG DAERAH SEBAGAI MATA UANG PEGANGAN (port verbatim dari
+// master untuk adaptasi bank-pemain v7.0.66 — cabang ini fork v7.0.20 dan
+// belum punya helper ini): pemain TIDAK LAGI memegang Rupiah. Saldo
+// tersimpan dalam UNIT LOKAL mata uang daerah wilayahnya — kolom
+// citizens.usd DIPAKAI ULANG untuk menampung unit lokal (nama kolomnya
+// sudah bohong sejak lama, jadi tidak diganti; semua pemakai baru WAJIB
+// baca komentar ini). Rp hanya nilai acuan awal: nilai Rupiah kekayaan =
+// saldo_lokal × kurs_wilayah (kurs = Rp per 1 unit lokal, bergerak tiap
+// daily tick → kekayaan bisa menyusut/naik terhadap Rupiah =
+// inflasi/deflasi). Semua jumlah acuan (harga, gaji, pajak, treasury,
+// tarif deposito/pinjaman) tetap dalam USD (1 USD = Rp18.300, RP_PER_USD
+// di util.js) dan dikonversi ke/dari lokal HANYA di boundary transaksi
+// lewat helper di bawah — JANGAN membagi/mengali 18300 atau kurs di tempat
+// lain. Semua helper dibulatkan 2 desimal (sama seperti tampilan) supaya
+// saldo tidak membawa ekor desimal panjang.
+export function usdToLocal(usd, rate) { return Math.round(((Number(usd) || 0) * 18300 / (rate || 1)) * 100) / 100; }
+export function localToUsd(local, rate) { return Math.round(((Number(local) || 0) * (rate || 1) / 18300) * 100) / 100; }
+export function rupiahToLocal(rupiah, rate) { return Math.round(((Number(rupiah) || 0) / (rate || 1)) * 100) / 100; }
+export function localToRupiah(local, rate) { return Math.round((Number(local) || 0) * (rate || 1) * 100) / 100; }
 export const INCOME_TAX = 0.02;
 export const IMPORT_TAX = 0.02; // tarif impor BILA pembeli tidak bernegara;
 // warga bernegara memakai tarif impor negaranya (country.tax_import,
