@@ -160,7 +160,12 @@ async function main() {
     check('Render pertama: TIDAK ada .price-flash', !doc.querySelector('.price-flash'));
 
     // --- (3) Harga naik 9 → 12: kedip hijau + ▲ 33,3%.
-    const up1 = await api(jar, '/api/market/offers/' + offer.id, { qty: 10, price: 12 }, 'PATCH');
+    // v7.0.45: harga PATCH dikirim dalam unit lokal (papan menampilkan
+    // harga tersimpan acuan-USD, jadi 12 USD = 219.600 lokal @ kurs 1;
+    // rasio delta tidak berubah).
+    const rateF = me.regionCurrency?.rate || 1;
+    const lpF = (usd) => Math.round(usd * 18300 / rateF);
+    const up1 = await api(jar, '/api/market/offers/' + offer.id, { qty: 10, price: lpF(12) }, 'PATCH');
     check('Ubah harga penawaran 9 → 12 (API)', up1.status === 200 && up1.data.ok, `status=${up1.status} ${up1.data.error || ''}`);
     await openMarket(dom);
     const pUp = gandumPrice(doc);
@@ -173,7 +178,7 @@ async function main() {
       pUp?.querySelector('.price-delta')?.getAttribute('aria-hidden') === 'true');
 
     // --- (4) Harga turun 12 → 6: kedip merah + ▼ 50%.
-    const down1 = await api(jar, '/api/market/offers/' + offer.id, { qty: 10, price: 6 }, 'PATCH');
+    const down1 = await api(jar, '/api/market/offers/' + offer.id, { qty: 10, price: lpF(6) }, 'PATCH');
     check('Ubah harga penawaran 12 → 6 (API)', down1.status === 200 && down1.data.ok, `status=${down1.status} ${down1.data.error || ''}`);
     await openMarket(dom);
     const pDown = gandumPrice(doc);
@@ -196,7 +201,7 @@ async function main() {
     check('Reduced-motion: render pertama polos (harga 6, tanpa kedip)',
       (gandumPrice(doc2)?.textContent || '').trim() === '6' && !doc2.querySelector('.price-flash'),
       gandumPrice(doc2)?.textContent);
-    const up2 = await api(jar, '/api/market/offers/' + offer.id, { qty: 10, price: 9 }, 'PATCH');
+    const up2 = await api(jar, '/api/market/offers/' + offer.id, { qty: 10, price: lpF(9) }, 'PATCH');
     check('Reduced-motion: ubah harga 6 → 9 (API)', up2.status === 200 && up2.data.ok, `status=${up2.status}`);
     await openMarket(domReduced);
     const pRed = gandumPrice(doc2);

@@ -177,7 +177,9 @@ async function main() {
     const makananId = dbM.prepare("SELECT id FROM commodities WHERE name = 'Makanan'").get().id;
     dbM.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,20) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 20').run(citizenId, makananId);
     dbM.close();
-    r = await jpost('/api/market/sell', { scope: 'local', commodity_id: makananId, tier: 1, qty: 10, price: 9 });
+    // v7.0.45: harga dikirim dalam unit lokal (9 USD di kurs domisili).
+    const rateM = me0.regionCurrency?.rate || 1;
+    r = await jpost('/api/market/sell', { scope: 'local', commodity_id: makananId, tier: 1, qty: 10, price: Math.round(9 * 18300 / rateM) });
     check('pasang penawaran jual berhasil', r.status === 200, `status=${r.status}`);
     m = await jget('/api/missions');
     check("misi 'trade': progres 1/1 setelah jual",

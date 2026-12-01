@@ -128,7 +128,9 @@ async function main() {
     r = await api(jarA, `/api/companies/${coId}/stock`, { commodity: 'Besi Mentah', tier: 1, qty: 10 });
     check('Isi stok 10× Besi Mentah T1', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
 
-    r = await api(jarA, `/api/companies/${coId}/job`, { title: 'Operator', salary: 10 });
+    // v7.0.45: gaji dikirim dalam unit lokal (10 USD di kurs domisili).
+    const rateDel = (await api(jarA, '/api/me', undefined, 'GET')).data.regionCurrency?.rate || 1;
+    r = await api(jarA, `/api/companies/${coId}/job`, { title: 'Operator', salary: Math.round(10 * 18300 / rateDel) });
     check('Buka lowongan Operator (gaji 10 USD)', r.status === 200 && !!r.data.jobId, `status=${r.status} ${r.data.error || ''}`);
     const jobId = r.data.jobId;
 

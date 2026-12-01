@@ -213,9 +213,11 @@ async function main() {
     check('Hero profil tanpa foto: inisial 144px', window.profilePhotoHtml(null, 'warga_tiket').includes('avatar-initial'));
 
     // --- (4) #23 Pasar: tombol Ubah + form inline ---
-    r = await api(jarA, '/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 9 });
+    // v7.0.45: harga dikirim dalam unit lokal (9 USD di kurs domisili).
+    const rateT = meA.regionCurrency?.rate || 1;
+    r = await api(jarA, '/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: Math.round(9 * 18300 / rateT) });
     check('Pasar: pasang penawaran jual 10× Besi @9 (API)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-    r = await api(jarA, '/api/market/buy-order', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 9 });
+    r = await api(jarA, '/api/market/buy-order', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: Math.round(9 * 18300 / rateT) });
     check('Pasar: pasang order beli 10× Besi @9 (API)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
     await goto(dom, '#/market');
     const offerBtn = document.querySelector('[data-edit-offer]');
