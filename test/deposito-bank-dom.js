@@ -203,6 +203,11 @@ async function main() {
     }
     const freeRegion = db.prepare('SELECT id FROM regions WHERE country_id IS NULL AND id != ? LIMIT 1').get(homeRegion);
     db.prepare('UPDATE citizens SET home_region_id = ?, region_id = ? WHERE id = ?').run(freeRegion.id, freeRegion.id, luarU.id);
+    // tanpanegara: kunci ke wilayah tanpa negara supaya cek (4) deterministik —
+    // registrasi memberi wilayah acak (ORDER BY RANDOM); bila kebetulan sama
+    // dengan wilayah pengirim, pendirian negara di atas memberinya
+    // kewarganegaraan dan deposito lolos 200 (flake CI run #46584011931).
+    db.prepare('UPDATE citizens SET home_region_id = ?, region_id = ? WHERE id = ?').run(freeRegion.id, freeRegion.id, noCountryU.id);
     db.prepare('UPDATE citizens SET gold = 5000, usd = 5000 WHERE id = ?').run(sender.id);
     db.prepare('UPDATE citizens SET gold = 100, usd = 1000 WHERE id = ?').run(receiver.id);
     // KPK + pajak: level 5 + lamar lowongan hukum di wilayah pengirim.
