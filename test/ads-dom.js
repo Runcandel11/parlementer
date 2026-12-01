@@ -331,10 +331,13 @@ async function main() {
       document.querySelectorAll('script[src*="nap5k.com"], script[src*="quge5.com"], script[src*="al5sm.com"], script[src*="5gvci.com"]').length === 0);
     check('Anti-bocor: TIDAK ada penanda Monetag tersisa di dokumen utama',
       document.querySelectorAll('[data-monetag], [class*="monetag" i], [id*="monetag" i]').length === 0);
+    // Elemen tersembunyi (display:none — mis. modal #download-modal yang
+    // selalu ada di DOM tapi hidden, berisi tautan Drive) bukan kartu
+    // iklan yang mengambang: cek hanya elemen yang terlihat.
     check('Anti-bocor: TIDAK ada kartu iklan mengambang tersisa di <body>',
       ![...document.body.children].some((n) => {
         const cs = dom.window.getComputedStyle(n);
-        return cs?.position === 'fixed' && n.querySelector?.('a[href^="http"]');
+        return cs?.position === 'fixed' && cs?.display !== 'none' && n.querySelector?.('a[href^="http"]');
       }));
     document.querySelector('#drawer-nav .nav-item[data-route="ads"]')?.click();
     await sleep(1200);

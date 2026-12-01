@@ -1319,6 +1319,9 @@ async function logout() {
 // Link Discord resmi game — dipakai di menu drawer (KOMUNITAS) dan panel
 // komunitas dashboard. Selalu target _blank (tab baru), bukan di dalam game.
 const DISCORD_URL = 'https://discord.gg/JX7DWX3pF';
+// Link unduh aplikasi Android (APK) — file Google Drive publik milik bos
+// (v7.0.50, tombol download): jangan diubah tanpa perintah bos.
+const APK_DOWNLOAD_URL = 'https://drive.google.com/file/d/1701V_InagaA09fZdUft3ft5TBqBLeC4H/view?usp=drivesdk';
 
 // ---------- SHELL ----------
 // i18n (v6.0.38 fase 1): label menu disimpan sebagai KUNCI kamus
@@ -1374,6 +1377,7 @@ const ICONS = {
   headphones: '<path d="M4.5 15a7.5 7.5 0 0 1 15 0"/><rect x="3.5" y="14" width="4" height="6.5" rx="1.8"/><rect x="16.5" y="14" width="4" height="6.5" rx="1.8"/>',
   headset: '<path d="M4.5 14a7.5 7.5 0 0 1 15 0"/><rect x="3.5" y="13.5" width="4" height="6" rx="1.8"/><rect x="16.5" y="13.5" width="4" height="6" rx="1.8"/><path d="M18.5 19.5a4 4 0 0 1-4 1.5h-2"/>',
   phone: '<path d="M6.5 3.5h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2 4.5 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>',
+  download: '<path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 20.5h15"/>',
   book: '<path d="M12 6.5C10.5 4.8 8 4 4.5 4.5v15c3.5-.5 6 .3 7.5 2 1.5-1.7 4-2.5 7.5-2v-15C16 4 13.5 4.8 12 6.5z"/><path d="M12 6.5v15"/>',
   wrench: '<path d="M14.7 6.3a4.3 4.3 0 0 1 5.9-4.2l-2.6 2.6 1.6 1.6 2.6-2.6a4.3 4.3 0 0 1-5.6 5.4L7.2 18.5a2.05 2.05 0 0 1-2.9-2.9z"/>',
   gem: '<path d="M7 4h10l3.5 5L12 20 3.5 9z"/><path d="M3.5 9h17M12 20L8.5 9 12 4l3.5 5z"/>',
@@ -1424,6 +1428,7 @@ const NAV = [
     ['help', 'nav.help', 'headphones'], ['contact', 'nav.contact', 'phone'],
     ['book', 'nav.book', 'book'], ['perbaikan', 'nav.perbaikan', 'wrench'],
     ['shop', 'nav.shop', 'gem'], ['donasi', 'nav.donasi', 'heart'],
+    ['download', 'nav.download', 'download', APK_DOWNLOAD_URL],
     ['pendapatan-iklan', 'nav.pendapatanIklan', 'coins'], ['peringkat', 'nav.peringkat', 'trophy'],
   ]},
 ];
@@ -2241,6 +2246,10 @@ function route() {
     // masuk lewat deep link (bukan dashboard) tetap melihat tutorial
     // begitu sampai di dashboard; di halaman lain tidak dibajak.
     maybeShowTutorial();
+    // Penawaran unduh aplikasi (v7.0.50): jaring pengaman bila tutorial
+    // selesai tapi pop-up terhalang modal lain saat itu — muncul di
+    // dashboard begitu jalannya bersih (sekali per boot + sekali per akun).
+    maybeShowDownloadOffer();
     // v7.0.40 (optimasi low-end): halaman baru ter-render — perbarui cache
     // elemen hitung mundur interval 1 detik.
     refreshCountdownCache();
@@ -9945,6 +9954,10 @@ function showTutorial() {
   const am = $('#announce-modal'); if (am) am.hidden = true;
 }
 async function finishTutorial(via) {
+  // Pemain BARU (tutorial_done masih 0) = login pertama: begitu tutorial
+  // selesai, tawarkan unduh aplikasi (v7.0.50). Pemain lama yang memutar
+  // ulang tutorial (tutorial_done sudah 1) tidak ditawari lagi.
+  const wasFirstTime = !ME?.citizen?.tutorial_done;
   // Penanda selesai HARUS sampai ke server — bila POST pertama gagal
   // (mis. jaringan/VPS lambat), coba sekali lagi; tanpa ini, flag di
   // server tetap 0 dan pop-up muncul lagi di login berikutnya (v5.7.13).
@@ -9952,6 +9965,7 @@ async function finishTutorial(via) {
   catch { try { await post('/api/tutorial/done', { via }); } catch { /* tutup tetap jalan walau server gagal */ } }
   if (ME?.citizen) ME.citizen.tutorial_done = 1;
   $('#tutorial-modal').hidden = true;
+  if (wasFirstTime) { __tutorialJustFinished = true; maybeShowDownloadOffer(); }
 }
 // ---------- POP-UP DONASI TIAP 3 JAM (v6.0.34, transparansi donasi) ----------
 // Sekali per boot (masuk game ATAU reload): bila sudah ≥3 jam sejak pop-up
@@ -9991,6 +10005,61 @@ function maybeShowDonationPopup() {
     $('#donasi-modal-close').onclick = close;
     m.addEventListener('click', (e) => { if (e.target.id === 'donasi-modal') close(); }, { once: true });
   } catch { /* pop-up promo tidak boleh merusak boot */ }
+}
+// ---------- POP-UP UNDUH APLIKASI SAAT LOGIN PERTAMA (v7.0.50) ----------
+// Muncul SEKALI, tepat setelah pemain BARU menyelesaikan tutorial awal
+// (login pertama setelah registrasi): modal penawaran unduh aplikasi
+// Android (APK, Google Drive publik). BUKAN untuk warga lama (tutorial
+// mereka sudah selesai jauh sebelum fitur ini ada) dan BUKAN saat tutorial
+// diputar ulang — pemicunya __tutorialJustFinished yang hanya disetel di
+// finishTutorial() bila tutorial_done masih 0 saat tutorial ditutup.
+// Penanda "sudah ditawari" di localStorage per akun
+// `parlementer_download_offered_<userId>` (pola yang sama dengan
+// `parlementer_starter_hide` / `parlementer_donasi_popup_last` —
+// per perangkat; tanpa migrasi skema). Menutup dengan cara APA PUN
+// (unduh, Nanti dulu, ✕, klik latar) = sudah ditawari — tidak muncul
+// lagi. Mode tes (jsdom) tidak pernah menampilkan pop-up ini, sama
+// seperti pop-up donasi, supaya suite DOM tidak terganggu modal yang
+// muncul sendiri. Tombol permanen "Unduh Aplikasi" ada di drawer
+// (grup BANTUAN) untuk yang melewatkan penawaran pertama.
+const DOWNLOAD_OFFER_KEY_PREFIX = 'parlementer_download_offered_';
+let __downloadOfferShown = false;
+let __tutorialJustFinished = false;
+function downloadOfferKey() {
+  const id = ME?.user?.id;
+  return id ? DOWNLOAD_OFFER_KEY_PREFIX + id : null;
+}
+function maybeShowDownloadOffer() {
+  if (__downloadOfferShown || donasiPopupTestMode()) return;
+  if (!__tutorialJustFinished) return;
+  // Hanya di dashboard (tempat login pertama mendarat) — jangan membajak
+  // halaman lain; route() memanggil lagi tiap pindah halaman.
+  const h = location.hash || '#/dashboard';
+  if (h !== '#/dashboard' && h !== '#/' && h !== '') return;
+  if (!$('#tutorial-modal')?.hidden) return;
+  if (!$('#announce-modal')?.hidden) return;
+  if (!$('#donasi-modal')?.hidden) return;
+  const key = downloadOfferKey();
+  if (!key) return;
+  try { if (localStorage.getItem(key) === '1') return; } catch { /* abaikan */ }
+  const m = $('#download-modal');
+  if (!m) return;
+  __downloadOfferShown = true;
+  // Catat saat DITAMPILKAN juga (bukan hanya saat ditutup) — pola yang
+  // sama dengan pop-up donasi: pemain yang menutup tab saat modal terbuka
+  // tetap terhitung sudah ditawari.
+  try { localStorage.setItem(key, '1'); } catch { /* abaikan */ }
+  const close = () => {
+    try { localStorage.setItem(key, '1'); } catch { /* abaikan */ }
+    m.hidden = true;
+  };
+  // Anchor #download-modal-go href-nya sudah mengarah ke Drive (target
+  // _blank) — klik tetap menandai sudah ditawari + menutup modal.
+  $('#download-modal-go').onclick = () => { close(); };
+  $('#download-modal-later').onclick = close;
+  $('#download-modal-close').onclick = close;
+  m.addEventListener('click', (e) => { if (e.target.id === 'download-modal') close(); }, { once: true });
+  m.hidden = false;
 }
 function maybeShowTutorial() {
   if (__tutorialShown || ME?.user?.is_banned) return;

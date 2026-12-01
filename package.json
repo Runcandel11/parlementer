@@ -55,6 +55,7 @@
     "test:ambclick-time": "node test/ambclick-time-dom.js",
     "test:ambassador-click-rp": "node test/ambassador-click-rp-dom.js",
     "test:donasi-transparansi": "node test/donasi-transparansi-dom.js",
+    "test:download-offer": "node test/download-offer-dom.js",
     "test:mode-brutal": "node test/mode-brutal-dom.js",
     "test:offside": "node test/offside-dom.js",
     "test:topbar": "node test/topbar-dom.js",
