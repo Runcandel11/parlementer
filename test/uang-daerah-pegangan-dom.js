@@ -145,7 +145,7 @@ async function main() {
   check('localToUsd bolak-balik: 18.300.000 lokal @ 0,5 → 500 USD', localToUsd(18300000, 0.5) === 500);
   check('rupiahToLocal: Rp2.000.000 @ kurs 0,5 → 4.000.000 lokal', rupiahToLocal(2000000, 0.5) === 4000000);
   check('localToRupiah: 4.000.000 lokal @ kurs 0,5 → Rp2.000.000', localToRupiah(4000000, 0.5) === 2000000);
-  check('Pembulatan 2 desimal: usdToLocal(1, 3) = 6.100', usdToLocal(1, 3) === 6200);
+  check('Pembulatan 2 desimal: usdToLocal(1, 3) = 6.100', usdToLocal(1, 3) === 6100);
   check('Pembulatan 2 desimal: localToUsd(100, 3) = 0,02', localToUsd(100, 3) === 0.02, String(localToUsd(100, 3)));
 
   // ---------- (3) Migrasi boot di SQLite sungguhan ----------
