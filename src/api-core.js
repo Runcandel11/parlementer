@@ -3621,8 +3621,14 @@ export function registerCore(app) {
     const rows = await sql('SELECT * FROM convoys WHERE citizen_id = ? ORDER BY slot', [c.id]);
     // Jumlah bahan yang dimiliki per resep (tiket #20): UI menampilkan
     // "punya X / butuh Y" sebelum membangun.
-    const inv = await sql('SELECT i.qty, c.name FROM inventory i JOIN commodities c ON c.id = i.commodity_id WHERE i.citizen_id = ? AND i.tier = 1', [c.id]);
-    const owned = Object.fromEntries(inv.map((x) => [x.name, x.qty]));
+    // v7.0.52 (fix #84): hitung NILAI SUBSTITUSI, bukan hanya stok T1 —
+    // bahan tingkat atas menggantikan setingkat (aturan v7.0.16: 1× T+1
+    // = 2× T1, dst., komoditas sama). Sebelumnya pemain dengan Batu Bara
+    // T2 ×14 melihat "BATU BARA 0/20" padahal nilainya 28.
+    const inv = await sql('SELECT i.qty, i.tier, c.name FROM inventory i JOIN commodities c ON c.id = i.commodity_id WHERE i.citizen_id = ? AND i.tier >= 1', [c.id]);
+    const ownedByName = {};
+    for (const row of inv) (ownedByName[row.name] ||= []).push(row);
+    const owned = Object.fromEntries(Object.entries(ownedByName).map(([name, rows]) => [name, substitutableValue(rows, 1)]));
     const buildings = CONVOY_BUILDINGS.map((b) => ({
       ...b,
       cost: b.cost.map((it) => ({ ...it, owned: owned[it.name] || 0 })),
@@ -3649,15 +3655,23 @@ export function registerCore(app) {
       for (const it of def.cost) {
         const com = await t.one('SELECT * FROM commodities WHERE name = ?', [it.name]);
         if (!com) throw Object.assign(new Error(`Bahan ${it.name} tidak dikenal.`), { status: 500 });
-        const stock = await t.one(forUpdate('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = 1'), [c.id, com.id]);
-        const have = stock?.qty || 0;
-        if (have < it.qty) missing.push(`${it.name} ${have}/${it.qty}`);
-        items.push({ com, stock, qty: it.qty });
+        // v7.0.52 (fix #84): seperti produksi (v7.0.16), bahan tingkat
+        // atas menggantikan setingkat (1× T+1 = 2× T1, dst., komoditas
+        // sama) — pakai setingkat dulu, baru tingkat atas; konsumsi
+        // unit utuh, kelebihan nilai hangus. Sebelumnya hanya stok T1
+        // yang dihitung, jadi Batu Bara T2 ×14 pun ditolak bangun.
+        const rows = await t.sql('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier >= 1 ORDER BY tier', [c.id, com.id]);
+        const value = substitutableValue(rows, 1);
+        if (value < it.qty) missing.push(`${it.name} ${value}/${it.qty}`);
+        items.push({ com, plan: planTierSubstitution(it.qty, rows, 1), qty: it.qty });
       }
       if (missing.length) throw Object.assign(new Error(`Bahan tidak cukup: ${missing.join(', ')}.`), { status: 400 });
       for (const it of items) {
-        const ok = await takeItem(c.id, it.com.id, 1, it.qty, t);
-        if (!ok) throw Object.assign(new Error('Bahan tidak cukup.'), { status: 400 });
+        if (!it.plan.covered) throw Object.assign(new Error('Bahan tidak cukup.'), { status: 400 });
+        for (const p of it.plan.plan) {
+          const ok = await takeItem(c.id, it.com.id, p.tier, p.units, t);
+          if (!ok) throw Object.assign(new Error('Bahan tidak cukup.'), { status: 400 });
+        }
       }
       const slot = existing.length;
       const cv = await t.run('INSERT INTO convoys (citizen_id, slot, building, region_id, expires_at, created_at) VALUES (?,?,?,?,?,?) RETURNING id',

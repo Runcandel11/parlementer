@@ -14,6 +14,12 @@
 //       server.
 //   (4) BONUS: teks bonus shift tampil di kartu ("50× Besi Mentah per shift
 //       penuh" untuk resource; "20× Makanan per shift penuh" untuk light).
+//   (5) FORM DIRIKAN: pendirian butuh bahan TINGKAT 1 (substitusi
+//       v7.0.16 tidak berlaku untuk biaya dirikan — by design). Bila
+//       pemain punya bahan tingkat atas tapi T1 kurang, form harus
+//       menjelaskannya (fix #84, kasus xiaofang: Batu Bara T2 ×4
+//       terhitung 0) — bukan cuma "punya 0" yang tampak seperti bug.
+//       Kontrol: pemain dengan T1 cukup tidak melihat catatan itu.
 // Stub: jsdom tidak bisa decode gambar sungguhan, jadi window.Image +
 // canvas di-stub di beforeParse (onload palsu 800×600). Berbeda dengan
 // photo-upload-dom, toDataURL di sini mengembalikan JPEG mungil yang
@@ -212,6 +218,23 @@ async function main() {
         check('UI edit: nama tersimpan di server', cos.find((x) => x.id === tambangId)?.name === 'Tambang Dom Baru', cos.find((x) => x.id === tambangId)?.name);
       }
     }
+    // --- (5) Form dirikan: T2 tidak terhitung di pendirian (by design)
+    // tapi harus dijelaskan; kontrol T1 cukup tidak melihat catatan.
+    const doc5a = dom.window.document;
+    doc5a.querySelector('[data-found]')?.click();
+    await sleep(900);
+    const mats5a = doc5a.querySelector('#f-mats')?.textContent || '';
+    check('Form dirikan (kontrol A, T1 cukup): "punya 80" tanpa catatan tingkat atas', mats5a.includes('(punya 80)') && !mats5a.includes('tingkat atas'), mats5a);
+    const db5 = new DatabaseSync(DB_PATH);
+    const bId = db5.prepare("SELECT c.id FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.username = 'warga_lain'").get().id;
+    const bara5 = db5.prepare("SELECT id FROM commodities WHERE name = 'Batu Bara'").get().id;
+    db5.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,4)').run(bId, bara5);
+    db5.close();
+    const doc5 = domB.window.document;
+    doc5.querySelector('[data-found]')?.click();
+    await sleep(900);
+    const mats5 = doc5.querySelector('#f-mats')?.textContent || '';
+    check('Form dirikan (B, Batu Bara T2 ×4): "punya 0" + dijelaskan ada tingkat atas tapi butuh T1', mats5.includes('Batu Bara (punya 0)') && mats5.includes('ada 4× tingkat atas') && mats5.includes('pendirian butuh T1'), mats5);
   } finally {
     if (dom) dom.window.close();
     if (domB) domB.window.close();
