@@ -106,7 +106,7 @@ async function main() {
     // (11) SPA fallback tetap jalan.
     const fallback = await fetch(BASE + '/rute-yang-tidak-ada');
     const fallbackText = await fallback.text();
-    check('SPA fallback: path tak dikenal → 200 text/html', fallback.status === 200 && (fallback.headers.get('content-type') || '').includes('text/html') && fallbackText.includes('<!doctype html>'), `status=${fallback.status}`);
+    check('SPA fallback: path tak dikenal → 200 text/html', fallback.status === 200 && (fallback.headers.get('content-type') || '').includes('text/html') && fallbackText.toLowerCase().includes('<!doctype html>'), `status=${fallback.status}`);
 
     console.log(`\n[seo-dom] ${passed} lolos, ${failed} gagal`);
     stop();
