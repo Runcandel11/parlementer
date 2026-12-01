@@ -153,6 +153,15 @@ async function main() {
     r = await api(jarA, '/api/countries', { name: 'Kosongraya', ideology: 'Konservatisme', system: 'presidensial' });
     check('ketua_kosong mendirikan negara Kosongraya', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
     const kosongCountryId = r.data.countryId;
+    {
+      // v7.0.52: negara didirikan TANPA nama (NULL, "Belum Dinamai" —
+      // nama ditetapkan pendiri/parlemen belakangan, POST /api/countries
+      // mengabaikan field name); beri nama lewat DB supaya toast +
+      // panel pemilu bisa diuji menyebut negara.
+      const d = db();
+      d.prepare("UPDATE country SET name = 'Kosongraya' WHERE id = ?").run(kosongCountryId);
+      d.close();
+    }
     r = await api(jarA, '/api/parties', { name: 'Partai Kosong', tag: 'KSG', ideology: 'Konservatif', type: 'open' });
     check('ketua_kosong mendirikan Partai Kosong', r.status === 200 && !!r.data.partyId, `status=${r.status} ${r.data.error || ''}`);
     let parlElId = null;
