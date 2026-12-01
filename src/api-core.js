@@ -1477,7 +1477,7 @@ export function registerCore(app) {
   // dikecualikan — pola filter yang sama persis seperti admin.
   app.get('/api/census', authRequired, citizenRequired, r(async (req, res) => {
     const top = async (q, limit = 5) => sql(q, [limit]);
-    const richest = await top(`SELECT u.username, c.title, c.gold, c.usd, c.level FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.gold + c.usd / 18300 DESC LIMIT ?`);
+    const richest = await top(`SELECT u.username, c.title, c.gold, c.usd, c.level, r.currency_code, r.exchange_rate, r.name AS region_name FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN regions r ON r.id = c.home_region_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.gold + c.usd / 18300 DESC LIMIT ?`);
     const strongest = await top(`SELECT u.username, c.title, c.attr_str, c.level, c.total_damage FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.attr_str DESC, c.total_damage DESC LIMIT ?`);
     const press = await top(`SELECT u.username, c.title, COALESCE(SUM(a.views),0) AS views, COUNT(a.id) AS articles FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN articles a ON a.author_id = c.id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 GROUP BY c.id, u.username, c.title HAVING COUNT(a.id) > 0 ORDER BY views DESC LIMIT ?`);
     // "Paling banyak begadang": pesan chat jam 00:00–04:59 (waktu server).
@@ -1488,7 +1488,16 @@ export function registerCore(app) {
     const nightOwls = await top(`SELECT u.username, c.title, COUNT(*) AS n FROM chat_messages cm JOIN citizens c ON c.id = cm.citizen_id JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 AND ${nightHour} GROUP BY u.username, c.title ORDER BY n DESC LIMIT ?`);
     const workers = await top(`SELECT u.username, c.title, c.shifts FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.shifts DESC LIMIT ?`);
     const traders = await top(`SELECT u.username, c.title, c.trades_completed FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.trades_completed DESC LIMIT ?`);
-    res.json({ richest, strongest, press, nightOwls, workers, traders });
+    // v7.0.42: TERKAYA tampil dalam mata uang daerah masing-masing pemain —
+    // kode + kurs wilayah asal (home_region_id, sumber kurs yang sama seperti
+    // /api/currencies: regions.exchange_rate). Tanpa wilayah → null, client
+    // fallback tampil Rupiah seperti sebelumnya. Ranking TIDAK berubah.
+    const richestLocal = richest.map((x) => ({
+      ...x,
+      curCode: x.region_name ? (x.currency_code || regionCurrencyCode(x.region_name)) : null,
+      curRate: x.region_name ? (Number(x.exchange_rate) || 1) : null,
+    }));
+    res.json({ richest: richestLocal, strongest, press, nightOwls, workers, traders });
   }));
 
   // ---------- AKTIVITAS SAYA (Tahap 3, §7) ----------

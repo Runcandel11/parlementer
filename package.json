@@ -86,6 +86,7 @@
     "test:lag-fix": "node test/lag-fix-dom.js",
     "test:ui-overhaul": "node test/ui-overhaul-dom.js",
     "test:kurangi-blur": "node test/kurangi-blur-dom.js",
+    "test:census": "node test/census-dom.js",
     "test:smooth-ui": "node test/smooth-ui-dom.js",
     "test:law-dom": "node test/law-dom.js",
     "test:company-delete-dom": "node test/company-delete-dom.js",
