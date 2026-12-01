@@ -8964,7 +8964,12 @@ async function main() {
   r = await V87.C.post('/api/law/vehicle-tax/pay', { vehicle: 'plane', weeks: 2 });
   check('[87] (b) Bayar pajak pesawat 2 minggu = 1200 USD (Rp21.960.000)', r.status === 200 && r.data.ok && r.data.cost === 1200, `status=${r.status} cost=${r.data.cost}`);
   check('[87] (b) Bayar pesawat: kas negara +1200',
-    db87.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountry87).treasury_usd === treasBefore87 + 1350);
+    // treasury_usd REAL: +150 lalu +1200 di SQL vs +1350 sekali di JS
+    // bisa selisih 1 ulp di magnitudo besar (flake float keluarga [72]
+    // — e2e fase 1 lolos, fase 2 gagal tanpa perubahan src/ sama sekali).
+    // Toleransi 0,01 seperti cek saldo di atas; selisih nyata (>=1)
+    // tetap tertangkap.
+    Math.abs(db87.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountry87).treasury_usd - (treasBefore87 + 1350)) < 0.01);
   // (b2) Kurs tengah FX: pajak mengikuti pasar.
   const nowFx87 = Date.now();
   db87.prepare("INSERT INTO fx_offers (citizen_id, direction, price, qty_gold, expires_at, created_at) VALUES (?,?,?,?,?,?)")
