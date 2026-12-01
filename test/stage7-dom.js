@@ -21,7 +21,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3470;
 const DB_PATH = '/tmp/parlementer-stage7-dom.db';
-const EXPECTED_VERSION = '7.0.56';
+const EXPECTED_VERSION = '7.0.57';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
