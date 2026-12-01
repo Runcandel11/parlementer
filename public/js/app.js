@@ -2789,7 +2789,7 @@ const KRONIK_GUIDE_TASKS = {
   buy: { route: '#/market', sel: '[data-buy]' },
   sell: { route: '#/market', sel: '#btn-sell' },
   country: { route: '#/country', sel: '#page .panel' },
-  travel: { route: '#/regions', sel: '[data-travel]' },
+  travel: { special: 'travel' },
   chat5: { route: '#/chat', sel: '#chat-text' },
   company: { route: '#/companies', sel: '[data-found]' },
   fx: { route: '#/fx', sel: '#btn-mint' },
@@ -2904,6 +2904,7 @@ async function kronikGuideRunStep(chapter, task, token) {
     } catch { /* gagal cek → tetap tunjuk tombolnya */ }
   }
   if (def.special === 'attack') { await kronikGuideRunAttack(chapter, task, token); return; }
+  if (def.special === 'travel') { await kronikGuideRunTravel(chapter, task, token); return; }
   const tries = def.tries || [{ route: def.route, sel: def.sel }];
   for (const tr of tries) {
     const el = await kronikGuideWaitFor(tr.route, tr.sel, token);
@@ -2944,6 +2945,36 @@ async function kronikGuideRunAttack(chapter, task, token) {
     return;
   }
   showKronikGuideExplain('passiveAttack');
+}
+
+// travel (#83): tombol BEPERGIAN hanya ada bila wilayah LAIN yang
+// dipilih — wilayah sendiri menampilkan chip "KAMU DI SINI", bukan tombol
+// travel. Jadi panduan memilih dulu wilayah lain di peta, baru menunjuk
+// tombolnya. Bila tetap tidak ada (mis. sedang dalam perjalanan), tampilkan
+// pesan yang menjelaskan keadaan sebenarnya (notFoundTravel), bukan
+// "mungkin syaratnya belum terpenuhi".
+async function kronikGuideRunTravel(chapter, task, token) {
+  await kronikGuideWaitFor('#/regions', '#big-map', token);
+  if (!kronikGuide?.active || token !== kronikGuide.stepToken) return;
+  let el = document.querySelector('[data-travel]');
+  if (!kronikGuideElVisible(el) && !ME.travel) {
+    const mineId = document.querySelector('.map-you')?.dataset.regionId;
+    const other = [...document.querySelectorAll('.map-region-g[data-region-id]')]
+      .find((g) => g.dataset.regionId !== mineId);
+    const target = other?.querySelector('.map-region') || other;
+    if (target) {
+      target.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+      el = await kronikGuideWaitFor('#/regions', '[data-travel]', token);
+    }
+  }
+  if (!kronikGuide?.active || token !== kronikGuide.stepToken) return;
+  if (el && kronikGuideElVisible(el)) {
+    kronikGuide.mode = 'point';
+    kronikGuide.currentSel = '[data-travel]';
+    kronikGuidePointAt(el, token);
+    return;
+  }
+  showKronikGuideExplain('notFoundTravel');
 }
 
 // Elemen dianggap "muncul" bila ada di DOM dan tidak disembunyikan (cek
@@ -6766,7 +6797,12 @@ ROUTES.map = async () => {
         <text class="map-sea" x="${mapX(112)}" y="${mapY(4.8)}">LAUT CINA SELATAN</text>
         <text class="map-sea" x="${mapX(111)}" y="${mapY(-5.0)}">LAUT JAWA</text>
         <text class="map-sea" x="${mapX(103)}" y="${mapY(-8.8)}">SAMUDRA HINDIA</text>
-        ${data.regions.map((r) => {
+        ${/* Wilayah kecil (Jakarta, Bali, Kepulauan Riau) digambar TERAKHIR:
+             poligonnya duduk di dalam/di atas bentuk wilayah tetangga
+             (Jakarta di dalam Jawa Barat) — bila digambar lebih dulu,
+             poligon tetangga menutupi poligon + .map-hit-nya sehingga klik
+             sungguhan di Jakarta malah memilih Jawa Barat (bug #83). */''}
+        ${[...data.regions].sort((a, b) => (MAP_SMALL.has(a.name) ? 1 : 0) - (MAP_SMALL.has(b.name) ? 1 : 0)).map((r) => {
           const shape = MAP_SHAPES[r.name];
           const free = !r.country_name;
           const [cx, cy] = r.coords ? [mapX(r.coords[1]), mapY(r.coords[0])] : (shape ? centroid(shape.poly) : [500, 180]);
@@ -6982,7 +7018,12 @@ ROUTES.map = async () => {
   wrap.addEventListener('pointerdown', (e) => {
     // Ketukan di panel overlay (cari / kontrol / lapisan) bukan pan.
     if (e.target.closest('.map-overlay')) return;
-    try { wrap.setPointerCapture(e.pointerId); } catch { /* jsdom / browser lama */ }
+    // JANGAN pakai setPointerCapture ke wrap di sini (#83): capture
+    // eksplisit me-redirect event click/dblclick ke wrap, sehingga
+    // listener klik di #big-map tidak pernah menerima event dan klik
+    // wilayah di peta tidak memilih wilayah (panel tetap di wilayah
+    // asal). Capture implisit ke target pointerdown sudah cukup untuk
+    // pan/pinch: pointermove dan pointerup tetap menggelembung ke wrap.
     pointers.set(e.pointerId ?? 0, { x: e.clientX, y: e.clientY });
     dragMoved = 0;
     if (pointers.size === 2) {

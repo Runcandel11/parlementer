@@ -288,6 +288,31 @@ check('Peta: kolom Cari wilayah ada (placeholder)', document.querySelector('#map
     check('Kamera: .big-map-wrap ada', !!wrap);
     check('Kamera: vignette overlay ada', !!document.querySelector('.map-vignette'));
     const css = fs.readFileSync(ROOT + 'public/css/style.css', 'utf8');
+    const appJs = fs.readFileSync(ROOT + 'public/js/app.js', 'utf8');
+    check('Klik peta: TIDAK ada wrap.setPointerCapture di app.js (regresi #83)',
+      !appJs.includes('wrap.setPointerCapture'),
+      'capture eksplisit me-redirect click ke wrap sehingga #big-map tidak menerima klik');
+    {
+      // (e) #83: wilayah kecil digambar SETELAH tetangganya — poligon Jakarta
+      // duduk di dalam bentuk Jawa Barat; bila digambar lebih dulu, poligon
+      // Jawa Barat menutupi poligon + .map-hit Jakarta sehingga klik di
+      // Jakarta malah memilih Jawa Barat (terbukti di Chromium).
+      const groups = [...document.querySelectorAll('#big-map .map-region-g')];
+      const idx = (nm) => groups.findIndex((g) => g.dataset.name === nm);
+      check('Klik peta: grup Jakarta digambar setelah Jawa Barat (hit area kecil paling atas)',
+        idx('jakarta') > idx('jawa barat') && idx('jakarta') >= groups.length - 3,
+        `idx jakarta=${idx('jakarta')} jawa barat=${idx('jawa barat')} total=${groups.length}`);
+      check('Klik peta: Jakarta punya .map-hit (lingkaran klik r=16)',
+        !!document.querySelector('.map-region-g[data-name="jakarta"] .map-hit'));
+      // (f) #83: penanda KAMU (.map-you) tidak boleh makan klik — cincinnya
+      // berpusat di wilayah sendiri dan bisa menutupi wilayah kecil tetangga
+      // (Jawa Barat menutupi Jakarta): tap di Jakarta malah memilih Jawa
+      // Barat bila cincin ini bisa diklik (terbukti di Chromium HP).
+      const youEl = document.querySelector('.map-you');
+      check('Klik peta: penanda .map-you tidak menerima klik (pointer-events none)',
+        !!youEl && window.getComputedStyle(youEl).pointerEvents === 'none',
+        `pointer-events=${youEl ? window.getComputedStyle(youEl).pointerEvents : 'tidak ada .map-you'}`);
+    }
     check('Kamera: CSS punya @keyframes youPulse (denyut KAMU)', css.includes('@keyframes youPulse'));
     check('Kamera: CSS punya @keyframes routeMarch (rute berjalan)', css.includes('@keyframes routeMarch'));
     check('Kamera: CSS .map-you-ring memakai animasi youPulse', /\.map-you-ring\s*\{[^}]*animation:\s*youPulse/.test(css));
@@ -338,6 +363,26 @@ check('Peta: kolom Cari wilayah ada (placeholder)', document.querySelector('#map
       jktPoly2.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
       await sleep(1500);
       check('Kamera: klik bersih setelah jeda memilih Jakarta', !!document.querySelector('.map-region-g[data-name="jakarta"].selected'));
+      // (e) Urutan pointer sungguhan (pointerdown + pointerup + click di
+      // poligon) memilih wilayah — regresi #83. Di jsdom urutan ini lolos
+      // sebelum dan sesudah fix (jsdom tidak mengimplementasi pointer
+      // capture); bukti browser sungguhan di pwtest/repro-klik-peta.mjs.
+      const jabarPoly = document.querySelector('.map-region-g[data-name="jawa barat"] .map-region');
+      jabarPoly.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+      await sleep(1500);
+      check('Klik pointer: klik Jawa Barat memilih Jawa Barat', !!document.querySelector('.map-region-g[data-name="jawa barat"].selected'));
+      const jktPoly3 = document.querySelector('.map-region-g[data-name="jakarta"] .map-region');
+      const firePtrOn = (type, el, x, y) => {
+        const ev = new window.Event(type, { bubbles: true, cancelable: true });
+        ev.clientX = x; ev.clientY = y; ev.pointerId = 1;
+        el.dispatchEvent(ev);
+      };
+      firePtrOn('pointerdown', jktPoly3, 100, 60);
+      firePtrOn('pointerup', jktPoly3, 100, 60);
+      jktPoly3.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+      await sleep(1500);
+      check('Klik pointer: pointerdown+up+click memilih Jakarta', !!document.querySelector('.map-region-g[data-name="jakarta"].selected'));
+      check('Klik pointer: panel menampilkan Jakarta', (document.querySelector('#map-panel-body')?.textContent || '').includes('Jakarta'));
     }
 
     // --- (9) RUTE PERJALANAN (v5.7.5): garis rute + hitung mundur berdetak ---
