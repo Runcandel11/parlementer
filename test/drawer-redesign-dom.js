@@ -175,11 +175,11 @@ async function main() {
     check('animasi lama utuh: goldShine 3.5s masih ada',
       css.includes('@keyframes goldShine'));
 
-    // --- HTML statis: 7 tombol HUD sudah SVG (tanpa JS) ---
+    // --- HTML statis: 8 SVG inline (7 tombol HUD + tombol Discord mengambang v7.0.54, tanpa JS) ---
     const htmlRes = await fetch(BASE + '/');
     const html = await htmlRes.text();
-    check('HTML statis: 7 ikon HUD berupa SVG inline',
-      (html.match(/<svg viewBox="0 0 24 24"/g) || []).length === 7,
+    check('HTML statis: 8 ikon HUD berupa SVG inline',
+      (html.match(/<svg viewBox="0 0 24 24"/g) || []).length === 8,
       `svg=${(html.match(/<svg viewBox="0 0 24 24"/g) || []).length}`);
 
     // --- DOM login: daftar + boot dashboard ---

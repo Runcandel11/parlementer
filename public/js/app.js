@@ -1928,6 +1928,11 @@ async function showApp() {
   $('#energy-chat').onclick = () => { location.hash = '#/chat'; };
   // Customer Service mengambang (v6.0.19): tombol + panel di #app.
   wireCsPanel();
+  // Tombol Discord mengambang (v7.0.54): href selalu dari DISCORD_URL
+  // (satu sumber kebenaran — invite tidak di-hardcode di tempat lain
+  // selain nilai awal di index.html yang sama persis).
+  const dcBtn = $('#btn-discord');
+  if (dcBtn) dcBtn.href = DISCORD_URL;
   updateCsBadge();
   $('#btn-notif').onclick = () => { location.hash = '#/notifications'; };
   $('#btn-settings').onclick = () => { location.hash = '#/settings'; };
