@@ -2403,7 +2403,11 @@ async function main() {
   check('app.js memuat link Discord resmi', jsText.includes('https://discord.gg/JX7DWX3pF'));
   check('Link Discord dibuka di tab baru (target _blank)', jsText.includes('target="_blank"'));
   check('Avatar chat/DM tampil 48px (dulu 36px)', jsText.includes('avatarHtml(m.avatar, m.username, 48)') && jsText.includes('avatarHtml(m.from_avatar, m.from_name, 48)'));
-  check('Foto hero profil memakai .profile-photo aspek asli (maks 220px, dulu 144px)', jsText.includes('profilePhotoHtml(pr.avatar, pr.username)') && jsText.includes('class="profile-photo"'));
+  // (pecah app.js modul 1, 2 Des 2026: definisi profilePhotoHtml pindah ke
+  // image-tools.js — call site tetap di app.js, class .profile-photo dicek di modulnya.)
+  const imgToolsRes = await fetch(BASE + '/js/image-tools.js');
+  const imgToolsText = await imgToolsRes.text();
+  check('Foto hero profil memakai .profile-photo aspek asli (maks 220px, dulu 144px)', jsText.includes('profilePhotoHtml(pr.avatar, pr.username)') && imgToolsText.includes('class="profile-photo"'));
   const cssRes = await fetch(BASE + '/css/style.css');
   const cssText = await cssRes.text();
   check('CSS: wadah avatar chat 48px + gaya status/pesan-baru ada', cssText.includes('.msg-avatar { flex: none; width: 48px; height: 48px;') && cssText.includes('.chat-status') && cssText.includes('.chat-new-pill'));

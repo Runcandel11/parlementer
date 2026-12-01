@@ -21,7 +21,7 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "esbuild public/js/app.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/app.min.js && esbuild public/js/i18n.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/i18n.min.js && esbuild public/js/guide-data.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/guide-data.min.js && esbuild public/css/style.css --minify --sourcemap --outfile=public/css/style.min.css",
+    "build": "esbuild public/js/app.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/app.min.js && esbuild public/js/image-tools.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/image-tools.min.js && esbuild public/js/i18n.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/i18n.min.js && esbuild public/js/guide-data.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/guide-data.min.js && esbuild public/css/style.css --minify --sourcemap --outfile=public/css/style.min.css",
     "test": "node test/e2e.js",
     "test:pg": "node test/pg-test.js",
     "test:conc": "node test/pg-concurrency.mjs",
@@ -35,6 +35,7 @@
     "test:ui-batch2": "node test/ui-batch2-dom.js",
     "test:landing-glass": "node test/landing-glass-dom.js",
     "test:photo-upload": "node test/photo-upload-dom.js",
+    "test:image-tools": "node test/image-tools-dom.js",
     "test:profile-admin": "node test/profile-admin-dom.js",
     "test:xp-rollback": "node test/xp-rollback.js",
     "test:ssl": "node test/ssl-warning.mjs",

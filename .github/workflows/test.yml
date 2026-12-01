@@ -152,8 +152,8 @@ jobs:
           cache: npm
       - name: Install dependensi
         run: npm ci
-      - name: build-minified (file .min harus segar dari sumber — bila ada yang edit app.js/i18n.js/guide-data.js/style.css tanpa `npm run build`, job ini merah)
-        run: npm run build && git diff --exit-code -- public/js/app.min.js public/js/app.min.js.map public/js/i18n.min.js public/js/i18n.min.js.map public/js/guide-data.min.js public/js/guide-data.min.js.map public/css/style.min.css public/css/style.min.css.map
+      - name: build-minified (file .min harus segar dari sumber — bila ada yang edit app.js/i18n.js/guide-data.js/image-tools.js/style.css tanpa `npm run build`, job ini merah)
+        run: npm run build && git diff --exit-code -- public/js/app.min.js public/js/app.min.js.map public/js/image-tools.min.js public/js/image-tools.min.js.map public/js/i18n.min.js public/js/i18n.min.js.map public/js/guide-data.min.js public/js/guide-data.min.js.map public/css/style.min.css public/css/style.min.css.map
       - name: xp-rollback (pg-mem)
         run: npm run test:xp-rollback
       - name: ssl-warning
