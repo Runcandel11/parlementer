@@ -253,7 +253,7 @@ async function main() {
     const domAcak = await bootDom(BASE + '/#/parties', jarL, { randomZero: true });
     const docAcak = domAcak.window.document;
     const panelAcak = [...docAcak.querySelectorAll('.panel')].find((p) => p.querySelector('h3')?.textContent.includes('PETA KEKUATAN'));
-    const cardNames = panelAcak ? [...panelAcak.querySelectorAll('.card h4')].map((h) => h.textContent.replace(/\s*\[[A-Z]+\]\s*$/, '').trim()) : [];
+    const cardNames = panelAcak ? [...panelAcak.querySelectorAll('.card h4')].map((h) => h.textContent.replace(/\s*(cabang\s+[^[]*)?\[[A-Z]+\]\s*$/, '').trim()) : [];
     // Permutasi yang diharapkan dari Fisher-Yates dengan rand() = 0.
     const expected = [...apiOrder];
     for (let i = expected.length - 1; i > 0; i--) { const j = 0; [expected[i], expected[j]] = [expected[j], expected[i]]; }
