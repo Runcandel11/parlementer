@@ -158,13 +158,13 @@ async function main() {
     doms.push(domIdle);
     check('requestIdleCallback dipakai saat tersedia', domIdle.window.__idleCalled === true);
     const idlePreloaded = domIdle.window.__preloadedBgs || [];
-    check('Idle path: __preloadedBgs semua 12 latar', idlePreloaded.length === 12, `${idlePreloaded.length} latar`);
+    check('Idle path: __preloadedBgs HANYA 3 inti (website-ringan fase 1)', idlePreloaded.length === 3 && ['city', 'night', 'market'].every((n) => idlePreloaded.includes(n)), `${idlePreloaded.length} latar: ${idlePreloaded.join(',')}`);
     // Fallback (jsdom tanpa requestIdleCallback): timer 1200ms tetap jalan.
     const domFallback = await bootDom(BASE + '/#/dashboard', jarA);
     doms.push(domFallback);
     await sleep(1000);
     const fbPreloaded = domFallback.window.__preloadedBgs || [];
-    check('Fallback setTimeout: __preloadedBgs semua 12 latar', fbPreloaded.length === 12, `${fbPreloaded.length} latar`);
+    check('Fallback setTimeout: __preloadedBgs HANYA 3 inti (website-ringan fase 1)', fbPreloaded.length === 3 && ['city', 'night', 'market'].every((n) => fbPreloaded.includes(n)), `${fbPreloaded.length} latar: ${fbPreloaded.join(',')}`);
 
     // (4) Mode hemat manual: flag '1' → class hemat sejak boot.
     const domHemat = await bootDom(BASE + '/#/settings', jarA, { hematFlag: '1' });

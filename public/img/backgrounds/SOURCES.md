@@ -43,3 +43,10 @@ Lihat `PAGE_BG` di `public/js/app.js`. Ringkasnya:
 - `book.jpg` → book, help, chronicle, contact
 - `profile.jpg` → profile, settings, achievements, inventory
 - `convoy.jpg` → convoy, contracts, orgs
+
+## Varian ringan (website-ringan fase 1, 1 Des 2026)
+- `<nama>.avif` — AVIF ukuran penuh (ffmpeg libsvtav1 CRF 38, preset 6); total 949 KB vs 1.733 KB JPG (−45%).
+- `<nama>-800.avif` — AVIF lebar 800 px buat HP; total 500 KB (−71% vs JPG).
+- `<nama>-800.jpg` — JPG lebar 800 px (PIL q75) sebagai fallback HP tanpa AVIF; total 1.049 KB (−39%).
+- WebP TIDAK dibuat: diukur lebih besar dari JPG sumber (market q70: 278 KB vs 218 KB).
+- Pemilihan format/varian oleh `bgUrl()` di public/js/app.js (deteksi AVIF via canvas; HP <=560px pakai -800).

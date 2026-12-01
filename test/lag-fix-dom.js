@@ -142,8 +142,8 @@ async function main() {
     // saat #/book (lihat loadGuideData di app.js); i18n + app tetap defer.
     const indexHtml = await (await fetch(BASE + '/')).text();
     check('index: guide-data.js TIDAK dimuat di boot (lazy-load saat #/book)', !indexHtml.includes('guide-data.js'));
-    check('index: i18n.js memakai defer', indexHtml.includes('<script src="/js/i18n.js" defer>'));
-    check('index: app.js memakai defer', indexHtml.includes('<script src="/js/app.js" defer>'));
+    check('index: i18n.min.js memakai defer (website-ringan fase 2)', indexHtml.includes('<script src="/js/i18n.min.js" defer>'));
+    check('index: app.min.js memakai defer (website-ringan fase 2)', indexHtml.includes('<script src="/js/app.min.js" defer>'));
 
     const jarA = makeJar(BASE);
     const jarB = makeJar(BASE);
@@ -165,12 +165,13 @@ async function main() {
     check('Koneksi 3g: Image yang diminta tepat 3 latar', slowSrcs.length === 3, `${slowSrcs.length} src`);
     check('Koneksi 3g: dashboard tetap tampil + latar city', !!domSlow.window.document.querySelector('#app') && (domSlow.window.document.querySelector('#page-bg')?.style?.backgroundImage || '').includes('city.jpg'), domSlow.window.document.querySelector('#page-bg')?.style?.backgroundImage || '');
 
-    // (3) Preload UTUH bila info koneksi tidak tersedia (desktop/jsdom).
+    // (3) v7.0.5x (website-ringan fase 1): preload idle DIBATASI ke 3 inti
+    // di SEMUA kondisi (dulu desktop/jsdom memuat semua 12 latar).
     domFast = await bootDom(BASE + '/#/dashboard', jarA, null);
     await sleep(1000);
     const fastPreloaded = domFast.window.__preloadedBgs || [];
-    const missing = BG_NAMES.filter((n) => !fastPreloaded.includes(n));
-    check('Tanpa info koneksi: __preloadedBgs semua 12 latar', fastPreloaded.length === 12 && missing.length === 0, missing.join(',') || `${fastPreloaded.length} latar`);
+    check('Tanpa info koneksi: __preloadedBgs HANYA 3 inti', fastPreloaded.length === 3 && BG_CORE.every((n) => fastPreloaded.includes(n)), fastPreloaded.join(',') || 'kosong');
+    check('Tanpa info koneksi: TIDAK ada latar di luar inti', !BG_NAMES.filter((n) => !BG_CORE.includes(n)).some((n) => fastPreloaded.includes(n)), fastPreloaded.join(','));
 
     // (8) Hemat data (v7.0.40): saveData = true → preload dilewati total.
     domSave = await bootDom(BASE + '/#/dashboard', jarA, { saveData: true, effectiveType: '4g' });

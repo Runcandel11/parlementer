@@ -7139,8 +7139,8 @@ async function main() {
 
   console.log('\n[66] v6.0.38 — Bahasa Inggris (i18n fase 1): kerangka + landing/auth/menu/dashboard/Pengaturan');
   const i18nHtml = await (await fetch(BASE + '/')).text();
-  check('i18n: index.html memuat /js/i18n.js SEBELUM /js/app.js (defer, v7.0.48)',
-    i18nHtml.includes('<script src="/js/i18n.js" defer></script>') && i18nHtml.indexOf('<script src="/js/i18n.js"') < i18nHtml.indexOf('<script src="/js/app.js"'));
+  check('i18n: index.html memuat /js/i18n.min.js SEBELUM /js/app.min.js (defer, v7.0.48)',
+    i18nHtml.includes('<script src="/js/i18n.min.js" defer></script>') && i18nHtml.indexOf('<script src="/js/i18n.min.js"') < i18nHtml.indexOf('<script src="/js/app.min.js"'));
   check('i18n: toggle bahasa pre-login ada (id=lang-switch, tombol ID + EN)',
     i18nHtml.includes('id="lang-switch"') && i18nHtml.includes('data-lang="id"') && i18nHtml.includes('data-lang="en"'));
   check('i18n: CTA landing + menu memakai data-i18n (bukan hardcode mentah)',
@@ -7422,7 +7422,13 @@ async function main() {
   const seize72 = db72.prepare("SELECT * FROM law_requests WHERE kind = 'sita' AND target_id = ? AND status = 'menunggu'").get(V72.id);
   r = await ADM.post(`/api/admin/law/requests/${seize72.id}/decision`, { approve: true });
   check('[72] Admin MENYETUJUI penyitaan', r.status === 200 && r.data.ok && r.data.status === 'disetujui', `status=${r.status}`);
-  check('[72] Penyitaan: saldo target −5.000 (dalam lokal)', Math.abs(db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd - L72(15000)) < 0.01, `usd=${db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd} ekspektasi=${L72(15000)}`);
+  // Toleransi 0,011 (bukan 0,01): server menghitung L72(20000) −
+  // usdToLocal(5000) sementara tes mengharapkan L72(15000) — dua jalur
+  // round2 yang independen bisa selisih tepat 0,01 + noise float
+  // (CI run #46670469775: selisih 0,01000004). Pola toleransi yang sama
+  // sudah dipakai cek pajak di seksi ini. Server benar; ekspektasi tes
+  // yang rapuh di batas pembulatan.
+  check('[72] Penyitaan: saldo target −5.000 (dalam lokal)', Math.abs(db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd - L72(15000)) < 0.011, `usd=${db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd} ekspektasi=${L72(15000)}`);
   check('[72] Penyitaan: kas negara +5.000', db72.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountryId).treasury_usd === 995000);
   // (f) Pajak atas SEMUA pemasukan (tarif efektif rate72).
   const treasBefore72 = db72.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountryId).treasury_usd;
@@ -8964,7 +8970,12 @@ async function main() {
   r = await V87.C.post('/api/law/vehicle-tax/pay', { vehicle: 'plane', weeks: 2 });
   check('[87] (b) Bayar pajak pesawat 2 minggu = 1200 USD (Rp21.960.000)', r.status === 200 && r.data.ok && r.data.cost === 1200, `status=${r.status} cost=${r.data.cost}`);
   check('[87] (b) Bayar pesawat: kas negara +1200',
-    db87.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountry87).treasury_usd === treasBefore87 + 1350);
+    // treasury_usd REAL: +150 lalu +1200 di SQL vs +1350 sekali di JS
+    // bisa selisih 1 ulp di magnitudo besar (flake float keluarga [72]
+    // — e2e fase 1 lolos, fase 2 gagal tanpa perubahan src/ sama sekali).
+    // Toleransi 0,01 seperti cek saldo di atas; selisih nyata (>=1)
+    // tetap tertangkap.
+    Math.abs(db87.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountry87).treasury_usd - (treasBefore87 + 1350)) < 0.01);
   // (b2) Kurs tengah FX: pajak mengikuti pasar.
   const nowFx87 = Date.now();
   db87.prepare("INSERT INTO fx_offers (citizen_id, direction, price, qty_gold, expires_at, created_at) VALUES (?,?,?,?,?,?)")

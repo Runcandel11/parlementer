@@ -96,6 +96,18 @@ async function main() {
     const ok = fs.existsSync(p) && fs.statSync(p).size > 10 * 1024;
     check(`Statis: file ${f}.jpg ada (>10 KB)`, ok, ok ? `${Math.round(fs.statSync(p).size / 1024)} KB` : 'hilang/kecil');
   }
+  // v7.0.5x (website-ringan fase 1): varian AVIF + 800w buat HP.
+  for (const f of files) {
+    const av = path.join(bgDir, f + '.avif');
+    const okAv = fs.existsSync(av) && fs.statSync(av).size > 5 * 1024;
+    check(`Statis: file ${f}.avif ada (>5 KB)`, okAv, okAv ? `${Math.round(fs.statSync(av).size / 1024)} KB` : 'hilang/kecil');
+    const a8 = path.join(bgDir, f + '-800.avif');
+    const okA8 = fs.existsSync(a8) && fs.statSync(a8).size > 5 * 1024;
+    check(`Statis: file ${f}-800.avif ada (>5 KB)`, okA8, okA8 ? `${Math.round(fs.statSync(a8).size / 1024)} KB` : 'hilang/kecil');
+    const j8 = path.join(bgDir, f + '-800.jpg');
+    const okJ8 = fs.existsSync(j8) && fs.statSync(j8).size > 5 * 1024;
+    check(`Statis: file ${f}-800.jpg ada (>5 KB)`, okJ8, okJ8 ? `${Math.round(fs.statSync(j8).size / 1024)} KB` : 'hilang/kecil');
+  }
   const sources = fs.readFileSync(path.join(bgDir, 'SOURCES.md'), 'utf8');
   check('Statis: SOURCES.md mencatat semua gambar', files.every((f) => sources.includes(f + '.jpg')));
   const css = fs.readFileSync(path.join(ROOT, 'public/css/style.css'), 'utf8');
@@ -129,6 +141,16 @@ async function main() {
       check(`Server: /img/backgrounds/${f}.jpg 200 + image/jpeg`, res.status === 200 && (res.headers.get('content-type') || '').startsWith('image/'), `status=${res.status}`);
     }
 
+    // --- (5b) Varian AVIF + 800w bisa diambil server ---
+    for (const f of files) {
+      const ra = await fetch(`${BASE}/img/backgrounds/${f}.avif`);
+      check(`Server: /img/backgrounds/${f}.avif 200 + image/avif`, ra.status === 200 && (ra.headers.get('content-type') || '').startsWith('image/avif'), `status=${ra.status}`);
+      const r8 = await fetch(`${BASE}/img/backgrounds/${f}-800.avif`);
+      check(`Server: /img/backgrounds/${f}-800.avif 200 + image/avif`, r8.status === 200 && (r8.headers.get('content-type') || '').startsWith('image/avif'), `status=${r8.status}`);
+      const rj = await fetch(`${BASE}/img/backgrounds/${f}-800.jpg`);
+      check(`Server: /img/backgrounds/${f}-800.jpg 200 + image/jpeg`, rj.status === 200 && (rj.headers.get('content-type') || '').startsWith('image/jpeg'), `status=${rj.status}`);
+    }
+
     // --- (2)(3) Navigasi antar halaman ganti latar + hero ---
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;
@@ -137,41 +159,45 @@ async function main() {
     check('#page-bg ada di DOM', !!bgEl);
     const bgOf = () => (bgEl?.style?.backgroundImage || '');
     const heroOf = () => (document.querySelector('.page-hero')?.style?.backgroundImage || '');
-    check('Dashboard: latar city.jpg', bgOf().includes('city.jpg'), bgOf());
-    check('Dashboard: hero city.jpg + judul h2', heroOf().includes('city.jpg') && !!document.querySelector('.page-hero h2'));
+    check('Dashboard: latar city', /city\.(jpg|avif)/.test(bgOf()), bgOf());
+    check('Dashboard: hero city + judul h2', /city\.(jpg|avif)/.test(heroOf()) && !!document.querySelector('.page-hero h2'));
 
     const go = async (hash) => {
       window.location.hash = hash;
       await sleep(1600);
     };
     await go('#/war');
-    check('Perang: latar war.jpg (full-bleed, bukan pita)', bgOf().includes('war.jpg'), bgOf());
-    check('Perang: hero war.jpg', heroOf().includes('war.jpg'));
+    check('Perang: latar war (full-bleed, bukan pita)', /war\.(jpg|avif)/.test(bgOf()), bgOf());
+    check('Perang: hero war', /war\.(jpg|avif)/.test(heroOf()));
     await go('#/market');
-    check('Pasar: latar market.jpg', bgOf().includes('market.jpg'), bgOf());
-    check('Pasar: hero market.jpg', heroOf().includes('market.jpg'));
+    check('Pasar: latar market', /market\.(jpg|avif)/.test(bgOf()), bgOf());
+    check('Pasar: hero market', /market\.(jpg|avif)/.test(heroOf()));
     await go('#/map');
-    check('Peta: latar map.jpg', bgOf().includes('map.jpg'), bgOf());
+    check('Peta: latar map', /map\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/chat');
-    check('Chat: latar night.jpg', bgOf().includes('night.jpg'), bgOf());
+    check('Chat: latar night', /night\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/parliament');
-    check('Parlemen: latar parliament.jpg', bgOf().includes('parliament.jpg'), bgOf());
+    check('Parlemen: latar parliament', /parliament\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/jobs');
-    check('Pekerjaan: latar factory.jpg', bgOf().includes('factory.jpg'), bgOf());
+    check('Pekerjaan: latar factory', /factory\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/press');
-    check('Pers: latar press.jpg', bgOf().includes('press.jpg'), bgOf());
+    check('Pers: latar press', /press\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/shop');
-    check('Toko: latar shop.jpg', bgOf().includes('shop.jpg'), bgOf());
+    check('Toko: latar shop', /shop\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/book');
-    check('Panduan: latar book.jpg', bgOf().includes('book.jpg'), bgOf());
+    check('Panduan: latar book', /book\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/profile');
-    check('Profil: latar profile.jpg', bgOf().includes('profile.jpg'), bgOf());
+    check('Profil: latar profile', /profile\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/convoy');
-    check('Konvoi: latar convoy.jpg', bgOf().includes('convoy.jpg'), bgOf());
+    check('Konvoi: latar convoy', /convoy\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/tidakada');
-    check('Route tak dikenal: fallback city.jpg', bgOf().includes('city.jpg'), bgOf());
+    check('Route tak dikenal: fallback city.jpg', /city\.(jpg|avif)/.test(bgOf()), bgOf());
     await go('#/war-world');
-    check('Dunia Perang: latar war.jpg (sub-route)', bgOf().includes('war.jpg'), bgOf());
+    check('Dunia Perang: latar war (sub-route)', /war\.(jpg|avif)/.test(bgOf()), bgOf());
+    // v7.0.5x (website-ringan fase 1): preload idle HANYA 3 inti.
+    const pre = dom.window.__preloadedBgs || [];
+    check('Preload idle: tepat 3 latar inti (city, night, market)', pre.length === 3 && ['city', 'night', 'market'].every((n) => pre.includes(n)), pre.join(',') || 'kosong');
+    check('Preload idle: TIDAK ada latar di luar inti', !pre.some((n) => !['city', 'night', 'market'].includes(n)), pre.join(','));
   } finally {
     if (dom) dom.window.close();
     stop();

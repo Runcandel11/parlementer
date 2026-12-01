@@ -19,7 +19,8 @@
 //       (goldShine 3.5s masih ada; blur 8px dasar masih ada).
 //   (9) Lag-kompresi v7.0.1: blur hanya di permukaan besar/chrome;
 //       HP (<=560px) menurunkan token --glass-blur jadi 8px; preload
-//       latar dibatasi 3 inti di layar kecil.
+//       latar dibatasi 3 inti + latar halaman saat ini di SEMUA kondisi
+//       (website-ringan fase 1 — dulu hanya 3 inti di layar kecil).
 // Catatan jujur: jsdom tidak merender visual sungguhan — "kaca"
 // dibuktikan lewat nilai CSS-nya. Periksa visual akhir di browser
 // sungguhan (desktop + HP) sebelum dianggap selesai.
@@ -176,8 +177,18 @@ async function main() {
     check('lag-kompresi: chrome tetap berkaca (HUD 18px, modal 8px)',
       lastRule(css, '.hud').includes('backdrop-filter: blur(8px) saturate(1.4);')
       && lastRule(css, '.modal-overlay').includes('backdrop-filter: blur(8px) saturate(1.2);'));
-    check('lag-kompresi: preload latar dibatasi 3 inti di layar kecil (app.js)',
-      appJs.includes('smallScreen') && appJs.includes('innerWidth <= 560') && appJs.includes('(slow || smallScreen)'));
+    // v7.0.5x (website-ringan fase 1): preload TIDAK LAGI dibatasi
+    // hanya di layar kecil — sekarang 3 inti + latar halaman saat ini
+    // di SEMUA kondisi (dulu desktop/4g memuat semua 12 latar).
+    // Perilaku runtime-nya dibuktikan lag-fix-dom/perf-dom
+    // (__preloadedBgs); di sini dibuktikan lewat kode yang disajikan:
+    // daftar inti PAGE_BG_CORE ada, preload merangkainya + latar
+    // saat ini, dan gate lama (smallScreen) sudah tidak ada.
+    check('lag-kompresi: preload latar dibatasi 3 inti + latar saat ini di semua kondisi (app.js)',
+      appJs.includes("const PAGE_BG_CORE = ['city', 'night', 'market']")
+      && appJs.includes('[...PAGE_BG_CORE,')
+      && appJs.includes('currentBgName')
+      && !appJs.includes('smallScreen'));
   } finally {
     stop();
   }

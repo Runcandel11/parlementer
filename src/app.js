@@ -269,6 +269,11 @@ export function createApp() {
       } else {
         res.setHeader('Cache-Control', 'public, max-age=0, stale-while-revalidate=86400');
       }
+      // Website-ringan fase 1 (1 Des 2026): `mime@1.x` bawaan Express 4
+      // tidak mengenal .avif → dikirim application/octet-stream, dan
+      // dengan `X-Content-Type-Options: nosniff` browser MENOLAK
+      // memakainya sebagai gambar. Paksa image/avif di sini.
+      if (/\.avif$/i.test(filePath)) res.setHeader('Content-Type', 'image/avif');
     },
   }));
   app.get('*', (req, res) => {

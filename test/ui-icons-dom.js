@@ -95,8 +95,10 @@ async function main() {
     const html = await htmlRes.text();
     dom = new JSDOM(html);
     const document = dom.window.document;
-    check('HTML memakai stylesheet /css/style.css',
-      !!document.querySelector('link[href="/css/style.css"]'));
+    // v7.0.5x (website-ringan fase 2): index.html memuat stylesheet
+    // MINIFY (style.min.css) — bukan style.css lagi.
+    check('HTML memakai stylesheet /css/style.min.css',
+      !!document.querySelector('link[href="/css/style.min.css"]'));
     const hud = document.querySelector('header.hud');
     const side = hud?.querySelector('.hud-side');
     const sideIds = side ? [...side.children].map((el) => el.id) : [];

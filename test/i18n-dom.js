@@ -94,7 +94,7 @@ async function main() {
     const i18nRes = await fetch(BASE + '/js/i18n.js');
     const i18nText = await i18nRes.text();
     check('/js/i18n.js tersaji 200', i18nRes.status === 200, `status=${i18nRes.status}`);
-    check('index.html memuat i18n.js SEBELUM app.js (defer, v7.0.48)', html.includes('<script src="/js/i18n.js" defer></script>') && html.indexOf('<script src="/js/i18n.js"') < html.indexOf('<script src="/js/app.js"'));
+    check('index.html memuat i18n.min.js SEBELUM app.min.js (defer, v7.0.48)', html.includes('<script src="/js/i18n.min.js" defer></script>') && html.indexOf('<script src="/js/i18n.min.js"') < html.indexOf('<script src="/js/app.min.js"'));
     check('i18n.js memakai localStorage parlementer_lang', i18nText.includes('parlementer_lang'));
     const appText = await (await fetch(BASE + '/js/app.js')).text();
     const idBlock = i18nText.slice(i18nText.indexOf('id: {'), i18nText.indexOf('en: {'));

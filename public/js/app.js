@@ -1935,6 +1935,9 @@ async function showApp() {
   // lama — POST /api/claim, lalu segarkan HUD + halaman.
   $('#btn-crate').onclick = claimDaily;
   window.addEventListener('hashchange', route);
+  // Website-ringan fase 1: pastikan deteksi format latar (AVIF) selesai
+  // sebelum route pertama — cat pertama langsung pakai AVIF bila didukung.
+  await detectBgFormatAsync();
   route();
   // v6.0.1: preload gambar latar setelah halaman pertama tampil —
   // ditunda supaya tidak berebut bandwidth dengan load pertama.
@@ -2361,12 +2364,55 @@ let CURRENT_BG = null;
 // lewat lapisan #page-bg-next yang memudar masuk di atas latar lama
 // (bukan ganti mendadak + muat ulang tiap route).
 let currentBgName = null;
+let currentBgUrl = null;
+// v7.0.5x (website-ringan fase 1): format latar modern.
+// AVIF diukur -45% dari JPG (949 KB vs 1.733 KB, 12 latar) dan varian
+// 800w buat HP -71% (500 KB). WebP TIDAK dipakai: diukur LEBIH BESAR
+// dari JPG sumber (market q70: 278 KB vs 218 KB).
+// Deteksi: canvas toDataURL TIDAK BISA untuk AVIF (Chromium 125
+// mengembalikan 'data:image/png' untuk 'image/avif' — diverifikasi
+// langsung) — jadi pakai decode gambar AVIF 16x16 via Image (async,
+// data URI, tanpa jaringan). Promise dimulai saat script dimuat dan
+// di-await di showApp() sebelum route pertama, supaya cat pertama
+// sudah pakai AVIF bila didukung. Batas aman 250 ms: jsdom tidak pernah
+// memicu onload/onerror gambar → jatuh ke 'jpg' (fallback aman).
+let BG_FORMAT = null;
+let bgFormatPromise = null;
+const AVIF_TEST_SRC = 'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAABcAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAAAQAAAAEAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAWAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAABkbWRhdAoNAAAAAZ/5tfIgQECwgDJLEAC8AAACS6yAv94Bhzvgrs1izPmL8OYL1Dqxouso1CCQL2LXgy81qpmDnqtESqVB+cpgKFqnTsUdmC0qy7WvTP/qUCJ+kEvKDkvg';
+function detectBgFormatAsync() {
+  if (BG_FORMAT) return Promise.resolve(BG_FORMAT);
+  if (!bgFormatPromise) {
+    bgFormatPromise = new Promise((resolve) => {
+      let done = false;
+      const settle = (fmt) => { if (!done) { done = true; BG_FORMAT = fmt; resolve(fmt); } };
+      setTimeout(() => settle('jpg'), 250);
+      try {
+        const img = new Image();
+        img.onload = () => settle('avif');
+        img.onerror = () => settle('jpg');
+        img.src = AVIF_TEST_SRC;
+      } catch { settle('jpg'); }
+    });
+  }
+  return bgFormatPromise;
+}
+detectBgFormatAsync();
+function detectBgFormat() {
+  return BG_FORMAT || 'jpg';
+}
+// URL latar: HP (<=560px) pakai varian 800w, desktop ukuran penuh.
+// Nama file: <nama>[-800].<ext> di public/img/backgrounds/.
+function bgUrl(name) {
+  const small = (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 560);
+  return '/img/backgrounds/' + name + (small ? '-800' : '') + '.' + detectBgFormat();
+}
 let bgSwapTimer = null;
 function applyPageBg(slug) {
   const name = PAGE_BG[slug] || PAGE_BG[slug.split('/')[0]] || 'city';
-  CURRENT_BG = '/img/backgrounds/' + name + '.jpg';
-  if (name === currentBgName) return; // latar sama: jangan sentuh DOM
+  CURRENT_BG = bgUrl(name);
+  if (name === currentBgName && CURRENT_BG === currentBgUrl) return; // latar sama: jangan sentuh DOM
   currentBgName = name;
+  currentBgUrl = CURRENT_BG;
   const el = $('#page-bg');
   const next = $('#page-bg-next');
   if (el) el.dataset.bg = name; // v5.7.5: overlay Pasar lebih terang via #page-bg[data-bg="market"]
@@ -2380,21 +2426,14 @@ function applyPageBg(slug) {
     next.classList.remove('on');
   }, 400);
 }
-// v6.0.1: muat semua gambar latar sekali di awal (setelah halaman
-// pertama tampil) supaya pindah tab tidak perlu unduh/decode gambar
-// baru — itu yang bikin latar berkedip gelap tiap ganti tab di HP.
-// v6.0.33 (lag): 12 latar = ~1,77 MB sekaligus — di HP berkoneksi lambat
-// itu yang membuat boot + pindah tab terasa berat (unduhan berebut
-// bandwidth dengan panggilan API). Inti yang paling sering dipakai
-// (dashboard=city, chat=night, pasar=market ≈ 433 KB) tetap di-preload
-// selalu; 9 sisanya hanya bila koneksi dilaporkan cepat (effectiveType
-// 4g, bukan hemat-data) atau bila info koneksi tidak tersedia (desktop /
-// jsdom — perilaku lama, semua 12). Di koneksi lambat, latar lain tetap
-// dimuat saat dibutuhkan (crossfade applyPageBg sudah menanganinya).
-// v7.0.1 (lag-kompresi): layar kecil (HP, innerWidth ≤ 560) juga hanya
-// memuat 3 inti — di HP 4g pun 12 latar sekaligus = ~1,77 MB unduh +
-// ~50 MB bitmap hasil decode yang menahan boot + scroll awal. Latar lain
-// tetap dimuat saat dibutuhkan.
+// v7.0.5x (website-ringan fase 1): preload idle DIBATASI ke 3 latar inti
+// (dashboard=city, chat=night, pasar=market) + latar halaman saat ini.
+// Sebelumnya desktop/4g memuat SEMUA 12 latar (~1,77 MB JPG) sekali di
+// awal — diukur di cold load Chromium: market+night+city saja 423 KB
+// transfer sebelum pemain sempat main. 9 latar lain tetap dimuat saat
+// dibutuhkan (crossfade applyPageBg sudah menanganinya, tanpa kedip).
+// Dengan AVIF, 3 inti = ~274 KB (dulu 433 KB JPG); di HP varian 800w
+// AVIF = ~160 KB. Mode hemat data tetap lewati preload sepenuhnya.
 const PAGE_BG_CORE = ['city', 'night', 'market'];
 function preloadPageBgs() {
   try {
@@ -2402,14 +2441,11 @@ function preloadPageBgs() {
     // v7.0.40 (optimasi low-end): mode hemat data → lewati preload
     // sepenuhnya; latar tetap dimuat saat halaman membutuhkannya.
     if (conn && conn.saveData === true) { window.__preloadedBgs = []; return; }
-    const slow = !!conn && (conn.saveData === true || (conn.effectiveType && conn.effectiveType !== '4g'));
-    const smallScreen = (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 560);
-    const names = [...new Set(Object.values(PAGE_BG))];
-    const wanted = (slow || smallScreen) ? names.filter((n) => PAGE_BG_CORE.includes(n)) : names;
+    const wanted = [...new Set([...PAGE_BG_CORE, (typeof currentBgName === 'string' && currentBgName) || 'city'])];
     window.__preloadedBgs = wanted.slice();
     wanted.forEach((n) => {
       const im = new Image();
-      im.src = '/img/backgrounds/' + n + '.jpg';
+      im.src = bgUrl(n);
     });
   } catch { /* abaikan — latar tetap dimuat saat dibutuhkan */ }
 }
@@ -10036,7 +10072,7 @@ function loadGuideData() {
   if (!guideDataPromise) {
     guideDataPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = '/js/guide-data.js';
+      s.src = '/js/guide-data.min.js'; // website-ringan fase 2: sajikan hasil minify (esbuild)
       s.onload = () => resolve();
       s.onerror = () => { guideDataPromise = null; reject(new Error('gagal memuat panduan')); };
       document.head.appendChild(s);
