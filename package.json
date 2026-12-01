@@ -97,7 +97,8 @@
     "test:freelance-dom": "node test/freelance-dom.js",
     "test:kronik-panduan": "node test/kronik-panduan-dom.js",
     "test:bahan-tier-diskon": "node test/bahan-tier-diskon-dom.js",
-    "test:pemilu-wajib": "node test/pemilu-wajib-dom.js"
+    "test:pemilu-wajib": "node test/pemilu-wajib-dom.js",
+    "test:seo": "node test/seo-dom.js"
   },
   "type": "module",
   "version": "1.0.0"

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://parlementer.my.id/sitemap.xml

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Parlementer adalah SPA satu halaman: rute di dalam aplikasi memakai
+     hash (#/book, #/map, ...) dan hash diabaikan mesin pencari, jadi hanya
+     homepage yang didaftarkan sebagai URL. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://parlementer.my.id/</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>
