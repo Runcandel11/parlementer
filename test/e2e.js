@@ -9466,6 +9466,59 @@ async function main() {
   check('[92] (f) Tanpa login: GET /api/ktp → 401', r.status === 401, `status=${r.status}`);
   db92.close();
 
+  console.log('\n[93] v7.0.52 — Fix #84: batu bara T2 terhitung di konvoi (substitusi tier v7.0.16)');
+  // Kasus asli (xiaofang, Discord #bugs 1 Des 2026): Batu Bara T2 ×14,
+  // panel Bangun Konvoi menampilkan "BATU BARA 0/20" dan tombol BANGUN
+  // mati — GET /api/convoy dan POST /api/convoy/build hanya menghitung
+  // stok tier 1. Sekarang keduanya memakai nilai substitusi (1× T+1 =
+  // 2× setingkat, komoditas sama), seperti produksi.
+  const CV = new Client();
+  CV.extraHeaders = { 'X-Forwarded-For': '127.0.113.197' }; // IP sendiri — hindari limit daftar (429) di akhir suite
+  r = await CV.post('/api/auth/register', { email: 'konvoi93@test.local', password: 'rahasia123', username: 'konvoi_t2' });
+  check('[93] (a) Daftar konvoi_t2', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meCV = (await CV.get('/api/me')).data;
+  const db93 = new DatabaseSync(DB_PATH);
+  const besi93 = db93.prepare("SELECT id FROM commodities WHERE name = 'Besi Mentah'").get().id;
+  const bara93 = db93.prepare("SELECT id FROM commodities WHERE name = 'Batu Bara'").get().id;
+  const invQty93 = (commodityId, tier) => db93.prepare('SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?').get(meCV.citizen.id, commodityId, tier)?.qty || 0;
+  const ind93 = async () => ((await CV.get('/api/convoy')).data.buildings || []).find((b) => b.type === 'industry');
+  // (a) Tampilan: 14× Batu Bara T2 = 28 setingkat → panel menunjukkan 28/20, bukan 0/20.
+  db93.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,?)').run(meCV.citizen.id, bara93, 14);
+  let b93 = await ind93();
+  check('[93] (a) Batu Bara T2 ×14 tampil 28/20 di panel konvoi (bukan 0/20)', !!b93 && b93.cost.find((c) => c.name === 'Batu Bara')?.owned === 28, JSON.stringify(b93?.cost));
+  check('[93] (a) Besi Mentah masih 0/30 (belum punya)', b93.cost.find((c) => c.name === 'Besi Mentah')?.owned === 0, JSON.stringify(b93?.cost));
+  // (b) Bangun hanya dengan bahan T2: 15× Besi T2 (=30) + 14× Batu Bara T2 (=28, butuh 20).
+  db93.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,?)').run(meCV.citizen.id, besi93, 15);
+  r = await CV.post('/api/convoy/build', { building: 'industry' });
+  check('[93] (b) Bangun Gudang Industri hanya dengan bahan T2 berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  check('[93] (b) Besi T2 terpotong habis (15 dipakai)', invQty93(besi93, 2) === 0, `besiT2=${invQty93(besi93, 2)}`);
+  check('[93] (b) Batu Bara T2 tersisa 4 (10 dari 14 dipakai = 20 setingkat)', invQty93(bara93, 2) === 4, `baraT2=${invQty93(bara93, 2)}`);
+  r = await CV.get('/api/convoy');
+  check('[93] (b) Gudang Industri terdaftar di /api/convoy', (r.data.convoys || []).some((c) => c.building === 'industry'));
+  // (c) Tidak cukup walau pakai substitusi: bongkar dulu, lalu 9× Batu Bara T2 (=18 < 20) + 30 Besi T1 → ditolak, bahan utuh.
+  const cvId93 = (r.data.convoys || []).find((c) => c.building === 'industry')?.id;
+  r = await CV.post('/api/convoy/demolish', { id: cvId93 });
+  check('[93] (c) Bongkar Gudang Industri berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  db93.prepare('DELETE FROM inventory WHERE citizen_id = ? AND commodity_id = ?').run(meCV.citizen.id, bara93);
+  db93.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,?)').run(meCV.citizen.id, besi93, 30);
+  db93.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,?)').run(meCV.citizen.id, bara93, 9);
+  b93 = await ind93();
+  check('[93] (c) 9× Batu Bara T2 tampil 18/20 (kurang)', b93.cost.find((c) => c.name === 'Batu Bara')?.owned === 18, JSON.stringify(b93?.cost));
+  r = await CV.post('/api/convoy/build', { building: 'industry' });
+  check('[93] (c) Bangun dengan bahan kurang ditolak 400 + pesan jelas', r.status === 400 && /Bahan tidak cukup/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+  check('[93] (c) Bahan tidak terpotong saat ditolak (Besi T1 30, Batu Bara T2 9)', invQty93(besi93, 1) === 30 && invQty93(bara93, 2) === 9, `besiT1=${invQty93(besi93, 1)} baraT2=${invQty93(bara93, 2)}`);
+  // (d) Campuran tingkat: setingkat dulu, baru tingkat atas. Besi T1 10 + Besi T2 10 (=30) + Batu Bara T2 10 (=20) → bangun berhasil, semua habis.
+  db93.prepare('DELETE FROM inventory WHERE citizen_id = ? AND commodity_id = ?').run(meCV.citizen.id, besi93);
+  db93.prepare('DELETE FROM inventory WHERE citizen_id = ? AND commodity_id = ?').run(meCV.citizen.id, bara93);
+  db93.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,?)').run(meCV.citizen.id, besi93, 10);
+  db93.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,?)').run(meCV.citizen.id, besi93, 10);
+  db93.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,?)').run(meCV.citizen.id, bara93, 10);
+  r = await CV.post('/api/convoy/build', { building: 'industry' });
+  check('[93] (d) Bangun dengan campuran T1+T2 berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  check('[93] (d) Konsumsi setingkat dulu: Besi T1 0, Besi T2 0 (10 + 10×2 = 30)', invQty93(besi93, 1) === 0 && invQty93(besi93, 2) === 0, `besiT1=${invQty93(besi93, 1)} besiT2=${invQty93(besi93, 2)}`);
+  check('[93] (d) Batu Bara T2 habis (10 dipakai = 20 setingkat)', invQty93(bara93, 2) === 0, `baraT2=${invQty93(bara93, 2)}`);
+  db93.close();
+
   dbS6.close();
 
   dbN.close();

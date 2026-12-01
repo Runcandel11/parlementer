@@ -253,16 +253,19 @@ async function main() {
     check('Pasar: simpan Ubah → order beli jadi 20 di server', (r.data.myBuyOrders || []).some((o) => o.commodity_id === besiId && o.qty === 20), JSON.stringify((r.data.myBuyOrders || []).map((o) => o.qty)));
 
     // --- (5) #20 Konvoi: resep + tombol nonaktif bila bahan kurang ---
+    // v7.0.52 (fix #84): panel konvoi memakai nilai substitusi — pemain
+    // punya Besi T1 15 + T2 ×3 (= 15 + 6 = 21 setingkat), jadi tampil
+    // 21/30, bukan 15/30 (T1 saja); setelah +15 T1 tampil 36/30.
     await goto(dom, '#/convoy');
     let convoyText = document.querySelector('#page')?.textContent || '';
     check('Konvoi: resep RS Lapangan tampil (Gandum 20/20)', convoyText.includes('Gandum Mentah 20/20'), convoyText.slice(0, 300));
-    check('Konvoi: resep menampilkan Besi dimiliki 15/30', convoyText.includes('Besi Mentah 15/30'));
+    check('Konvoi: resep menampilkan Besi dimiliki 21/30 (15 T1 + 3× T2, fix #84)', convoyText.includes('Besi Mentah 21/30'));
     const buildBtn = document.querySelector('[data-build="health"]');
-    check('Konvoi: tombol BANGUN nonaktif bila Besi kurang (15 < 30)', !!buildBtn && buildBtn.disabled === true, `disabled=${buildBtn?.disabled}`);
+    check('Konvoi: tombol BANGUN nonaktif bila Besi kurang (21 < 30)', !!buildBtn && buildBtn.disabled === true, `disabled=${buildBtn?.disabled}`);
     db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,?) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = inventory.qty + excluded.qty').run(meA.citizen.id, besiId, 15);
     await goto(dom, '#/convoy');
     convoyText = document.querySelector('#page')?.textContent || '';
-    check('Konvoi: resep menampilkan Besi 30/30 setelah ditambah', convoyText.includes('Besi Mentah 30/30'));
+    check('Konvoi: resep menampilkan Besi 36/30 setelah ditambah (30 T1 + 3× T2, fix #84)', convoyText.includes('Besi Mentah 36/30'));
     const buildBtn2 = document.querySelector('[data-build="health"]');
     check('Konvoi: tombol BANGUN aktif bila bahan cukup', !!buildBtn2 && buildBtn2.disabled === false, `disabled=${buildBtn2?.disabled}`);
     buildBtn2.click();

@@ -1365,8 +1365,12 @@ export function productionInputText(type, level = 1, product) {
 // (pemanggil memfilter per komoditas — fungsi di bawah menerima stok satu
 // komoditas saja). Berlaku di tick produksi harian + bonus shift + bagi
 // hasil (ketiganya memakai productionInputsForProduct sebagai satu sumber
-// kebenaran — lihat consumeProductionInputs di api-core.js); TIDAK berlaku
-// untuk biaya dirikan/naik tingkat perusahaan (tetap bahan tingkat 1).
+// kebenaran — lihat consumeProductionInputs di api-core.js); sejak v7.0.52
+// (fix #84) berlaku JUGA untuk biaya bangun konvoi (GET + POST
+// /api/convoy di api-core.js — panel sempat menampilkan "BATU BARA 0/20"
+// padahal pemain punya T2 ×14, karena hanya stok T1 yang dihitung).
+// TIDAK berlaku untuk biaya dirikan/naik tingkat perusahaan (tetap bahan
+// tingkat 1).
 // Konsumsi unit utuh, setingkat dulu: kelebihan nilai hangus.
 export const TIER_SUBSTITUTION_RATE = 2;
 export function tierSubstitutionValue(tier, baseTier) {

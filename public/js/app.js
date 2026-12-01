@@ -3841,7 +3841,7 @@ ROUTES.convoy = async () => {
   const cv = await api('/api/convoy');
   $('#page').innerHTML = page('KONVOI', `${cv.used}/${cv.slots} slot terpakai · tiap bangunan berdiri 7 hari lalu roboh`, `
   <div class="panel"><h3>🏗️ BANGUN KONVOI</h3>
-    <p class="muted small">Satu bangunan per jenis dalam satu waktu. Biaya dibayar BAHAN MENTAH dari inventarismu (bukan emas lagi). Slot tambahan di Level 25 / 50 / 100 dan Premium.</p>
+    <p class="muted small">Satu bangunan per jenis dalam satu waktu. Biaya dibayar BAHAN MENTAH dari inventarismu (bukan emas lagi). Bahan tingkat atas bisa menggantikan: 1× T2 = 2× T1 (komoditas sama). Slot tambahan di Level 25 / 50 / 100 dan Premium.</p>
     ${cv.buildings.map((b) => {
       const recipe = (b.cost || []).map((it) => `${esc(it.name)} ${it.owned ?? 0}/${it.qty}`).join(' + ');
       const afford = (b.cost || []).every((it) => (it.owned ?? 0) >= it.qty);
@@ -6348,11 +6348,19 @@ ROUTES.companies = async () => {
     // SEBELUM klik — bukan cuma angka kebutuhan. myStock null = gagal
     // baca inventaris → tampilkan kebutuhan saja (tanpa stok).
     let myStock = null;
+    let myStockHi = null; // stok tingkat 2+ per bahan — hanya untuk penjelasan (pendirian tetap butuh T1)
     const matsHtml = (n) => `Butuh juga: ${buildMats.map((m) => {
       const need = buildPer * n;
       const have = myStock ? (myStock[m] || 0) : null;
+      const hi = myStockHi ? (myStockHi[m] || 0) : 0;
       const ok = have === null || have >= need;
-      return `<span style="${ok ? '' : 'color:#ff7a7a;font-weight:700'}">${need}× ${m}${have === null ? '' : ` (punya ${have})`}</span>`;
+      // v7.0.52 (fix #84): bila T1 kurang tapi pemain punya tingkat atas,
+      // sebutkan eksplisit — sebelumnya "punya 0" tampak seperti bug
+      // (kasus xiaofang: Batu Bara T2 ×4 terhitung 0) padahal pendirian
+      // memang butuh T1 — substitusi TIDAK berlaku untuk biaya dirikan/
+      // naik tingkat (aturan v7.0.16).
+      const hiNote = (!ok && hi > 0) ? ` — ada ${hi}× tingkat atas, tapi pendirian butuh T1` : '';
+      return `<span style="${ok ? '' : 'color:#ff7a7a;font-weight:700'}">${need}× ${m}${have === null ? '' : ` (punya ${have})`}${hiNote}</span>`;
     }).join(' + ')} (tingkat 1, dari inventaris)`;
     const warnHtml = (n) => {
       if (!myStock) return '';
@@ -6388,8 +6396,11 @@ ROUTES.companies = async () => {
     // Stok bahan dimuat sesudah form tampil (form tetap langsung terbuka
     // walau inventaris lambat/gagal dimuat).
     api('/api/inventory').then((inv) => {
-      myStock = {};
-      for (const it of inv.items || []) if (Number(it.tier) === 1) myStock[it.name] = (myStock[it.name] || 0) + (it.qty || 0);
+      myStock = {}; myStockHi = {};
+      for (const it of inv.items || []) {
+        if (Number(it.tier) === 1) myStock[it.name] = (myStock[it.name] || 0) + (it.qty || 0);
+        else if (Number(it.tier) > 1) myStockHi[it.name] = (myStockHi[it.name] || 0) + (it.qty || 0);
+      }
       renderMats(Number($('#f-level')?.value) || 1);
     }).catch(() => { /* tetap tampilkan kebutuhan tanpa stok */ });
     $('#f-level').onchange = () => { const n = Number($('#f-level').value) || 1; $('#f-price').innerHTML = `${fmt(foundingCosts[n - 1])} <small style="font-size:14px">emas</small>`; renderMats(n); };
