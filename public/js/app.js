@@ -2215,6 +2215,7 @@ const PAGE_BG = {
   convoy: 'convoy', achievements: 'profile', notifications: 'city',
   activity: 'city', profile: 'profile', settings: 'profile',
   admin: 'city', market: 'market', global: 'market', fx: 'market',
+  transfer: 'market', // v7.0.66: ROUTES.transfer (bank + pinjaman) butuh entri PAGE_BG — backgrounds-dom menegaskan semua route terpetakan; sebelumnya tidak ada (fallback 'city'), cek statis merah di CI cabang.
   jobs: 'factory', companies: 'factory', map: 'map', regions: 'map',
   country: 'city', stats: 'city', census: 'city', contracts: 'convoy',
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
