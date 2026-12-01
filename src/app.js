@@ -227,6 +227,10 @@ export function createApp() {
   function sendIndex(req, res) {
     if (!STRIP_AD_SCRIPTS) return res.sendFile(INDEX_PATH);
     try {
+      // Samakan dengan express.static untuk .html: max-age=0 tanpa
+      // stale-while-revalidate (pintu masuk aplikasi harus divalidasi).
+      // Tanpa ini, mode tes menyajikan / tanpa header Cache-Control.
+      res.setHeader('Cache-Control', 'public, max-age=0');
       res.type('html').send(stripAdScripts(fs.readFileSync(INDEX_PATH, 'utf8')));
     } catch { res.sendFile(INDEX_PATH); }
   }

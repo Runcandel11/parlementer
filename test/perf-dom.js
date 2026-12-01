@@ -136,16 +136,21 @@ async function main() {
     // (2) guide-data.js lazy-load: boot dashboard → tidak dimuat.
     const domBook = await bootDom(BASE + '/#/dashboard', jarA);
     doms.push(domBook);
-    check('Boot dashboard: GUIDE_DATA belum dimuat', typeof domBook.window.GUIDE_DATA === 'undefined');
+    check('Boot dashboard: GUIDE_DATA belum dimuat', domBook.window.eval("typeof GUIDE_DATA") === 'undefined');
     check('Boot dashboard: tanpa tag script guide-data', !domBook.window.document.querySelector('script[src*="guide-data"]'));
     // Pindah ke #/book di sesi yang sama → dimuat on-demand.
+    // CATATAN: guide-data.js mendeklarasi `const GUIDE_DATA` (top-level) —
+    // const TIDAK menempel di `window`, jadi cek lewat window.eval
+    // (global lexical scope), BUKAN window.GUIDE_DATA (selalu undefined).
+    const guideCount = () => domBook.window.eval("typeof GUIDE_DATA !== 'undefined' ? GUIDE_DATA.length : 0");
     domBook.window.location.hash = '#/book';
     let guideOk = false;
     for (let i = 0; i < 25 && !guideOk; i++) {
       await sleep(200);
-      guideOk = typeof domBook.window.GUIDE_DATA !== 'undefined' && domBook.window.GUIDE_DATA.length === 246;
+      guideOk = guideCount() === 246;
     }
-    check('#/book: GUIDE_DATA dimuat on-demand (246 entri)', guideOk, `n=${(domBook.window.GUIDE_DATA || []).length}`);
+    check('#/book: GUIDE_DATA dimuat on-demand (246 entri)', guideOk, `n=${guideCount()}`);
+    check('#/book: 246 entri panduan ter-render', domBook.window.document.querySelectorAll('.guide-entry').length === 246, `${domBook.window.document.querySelectorAll('.guide-entry').length} entri`);
     check('#/book: halaman panduan tampil (kolom cari)', !!domBook.window.document.querySelector('#guide-search'));
 
     // (3) Preload latar: requestIdleCallback dipakai bila ada.
