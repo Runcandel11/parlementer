@@ -2480,6 +2480,36 @@ function route() {
   // scroll semula — lihat restoreScrollY di atas.
   const restoreY = (lastRoutedSlug === slug) ? (window.scrollY || 0) : null;
   lastRoutedSlug = slug;
+  // v7.0.49 ronde 2 (fix #80 — Vincent masih loncat di HP Chrome):
+  // restoreScrollY saja TIDAK CUKUP. Terukur di Chromium sungguhan
+  // (viewport HP 390×700, /api/* ditunda 300 ms ala jaringan HP):
+  // ROUTES.dashboard mengganti #page dengan template skeleton yang JAUH
+  // lebih pendek (tinggi 8278 → 6173 px) — browser MENJEPIT scrollY ke
+  // maks baru (7402 → 5417) dan frame-frame selama fill masih berjalan
+  // ter-paint di posisi terjepit itu (~370 ms, ~2000 px) sebelum
+  // restoreScrollY mengembalikannya. Di jaringan cepat render selesai
+  // dalam satu frame sehingga tidak terlihat — makanya jsdom (tanpa
+  // paint) dan jaringan cepat tidak pernah menangkapnya, tapi di HP
+  // Vincent loncatnya kadang-kadang (tergantung latensi saat itu).
+  // Perbaikan: JAGA tinggi #page selama render ulang halaman yang sama —
+  // minHeight = tinggi sekarang, supaya dokumen tidak pernah menciut dan
+  // scrollY tidak pernah terjepit; dibersihkan setelah render selesai,
+  // SEBELUM restoreScrollY, supaya tinggi akhir adalah tinggi konten baru
+  // (bila konten baru memang lebih pendek, posisi akhir dijepit sekali ke
+  // maks baru — itu benar, bukan loncat). Hanya untuk render ulang halaman
+  // yang sama (restoreY !== null); pindah halaman tidak diubah.
+  const pageEl = document.querySelector('#page');
+  let savedMinHeight = '';
+  if (restoreY !== null && pageEl) {
+    try {
+      savedMinHeight = pageEl.style.minHeight || '';
+      const h = pageEl.offsetHeight;
+      if (h > 0) pageEl.style.minHeight = h + 'px';
+    } catch { /* abaikan — fallback ke restoreScrollY saja */ }
+  }
+  const clearPreservedHeight = () => {
+    if (pageEl) { try { pageEl.style.minHeight = savedMinHeight; } catch { /* abaikan */ } }
+  };
   $$('#drawer-nav .nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
   // Bottom navigation HP: tab aktif mengikuti route yang sama.
   $$('#bottom-nav .bottom-nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
@@ -2513,6 +2543,10 @@ function route() {
   }, 200);
   Promise.resolve().then(() => fn(arg)).then(() => {
     clearTimeout(skelTimer);
+    // v7.0.49 ronde 2 (fix #80): bersihkan minHeight penjaga TINGGI dulu,
+    // baru restoreScrollY — supaya pengembalian posisi dijepit ke tinggi
+    // konten baru yang sebenarnya (bukan ke tinggi lama yang dijaga).
+    clearPreservedHeight();
     // v7.0.46 (fix #80): kembalikan posisi scroll semula — render ulang
     // sudah selesai (dashboard: semua fill sudah allSettled) sehingga
     // tinggi halaman kembali penuh dan posisi bisa dikembalikan utuh.
@@ -2533,6 +2567,9 @@ function route() {
     if (wasRouted) pageEnter();
   }).catch((e) => {
     clearTimeout(skelTimer);
+    // v7.0.49 ronde 2 (fix #80): bersihkan minHeight penjaga TINGGI juga
+    // di jalur gagal — jangan biarkan #page terkunci setinggi konten lama.
+    clearPreservedHeight();
     // Halaman gagal dimuat (v5.7.17 — dulu skeleton tidak pernah hilang):
     // skeleton HARUS hilang — ganti dengan error state + tombol COBA LAGI
     // yang memuat ulang datanya (route() lagi, tanpa reload halaman penuh

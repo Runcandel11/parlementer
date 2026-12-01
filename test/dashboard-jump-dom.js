@@ -6,19 +6,38 @@
 // route(), dan ROUTES.dashboard mengganti SELURUH #page.innerHTML dengan
 // versi skeleton yang jauh lebih pendek — browser menjepit window.scrollY
 // ke tinggi baru, lalu panel terisi kembali tanpa mengembalikan posisi.
-// Perbaikan: route() menyimpan scrollY sebelum render dan mengembalikannya
-// lewat restoreScrollY() setelah route selesai (hanya bila slug sama).
+// Perbaikan v7.0.46: route() menyimpan scrollY sebelum render dan
+// mengembalikannya lewat restoreScrollY() setelah route selesai (hanya bila
+// slug sama).
+// RONDE 2 (v7.0.49 — Vincent lapor lagi 1 Des 16:42 WIB, masih loncat
+// KADANG-KADANG di HP Chrome): restoreScrollY saja TIDAK CUKUP. Terukur di
+// Chromium SUNGGUHAN (viewport HP 390×700, /api/* ditunda 300 ms ala
+// jaringan HP): skeleton jauh lebih pendek (tinggi 8278 → 6173 px) —
+// browser menjepit scrollY (7402 → 5417) dan frame-frame selama fill
+// berjalan ter-paint di posisi terjepit itu (~370 ms, ~2000 px) sebelum
+// restore mengembalikannya. Di jaringan cepat render selesai dalam satu
+// frame sehingga tidak terlihat — makanya jsdom (tanpa paint) tidak pernah
+// menangkapnya. Perbaikan ronde 2: route() MENJAGA tinggi #page selama
+// render ulang halaman yang sama (minHeight = tinggi sekarang, dibersihkan
+// setelah render, sebelum restore) supaya dokumen tidak pernah menciut dan
+// scrollY tidak pernah terjepit.
 // Membuktikan di UI (jsdom + server sungguhan):
 //   (1) Klik LATIH (data-train) → posisi scroll kembali ke nilai sebelum klik.
 //   (2) Klik MAKAN roti (data-eat) → posisi scroll kembali ke nilai sebelum klik.
 //   (3) Pindah halaman (dashboard → jobs) TIDAK mengembalikan scroll
 //       (perilaku navigasi tidak diubah — route() tidak memanggil scrollTo).
+//   (4) RONDE 2: selama render ulang, posisi scroll TIDAK PERNAH turun
+//       (bukan cuma posisi akhir yang benar) — minHeight menahan jepitan.
 // Catatan: jsdom TIDAK punya mesin layout (scrollHeight/clientHeight selalu
 // 0, window.scrollTo tidak diimplementasikan) — geometri dijepit dan
 // disimulasikan: scrollTo/scrollY di-stub, jepitan browser saat #page
 // diganti disimulasikan lewat hook innerHTML + tinggi tiruan dari panel
-// vs skeleton (pola yang sama dengan cs-panel-scroll-dom.js). Cek visual
-// browser sungguhan tetap perlu setelah live.
+// vs skeleton (pola yang sama dengan cs-panel-scroll-dom.js), DITAMBAH
+// offsetHeight #page di-stub ke tinggi tiruan dan tinggi tiruan menghormati
+// style.minHeight (meniru minHeight penjaga di route()). Cek visual
+// browser sungguhan (Chromium, skenario lambat 300 ms) SUDAH dilakukan
+// untuk ronde 2: scrollY tetap 7402 sepanjang klik LATIH + KERJA
+// (sebelum fix: turun ke 5417 selama ~370 ms).
 // Jalankan: flock /tmp/parl-test.lock node test/dashboard-jump-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -111,10 +130,26 @@ async function bootDom(url, jarFetchFn) {
           else if (el.classList && el.classList.contains('page-hero')) h += 150;
           else h += 60;
         }
+        // Ronde 2: tinggi tiruan menghormati style.minHeight #page — meniru
+        // minHeight penjaga di route() yang menahan dokumen tetap setinggi
+        // konten lama selama render ulang (tanpa ini, tes tidak bisa
+        // membedakan fix ronde 2 dari restoreScrollY saja).
+        const mh = parseInt((page.style && page.style.minHeight) || '0', 10);
+        if (Number.isFinite(mh) && mh > h) h = mh;
         return h;
       };
       const fakeMaxScroll = () => Math.max(0, fakeDocHeight() - window.innerHeight);
       window.__fakeMaxScroll = fakeMaxScroll;
+      // Ronde 2: offsetHeight #page di-stub ke tinggi tiruan — route()
+      // membaca offsetHeight untuk minHeight penjaga (di jsdom aslinya 0,
+      // sehingga penjaga tidak pernah aktif dan tes lama tidak menangkap
+      // perbedaan ronde 2).
+      try {
+        Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', {
+          configurable: true,
+          get() { return this.id === 'page' ? fakeDocHeight() : 0; },
+        });
+      } catch { /* abaikan bila jsdom mengunci */ }
       const clampScroll = () => { fakeY = Math.max(0, Math.min(fakeY, fakeMaxScroll())); };
       Object.defineProperty(window, 'scrollY', { get: () => fakeY, configurable: true });
       window.scrollTo = (a, b) => {
@@ -152,6 +187,17 @@ async function waitFor(fn, label, timeoutMs = 15000) {
     await sleep(200);
   }
   return false;
+}
+
+// Ronde 2: sampling scrollY selama render ulang — mencatat posisi TERENDAH
+// yang pernah terjadi (bukan cuma posisi akhir). Tanpa minHeight penjaga,
+// hook innerHTML menjepit scrollY ke tinggi skeleton di tengah render
+// (turun ~2000 px tiruan) walau restoreScrollY mengembalikannya di akhir.
+async function minScrollDuring(win, ms) {
+  let min = win.scrollY;
+  const end = Date.now() + ms;
+  while (Date.now() < end) { min = Math.min(min, win.scrollY); await sleep(50); }
+  return min;
 }
 
 async function main() {
@@ -217,10 +263,13 @@ async function main() {
     // --- (1) Klik LATIH → dashboard render ulang, posisi harus kembali ---
     window.__scrollToCalls.length = 0;
     document.querySelector('[data-train="str"]').click();
-    const trained = await waitFor(async () => {
-      const me = (await api(jar, '/api/me', undefined, 'GET')).data;
-      return me.citizen?.attr_str === 1; // pemain baru: attr_str 0 → 1 (biaya 1 emas)
-    }, 'latih berhasil (attr_str 0 → 1)');
+    const [trained, minDuringTrain] = await Promise.all([
+      waitFor(async () => {
+        const me = (await api(jar, '/api/me', undefined, 'GET')).data;
+        return me.citizen?.attr_str === 1; // pemain baru: attr_str 0 → 1 (biaya 1 emas)
+      }, 'latih berhasil (attr_str 0 → 1)'),
+      minScrollDuring(window, 2500),
+    ]);
     check('Klik LATIH berhasil (Kekuatan LV 1)', trained);
     await sleep(1200); // beri waktu render ulang + semua fill menetap
     const restoredTrain = window.__scrollToCalls.includes(SCROLL_Y);
@@ -228,15 +277,25 @@ async function main() {
       `scrollTo calls=[${window.__scrollToCalls.join(',')}]`);
     check('Klik LATIH → posisi scroll akhir = ' + SCROLL_Y, window.scrollY === SCROLL_Y,
       `scrollY=${window.scrollY}`);
+    // Ronde 2: posisi TIDAK PERNAH turun selama render ulang (minHeight
+    // penjaga menahan jepitan) — bukan cuma posisi akhir yang benar.
+    check('Klik LATIH → scroll TIDAK PERNAH turun selama render ulang', minDuringTrain === SCROLL_Y,
+      `min scrollY selama render=${minDuringTrain} (awal ${SCROLL_Y})`);
+    check('Klik LATIH → minHeight penjaga dibersihkan setelah render',
+      document.querySelector('#page').style.minHeight === '',
+      `minHeight=${JSON.stringify(document.querySelector('#page').style.minHeight)}`);
 
     // --- (2) Klik MAKAN roti T1 → posisi harus kembali juga ---
     const meBefore = (await api(jar, '/api/me', undefined, 'GET')).data;
     window.__scrollToCalls.length = 0;
     document.querySelector('#dash-food [data-eat="1"]').click();
-    const eaten = await waitFor(async () => {
-      const me = (await api(jar, '/api/me', undefined, 'GET')).data;
-      return (me.citizen?.bread_today || 0) === (meBefore.citizen?.bread_today || 0) + 1;
-    }, 'makan berhasil (bread_today +1)');
+    const [eaten, minDuringEat] = await Promise.all([
+      waitFor(async () => {
+        const me = (await api(jar, '/api/me', undefined, 'GET')).data;
+        return (me.citizen?.bread_today || 0) === (meBefore.citizen?.bread_today || 0) + 1;
+      }, 'makan berhasil (bread_today +1)'),
+      minScrollDuring(window, 2500),
+    ]);
     check('Klik MAKAN roti T1 berhasil (bread_today +1)', eaten);
     await sleep(1200);
     const restoredEat = window.__scrollToCalls.includes(SCROLL_Y);
@@ -244,6 +303,9 @@ async function main() {
       `scrollTo calls=[${window.__scrollToCalls.join(',')}]`);
     check('Klik MAKAN → posisi scroll akhir = ' + SCROLL_Y, window.scrollY === SCROLL_Y,
       `scrollY=${window.scrollY}`);
+    // Ronde 2: sama seperti LATIH — tidak pernah turun selama render.
+    check('Klik MAKAN → scroll TIDAK PERNAH turun selama render ulang', minDuringEat === SCROLL_Y,
+      `min scrollY selama render=${minDuringEat} (awal ${SCROLL_Y})`);
 
     // --- (3) Pindah halaman: TIDAK boleh mengembalikan scroll ---
     // (pemain baru belum punya pekerjaan → panel shift tidak ada; pakai
