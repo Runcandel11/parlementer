@@ -3026,19 +3026,23 @@ async function main() {
   await M1.post('/api/military/disband', { type: 'infantry', qty: 10 });
 
   // --- (c) SATU tick: penutupan perang (kepemilikan) + perawatan + produksi.
-  // M2: 5 Infanteri + 5 Drone (perawatan 20 USD/hari) tapi saldo hanya
+  // M2: 5 Infanteri + 5 Drone (perawatan 15 USD/hari) tapi saldo hanya
   // 8 USD — Drone (termahal) desersi, Infanteri bertahan. v7.0.45: saldo
   // dalam unit lokal; tick menghitung ulang kurs SEBELUM perawatan, jadi
-  // pakai 8 USD (bukan 5 pas) supaya Infanteri tetap selamat walau kurs
-  // bergerak sedikit — asersi saldo jadi "berkurang, sisa > 0".
+  // saldo 8 USD yang disetel di kurs PRA-tick bisa melebihi total
+  // perawatan bila kurs naik ≥87,5% (terjadi di CI run #46580776316:
+  // tidak ada desersi sama sekali). Karena itu DUA tick: tick 1 menutup
+  // perang + produksi (M2 bayar perawatan dari saldo registrasi yang
+  // besar, tanpa desersi) → baca kurs PASCA-tick 1 → setel saldo 8 USD
+  // di kurs itu → tick 2 menjalankan perawatan yang mendesersikan Drone.
+  // Perawatan tick 1 dibuktikan selesai lewat saldo M2 yang berkurang
+  // (langkah 9, setelah hari naik di langkah 8) sebelum saldo disetel.
   setInvO(m2Id, senjataO, 5); setInvO(m2Id, droneO, 5);
   r = await M2.post('/api/military/recruit', { type: 'infantry', qty: 5 });
   check('M2 merekrut 5 Infanteri', r.status === 200 && r.data.power === 10);
   r = await M2.post('/api/military/recruit', { type: 'drone', qty: 5 });
   check('M2 merekrut 5 Drone', r.status === 200 && r.data.power === 35);
-  const rateM2O = dbS6.prepare('SELECT exchange_rate FROM regions WHERE id = (SELECT home_region_id FROM citizens WHERE id = ?)').get(m2Id).exchange_rate;
-  const usdM2BeforeUpkeep = round2(8 * 18300 / rateM2O);
-  dbS6.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(usdM2BeforeUpkeep, m2Id);
+  const usdM2Tick1Before = dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m2Id).usd;
   // M3: Industri Ringan + 5 Gandum -> produksi 5 Makanan (butuh 8, bahan 5).
   dbS6.prepare('UPDATE citizens SET gold = 1000 WHERE id = ?').run(m3Id);
   seedBuildMaterials(dbS6, m3Id, 100); // v6.0.31: bahan konstruksi pendirian
@@ -3088,6 +3092,31 @@ async function main() {
     if (dayO === 2) break;
   }
   check('Tick Tahap 6 berjalan: hari 1 → 2', dayO === 2, `day=${dayO}`);
+  // Tunggu perawatan tick 1 selesai (saldo M2 berkurang — satu-satunya
+  // yang mengubah saldo M2 di tick ini), baru baca kurs pasca-tick dan
+  // setel saldo 8 USD di kurs itu. Bila saldo disetel sebelum langkah 9,
+  // perawatan tick 1 memakai saldo rendah dan Infanteri ikut desersi di
+  // tick 2 (sisa 3 USD < 5 USD).
+  for (let i = 0; i < 20; i++) {
+    const u = dbS6.prepare('SELECT usd FROM citizens WHERE id = ?').get(m2Id).usd;
+    if (u < usdM2Tick1Before) break;
+    await sleep(500);
+  }
+  const rateM2O = dbS6.prepare('SELECT exchange_rate FROM regions WHERE id = (SELECT home_region_id FROM citizens WHERE id = ?)').get(m2Id).exchange_rate;
+  const usdM2BeforeUpkeep = round2(8 * 18300 / rateM2O);
+  dbS6.prepare('UPDATE citizens SET usd = ? WHERE id = ?').run(usdM2BeforeUpkeep, m2Id);
+  // Tick 2: perawatan dengan saldo 8 USD di kurs pasca-tick 1 — Drone
+  // (termahal) desersi, Infanteri (5 USD) bertahan dengan sisa 3 USD.
+  dbS6.prepare('UPDATE world SET last_tick_date = ? WHERE id = 1').run(ydayO);
+  await M1.get('/api/me');
+  let dayO2 = 0;
+  for (let i = 0; i < 33; i++) {
+    await sleep(2000);
+    r = await M1.get('/api/world');
+    dayO2 = r.data.day;
+    if (dayO2 === 3) break;
+  }
+  check('Tick Tahap 6 kedua berjalan: hari 2 → 3', dayO2 === 3, `day=${dayO2}`);
   // Tick berjalan async: hari naik di langkah 8, perawatan (langkah 9)
   // + pengumuman event (langkah 10) menyusul — tunggu sampai desersi M2
   // terlihat di DB sebelum memeriksa keadaan pasca-tick.
