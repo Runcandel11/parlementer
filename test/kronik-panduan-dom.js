@@ -25,6 +25,10 @@
 //       dash.kronikGuide.* ada di kamus id + en; CSS panduan ada;
 //       halaman #/chronicle punya tombol "Selesaikan Kronikmu" saat
 //       masih ada pekerjaan tersisa.
+//   (11) TRAVEL (#83): panduan tugas 'travel' (Babak II pertama) TIDAK
+//       menyerah dengan "Mungkin syaratnya belum terpenuhi" — panduan
+//       memilih dulu wilayah lain di peta, lalu panah menunjuk tombol
+//       BEPERGIAN [data-travel] di panel wilayah itu.
 // Murni tampilan + navigasi — suite ini tidak mengubah aturan/tugas/hadiah Kronik.
 // Jalankan: node test/kronik-panduan-dom.js
 import { spawn } from 'node:child_process';
@@ -151,7 +155,7 @@ async function main() {
       'dash.kronikGuide.next', 'dash.kronikGuide.done', 'dash.kronikGuide.claimStep',
       'dash.kronikGuide.taskDone', 'dash.kronikGuide.passiveLevel5', 'dash.kronikGuide.passiveLaw',
       'dash.kronikGuide.passiveVote', 'dash.kronikGuide.passiveAttack', 'dash.kronikGuide.passiveFront',
-      'dash.kronikGuide.notFound', 'dash.kronikGuide.allSkipped'];
+      'dash.kronikGuide.notFound', 'dash.kronikGuide.notFoundTravel', 'dash.kronikGuide.allSkipped'];
     const missingKeys = guideKeys.filter((k) => !idBlock.includes(`'${k}':`) || !enBlock.includes(`'${k}':`));
     check(`i18n: ${guideKeys.length} kunci dash.kronikGuide.* ada di kamus id + en`, missingKeys.length === 0, missingKeys.join(','));
     const cssText = await (await fetch(BASE + '/css/style.css')).text();
@@ -310,6 +314,39 @@ async function main() {
     const ctaEn = domEn.window.document.querySelector('#kronik-overlay [data-kronik-guide]');
     check('EN: CTA overlay "Finish Your Chronicle"',
       !!ovEn && (ctaEn?.textContent || '').includes('Finish Your Chronicle'), ctaEn?.textContent || '');
+
+    // (11) TRAVEL (#83): panduan tugas 'travel' memilih wilayah lain dulu,
+    // lalu menunjuk tombol BEPERGIAN — bukan gelembung "syarat belum terpenuhi".
+    const jarC = makeJar(BASE);
+    const rc3 = await api(jarC, '/api/auth/register', { email: 'domKroPc@test.local', password: 'rahasia123', username: 'warga_kro_pc' });
+    check('Daftar warga_kro_pc (API)', rc3.status === 200 && rc3.data.ok, `status=${rc3.status}`);
+    const meC = await (await jarC('/api/me')).json();
+    const citizenC = meC.citizen.id;
+    const dbC = new DatabaseSync(DB_PATH);
+    for (const k of CH1_KEYS) dbC.prepare('INSERT OR IGNORE INTO chronicle_done (citizen_id, ckey, done_at) VALUES (?,?,?)').run(citizenC, k, Date.now());
+    dbC.close();
+    const rcC1 = await api(jarC, '/api/chronicle/claim', { chapter: 1 });
+    check('Setup travel: klaim hadiah Babak 1 (8/8) via API', rcC1.status === 200 && rcC1.data.ok, `status=${rcC1.status}`);
+    const domC = track(await bootDom(BASE + '/#/dashboard', jarC));
+    const docC = domC.window.document;
+    const ovC = await waitFor(() => docC.querySelector('#kronik-overlay'));
+    check('Setup travel: overlay tampil (Babak 2 aktif, tugas travel pertama)', !!ovC);
+    docC.querySelector('#kronik-overlay [data-kronik-guide]')?.click();
+    const bubbleTravel = await waitFor(() => {
+      const t = guideBubbleText(domC);
+      return t.includes('Bepergian ke wilayah lain') ? t : null;
+    }, 12000);
+    check('Panduan travel: gelembung "Babak II · Bepergian ke wilayah lain"',
+      !!bubbleTravel, bubbleTravel?.slice(0, 100) || '');
+    check('Panduan travel: TIDAK ada pesan "Mungkin syaratnya belum terpenuhi"',
+      !(guideBubbleText(domC) || '').includes('Mungkin syaratnya belum terpenuhi'));
+    const travelTarget = await waitFor(() => docC.querySelector('[data-travel].kronik-guide-target'), 20000);
+    check('Panduan travel: navigasi ke #/regions + panah menunjuk tombol BEPERGIAN [data-travel]',
+      !!travelTarget && domC.window.location.hash === '#/regions', `hash=${domC.window.location.hash}`);
+    const selC = docC.querySelector('.map-region-g.selected');
+    const mineC = docC.querySelector('.map-you')?.dataset.regionId;
+    check('Panduan travel: wilayah LAIN terpilih di peta (bukan wilayah sendiri)',
+      !!selC && selC.dataset.regionId !== mineC, `selected=${selC?.dataset.regionId} mine=${mineC}`);
   } finally {
     for (const d of doms) { try { d.window.close(); } catch {} }
     stop();

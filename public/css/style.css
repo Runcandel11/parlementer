@@ -1207,6 +1207,7 @@ body {
   text-transform: uppercase; pointer-events: none;
   paint-order: stroke; stroke: #0a0f1c; stroke-width: 3px;
 }
+.map-you { pointer-events: none; }
 .map-you-ring { fill: rgba(212,175,55,.18); stroke: var(--gold); stroke-width: 1.5; }
 /* Cincin denyut penanda KAMU: mengembang + memudar berulang (2 detik),
    transform-box: fill-box supaya scale berpusat di lingkaran itu sendiri. */
