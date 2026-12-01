@@ -1765,6 +1765,7 @@ const NAV = [
   ]},
   { group: 'nav.group.world', items: [
     ['map', 'nav.map', 'map'], ['regions', 'nav.regions', 'pin'],
+    ['vehicles', 'nav.vehicles', 'truck'],
     ['country', 'nav.country', 'country'], ['stats', 'nav.stats', 'chart'],
     ['census', 'nav.census', 'users'],
   ]},
@@ -3824,49 +3825,59 @@ ROUTES.achievements = async () => {
 // supaya tidak perlu scroll jauh. Pemetaan kategori: Pasar = EKONOMI
 // (bonus perusahaan, pasar); Sistem = sisanya (SISTEM, ADMIN, POLITIK,
 // PERANG, DIPLOMASI, SOSIAL). Tab aktif disimpan di memori selama sesi.
+// Tab Pengumuman (saran Vincent, v7.0.49): pengumuman resmi update game
+// dari admin yang dulu tampil di panel terpisah "APA YANG BARU" di bawah
+// — kini jadi tab keempat; angkanya = jumlah pengumuman BELUM dibaca
+// (bukan total), supaya lencana tab langsung menunjukkan yang baru.
 let notifTab = 'terbaru';
 const NOTIF_TABS = [
   { key: 'terbaru', label: 'Terbaru', match: () => true },
   { key: 'sistem', label: 'Sistem', match: (x) => x.category !== 'EKONOMI' },
   { key: 'pasar', label: 'Pasar', match: (x) => x.category === 'EKONOMI' },
+  { key: 'pengumuman', label: 'Pengumuman', match: null },
 ];
 ROUTES.notifications = async () => {
   const [n, ann] = await Promise.all([api('/api/notifications'), api('/api/announcements')]);
-  const renderNotifList = () => {
-    const tab = NOTIF_TABS.find((t) => t.key === notifTab) || NOTIF_TABS[0];
-    const list = n.notifications.filter(tab.match);
-    const box = $('#notif-list');
-    if (box) box.innerHTML = list.length ? list.map((x) => `
-      <div class="kv"><span class="k">${x.category === 'SISTEM'
-        ? '<span class="chip teal">⚙️ SISTEM</span>'
-        : `<span class="chip">${esc(x.category)}</span>`} <b>${esc(x.title)}</b><br><small class="muted">${esc(x.content)}</small></span>
-      <span class="v small muted" style="white-space:nowrap;flex-shrink:0">${ago(x.created_at)}</span></div>`).join('')
-      : '<p class="muted">Belum ada notifikasi di tab ini.</p>';
-    $$('#notif-tabs [data-ntab]').forEach((b) => b.classList.toggle('active', b.dataset.ntab === tab.key));
-  };
-  $('#page').innerHTML = page('NOTIFIKASI', '', `
-  <div class="panel">
-    <div class="panel-head"><h3>🔔 Pusat Notifikasi</h3><button class="btn-ghost btn-sm" id="btn-read-all">Tandai Semua Dibaca</button></div>
-    <div class="tabs" id="notif-tabs">${NOTIF_TABS.map((t) => `<button class="tab ${t.key === notifTab ? 'active' : ''}" type="button" data-ntab="${t.key}">${t.label} (${n.notifications.filter(t.match).length})</button>`).join('')}</div>
-    <div id="notif-list"></div>
-  </div>
-  <div class="panel" id="notif-announcements">
-    <div class="panel-head"><h3>📣 APA YANG BARU</h3><span class="chip">Pengumuman update game</span></div>
-    <p class="muted small">Ini PENGUMUMAN resmi update game dari admin — berbeda dari notifikasi pribadimu di atas (yang bertanda ⚙️ SISTEM itu pesan sistem untukmu, bukan pengumuman).</p>
-    ${ann.announcements.length ? ann.announcements.map((a) => `
+  const unreadAnn = () => ann.announcements.filter((a) => !a.read).length;
+  const renderAnnList = () => (ann.announcements.length ? ann.announcements.map((a) => `
       <div class="${a.read ? '' : 'announce-unread'}" style="margin-bottom:14px">
         <div class="kv"><span class="k"><span class="chip">Update #${a.num}</span> <b>${esc(a.title)}</b><br><small class="muted">${fmtDate(a.created_at)}</small></span>
         <span class="v small" style="white-space:nowrap;flex-shrink:0">${a.read ? '<span class="muted">Dibaca</span>' : `<button class="btn-gold btn-sm" data-ann-read="${a.id}">Tandai Dibaca</button>`}</span></div>
         <p class="announce-body">${esc(a.body)}</p>
       </div>`).join('')
-      : '<p class="muted">Belum ada pengumuman.</p>'}
-  </div>`);
-  renderNotifList();
-  $$('#notif-tabs [data-ntab]').forEach((b) => b.onclick = () => { notifTab = b.dataset.ntab; renderNotifList(); });
-  $$('[data-ann-read]').forEach((b) => b.onclick = async () => {
+    : '<p class="muted">Belum ada pengumuman.</p>');
+  // Tombol "Tandai Dibaca" pengumuman harus diikat ulang tiap render —
+  // #notif-list diganti isinya setiap ganti tab.
+  const bindAnnRead = () => $$('[data-ann-read]').forEach((b) => b.onclick = async () => {
     try { await post('/api/announcements/read', { id: Number(b.dataset.annRead) }); route(); }
     catch (e) { toast(e.message); }
   });
+  const renderNotifList = () => {
+    const tab = NOTIF_TABS.find((t) => t.key === notifTab) || NOTIF_TABS[0];
+    const box = $('#notif-list');
+    if (!box) return;
+    if (tab.key === 'pengumuman') {
+      box.innerHTML = '<p class="muted small">📣 PENGUMUMAN resmi update game dari admin — berbeda dari notifikasi pribadimu di tab lain.</p>' + renderAnnList();
+      bindAnnRead();
+    } else {
+      const list = n.notifications.filter(tab.match);
+      box.innerHTML = list.length ? list.map((x) => `
+      <div class="kv"><span class="k">${x.category === 'SISTEM'
+        ? '<span class="chip teal">⚙️ SISTEM</span>'
+        : `<span class="chip">${esc(x.category)}</span>`} <b>${esc(x.title)}</b><br><small class="muted">${esc(x.content)}</small></span>
+      <span class="v small muted" style="white-space:nowrap;flex-shrink:0">${ago(x.created_at)}</span></div>`).join('')
+      : '<p class="muted">Belum ada notifikasi di tab ini.</p>';
+    }
+    $$('#notif-tabs [data-ntab]').forEach((b) => b.classList.toggle('active', b.dataset.ntab === tab.key));
+  };
+  $('#page').innerHTML = page('NOTIFIKASI', '', `
+  <div class="panel">
+    <div class="panel-head"><h3>🔔 Pusat Notifikasi</h3><button class="btn-ghost btn-sm" id="btn-read-all">Tandai Semua Dibaca</button></div>
+    <div class="tabs" id="notif-tabs">${NOTIF_TABS.map((t) => `<button class="tab ${t.key === notifTab ? 'active' : ''}" type="button" data-ntab="${t.key}">${t.label} (${t.key === 'pengumuman' ? unreadAnn() : n.notifications.filter(t.match).length})</button>`).join('')}</div>
+    <div id="notif-list"></div>
+  </div>`);
+  renderNotifList();
+  $$('#notif-tabs [data-ntab]').forEach((b) => b.onclick = () => { notifTab = b.dataset.ntab; renderNotifList(); });
   // "Tandai Semua Dibaca" juga menandai semua pengumuman dibaca — lencana
   // 🔔 menghitung keduanya, jadi keduanya harus bisa dibersihkan di sini.
   $('#btn-read-all').onclick = async () => { await post('/api/notifications/read'); await post('/api/announcements/read', { all: true }); await refreshMe(); route(); };
@@ -3896,6 +3907,16 @@ ROUTES.activity = async () => {
 };
 
 // ---------- PROFIL ----------
+// ---------- PROFIL ----------
+// Tab profil (saran Vincent, v7.0.49): "Profil" (identitas, teman,
+// atribut, perang, artikel) dan "Pengusaha" (pekerjaan saat ini,
+// perusahaan yang dimiliki, catatan kerja). Dulu catatan kerja +
+// daftar perusahaan tampil sebagai panel di bawah profil — kini
+// berkumpul di tab Pengusaha supaya profil tidak makin panjang.
+// Tab aktif disimpan di memori selama sesi (pola yang sama dengan
+// notifTab). Pekerjaan saat ini hanya tampil untuk profil sendiri
+// (ME.job) — pekerjaan warga lain bukan data publik.
+let profileTab = 'profil';
 ROUTES.profile = async (username) => {
   const name = username || ME.citizen.username;
   const p = await api('/api/profile/' + encodeURIComponent(name));
@@ -3918,6 +3939,11 @@ ROUTES.profile = async (username) => {
       <span><span class="muted">📍</span> ${esc(pr.region_name)}</span>
     </div>
   </div>
+  <div class="tabs" id="profile-tabs">
+    <button class="tab ${profileTab === 'profil' ? 'active' : ''}" type="button" data-ptab="profil">👤 Profil</button>
+    <button class="tab ${profileTab === 'pengusaha' ? 'active' : ''}" type="button" data-ptab="pengusaha">🏢 Pengusaha (${pr.companies.length})</button>
+  </div>
+  <div id="profile-tab-profil" ${profileTab === 'pengusaha' ? 'hidden' : ''}>
   <div class="panel">
     <div class="panel-head"><h3>👤 IDENTITAS</h3><span class="chip">LEVEL ${pr.level}</span></div>
     <div class="profile-avatar-row">
@@ -3977,16 +4003,29 @@ ROUTES.profile = async (username) => {
     <div class="kv"><span class="k">Serangan</span><span class="v">${pr.attacks}</span></div>
     <div class="kv"><span class="k">Serangan garis depan</span><span class="v">${pr.frontline_attacks}</span></div>
   </div>
-  <div class="panel"><h3>💼 CATATAN KERJA</h3>
+  ${pr.articles.length ? `<div class="panel"><h3>📰 ARTIKEL TERBARU</h3>${pr.articles.map((a) => `<div class="kv"><span class="k">${esc(a.title)}</span><span class="v small muted">${fmtDate(a.created_at)}</span></div>`).join('')}</div>` : ''}
+  ${pr.user_id === ME.citizen.user_id ? `<button class="btn-ghost" data-goto="#/settings">✏️ Edit Profil</button>` : ''}
+  </div>
+  <div id="profile-tab-pengusaha" ${profileTab === 'pengusaha' ? '' : 'hidden'}>
+  <div class="panel" id="profile-pengusaha"><h3>🏢 PENGUSAHA</h3>
+    ${isSelf && ME.job ? `<div class="kv"><span class="k">Pekerjaan saat ini</span><span class="v">${esc(ME.job.title)}${ME.job.company_name ? ' · ' + esc(ME.job.company_name) : ''}</span></div>
+    <div class="kv"><span class="k">Gaji per shift</span><span class="v gold-text">${payLabel(ME.job)}</span></div>` : ''}
+    <div class="kv"><span class="k">Perusahaan dikelola</span><span class="v">${pr.companies.length}</span></div>
+    ${pr.companies.length ? pr.companies.map((c) => `<div class="kv"><span class="k">🏭 ${esc(c.name)}</span><span class="v">${esc(c.type)}</span></div>`).join('') : '<p class="muted">Belum punya perusahaan — dirikan perusahaanmu sendiri untuk memproduksi dan berjualan.</p>'}
     <div class="kv"><span class="k">Shift dikerjakan</span><span class="v">${pr.shifts}</span></div>
     <div class="kv"><span class="k">Total gaji</span><span class="v">${ME.regionCurrency ? fmtLocal(pr.total_salary, ME.regionCurrency) : fmtRp(pr.total_salary)}</span></div>
     <div class="kv"><span class="k">Total upah bahan</span><span class="v">~${ME.regionCurrency ? fmtLocal(pr.total_goods_usd || 0, ME.regionCurrency) : fmtRp(pr.total_goods_usd || 0)} (setara)</span></div>
     ${(pr.total_goods_usd || 0) > 0 ? '<p class="muted small">Shift ADMIN &amp; bagi hasil dibayar bahan mentah, bukan Rupiah — nilai di atas dihitung dari harga acuan bahan. Jadi "Total gaji Rp0" bukan bug: gajimu dibayar bahan.</p>' : ''}
-    <div class="kv"><span class="k">Perusahaan dikelola</span><span class="v">${pr.companies.length}</span></div>
+    <div class="row" style="margin-top:8px"><button class="btn-gold btn-sm" data-goto="#/companies" type="button">🏭 Lihat Perusahaanku</button><button class="btn-ghost btn-sm" data-goto="#/jobs" type="button">💼 Cari Pekerjaan</button></div>
   </div>
-  ${pr.companies.length ? `<div class="panel"><h3>🏭 PERUSAHAAN</h3>${pr.companies.map((c) => `<div class="kv"><span class="k">${esc(c.name)}</span><span class="v">${esc(c.type)}</span></div>`).join('')}</div>` : ''}
-  ${pr.articles.length ? `<div class="panel"><h3>📰 ARTIKEL TERBARU</h3>${pr.articles.map((a) => `<div class="kv"><span class="k">${esc(a.title)}</span><span class="v small muted">${fmtDate(a.created_at)}</span></div>`).join('')}</div>` : ''}
-  ${pr.user_id === ME.citizen.user_id ? `<button class="btn-ghost" data-goto="#/settings">✏️ Edit Profil</button>` : ''}`);
+  </div>`);
+  // Tab Profil / Pengusaha (v7.0.49): ganti tab tanpa render ulang.
+  $$('#profile-tabs [data-ptab]').forEach((b) => b.onclick = () => {
+    profileTab = b.dataset.ptab;
+    $$('#profile-tabs [data-ptab]').forEach((x) => x.classList.toggle('active', x === b));
+    $('#profile-tab-profil').hidden = profileTab !== 'profil';
+    $('#profile-tab-pengusaha').hidden = profileTab !== 'pengusaha';
+  });
   const copyBtn = $('#btn-copy-ref');
   if (copyBtn && pr.referral) {
     copyBtn.onclick = async () => {
@@ -6463,6 +6502,39 @@ const MAP_LABEL_DY = { 'Jakarta': -16, 'Bali': 15, 'Kepulauan Riau': -15, 'Nusa 
 // supaya tetap mudah diketuk di HP.
 const MAP_SMALL = new Set(['Jakarta', 'Bali', 'Kepulauan Riau']);
 
+// ---------- KENDARAAN (saran Vincent, v7.0.49) ----------
+// Halaman ringkas kendaraan MILIKKU — dibeli + pajak diurus di
+// Penegakan Hukum (#/law), halaman ini hanya menampilkan status:
+// mobil/pesawat dimiliki atau belum, stok bahan bakar, dan status
+// pajak tiap kendaraan. Data dari ME.vehicles (/api/me) — tanpa
+// endpoint baru, tanpa perubahan harga/pajak.
+ROUTES.vehicles = async () => {
+  const v = ME.vehicles || {};
+  const taxRow = (owned, taxUntil, name) => owned
+    ? (Number(taxUntil || 0) <= Date.now()
+      ? `<span class="red-text">⚠️ JATUH TEMPO — kendaraan terkunci</span>`
+      : `<span class="teal-text">✅ Lunas sampai ${fmtDateTime(taxUntil)}</span>`)
+    : '<span class="muted">Belum punya</span>';
+  $('#page').innerHTML = page('KENDARAAN', 'Mobil & pesawatmu — beli dan bayar pajak di Penegakan Hukum', `
+  <div class="panel"><h3>🚗 KENDARAANKU</h3>
+    <div class="kv"><span class="k">🚗 Mobil</span><span class="v">${v.car ? 'Dimiliki' : 'Belum punya'}</span></div>
+    <div class="kv"><span class="k">Pajak mobil</span><span class="v">${taxRow(v.car, v.carTaxUntil)}</span></div>
+    <div class="kv"><span class="k">✈️ Pesawat</span><span class="v">${v.plane ? 'Dimiliki' : 'Belum punya'}</span></div>
+    <div class="kv"><span class="k">Pajak pesawat</span><span class="v">${taxRow(v.plane, v.planeTaxUntil)}</span></div>
+    ${(!v.car || !v.plane) ? '<p class="muted small">Mobil 500 emas (satu pulau), pesawat 2000 emas (antar-pulau) — dibeli sekali, selamanya.</p>' : ''}
+    <div class="row" style="margin-top:8px"><button class="btn-gold btn-sm" data-goto="#/law" type="button">🛒 Beli / Bayar Pajak di Penegakan Hukum</button></div>
+  </div>
+  <div class="panel"><h3>⛽ BAHAN BAKAR</h3>
+    <div class="kv"><span class="k">Bensin (mobil)</span><span class="v">${fmt(v.bensin || 0)} unit</span></div>
+    <div class="kv"><span class="k">Pertamax (mobil, 25% lebih cepat)</span><span class="v">${fmt(v.pertamax || 0)} unit</span></div>
+    <div class="kv"><span class="k">Avtur (pesawat)</span><span class="v">${fmt(v.avtur || 0)} unit</span></div>
+    <p class="muted small">Perjalanan memakai 1 unit bahan bakar per 5 menit waktu tempuh aktual (dibulatkan ke atas). Beli bahan bakar di Penegakan Hukum.</p>
+  </div>
+  <div class="panel"><h3>ℹ️ PAJAK KENDARAAN</h3>
+    <p class="muted small">${esc(t('law.vehicleTaxNote'))}</p>
+  </div>`);
+};
+
 // ---------- PENEGAKAN HUKUM (v7.0.1) ----------
 // Halaman pusat: kendaraan + bahan bakar, korupsi (pejabat), KPK/Polisi/
 // Petugas Pajak (pengajuan), antrean admin. TIDAK ADA penangkapan atau
@@ -7059,6 +7131,17 @@ ROUTES.regions = async (id) => {
       <div class="stat-cell"><div class="stat-label">🏭 Perusahaan</div><div class="stat-num">${fmt(r.companies)}</div></div>
       <div class="stat-cell"><div class="stat-label">🔥 Pemberontakan</div><div class="stat-num">${r.rebellion}/5</div><div class="stat-sub">${r.resource_bonus ? 'Bonus: ' + esc(r.resource_bonus) : ''}</div></div>
     </div>
+    <div class="panel" id="region-country-stats"><h3>🏳️ STATISTIK NEGARA</h3>
+      ${d.country ? `
+      <div class="kv"><span class="k">Negara</span><span class="v">${esc(d.country.name)}</span></div>
+      <div class="kv"><span class="k">Ibu kota</span><span class="v">${esc(d.country.capital || '—')}</span></div>
+      <div class="kv"><span class="k">Ideologi · Sistem</span><span class="v">${esc(d.country.ideology || '—')} · ${esc(d.country.system || '—')}</span></div>
+      <div class="kv"><span class="k">Jumlah wilayah</span><span class="v">${fmt(d.countryStats?.regions ?? 0)}</span></div>
+      <div class="kv"><span class="k">Total warga negara</span><span class="v">${fmt(d.countryStats?.population ?? 0)}</span></div>
+      <div class="kv"><span class="k">Kas negara</span><span class="v gold-text">${fmt(d.country.treasury)} emas</span></div>
+      <div class="kv"><span class="k">Kas negara (Rupiah)</span><span class="v gold-text">${fmtRp(d.country.treasury_usd || 0)}</span></div>
+      <div class="kv"><span class="k">Pajak penghasilan</span><span class="v">${d.country.tax_income ?? 0}%</span></div>` : '<p class="muted">Wilayah ini belum bernegara — belum ada statistik negara.</p>'}
+    </div>
     <div class="panel"><h3>💱 MATA UANG DAERAH</h3>
       <p class="muted small">Wilayah ini punya mata uang sendiri — ${esc(r.currency_code || '—')}. Kurs dihitung tiap hari dari keadaan kota (populasi, produksi, kas negara, aktivitas pasar, pendidikan, skor kota): kota yang ramai → mata uangnya kuat. Saldo dan harga otomatis ditampilkan dalam mata uang wilayahmu.</p>
       <div class="kv"><span class="k">Kode mata uang</span><span class="v">${esc(r.currency_code || '—')}</span></div>
@@ -7117,6 +7200,19 @@ ROUTES.regions = async (id) => {
         <p class="muted small">Menang = wilayah ini dibebaskan ke negara asalnya.</p>
         <button class="btn-gold" id="btn-rebel" ${d.mySupport ? 'disabled' : ''}>${d.mySupport ? '✓ Sudah Mendukung' : 'DUKUNG PEMBERONTAKAN · ' + (r.name === 'Jakarta' ? 100 : 50) + ' emas hangus'}</button>`
         : `<p class="muted">Pemberontakan hanya bisa dimulai di wilayah yang dijajah negara lain. Wilayah ini ${!r.country_id ? 'belum bernegara — tidak ada yang dilawan' : r.controller === 'pemberontak' ? 'sudah dikuasai pemberontak' : 'bernegara dan damai'}.</p>`}
+    </div>
+    <div class="panel" id="region-province-stats"><h3>📊 STATISTIK PROVINSI</h3>
+      <div class="stat-grid">
+        <div class="stat-cell"><div class="stat-label">👥 Warga</div><div class="stat-num">${fmt(d.demographics?.total ?? 0)}</div></div>
+        <div class="stat-cell"><div class="stat-label">🏭 Perusahaan</div><div class="stat-num">${fmt(r.companies)}</div></div>
+        <div class="stat-cell"><div class="stat-label">🏙️ Skor Kota</div><div class="stat-num">${r.city_score}<span style="font-size:18px;color:var(--muted)">/10</span></div></div>
+        <div class="stat-cell"><div class="stat-label">⚔️ Kekuatan Militer</div><div class="stat-num">${fmt(d.regionPower ?? 0)}</div></div>
+      </div>
+      <div class="kv"><span class="k">Pemula (Lv 1–4)</span><span class="v">${fmt(d.demographics?.pemula ?? 0)}</span></div>
+      <div class="kv"><span class="k">Aktif (Lv 5–9)</span><span class="v">${fmt(d.demographics?.aktif ?? 0)}</span></div>
+      <div class="kv"><span class="k">Veteran (Lv 10+)</span><span class="v">${fmt(d.demographics?.veteran ?? 0)}</span></div>
+      <div class="kv"><span class="k">Level rata-rata</span><span class="v">${d.demographics?.avgLevel ?? 0}</span></div>
+      <div class="kv"><span class="k">Indeks kota</span><span class="v">${fmt(Number(r.city_index) || 100, 2)}</span></div>
     </div>`);
     $('#btn-travel')?.addEventListener('click', async () => {
       try { const res = await post('/api/regions/travel', { region_id: r.id }); toast(`Dalam perjalanan ke ${res.region} — tiba dalam ~${res.travelMinutes} menit.`); await refreshMe(); route(); }

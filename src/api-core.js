@@ -3367,6 +3367,16 @@ export function registerCore(app) {
     // NEGARA WILAYAH INI (0% + keterangan merdeka bila tidak bernegara);
     // biaya perjalanan dari NEGARA PEMANGGIL (1 atau 2 Tiket).
     const regionCountry = reg.country_id ? await one('SELECT * FROM country WHERE id = ?', [reg.country_id]) : null;
+    // Statistik negara (saran Vincent, v7.0.49): jumlah wilayah + total
+    // warga negara wilayah ini — agregat baca saja, tanpa skema baru.
+    let countryStats = null;
+    if (regionCountry) {
+      const cs = await one(
+        `SELECT (SELECT COUNT(*) FROM regions WHERE country_id = ?) AS regions,
+          (SELECT COUNT(*) FROM citizens c JOIN regions r ON r.id = c.home_region_id WHERE r.country_id = ?) AS population`,
+        [regionCountry.id, regionCountry.id]);
+      countryStats = { regions: Number(cs?.regions || 0), population: Number(cs?.population || 0) };
+    }
     const myCountry = await getMyCountry({ one }, req.citizen);
     const myRegion = await one('SELECT name FROM regions WHERE id = ?', [req.citizen.region_id]);
     // Demografi (Tahap 6): sebaran level warga yang berdomisili di wilayah
@@ -3386,7 +3396,7 @@ export function registerCore(app) {
     const wday = await getWorldDay();
     const worldEvent = worldEventFor(wday);
     const travelExtra = worldEvent.key === 'badai' ? 5 : 0;
-    res.json({ region: { ...reg, island: regionIslandOf(reg.name) }, war, mySupport: !!mySupport, mine: req.citizen.region_id === reg.id, home: req.citizen.home_region_id === reg.id, travelTickets: getTravelTickets({ one }, myCountry), travelMinutes: reg.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, reg.name) + travelExtra, taxIncome: Math.round(getIncomeTaxRate({ one }, regionCountry, wday) * 100 * 100) / 100, country: countrySummary(regionCountry), demographics: { total: Number(demo.total), pemula: Number(demo.pemula), aktif: Number(demo.aktif), veteran: Number(demo.veteran), avgLevel: Number(demo.avgLevel) }, regionPower, worldEvent });
+    res.json({ region: { ...reg, island: regionIslandOf(reg.name) }, war, mySupport: !!mySupport, mine: req.citizen.region_id === reg.id, home: req.citizen.home_region_id === reg.id, travelTickets: getTravelTickets({ one }, myCountry), travelMinutes: reg.id === req.citizen.region_id ? 0 : travelMinutesFor(myRegion?.name, reg.name) + travelExtra, taxIncome: Math.round(getIncomeTaxRate({ one }, regionCountry, wday) * 100 * 100) / 100, country: countrySummary(regionCountry), countryStats, demographics: { total: Number(demo.total), pemula: Number(demo.pemula), aktif: Number(demo.aktif), veteran: Number(demo.veteran), avgLevel: Number(demo.avgLevel) }, regionPower, worldEvent });
   }));
 
   app.post('/api/regions/travel', authRequired, citizenRequired, requireNotJailed, r(async (req, res) => {
