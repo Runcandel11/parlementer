@@ -153,6 +153,14 @@ export async function getMyCountry(t, citizen) {
 export function countryDisplayName(c) {
   return c?.name || COUNTRY_NAME_PLACEHOLDER;
 }
+// Nama negara untuk daftar pemilu kosong (v7.0.52, bug WNF): negara tanpa
+// nama dibedakan lewat nama wilayahnya ("Belum Dinamai (Sumatera Utara)")
+// — sebelumnya semua baris tampil identik "Belum Dinamai" dan tidak bisa
+// dibedakan satu sama lain.
+export function emptyCountryName(x) {
+  if (x.name) return x.name;
+  return x.region_name ? `${COUNTRY_NAME_PLACEHOLDER} (${x.region_name})` : COUNTRY_NAME_PLACEHOLDER;
+}
 
 // ---------- KTP — KARTU TANDA PENDUDUK DIGITAL (v7.0.22) ----------
 // KTP = identitas resmi warga negara: nama, nomor KTP (= PL-ID pemain),
@@ -1811,6 +1819,23 @@ export function registerCivic(app) {
     const current = myCountry
       ? await sql('SELECT * FROM elections WHERE country_id = ? ORDER BY created_at DESC LIMIT 5', [myCountry.id])
       : [];
+    // v7.0.52 (bug WNF): ketua juga melihat pemilu PARLEMEN negara lain
+    // tempat partainya sendiri terdaftar (read-only, untuk verifikasi) —
+    // GET ini sebelumnya hanya kembalikan pemilu negara pemanggil, jadi
+    // pendaftaran asing tidak terlihat siapa pun. Hanya pemilu tempat
+    // partai pemanggil terdaftar (party_id = partai pemanggil) — BUKAN
+    // surat suara negara lain secara luas.
+    const foreignIds = new Set();
+    if (req.citizen.party_id) {
+      const foreign = await sql(
+        `SELECT e.*, co.name AS country_name FROM elections e
+         JOIN election_candidates ec ON ec.election_id = e.id
+         JOIN country co ON co.id = e.country_id
+         WHERE ec.party_id = ? AND e.type = 'parliament'`, [req.citizen.party_id]);
+      for (const e of foreign) {
+        if (!current.some((x) => x.id === e.id)) { current.push(e); foreignIds.add(e.id); }
+      }
+    }
     const out = [];
     for (const e of current) {
       const cands = await sql(
@@ -1829,7 +1854,10 @@ export function registerCivic(app) {
            FROM election_candidates ec JOIN parties p ON p.id = ec.party_id
            WHERE ec.election_id = ? GROUP BY p.id, p.name, p.tag ORDER BY votes DESC, p.name ASC`, [e.id]);
       }
-      out.push({ ...e, candidates: cands, parties, myVote: myVote || null, winner: winner?.username || null });
+      out.push({ ...e, candidates: cands, parties, myVote: myVote || null, winner: winner?.username || null,
+        registeredParty: foreignIds.has(e.id),
+        countryName: foreignIds.has(e.id) ? countryDisplayName({ name: e.country_name }) : undefined,
+        country_name: undefined });
     }
     const canVote = true;
     res.json({ elections: out, canVote, country: countrySummary(myCountry) });
@@ -1844,14 +1872,15 @@ export function registerCivic(app) {
   app.get('/api/elections/empty', authRequired, citizenRequired, r(async (req, res) => {
     const myCountry = await getMyCountry({ one }, req.citizen);
     const rows = await sql(
-      `SELECT e.id, e.country_id, e.opens_at, e.closes_at, co.name AS name
+      `SELECT e.id, e.country_id, e.opens_at, e.closes_at, co.name AS name,
+       (SELECT r.name FROM regions r WHERE r.country_id = e.country_id ORDER BY r.id ASC LIMIT 1) AS region_name
        FROM elections e JOIN country co ON co.id = e.country_id
        WHERE e.type = 'parliament' AND e.status = 'open'
        AND NOT EXISTS (SELECT 1 FROM election_candidates ec WHERE ec.election_id = e.id)
        ORDER BY e.closes_at ASC`, []);
     res.json({ elections: rows
       .filter((x) => !myCountry || x.country_id !== myCountry.id)
-      .map((x) => ({ id: x.id, country_id: x.country_id, country_name: countryDisplayName(x), opens_at: x.opens_at, closes_at: x.closes_at })) });
+      .map((x) => ({ id: x.id, country_id: x.country_id, country_name: emptyCountryName(x), opens_at: x.opens_at, closes_at: x.closes_at })) });
   }));
 
   // Nominasi calon presiden — ATURAN PEMILIK: calon HARUS lewat partai,
@@ -1896,6 +1925,16 @@ export function registerCivic(app) {
     if (!party || party.leader_id !== c.id) return res.status(400).json({ error: 'Hanya kepala partai yang bisa mendaftarkan partainya.' });
     const myCountry = await getMyCountry({ one }, c);
     if (!myCountry) return res.status(400).json({ error: 'Kamu belum bernegara.' });
+    // v7.0.52 (bug WNF): negara pendaftaran = negara WILAYAH PARTAI
+    // (parties.region_id → regions.country_id), BUKAN kewarganegaraan
+    // ketua. Ketua yang kewarganegaraannya beda dari wilayah partainya
+    // (mis. LIO: warga Jakarta, partai WNF di Kepulauan Riau/Malaka)
+    // sebelumnya terkunci keluar dari pemilu negara partainya. Fallback
+    // negara ketua bila partai belum punya wilayah.
+    const partyRegion = party.region_id
+      ? await one('SELECT country_id FROM regions WHERE id = ?', [party.region_id])
+      : null;
+    const partyCountryId = partyRegion?.country_id || myCountry.id;
     // Pemilu kosong boleh diisi partai negara lain (perintah pemilik 30 Nov
     // 2026 18:28 WIB — wilayah tanpa partai di pemilu bisa diisi partai
     // lain, laporan Kuroi_Sitorus: daftar vote kosong). Begitu pemilu sudah
@@ -1903,7 +1942,7 @@ export function registerCivic(app) {
     // senegara). Cek jumlah kandidat + insert dibungkus tx supaya dua
     // ketua asing yang bersamaan mendaftar ke pemilu kosong yang sama
     // tidak dua-duanya lolos (yang kedua harus ditolak).
-    const sameCountry = e.country_id === myCountry.id;
+    const sameCountry = e.country_id === partyCountryId;
     await tx(async (t) => {
       if (!sameCountry) {
         const candCount = await t.one('SELECT COUNT(*) AS n FROM election_candidates WHERE election_id = ?', [e.id]);
@@ -1915,7 +1954,11 @@ export function registerCivic(app) {
       // penanda (suara dihitung per partai, bukan per orang).
       await t.run('INSERT INTO election_candidates (election_id, citizen_id, party_id, votes) VALUES (?,?,?,0) RETURNING election_id', [e.id, c.id, party.id]);
     });
-    res.json({ ok: true });
+    // v7.0.52 (bug WNF): kembalikan negara pemilu supaya toast klien bisa
+    // menyebutnya — sebelumnya toast sukses tidak menyebut negara sehingga
+    // pendaftaran asing tidak terlihat.
+    const eCountry = await one('SELECT * FROM country WHERE id = ?', [e.country_id]);
+    res.json({ ok: true, countryId: e.country_id, countryName: countryDisplayName(eCountry) });
   }));
 
   app.post('/api/elections/:id/vote', authRequired, citizenRequired, r(async (req, res) => {

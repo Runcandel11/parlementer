@@ -237,6 +237,16 @@ async function main() {
     const sectionGone = await waitFor(() => !domB.window.document.querySelector('#empty-elections') ? true : null, 12000);
     check('jsdom: klik DAFTARKAN PARTAIKU → seksi pemilu kosong hilang (partai terdaftar)',
       sectionGone === true);
+    // v7.0.52 (bug WNF): toast menyebut negara pemilu + pemilu asing
+    // tempat partai terdaftar tampil read-only untuk ketua.
+    const toastEl = domB.window.document.querySelector('#toast');
+    check('jsdom: toast menyebut negara pemilu (Kosongraya)',
+      !!toastEl && (toastEl.textContent || '').includes('Kosongraya'),
+      toastEl?.textContent || '');
+    const pageTextB = domB.window.document.body.textContent || '';
+    check('jsdom: pemilu Kosongraya tampil read-only untuk ketua Isiraya (catatan partainya terdaftar)',
+      pageTextB.includes('Partaimu terdaftar di pemilu parlemen negara ini') && pageTextB.includes('KOSONGRAYA'),
+      pageTextB.slice(0, 160));
     const elA = await api(jarWA, '/api/elections', undefined);
     const parlView = (elA.data.elections || []).find((x) => x.id === parlElId);
     check('GET /api/elections warga Kosongraya: Partai Isi tampil di daftar vote',

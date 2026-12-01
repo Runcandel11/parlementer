@@ -9300,6 +9300,74 @@ async function main() {
     JSON.stringify(meWA2.mustVote));
   r = await W90A.post(`/api/elections/${parlA90.id}/vote`, { party_id: isiParty90 });
   check('[90] (g) Warga Kosongraya vote Partai Isi: 200', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  // (f2) Daftar kosong membedakan negara tanpa nama (bug WNF, v7.0.52):
+  // Isiraya + Luaraya dibuat tanpa nama (NULL) + pemilunya dibuka (masih
+  // 0 kandidat) → GET /api/elections/empty harus menampilkan keduanya
+  // dengan label berbeda "Belum Dinamai (<wilayah>)", bukan dua baris
+  // identik "Belum Dinamai".
+  const db90f = new DatabaseSync(DB_PATH);
+  const isiCountry90 = db90f.prepare('SELECT country_id FROM regions WHERE id = ?').get(bRegion90)?.country_id;
+  const luarCountry90 = db90f.prepare('SELECT country_id FROM regions WHERE id = ?').get(cRegion90)?.country_id;
+  const parlB90 = db90f.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(isiCountry90);
+  const parlC90 = db90f.prepare("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'scheduled'").get(luarCountry90);
+  check('[90] (f2) Pemilu parlemen Isiraya + Luaraya terjadwal', !!parlB90 && !!parlC90, `isi=${parlB90?.id} luar=${parlC90?.id}`);
+  db90f.prepare("UPDATE elections SET status = 'open', opens_at = ?, closes_at = ? WHERE id IN (?, ?)").run(Date.now() - 3600000, Date.now() + 3600000, parlB90.id, parlC90.id);
+  db90f.prepare('UPDATE country SET name = NULL WHERE id IN (?, ?)').run(isiCountry90, luarCountry90);
+  const isiRegionName90 = db90f.prepare('SELECT name FROM regions WHERE id = ?').get(bRegion90)?.name;
+  const luarRegionName90 = db90f.prepare('SELECT name FROM regions WHERE id = ?').get(cRegion90)?.name;
+  db90f.close();
+  const emptyF2 = await K90A.get('/api/elections/empty');
+  check('[90] (f2) GET /api/elections/empty: Isiraya tanpa nama tampil "Belum Dinamai (<wilayah>)"',
+    (emptyF2.data.elections || []).some((x) => x.id === parlB90.id && x.country_name === `Belum Dinamai (${isiRegionName90})`),
+    `rows=${JSON.stringify((emptyF2.data.elections || []).map((x) => x.country_name))}`);
+  check('[90] (f2) GET /api/elections/empty: Luaraya tanpa nama tampil "Belum Dinamai (<wilayah>)"',
+    (emptyF2.data.elections || []).some((x) => x.id === parlC90.id && x.country_name === `Belum Dinamai (${luarRegionName90})`),
+    `rows=${JSON.stringify((emptyF2.data.elections || []).map((x) => x.country_name))}`);
+  check('[90] (f2) Kedua label negara tanpa nama BERBEDA (tidak identik)',
+    isiRegionName90 !== luarRegionName90
+    && (emptyF2.data.elections || []).filter((x) => (x.country_name || '').startsWith('Belum Dinamai')).length >= 2,
+    `isi=${isiRegionName90} luar=${luarRegionName90}`);
+  // Kembalikan nama supaya seksi berikutnya tidak kena negara tanpa nama.
+  const db90f2 = new DatabaseSync(DB_PATH);
+  db90f2.prepare("UPDATE country SET name = 'Isiraya' WHERE id = ?").run(isiCountry90);
+  db90f2.prepare("UPDATE country SET name = 'Luaraya' WHERE id = ?").run(luarCountry90);
+  db90f2.close();
+  // (d2) Ketua yang kewarganegaraannya BEDA dari wilayah partainya BISA
+  // daftar ke pemilu negara wilayah partainya (bug WNF, v7.0.52): ketua
+  // baru mendirikan Partai Beda di wilayah Isiraya, lalu pindah
+  // kewarganegaraan ke Luaraya (home_region_id) — partainya tetap
+  // Isiraya. Pemilu Isiraya sudah terisi 1 kandidat (Partai Isi) → kode
+  // lama menolak 400 (ketua "asing"), kode baru 200 (partai senegara).
+  const K90D = new Client();
+  K90D.extraHeaders = { 'X-Forwarded-For': '127.0.0.201' };
+  r = await K90D.post('/api/auth/register', { email: 'beda90@test.local', password: 'rahasia123', username: 'ketua_beda90' });
+  check('[90] (d2) Daftar ketua_beda90', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const meKD0 = (await K90D.get('/api/me')).data?.citizen || {};
+  const db90g = new DatabaseSync(DB_PATH);
+  db90g.prepare('UPDATE citizens SET level = 10, gold = 300, region_id = ?, home_region_id = ? WHERE id = ?').run(bRegion90, bRegion90, meKD0.id);
+  db90g.close();
+  r = await K90D.post('/api/parties', { name: 'Partai Beda', tag: 'BEDA90', ideology: 'Konservatif', type: 'open' });
+  check('[90] (d2) ketua_beda90 mendirikan Partai Beda (wilayah Isiraya)', r.status === 200 && !!r.data.partyId, `status=${r.status} ${r.data.error || ''}`);
+  const bedaParty90 = r.data.partyId;
+  const db90h = new DatabaseSync(DB_PATH);
+  db90h.prepare('UPDATE citizens SET region_id = ?, home_region_id = ? WHERE id = ?').run(cRegion90, cRegion90, meKD0.id);
+  db90h.close();
+  r = await K90B.post(`/api/elections/${parlB90.id}/register-party`, {});
+  check('[90] (d2) Ketua Isiraya daftar ke pemilu Isiraya (terisi 1): 200', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  r = await K90D.post(`/api/elections/${parlB90.id}/register-party`, {});
+  check('[90] (d2) Ketua beda-kewarganegaraan daftar ke pemilu negara partainya (terisi): 200 + countryName Isiraya',
+    r.status === 200 && r.data.ok && r.data.countryName === 'Isiraya', `status=${r.status} ${JSON.stringify(r.data)}`);
+  // (e2) Setelah daftar asing, GET /api/elections menampilkan pemilu itu
+  // ke ketua (flag registeredParty) — sebelumnya tidak terlihat.
+  const elD90 = await K90D.get('/api/elections');
+  const parlB90view = (elD90.data.elections || []).find((x) => x.id === parlB90.id);
+  check('[90] (e2) GET /api/elections ketua_beda90: pemilu Isiraya tampil + registeredParty + Partai Beda di daftar vote',
+    !!parlB90view && parlB90view.registeredParty === true && (parlB90view.parties || []).some((p) => p.id === bedaParty90),
+    `registeredParty=${parlB90view?.registeredParty} parties=${JSON.stringify((parlB90view?.parties || []).map((p) => p.name))}`);
+  const elC90 = await K90C.get('/api/elections');
+  check('[90] (e2) GET /api/elections ketua_luar90: pemilu Isiraya TIDAK tampil (bukan partainya)',
+    !(elC90.data.elections || []).some((x) => x.id === parlB90.id),
+    `n=${(elC90.data.elections || []).length}`);
   // (h) Panduan + versi.
   const guide90 = await (await fetch(BASE + '/js/guide-data.js')).text();
   check("[90] (h) Panduan politik-19 'Pemilu parlemen kosong bisa diisi partai negara lain' ada (total 246)",

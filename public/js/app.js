@@ -8143,12 +8143,12 @@ ROUTES.elections = async () => {
     <div class="kv"><span class="k">Presiden</span><span class="v">Lihat di halaman Negara</span></div>
   </div>
   ${d.elections.length ? d.elections.map((e) => `
-    <div class="panel"><h3>🗳️ PEMILU ${e.type === 'president' ? 'PRESIDEN' : 'PARLEMEN'} — ${esc(e.status.toUpperCase())}</h3>
+    <div class="panel"><h3>🗳️ PEMILU ${e.type === 'president' ? 'PRESIDEN' : 'PARLEMEN'} — ${esc(e.status.toUpperCase())}${e.registeredParty && e.countryName ? ' — ' + esc(e.countryName.toUpperCase()) : ''}</h3>
       <p class="muted small">Dibuka ${fmtDate(e.opens_at)} · Ditutup ${fmtDate(e.closes_at)}${e.winner ? ' · Pemenang: ' + esc(e.winner) : ''}</p>
       ${e.type === 'parliament'
         ? (e.parties?.length ? e.parties.map((pt) => `
           <div class="kv"><span class="k">🏳️ ${esc(pt.name)} [${esc(pt.tag)}]</span>
-          <span class="v">${pt.votes} suara ${e.status === 'open' && !e.myVote ? `<button class="btn-gold btn-sm" data-pvote="${e.id}|${pt.id}">PILIH PARTAI</button>` : ''}</span></div>`).join('')
+          <span class="v">${pt.votes} suara ${e.status === 'open' && !e.myVote && !e.registeredParty ? `<button class="btn-gold btn-sm" data-pvote="${e.id}|${pt.id}">PILIH PARTAI</button>` : ''}</span></div>`).join('')
           : '<p class="muted">Belum ada partai terdaftar. Ketua partai bisa mendaftarkan partainya saat pemilu dibuka.</p>')
         : (e.candidates.length ? e.candidates.map((c) => `
           <div class="kv"><span class="k">🧑 ${esc(c.username)} ${c.party_name ? '[' + esc(c.party_tag) + ']' : ''}</span>
@@ -8171,7 +8171,7 @@ ROUTES.elections = async () => {
         <button class="btn-gold btn-sm" data-nominate="${e.id}">NOMINASIKAN</button>
         <p class="muted small">Calon presiden harus lewat partai — kepala partai yang menominasikan (satu kandidat per partai).</p>`
         : '<p class="muted small">Calon presiden dicalonkan oleh kepala partai — bukan daftar sendiri.</p>') : ''}
-      ${e.status === 'open' && e.type === 'parliament' ? (isLeader ? `
+      ${e.status === 'open' && e.type === 'parliament' ? (e.registeredParty ? '<p class="teal-text small">✓ Partaimu terdaftar di pemilu parlemen negara ini — tampil untuk verifikasi (kamu tidak bisa memilih di sini).</p>' : isLeader ? `
         <button class="btn-ghost btn-sm" data-register-party="${e.id}">DAFTARKAN PARTAIKU KE PEMILU PARLEMEN</button>`
         : '<p class="muted small">Partai didaftarkan ke pemilu parlemen oleh ketuanya.</p>') : ''}
       ${e.myVote ? '<p class="teal-text small">✓ Kamu sudah memilih di pemilu ini.</p>' : ''}
@@ -8206,8 +8206,13 @@ ROUTES.elections = async () => {
     catch (e) { toast(e.message); }
   });
   $$('[data-register-party]').forEach((b) => b.onclick = async () => {
-    try { await post(`/api/elections/${b.dataset.registerParty}/register-party`); toast('Partaimu terdaftar di pemilu parlemen!'); route(); }
-    catch (e) { toast(e.message); }
+    try {
+      // v7.0.52 (bug WNF): toast menyebut negara pemilu — sebelumnya tidak
+      // menyebut negara sehingga pendaftaran asing tidak terlihat.
+      const r = await post(`/api/elections/${b.dataset.registerParty}/register-party`);
+      toast(r.countryName ? `Partaimu terdaftar di pemilu parlemen ${r.countryName}!` : 'Partaimu terdaftar di pemilu parlemen!');
+      route();
+    } catch (e) { toast(e.message); }
   });
 };
 
