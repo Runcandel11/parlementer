@@ -16,7 +16,12 @@
 //   (5) Mode hemat otomatis: saveData = true → class `hemat` menyala
 //       walau tanpa flag manual, dan toggle tidak bisa mematikannya;
 //   (6) Default: tanpa flag + tanpa saveData, TIDAK ada class `hemat`
-//       (tampilan pemain lama tidak berubah sama sekali).
+//       (tampilan pemain lama tidak berubah sama sekali; jsdom default
+//       innerWidth 1024 ikut sisi HP karena ambang desktop >1024);
+//   (7) Mode hemat otomatis desktop (v7.0.58): innerWidth > 1024 →
+//       class `hemat` sejak boot; toggle mematikan (manual '0'
+//       mengalahkan auto desktop) + menyalakan kembali; flag '0' sejak
+//       awal → tanpa class; lebar tepat 1024 dan HP 390px → tanpa class.
 // Jalankan: node test/perf-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -56,7 +61,7 @@ async function api(jar, path, body) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
-// opts: { connection, hematFlag ('1'/'0'/null), idleStub (bool) }
+// opts: { connection, hematFlag ('1'/'0'/null), idleStub (bool), innerWidth (number) }
 async function bootDom(url, jarFetchFn, opts = {}) {
   const html = await (await fetch(BASE + '/')).text();
   const htmlNoFonts = html.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/g, '')
@@ -76,6 +81,9 @@ async function bootDom(url, jarFetchFn, opts = {}) {
       }
       if (opts.hematFlag !== null && opts.hematFlag !== undefined) {
         window.localStorage.setItem('parlementer_hemat', opts.hematFlag);
+      }
+      if (opts.innerWidth !== undefined && opts.innerWidth !== null) {
+        Object.defineProperty(window, 'innerWidth', { value: opts.innerWidth, configurable: true });
       }
       if (opts.idleStub) {
         // requestIdleCallback palsu: catat pemakaian + jalankan langsung.
@@ -199,6 +207,39 @@ async function main() {
     const domPlain = await bootDom(BASE + '/#/dashboard', jarA);
     doms.push(domPlain);
     check('Default: <html> TANPA class hemat', !domPlain.window.document.documentElement.classList.contains('hemat'));
+
+    // (7) Mode hemat otomatis desktop (v7.0.58): lebar >1024px → hemat
+    //     sejak boot; manual mengalahkan auto desktop; HP tidak berubah.
+    const domDesk = await bootDom(BASE + '/#/settings', jarA, { innerWidth: 1920 });
+    doms.push(domDesk);
+    const docD = domDesk.window.document;
+    check('Desktop 1920: <html> punya class hemat (otomatis)', docD.documentElement.classList.contains('hemat'));
+    const btnD = docD.querySelector('#btn-hemat-toggle');
+    check('Desktop 1920: tombol hemat menunjukkan NYALA', !!btnD && btnD.textContent.includes('NYALA'), btnD ? btnD.textContent : 'tombol tidak ada');
+    btnD.click();
+    await sleep(100);
+    check('Desktop 1920: toggle mematikan hemat (manual kalahkan auto)', !docD.documentElement.classList.contains('hemat'));
+    check('Desktop 1920: localStorage tersimpan 0', domDesk.window.localStorage.getItem('parlementer_hemat') === '0');
+    check('Desktop 1920: tombol hemat menunjukkan MATI', btnD.textContent.includes('MATI'), btnD.textContent);
+    btnD.click();
+    await sleep(100);
+    check('Desktop 1920: toggle menyalakan hemat kembali', docD.documentElement.classList.contains('hemat'));
+    check('Desktop 1920: localStorage tersimpan 1', domDesk.window.localStorage.getItem('parlementer_hemat') === '1');
+
+    // Manual '0' sejak awal mengalahkan auto desktop.
+    const domDesk0 = await bootDom(BASE + '/#/settings', jarA, { innerWidth: 1920, hematFlag: '0' });
+    doms.push(domDesk0);
+    check('Desktop 1920 + flag 0: <html> TANPA class hemat (manual menang)', !domDesk0.window.document.documentElement.classList.contains('hemat'));
+
+    // Ambang: tepat 1024 (default jsdom / iPad landscape) → bukan desktop.
+    const domEdge = await bootDom(BASE + '/#/dashboard', jarA, { innerWidth: 1024 });
+    doms.push(domEdge);
+    check('Lebar 1024 tepat: <html> TANPA class hemat (ambang >1024)', !domEdge.window.document.documentElement.classList.contains('hemat'));
+
+    // HP 390px tidak berubah: tanpa class hemat.
+    const domPhone = await bootDom(BASE + '/#/dashboard', jarA, { innerWidth: 390 });
+    doms.push(domPhone);
+    check('HP 390: <html> TANPA class hemat (perilaku lama)', !domPhone.window.document.documentElement.classList.contains('hemat'));
   } catch (e) {
     failed++;
     console.log('  ✗ KESALAHAN: ' + (e && e.stack ? e.stack : e));
