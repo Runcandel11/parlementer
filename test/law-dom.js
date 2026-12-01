@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-law-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.46';
+const EXPECTED_VERSION = '7.0.47';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -103,7 +103,7 @@ async function main() {
     if (!up) { console.log('[law-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.46', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.47', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Lowongan penegak hukum ---
     const jar = makeJar(BASE);
@@ -148,7 +148,7 @@ async function main() {
     r = await api(jar, '/api/jobs/shift', {});
     check('Shift Agen KPK berhasil (gaji negara)', r.status === 200 && r.data.ok && Number(r.data.gross) > 0, `status=${r.status} gross=${r.data.gross}`);
     check('Shift gaji negara tanpa negara: pajak 0, net = gross', Number(r.data.tax) === 0 && Number(r.data.net) === Number(r.data.gross), `tax=${r.data.tax} net=${r.data.net} gross=${r.data.gross}`);
-    // v7.0.46: respons shift negara membawa net acuan-USD; saldo DB
+    // v7.0.47: respons shift negara membawa net acuan-USD; saldo DB
     // bertambah dalam unit lokal (net × 18300 ÷ kurs wilayah domisili).
     const rateLaw = db.prepare('SELECT exchange_rate FROM regions WHERE id = ?').get(db.prepare('SELECT home_region_id FROM citizens WHERE id = ?').get(meId).home_region_id).exchange_rate;
     check('Shift gaji negara masuk saldo Rupiah', Math.abs(db.prepare('SELECT usd FROM citizens WHERE id = ?').get(meId).usd - (beforeUsd + Number(r.data.net) * 18300 / rateLaw)) < 0.01);

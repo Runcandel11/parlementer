@@ -25,7 +25,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3468;
 const DB_PATH = '/tmp/parlementer-ticket-dom.db';
-const EXPECTED_VERSION = '7.0.46';
+const EXPECTED_VERSION = '7.0.47';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -213,7 +213,7 @@ async function main() {
     check('Hero profil tanpa foto: inisial 144px', window.profilePhotoHtml(null, 'warga_tiket').includes('avatar-initial'));
 
     // --- (4) #23 Pasar: tombol Ubah + form inline ---
-    // v7.0.46: harga dikirim dalam unit lokal (9 USD di kurs domisili).
+    // v7.0.47: harga dikirim dalam unit lokal (9 USD di kurs domisili).
     const rateT = meA.regionCurrency?.rate || 1;
     r = await api(jarA, '/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: Math.round(9 * 18300 / rateT) });
     check('Pasar: pasang penawaran jual 10× Besi @9 (API)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);

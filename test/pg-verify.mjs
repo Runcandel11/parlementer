@@ -2273,7 +2273,7 @@ async function main() {
   await pool.query('DELETE FROM citizens WHERE id IN (999077, 999078)');
   await pool.query('DELETE FROM users WHERE id IN (999077, 999078)');
 
-  console.log('\n[56] Migrasi uang daerah sebagai mata uang pegangan (v7.0.46, skema 60)');
+  console.log('\n[56] Migrasi uang daerah sebagai mata uang pegangan (v7.0.47, skema 60)');
   // PELAJARAN OUTAGE 30 Nov 2026: SQL migrasi yang hanya jalan di Postgres
   // sungguhan WAJIB diverifikasi terhadap Postgres sungguhan — migrasi ini
   // (migrateLocalCurrency) tidak teruji hijau pg-mem. Seksi ini menjalankannya

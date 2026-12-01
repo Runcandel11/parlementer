@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3473);
 const DB_PATH = testDbPath('/tmp/parlementer-missions-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.46';
+const EXPECTED_VERSION = '7.0.47';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -177,7 +177,7 @@ async function main() {
     const makananId = dbM.prepare("SELECT id FROM commodities WHERE name = 'Makanan'").get().id;
     dbM.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,20) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 20').run(citizenId, makananId);
     dbM.close();
-    // v7.0.46: harga dikirim dalam unit lokal (9 USD di kurs domisili).
+    // v7.0.47: harga dikirim dalam unit lokal (9 USD di kurs domisili).
     const rateM = me0.regionCurrency?.rate || 1;
     r = await jpost('/api/market/sell', { scope: 'local', commodity_id: makananId, tier: 1, qty: 10, price: Math.round(9 * 18300 / rateM) });
     check('pasang penawaran jual berhasil', r.status === 200, `status=${r.status}`);

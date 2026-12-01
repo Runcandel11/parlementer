@@ -2422,6 +2422,24 @@ function refreshCountdownCache() {
     election: [...document.querySelectorAll('[data-election-countdown]')],
   };
 }
+// Posisi scroll dipertahankan saat render ulang halaman yang SAMA
+// (v7.0.46, fix #80 — dashboard loncat tiap klik kerja/makan/latih):
+// aksi memanggil refreshMe() + route(), dan ROUTES.dashboard mengganti
+// seluruh #page.innerHTML dengan versi skeleton yang JAUH lebih pendek —
+// browser menjepit window.scrollY ke tinggi baru, lalu panel terisi
+// kembali tanpa mengembalikan posisi: dashboard "loncat/turun" tiap klik.
+// Simpan scrollY sebelum render; kembalikan setelah route selesai, HANYA
+// bila slug-nya sama (pindah halaman tidak diubah perilakunya).
+let lastRoutedSlug = null;
+function restoreScrollY(y) {
+  // 'instant' supaya tidak kena animasi `html { scroll-behavior: smooth }`
+  // (tanpa ini, pengembalian posisi terlihat meluncur — terasa loncat lagi).
+  try {
+    if (typeof window.scrollTo !== 'function') return;
+    try { window.scrollTo({ top: y, behavior: 'instant' }); }
+    catch { window.scrollTo(0, y); }
+  } catch { /* abaikan */ }
+}
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
   stopMonetagBannerWatch(); // v6.0.7: hentikan pengamat iklan banner #/ads
@@ -2457,6 +2475,11 @@ function route() {
     location.hash = '#/elections';
     slug = 'elections';
   }
+  // v7.0.46 (fix #80): render ulang halaman yang sama (mis. habis klik
+  // kerja/makan/latih → refreshMe() + route()) harus kembali ke posisi
+  // scroll semula — lihat restoreScrollY di atas.
+  const restoreY = (lastRoutedSlug === slug) ? (window.scrollY || 0) : null;
+  lastRoutedSlug = slug;
   $$('#drawer-nav .nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
   // Bottom navigation HP: tab aktif mengikuti route yang sama.
   $$('#bottom-nav .bottom-nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === slug));
@@ -2490,6 +2513,10 @@ function route() {
   }, 200);
   Promise.resolve().then(() => fn(arg)).then(() => {
     clearTimeout(skelTimer);
+    // v7.0.46 (fix #80): kembalikan posisi scroll semula — render ulang
+    // sudah selesai (dashboard: semua fill sudah allSettled) sehingga
+    // tinggi halaman kembali penuh dan posisi bisa dikembalikan utuh.
+    if (restoreY !== null) restoreScrollY(restoreY);
     // Aksesibilitas (Tahap 3, §7): setelah halaman termuat, fokus ke judul
     // halaman supaya pembaca layar tahu halaman sudah berganti. Chat poll
     // tidak memanggil route(), jadi fokus tidak dicuri saat mengetik.
@@ -2515,6 +2542,8 @@ function route() {
       <p class="muted small">Periksa koneksimu, lalu coba lagi — tidak perlu memuat ulang seluruh game.</p>
       <div class="row"><button class="btn-gold" type="button" data-retry="1">🔄 COBA LAGI</button>
       <button class="btn-ghost" type="button" data-reload="1">Muat Ulang Halaman</button></div></div>`;
+    // v7.0.46 (fix #80): halaman gagal pun tetap kembali ke posisi semula.
+    if (restoreY !== null) restoreScrollY(restoreY);
     // v7.0.1: error state juga masuk dengan transisi yang sama.
     if (wasRouted) pageEnter();
   });
@@ -3659,10 +3688,16 @@ ROUTES.dashboard = async () => {
         return `<div class="kv"><span class="k">${esc(def?.name || x.building)}</span><span class="v small muted">Berakhir ${fmtDate(x.expires_at)}</span></div>`;
       }).join('') : '<p class="muted">Belum ada bangunan. Konvoi berjalan kosong.</p>');
   }).catch(() => { const el = $('#dash-convoy-body'); if (el) el.innerHTML = '<p class="muted">Gagal memuat konvoi.</p>'; });
-  await Promise.allSettled([fillElection, fillKronikOverlay, fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy]);
   // Kartu izin notifikasi push (v5.7.5): muncul otomatis bila pemain belum
-  // memutuskan — lihat maybeShowPushCard(). Fire-and-forget.
-  maybeShowPushCard().catch(() => {});
+  // memutuskan — lihat maybeShowPushCard(). Ikut ditunggu di allSettled di
+  // bawah (v7.0.46, fix #80): kartu ini disisipkan di ATAS dashboard
+  // (#push-card) — bila mendarat sesudah posisi scroll dikembalikan,
+  // konten di bawahnya terdorong turun dan dashboard loncat lagi.
+  const fillPush = maybeShowPushCard();
+  // v7.0.46 (fix #80): fillAway + fillIssues ikut ditunggu — route() baru
+  // dianggap selesai bila semua panel menetap, supaya pengembalian posisi
+  // scroll di route() tidak didahului isi yang masih bergerak.
+  await Promise.allSettled([fillElection, fillKronikOverlay, fillMissions, fillChronicle, fillInventory, fillStats, fillMap, fillConvoy, fillAway, fillIssues, fillPush]);
 };
 
 // Alias pendek '#/dash' → dashboard (dipakai tes modal-dom + tautan

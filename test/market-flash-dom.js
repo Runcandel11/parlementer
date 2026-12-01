@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3462);
 const DB_PATH = testDbPath('/tmp/parlementer-market-flash-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.46';
+const EXPECTED_VERSION = '7.0.47';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -160,7 +160,7 @@ async function main() {
     check('Render pertama: TIDAK ada .price-flash', !doc.querySelector('.price-flash'));
 
     // --- (3) Harga naik 9 → 12: kedip hijau + ▲ 33,3%.
-    // v7.0.46: harga PATCH dikirim dalam unit lokal (papan menampilkan
+    // v7.0.47: harga PATCH dikirim dalam unit lokal (papan menampilkan
     // harga tersimpan acuan-USD, jadi 12 USD = 219.600 lokal @ kurs 1;
     // rasio delta tidak berubah).
     const rateF = me.regionCurrency?.rate || 1;

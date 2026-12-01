@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3487;
 const DB_PATH = '/tmp/parlementer-material-tiers-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.46';
+const EXPECTED_VERSION = '7.0.47';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -123,7 +123,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.46', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.47', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Klien memuat UI tingkat ---
     const appJs = await (await fetch(BASE + '/js/app.js')).text();
@@ -142,7 +142,7 @@ async function main() {
     const meA = (await api(jarA, '/api/me', undefined, 'GET')).data;
     const aId = meA.citizen.id;
     dbRun((db) => {
-      // v7.0.46: saldo dalam unit lokal — 10.000.000 lokal cukup untuk
+      // v7.0.47: saldo dalam unit lokal — 10.000.000 lokal cukup untuk
       // rekrut Infanteri 5 USD di kurs berapa pun (maks 5×18300÷0,2 =
       // 457.500 lokal); saldo lama 10.000 lokal (≈0,55 USD) tidak cukup.
       db.prepare('UPDATE citizens SET gold = 5000, usd = 10000000 WHERE id = ?').run(aId);

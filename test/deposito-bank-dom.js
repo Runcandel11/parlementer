@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Deposito Bank + Pengawasan Rekening (v7.0.33, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 10:25 WIB + tambahan bank pilihan 10:26 WIB):
-//   (1) /api/world melaporkan versi 7.0.46; skema 60 (tabel deposits +
+//   (1) /api/world melaporkan versi 7.0.47; skema 60 (tabel deposits +
 //       account_inspections ada; citizens.bank_code ada; db_meta = 60);
 //   (2) GET /api/deposit/banks: 3 bank + suku bunga deposito per jangka
 //       (Kilat 0,5%/2%/11,5%; Parlementer 1%/2,5%/12%; Rakyat 1,5%/3%/12,5%)
@@ -41,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-deposito-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.46';
+const EXPECTED_VERSION = '7.0.47';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -130,7 +130,7 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.46', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.47', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 60: db_meta schema_version = 60', schemaRow?.value === '60', `schema=${schemaRow?.value}`);
     check('Skema 60: tabel deposits ada',
@@ -283,7 +283,7 @@ async function main() {
       `status=${wd3.status} ${JSON.stringify(wd3.data)}`);
 
     // (7) Deposito Rupiah: 183.000 unit lokal (= Rp183.000 = 10 USD @ kurs 1),
-    // 3 hari, bunga 0,1 USD. v7.0.46: jumlah dikirim dalam unit lokal;
+    // 3 hari, bunga 0,1 USD. v7.0.47: jumlah dikirim dalam unit lokal;
     // pengirim diisi 1.000.000 lokal dulu (saldo 5000 lokal dari (3) tidak
     // cukup untuk 183.000). `interest`/`returned` respons tetap acuan-USD.
     db.prepare('UPDATE citizens SET usd = 1000000 WHERE id = ?').run(sender.id);

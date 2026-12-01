@@ -1,6 +1,6 @@
 // Parlementer — tes DOM kurangi blur kaca v7.0.41 (jsdom + server sungguhan).
 // Membuktikan, dari file CSS yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 7.0.46, skema 60 (CSS saja,
+//   (1) /api/world melaporkan versi 7.0.47, skema 60 (CSS saja,
 //       tanpa migrasi);
 //   (2) Kaca TIDAK dihapus: backdrop-filter masih ada di banyak tempat;
 //   (3) TIDAK ADA blur() backdrop-filter yang melebihi 8px di seluruh
@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3536;
 const DB_PATH = '/tmp/parlementer-kurangi-blur-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.46';
+const EXPECTED_VERSION = '7.0.47';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -60,7 +60,7 @@ async function main() {
 
     // --- (1) Versi + skema ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.46', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.47', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema tetap 59 (CSS saja, tanpa migrasi)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 60'));
 
