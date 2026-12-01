@@ -43,7 +43,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3533);
 const DB_PATH = testDbPath('/tmp/parlementer-peti-header-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.59';
+const EXPECTED_VERSION = '7.0.60';
 const TODAY = new Date().toISOString().slice(0, 10);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

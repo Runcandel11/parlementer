@@ -16,7 +16,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3490;
 const DB_PATH = '/tmp/parlementer-guide-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.59';
+const EXPECTED_VERSION = '7.0.60';
 const EXPECTED_ENTRIES = 246;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
