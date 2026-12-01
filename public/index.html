@@ -505,6 +505,22 @@
   </div>
 </div>
 
+<!-- ============ MODAL UNDUH APLIKASI SAAT LOGIN PERTAMA (v7.0.50) ============ -->
+<!-- Muncul sekali setelah pemain baru menyelesaikan tutorial awal.
+     Tombol unduh mengarah ke APK di Google Drive (publik). Menutup
+     dengan cara apa pun = sudah ditawari, tidak muncul lagi. -->
+<div id="download-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="download-modal-title">
+  <div class="modal-card">
+    <button class="modal-close" id="download-modal-close" type="button" aria-label="Tutup" title="Tutup">✕</button>
+    <h3 id="download-modal-title" data-i18n="download.title">📱 MAIN LEBIH NYAMAN LEWAT APLIKASI</h3>
+    <p class="modal-sub" data-i18n="download.sub">Unduh aplikasi Parlementer (APK) — main lebih cepat, tanpa buka browser tiap kali. Gratis, langsung dari Google Drive resmi game.</p>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="download-modal-later" type="button" data-i18n="download.later">NANTI DULU</button>
+      <a class="btn-gold" id="download-modal-go" href="https://drive.google.com/file/d/1701V_InagaA09fZdUft3ft5TBqBLeC4H/view?usp=drivesdk" target="_blank" rel="noopener noreferrer" data-i18n="download.go">⬇️ UNDUH APLIKASI (APK)</a>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast" hidden role="status"></div>
 <div id="popover-root"></div>
 <script src="/js/guide-data.js" defer></script>
