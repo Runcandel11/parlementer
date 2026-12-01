@@ -69,8 +69,8 @@ async function main() {
     // --- (1) Versi ---
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    check('skema 55 (transfer bank, dari src/db.js)',
-      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 55'));
+    check('skema 64 (transfer bank, dari src/db.js)',
+      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 64'));
 
     // --- (2) CSS + token v7 ---
     const cssRes = await fetch(BASE + '/css/style.css');
