@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = 3456;
 const DB_PATH = '/tmp/parlementer-e2e.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.55';
+const EXPECTED_VERSION = '7.0.56';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
@@ -1791,7 +1791,9 @@ async function main() {
   r = await GO.post(`/api/companies/${tambangId}/photo`, { photo: tinyJpeg, photo_sm: tinyJpeg });
   check('Pemilik pasang foto (JPEG mungil valid)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await GO.get('/api/companies');
-  const tambangFoto = (r.data.companies || []).find((x) => x.id === tambangId);
+  // v7.0.56 (fix #85): foto besar hanya dibawa data.mine — daftar
+  // data.companies hanya photo_sm.
+  const tambangFoto = (r.data.mine || []).find((x) => x.id === tambangId);
   check('GET /api/companies: foto tersimpan sebagai data URL', typeof tambangFoto?.photo === 'string' && tambangFoto.photo.startsWith('data:image/jpeg;base64,'));
   r = await HO.post(`/api/companies/${tambangId}/photo`, { photo: tinyJpeg });
   check('Bukan pemilik pasang foto → 403', r.status === 403, `status=${r.status}`);
@@ -9557,6 +9559,70 @@ async function main() {
   check('[94] (c) app.js: mode hemat (applyHemat + hematAuto)', hAppText.includes('applyHemat') && hAppText.includes('hematAuto'), 'hemat ada');
   const hCss = await (await fetch(BASE + '/css/style.css')).text();
   check('[94] (c) style.css: aturan html.hemat mematikan backdrop-filter', hCss.includes('html.hemat') && hCss.includes('backdrop-filter: none !important'), 'aturan hemat ada');
+
+  console.log('\n[95] v7.0.56 — fix #85: upah pekerja tersimpan + halaman perusahaan tidak lagi lambat (foto besar tidak dikirim untuk perusahaan orang lain)');
+  // (a) PATCH upah tersimpan (mata uang daerah: 60000 JWRp → 5,69 USD acuan).
+  const G95 = new Client();
+  G95.extraHeaders = { 'X-Forwarded-For': '127.0.113.201' }; // IP sendiri — hindari limit daftar (429) di akhir suite
+  r = await G95.post('/api/auth/register', { email: 'gaji95@test.local', password: 'rahasia123', username: 'gaji95' });
+  check('[95] (a) Daftar gaji95', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const db95 = new DatabaseSync(DB_PATH);
+  const jabar95 = db95.prepare("SELECT id FROM regions WHERE name = 'Jawa Barat'").get();
+  const me95 = (await G95.get('/api/me')).data.citizen;
+  db95.prepare('UPDATE regions SET exchange_rate = 1.734 WHERE id = ?').run(jabar95.id);
+  db95.prepare('UPDATE citizens SET home_region_id = ?, region_id = ?, usd = ?, gold = 500 WHERE id = ?').run(jabar95.id, jabar95.id, 671000000, me95.id);
+  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+    const cid = db95.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
+    if (cid) db95.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(me95.id, cid);
+  }
+  r = await G95.post('/api/companies', { type: 'resource', name: 'Tambang Gaji95', resource: 'Besi Mentah' });
+  check('[95] (a) Dirikan perusahaan', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
+  const co95 = r.data.companyId;
+  const mine95 = (await G95.get('/api/companies')).data.mine.find((c) => c.id === co95);
+  const job95 = mine95?.jobs?.[0];
+  check('[95] (a) Lowongan default ada', !!job95, `job=${job95?.id} "${job95?.title}" gaji=${job95?.salary}`);
+  r = await G95.patch(`/api/jobs/${job95.id}`, { salary: 60000 });
+  check('[95] (a) PATCH upah 60000 JWRp → 200', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const after95 = (await G95.get('/api/companies')).data.mine.find((c) => c.id === co95).jobs.find((j) => j.id === job95.id);
+  check('[95] (a) Upah tersimpan = 5,69 USD acuan', after95.salary === 5.69, `salary=${after95.salary}`);
+  // (b) Upah di atas saldo → 400 + pesan jelas.
+  r = await G95.patch(`/api/jobs/${job95.id}`, { salary: 999999999 });
+  check('[95] (b) PATCH di atas saldo → 400 Upah maksimal', r.status === 400 && (r.data.error || '').includes('Upah maksimal'), `status=${r.status} ${r.data.error || ''}`);
+  const still95 = (await G95.get('/api/companies')).data.mine.find((c) => c.id === co95).jobs.find((j) => j.id === job95.id);
+  check('[95] (b) Gaji lama tetap 5,69 sesudah ditolak', still95.salary === 5.69, `salary=${still95.salary}`);
+  // (c) Duplikat lowongan → 400. (Job kedua dibuat saat job pertama
+  // masih di 5,69 — kalau dibalik, pembuatan job kedua ditolak duplikat.)
+  r = await G95.post(`/api/companies/${co95}/job`, { title: job95.title, salary: 50000, salary_type: 'fixed', seats: 1 });
+  check('[95] (c) Lowongan kedua (judul + upah 50000) dibuat', r.status === 200 && !!r.data.jobId, `status=${r.status} ${r.data.error || ''}`);
+  r = await G95.patch(`/api/jobs/${job95.id}`, { salary: 50000 });
+  check('[95] (c) PATCH ke upah duplikat → 400 sama dengan lowongan lain', r.status === 400 && (r.data.error || '').includes('sama dengan lowongan lain'), `status=${r.status} ${r.data.error || ''}`);
+  // (d) Bukan pemilik → 403; upah tidak valid → 400.
+  const H95 = new Client();
+  H95.extraHeaders = { 'X-Forwarded-For': '127.0.113.202' };
+  r = await H95.post('/api/auth/register', { email: 'gaji95b@test.local', password: 'rahasia123', username: 'gaji95b' });
+  check('[95] (d) Daftar gaji95b', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const h95id = (await H95.get('/api/me')).data.citizen.id;
+  r = await H95.patch(`/api/jobs/${job95.id}`, { salary: 100 });
+  check('[95] (d) Bukan pemilik PATCH upah → 403', r.status === 403, `status=${r.status}`);
+  r = await G95.patch(`/api/jobs/${job95.id}`, { salary: 0 });
+  check('[95] (d) Upah 0 → 400', r.status === 400, `status=${r.status}`);
+  // (e) Payload: foto besar TIDAK dikirim untuk perusahaan orang lain.
+  const BIG95 = 'data:image/jpeg;base64,' + Buffer.alloc(375000, 0x41).toString('base64');
+  db95.prepare('UPDATE companies SET photo = ?, photo_sm = ? WHERE id = ?').run(BIG95, BIG95.slice(0, 60000), co95);
+  for (let i = 0; i < 4; i++) {
+    db95.prepare("INSERT INTO companies (owner_id, name, about, type, region_id, resource, level, created_at, photo, photo_sm) VALUES (?,?,?,?,?,?,?,?,?,?)").run(h95id, 'Tambang Tetangga95 ' + i, '', 'resource', jabar95.id, 'Besi Mentah', 1, Date.now(), BIG95, BIG95.slice(0, 60000));
+  }
+  r = await G95.get('/api/companies');
+  const payload95 = JSON.stringify(r.data).length;
+  const others95 = (r.data.companies || []).filter((c) => c.id !== co95);
+  check('[95] (e) 5 perusahaan termuat', (r.data.companies || []).length >= 5, `${r.data.companies?.length} perusahaan`);
+  check('[95] (e) Daftar companies: foto besar orang lain = null', others95.length >= 4 && others95.every((c) => !c.photo), `photo: ${others95.map((c) => String(c.photo).slice(0, 12)).join(' | ')}`);
+  check('[95] (e) Daftar companies: photo_sm tetap ada untuk 5 perusahaan berfoto', (() => { const w = (r.data.companies || []).filter((c) => c.id === co95 || (c.name || '').startsWith('Tambang Tetangga95')); return w.length === 5 && w.every((c) => typeof c.photo_sm === 'string' && c.photo_sm.startsWith('data:image/jpeg;base64,')); })(), `${(r.data.companies || []).filter((c) => c.id === co95 || (c.name || '').startsWith('Tambang Tetangga95')).length} berfoto`);
+  const mine95b = (r.data.mine || []).find((c) => c.id === co95);
+  check('[95] (e) mine: foto besar milik sendiri tetap dibawa', typeof mine95b?.photo === 'string' && mine95b.photo.startsWith('data:image/jpeg;base64,'), (mine95b?.photo || '').slice(0, 30));
+  check('[95] (e) Payload 5 perusahaan berfoto < 1,2 MB (sebelum fix ~3,3 MB)', payload95 < 1200 * 1024, `${Math.round(payload95 / 1024)} KB`);
+  db95.close();
+
   dbS6.close();
 
   dbN.close();

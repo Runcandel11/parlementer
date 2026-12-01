@@ -6403,7 +6403,8 @@ ROUTES.companies = async () => {
       ${c.jobs?.length ? `<div style="margin-top:8px"><p class="muted small">💼 Lowonganmu (edit upah — maks ${fmtMoney(ME.citizen?.usd || 0, ME.regionCurrency?.code)}, sesuai uangmu sekarang):</p>${c.jobs.map((j) => `
         <div class="row"><span class="small" style="flex:1">${esc(j.title)} · ${fmt(j.workers || 0)} pekerja · sekarang ${ME.regionCurrency ? fmtLocal(j.salary, ME.regionCurrency) : fmtRp(j.salary)}</span>
         <input placeholder="Upah baru (${ME.regionCurrency?.code || 'Rp'})" type="number" min="1" id="wage-${j.id}" style="max-width:130px">
-        <button class="btn-gold btn-sm" data-wagejob="${j.id}">SIMPAN UPAH</button></div>`).join('')}</div>` : ''}
+        <button class="btn-gold btn-sm" data-wagejob="${j.id}">SIMPAN UPAH</button></div>
+        <p class="small" id="wage-err-${j.id}" hidden style="color:#ff7a7a"></p>`).join('')}</div>` : ''}
       <div class="row"><input placeholder="Judul lowongan baru" id="job-title-${c.id}"><input placeholder="Gaji (${ME.regionCurrency?.code || 'Rp'})" type="number" id="job-salary-${c.id}" style="max-width:120px">
       <button class="btn-gold btn-sm" data-newjob="${c.id}">BUKA LOWONGAN</button></div>
       <p class="muted small">Gaji maksimal ${fmtMoney(ME.citizen?.usd || 0, ME.regionCurrency?.code)} — sesuai uang yang sedang kamu pegang.</p>
@@ -6540,12 +6541,18 @@ ROUTES.companies = async () => {
   $$('[data-wagejob]').forEach((b) => b.onclick = async () => {
     const id = b.dataset.wagejob;
     const rp = Number($('#wage-' + id).value);
-    if (!rp || rp <= 0) { toast('Isi upah baru (mata uang daerahmu) dulu.'); return; }
+    const errEl = $('#wage-err-' + id);
+    // v7.0.56 (fix #85): penolakan server (upah melebihi saldo / duplikat)
+    // JANGAN hanya toast 3,5 detik — tampilkan juga pesan persisten di
+    // baris lowongan, supaya pemain tahu KENAPA upahnya tidak berubah
+    // (bukan "tidak ke update" misterius), dan bisa memperbaikinya.
+    if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+    if (!rp || rp <= 0) { const m = 'Isi upah baru (mata uang daerahmu) dulu.'; toast(m); if (errEl) { errEl.textContent = m; errEl.hidden = false; } return; }
     try {
       await api(`/api/jobs/${id}`, { method: 'PATCH', body: { salary: rp } }); // v7.0.46: upah dalam unit lokal — dikirim apa adanya.
       toast('Upah diperbarui.');
       route();
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(e.message); if (errEl) { errEl.textContent = e.message || 'Gagal memperbarui upah.'; errEl.hidden = false; } }
   });
   // Edit perusahaan (v2.4.0): hanya pemilik — tombol hanya dirender di
   // kartu PERUSAHAANKU sendiri, server tetap memverifikasi (403).

@@ -194,8 +194,10 @@ async function main() {
       Object.defineProperty(input, 'files', { value: [new dom.window.File(['isi-palsu'], 'foto.jpg', { type: '' })], configurable: true });
       input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
       await sleep(1200);
-      const cos = (await api(jarA, '/api/companies')).data.companies || [];
-      const dapur = cos.find((x) => x.id === dapurId);
+      // v7.0.56 (fix #85): foto besar perusahaan hanya dibawa data.mine
+      // (kartu PERUSAHAANKU) — daftar data.companies hanya photo_sm.
+      const coData = (await api(jarA, '/api/companies')).data;
+      const dapur = (coData.mine || []).find((x) => x.id === dapurId);
       check('UI foto: foto Dapur tersimpan di server setelah upload', typeof dapur?.photo === 'string' && dapur.photo.startsWith('data:image/jpeg;base64,'), (dapur?.photo || '').slice(0, 40));
     }
 

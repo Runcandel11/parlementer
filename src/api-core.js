@@ -2446,7 +2446,20 @@ export function registerCore(app) {
       };
     });
     const mine = withBonus.filter((x) => x.owner_id === req.citizen.id);
-    res.json({ companies: withBonus, mine, build_materials: COMPANY_BUILD_MATERIALS, build_material_per_level: COMPANY_BUILD_MATERIAL_PER_LEVEL, types: COMPANY_TYPES.map((t) => ({ ...t, founding_costs: [1, 2, 3, 4, 5].map((n) => companyFoundingCost(t.type, n)), input_text: productionInputText(t.type), factory_products: t.type === 'factory' ? FACTORY_PRODUCTS : undefined })), resources: RESOURCE_PRODUCTS });
+    // v7.0.56 (fix #85 — halaman perusahaan lambat + upah dikira tidak
+    // ke-update): foto besar perusahaan adalah data URL ≤500 KB. Sebelum
+    // ini SELECT co.* mengirimnya untuk SEMUA perusahaan — dan dobel,
+    // karena objek yang sama muncul di `companies` DAN `mine` — sehingga
+    // payload membengkak sampai MB-an (terukur lokal: 5 perusahaan
+    // berfoto = ~5,4 MB, 583 ms di localhost; di HP lambat unduhan itu
+    // melewati timeout API 10 detik + 2 retry → halaman tidak pernah
+    // termuat, dan sesudah SIMPAN UPAH pun halaman tidak me-render ulang
+    // sehingga gaji tampak "tidak ke update" padahal PATCH-nya berhasil).
+    // Daftar SEMUA PERUSAHAAN hanya memakai photo_sm, jadi foto besar
+    // dihapus dari daftar; kartu PERUSAHAANKU (data.mine) tetap membawa
+    // fotonya sendiri.
+    const companiesOut = withBonus.map((x) => ({ ...x, photo: null }));
+    res.json({ companies: companiesOut, mine, build_materials: COMPANY_BUILD_MATERIALS, build_material_per_level: COMPANY_BUILD_MATERIAL_PER_LEVEL, types: COMPANY_TYPES.map((t) => ({ ...t, founding_costs: [1, 2, 3, 4, 5].map((n) => companyFoundingCost(t.type, n)), input_text: productionInputText(t.type), factory_products: t.type === 'factory' ? FACTORY_PRODUCTS : undefined })), resources: RESOURCE_PRODUCTS });
   }));
 
   app.post('/api/companies', authRequired, citizenRequired, r(async (req, res) => {
