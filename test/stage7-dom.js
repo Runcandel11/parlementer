@@ -154,6 +154,43 @@ async function main() {
     const deluxeApi = (shop.packages || []).find((p) => p.id === 'deluxe');
     check('API /api/shop: tagline Deluxe = teks UI (tanpa peti perang)', deluxeApi?.tagline === 'Satu musim keistimewaan dengan emas berlimpah.', deluxeApi?.tagline);
     check('API /api/shop: PREMIUM_PERKS = teks UI', (shop.premiumPerks || shop.perks || '') === g.PREMIUM_PERKS || JSON.stringify(shop).includes('Batas energi +20'), JSON.stringify(shop).slice(0, 200));
+
+    // --- (5) #86: pesan "slot penuh" dinamis + info slot berikutnya ---
+    // Unit: ambang level berikutnya yang memberi +1 slot konvoi.
+    check('nextConvoySlotLevel: LV 1 → 25; LV 25 → 50; LV 50 → 100', g.nextConvoySlotLevel({ level: 1 }) === 25 && g.nextConvoySlotLevel({ level: 25 }) === 50 && g.nextConvoySlotLevel({ level: 50 }) === 100, `${g.nextConvoySlotLevel({ level: 1 })}/${g.nextConvoySlotLevel({ level: 25 })}/${g.nextConvoySlotLevel({ level: 50 })}`);
+    check('nextConvoySlotLevel: LV 100 / LV 120 → null; tanpa level → 25', g.nextConvoySlotLevel({ level: 100 }) === null && g.nextConvoySlotLevel({ level: 120 }) === null && g.nextConvoySlotLevel({}) === 25, `${g.nextConvoySlotLevel({ level: 100 })}/${g.nextConvoySlotLevel({})}`);
+    const { DatabaseSync } = await import('node:sqlite');
+    const jarB = makeJar();
+    r = await api(jarB, '/api/auth/register', { email: 'domSlot@test.local', password: 'rahasia123', username: 'warga_slot' });
+    check('Daftar warga_slot (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
+    const meB = (await api(jarB, '/api/me', undefined, 'GET')).data;
+    const regionB = meB.homeRegion?.id || 1;
+    const convoyExp = Date.now() + 7 * 86400000;
+    // Non-Premium, level 1 = 1 slot: isi 1 slot lewat DB, bangun lagi → pesan lama.
+    {
+      const db = new DatabaseSync(DB_PATH);
+      db.prepare('INSERT INTO convoys (citizen_id, slot, building, region_id, expires_at, created_at) VALUES (?,?,?,?,?,?)').run(meB.citizen.id, 0, 'health', regionB, convoyExp, Date.now());
+      db.close();
+    }
+    r = await api(jarB, '/api/convoy', undefined, 'GET');
+    check('GET /api/convoy: non-Premium LV 1 → slots 1, used 1, nextSlotLevel 25', r.data.slots === 1 && r.data.used === 1 && r.data.nextSlotLevel === 25, JSON.stringify({ slots: r.data.slots, used: r.data.used, nextSlotLevel: r.data.nextSlotLevel }));
+    r = await api(jarB, '/api/convoy/build', { building: 'industry' });
+    check('Slot penuh non-Premium: pesan lama (menyebut Premium)', r.status === 400 && r.data.error === 'Slot konvoi penuh. Naik level / Premium untuk slot tambahan.', `status=${r.status} ${r.data.error || ''}`);
+    // Premium aktif + slot penuh (2/2) → pesan baru tanpa kata "Premium".
+    {
+      const db = new DatabaseSync(DB_PATH);
+      db.prepare('UPDATE users SET premium_until = ? WHERE id = ?').run(Date.now() + 30 * 86400000, meB.citizen.user_id);
+      db.prepare('INSERT INTO convoys (citizen_id, slot, building, region_id, expires_at, created_at) VALUES (?,?,?,?,?,?)').run(meB.citizen.id, 1, 'education', regionB, convoyExp, Date.now());
+      db.close();
+    }
+    r = await api(jarB, '/api/convoy', undefined, 'GET');
+    check('GET /api/convoy: Premium LV 1 → slots 2, used 2, nextSlotLevel 25', r.data.slots === 2 && r.data.used === 2 && r.data.nextSlotLevel === 25, JSON.stringify({ slots: r.data.slots, used: r.data.used, nextSlotLevel: r.data.nextSlotLevel }));
+    r = await api(jarB, '/api/convoy/build', { building: 'industry' });
+    check('Slot penuh Premium: pesan baru "Slot berikutnya di Level 25" (tanpa kata Premium)', r.status === 400 && r.data.error === 'Slot konvoi penuh. Slot berikutnya di Level 25.', `status=${r.status} ${r.data.error || ''}`);
+    const domB = await bootDom(BASE + '/#/convoy', jarB);
+    const convoyTxt = domB.window.document.querySelector('#page')?.textContent || '';
+    check('Halaman konvoi: info slot level berikutnya tampil', convoyTxt.includes('slot level berikutnya di Level 25'), convoyTxt.slice(0, 200));
+    domB.window.close();
   } catch (e) {
     failed++;
     console.log('  ✗ stage7-dom crash: ' + (e && e.stack ? e.stack.split('\n').slice(0, 5).join('\n') : e));

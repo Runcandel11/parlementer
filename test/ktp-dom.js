@@ -166,6 +166,44 @@ async function main() {
     const appJs = await (await fetch(BASE + '/js/app.js')).text();
     const profileRoute = appJs.slice(appJs.indexOf('ROUTES.profile'), appJs.indexOf('ROUTES.profile') + 12000);
     check("Statis: ROUTES.profile merender #ktp-card dari pr.ktp", profileRoute.includes('ktp-card') && profileRoute.includes('pr.ktp'), profileRoute.slice(0, 120));
+
+    // (6) #87: tanggal habis Premium tampil di profil sendiri, tidak di profil orang lain.
+    const until30 = Date.now() + 30 * 86400000;
+    const expectedDate = new Date(until30).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    {
+      const db = new DatabaseSync(DB_PATH);
+      db.prepare('UPDATE users SET premium_until = ? WHERE id = ?').run(until30, me0.citizen.user_id);
+      db.close();
+    }
+    const dom2 = await bootDom(BASE + '/#/profile', jar);
+    doms.push(dom2);
+    const premRow = await waitFor(() => dom2.window.document.querySelector('#profile-premium-row'));
+    check('Profil sendiri Premium: baris Premium tampil dengan "Aktif sampai" + tanggal', !!premRow && (premRow.textContent || '').includes('Aktif sampai ' + expectedDate), (premRow?.textContent || '').trim());
+    // Tanpa Premium → baris tetap ada, "Tidak aktif", tanpa tanggal.
+    {
+      const db = new DatabaseSync(DB_PATH);
+      db.prepare('UPDATE users SET premium_until = 0 WHERE id = ?').run(me0.citizen.user_id);
+      db.close();
+    }
+    const dom3 = await bootDom(BASE + '/#/profile', jar);
+    doms.push(dom3);
+    const premRow2 = await waitFor(() => dom3.window.document.querySelector('#profile-premium-row'));
+    check('Profil sendiri non-Premium: baris Premium "Tidak aktif", tanpa tanggal', !!premRow2 && (premRow2.textContent || '').includes('Tidak aktif') && !(premRow2.textContent || '').includes('Aktif sampai'), (premRow2?.textContent || '').trim());
+    // Privasi: profil pemain LAIN yang Premium tidak menampilkan tanggal habisnya.
+    const jar2 = makeJar(BASE);
+    const rr2 = await api(jar2, '/api/auth/register', { email: 'domKtp2@test.local', password: 'rahasia123', username: 'warga_ktp2' });
+    check('Daftar warga_ktp2 (API)', rr2.status === 200 && rr2.data.ok, `status=${rr2.status}`);
+    const me2 = (await api(jar2, '/api/me')).data;
+    {
+      const db = new DatabaseSync(DB_PATH);
+      db.prepare('UPDATE users SET premium_until = ? WHERE id = ?').run(until30, me2.citizen.user_id);
+      db.close();
+    }
+    const dom4 = await bootDom(BASE + '/#/profile/warga_ktp2', jar);
+    doms.push(dom4);
+    await waitFor(() => dom4.window.document.querySelector('#ktp-card'));
+    const otherTxt = dom4.window.document.querySelector('#page')?.textContent || '';
+    check('Profil pemain lain: tanggal habis Premium TIDAK tampil (privasi)', !otherTxt.includes('Aktif sampai') && !dom4.window.document.querySelector('#profile-premium-row'), otherTxt.slice(0, 200));
   } finally {
     for (const d of doms) { try { d.window.close(); } catch {} }
     stop();
