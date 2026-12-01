@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Uang Daerah sebagai mata uang pegangan (v7.0.48,
 // jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.49; panduan total 246
+//   (1) /api/world melaporkan versi 7.0.50; panduan total 246
 //       (tidak ada panduan baru); app.js memakai fmtMoney + menampilkan
 //       dompet dalam mata uang daerah + "≈ Rp";
 //   (2) Fungsi murni src/game.js: usdToLocal/localToUsd bolak-balik,
@@ -50,7 +50,7 @@ const PORT = 3527;
 const DB_PATH = '/tmp/parlementer-uang-daerah-dom.db';
 const MIGRATE_DB = '/tmp/parlementer-uang-daerah-migrate.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.49';
+const EXPECTED_VERSION = '7.0.50';
 // Saldo awal: 500 USD acuan @ kurs 1 = 9.150.000 unit lokal.
 const START_LOCAL = 9150000;
 

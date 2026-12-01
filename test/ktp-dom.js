@@ -1,6 +1,6 @@
 // Parlementer — tes DOM KTP (v7.0.22, jsdom + server sungguhan).
 // Membuktikan fitur KTP — Kartu Tanda Penduduk digital:
-//   (1) /api/world melaporkan versi 7.0.49;
+//   (1) /api/world melaporkan versi 7.0.50;
 //   (2) Tanpa kewarganegaraan: GET /api/ktp → hasKtp false; kartu KTP di
 //       #/profile menampilkan "Belum punya KTP";
 //   (3) Dirikan negara → GET /api/ktp terbit (hasKtp true): nomor KTP =
@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3523;
 const DB_PATH = '/tmp/parlementer-ktp-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.49';
+const EXPECTED_VERSION = '7.0.50';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -103,7 +103,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.49', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.50', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Tanpa kewarganegaraan = tanpa KTP.
     const jar = makeJar(BASE);

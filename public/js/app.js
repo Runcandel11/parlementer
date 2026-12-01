@@ -2480,7 +2480,7 @@ function route() {
   // scroll semula — lihat restoreScrollY di atas.
   const restoreY = (lastRoutedSlug === slug) ? (window.scrollY || 0) : null;
   lastRoutedSlug = slug;
-  // v7.0.49 ronde 2 (fix #80 — Vincent masih loncat di HP Chrome):
+  // v7.0.50 ronde 2 (fix #80 — Vincent masih loncat di HP Chrome):
   // restoreScrollY saja TIDAK CUKUP. Terukur di Chromium sungguhan
   // (viewport HP 390×700, /api/* ditunda 300 ms ala jaringan HP):
   // ROUTES.dashboard mengganti #page dengan template skeleton yang JAUH
@@ -2543,7 +2543,7 @@ function route() {
   }, 200);
   Promise.resolve().then(() => fn(arg)).then(() => {
     clearTimeout(skelTimer);
-    // v7.0.49 ronde 2 (fix #80): bersihkan minHeight penjaga TINGGI dulu,
+    // v7.0.50 ronde 2 (fix #80): bersihkan minHeight penjaga TINGGI dulu,
     // baru restoreScrollY — supaya pengembalian posisi dijepit ke tinggi
     // konten baru yang sebenarnya (bukan ke tinggi lama yang dijaga).
     clearPreservedHeight();
@@ -2567,7 +2567,7 @@ function route() {
     if (wasRouted) pageEnter();
   }).catch((e) => {
     clearTimeout(skelTimer);
-    // v7.0.49 ronde 2 (fix #80): bersihkan minHeight penjaga TINGGI juga
+    // v7.0.50 ronde 2 (fix #80): bersihkan minHeight penjaga TINGGI juga
     // di jalur gagal — jangan biarkan #page terkunci setinggi konten lama.
     clearPreservedHeight();
     // Halaman gagal dimuat (v5.7.17 — dulu skeleton tidak pernah hilang):
