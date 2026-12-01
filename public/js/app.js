@@ -2303,7 +2303,7 @@ const PAGE_BG = {
   convoy: 'convoy', achievements: 'profile', notifications: 'city',
   activity: 'city', profile: 'profile', settings: 'profile',
   admin: 'city', market: 'market', global: 'market', fx: 'market',
-  jobs: 'factory', companies: 'factory', map: 'map', regions: 'map',
+  jobs: 'factory', companies: 'factory', map: 'map', regions: 'map', vehicles: 'map',
   country: 'city', stats: 'city', census: 'city', contracts: 'convoy',
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
   law: 'parliament',
