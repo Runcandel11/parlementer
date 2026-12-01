@@ -6947,6 +6947,23 @@ ROUTES.regions = async (id) => {
   if (id) {
     const d = await api('/api/regions/' + id);
     const r = d.region;
+    // Konversi mata uang daerah (v7.0.42): 1 unit mata uang wilayah ini =
+    // berapa dalam mata uang daerah wilayah lain (rasio kurs: kurs wilayah
+    // ini ÷ kurs wilayah lain). Data dari /api/currencies yang sudah ada;
+    // gagal dimuat → blok disembunyikan, halaman tetap jalan.
+    let convRows = '';
+    try {
+      const cr = await api('/api/currencies');
+      const myRate = Number(r.exchange_rate) || 1;
+      const myCode = r.currency_code;
+      const others = (cr.currencies || [])
+        .filter((c) => c.regionId !== r.id && c.code && Number(c.rate) > 0)
+        .sort((a, b) => String(a.code).localeCompare(String(b.code)));
+      if (myCode && others.length) {
+        convRows = `<div style="margin-top:8px"><b class="small">🔁 KONVERSI — 1 ${esc(myCode)} =</b></div>` + others.map((c) =>
+          `<div class="kv"><span class="k">1 ${esc(myCode)} = ${fmt(myRate / Number(c.rate), 2)} ${esc(c.code)}</span><span class="v">${esc(c.regionName)}</span></div>`).join('');
+      }
+    } catch { convRows = ''; }
     $('#page').innerHTML = page(esc(r.name).toUpperCase(), `${esc(r.type)} · ${r.country_name ? esc(r.country_name) : 'Belum Bernegara'}`, `
     <div class="stat-grid">
       <div class="stat-cell"><div class="stat-label">🏙️ Skor Kota</div><div class="stat-num">${r.city_score}<span style="font-size:18px;color:var(--muted)">/10</span></div></div>
@@ -6958,6 +6975,7 @@ ROUTES.regions = async (id) => {
       <p class="muted small">Wilayah ini punya mata uang sendiri — ${esc(r.currency_code || '—')}. Kurs dihitung tiap hari dari keadaan kota (populasi, produksi, kas negara, aktivitas pasar, pendidikan, skor kota): kota yang ramai → mata uangnya kuat. Saldo dan harga otomatis ditampilkan dalam mata uang wilayahmu.</p>
       <div class="kv"><span class="k">Kode mata uang</span><span class="v">${esc(r.currency_code || '—')}</span></div>
       <div class="kv"><span class="k">Kurs</span><span class="v">1 ${esc(r.currency_code || '')} = Rp${fmt(Number(r.exchange_rate) || 1, 2)}</span></div>
+      ${convRows}
       <div class="kv"><span class="k">Indeks kota</span><span class="v">${fmt(Number(r.city_index) || 100, 2)} <small class="muted">(100 = paritas dengan Rupiah)</small></span></div>
       ${(() => { let f = {}; try { f = JSON.parse(r.currency_factors || '{}'); } catch { f = {}; } return Object.keys(f).length ? `<div class="kv"><span class="k">Faktor kurs</span><span class="v"><small>populasi ${fmt(f.pop ?? 100, 0)} · produksi ${fmt(f.production ?? 100, 0)} · kas ${fmt(f.treasury ?? 100, 0)} · pasar ${fmt(f.market ?? 100, 0)} · pendidikan ${fmt(f.education ?? 100, 0)} · skor kota ${fmt(f.cityScore ?? 100, 0)}</small></span></div>` : ''; })()}
     </div>
