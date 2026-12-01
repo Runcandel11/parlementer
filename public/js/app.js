@@ -7929,6 +7929,13 @@ ROUTES.elections = async () => {
   }
   const myParty = parties.mine || null;
   const isLeader = !!(myParty && myParty.leader_id === ME.citizen.id);
+  // Pemilu parlemen kosong di negara lain (hanya untuk ketua partai —
+  // pemilu kosong boleh diisi partai negara lain, perintah pemilik 30 Nov
+  // 2026 18:28 WIB).
+  let emptyElsewhere = [];
+  if (isLeader) {
+    try { emptyElsewhere = (await api('/api/elections/empty')).elections || []; } catch (_) { /* abaikan — seksi tidak tampil */ }
+  }
   const countryName = d.country ? esc(d.country.name) : 'Belum bernegara';
   $('#page').innerHTML = page('PEMILU', 'Semua warga bisa memilih — termasuk Level 1. Voting ganda dari 1 IP kena peringatan, diulangi kena ban.', `
   ${ME.mustVote ? `<div class="panel election-overlay" id="must-vote-banner" role="alert">
@@ -7980,6 +7987,10 @@ ROUTES.elections = async () => {
         : '<p class="muted small">Partai didaftarkan ke pemilu parlemen oleh ketuanya.</p>') : ''}
       ${e.myVote ? '<p class="teal-text small">✓ Kamu sudah memilih di pemilu ini.</p>' : ''}
     </div>`).join('') : emptyState('🗳️', 'Tidak ada pemilu', 'Pemilu presiden berikutnya dijadwalkan otomatis.')}
+  ${isLeader && emptyElsewhere.length ? `<div class="panel" id="empty-elections"><h3>🗳️ PEMILU PARLEMEN KOSONG DI NEGARA LAIN</h3>
+    <p class="muted small">Negara-negara ini mengadakan pemilu parlemen tapi belum ada partai yang terdaftar — partaimu boleh mengisinya. Begitu satu partai terdaftar, pendaftaran kembali hanya untuk partai negara itu.</p>
+    ${emptyElsewhere.map((x) => `<div class="kv"><span class="k">🏳️ ${esc(x.country_name)} — ditutup ${fmtDate(x.closes_at)}</span><span class="v"><button class="btn-gold btn-sm" data-register-party="${x.id}">DAFTARKAN PARTAIKU</button></span></div>`).join('')}
+  </div>` : ''}
   `);
   $$('[data-pvote]').forEach((b) => b.onclick = async () => {
     const [eid, pid] = b.dataset.pvote.split('|');

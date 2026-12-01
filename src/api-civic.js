@@ -1780,6 +1780,25 @@ export function registerCivic(app) {
     res.json({ elections: out, canVote, country: countrySummary(myCountry) });
   }));
 
+  // Pemilu parlemen OPEN yang masih 0 kandidat, di SEMUA negara (kecuali
+  // negara pemanggil — pemilu kosong negaranya sendiri sudah tampil di
+  // GET /api/elections). Dipakai halaman Pemilu supaya ketua partai bisa
+  // menemukan pemilu kosong di negara lain dan mengisinya (perintah
+  // pemilik 30 Nov 2026 18:28 WIB). Hanya info publik pemilu (tanpa data
+  // pemain) — boleh dibaca warga mana pun.
+  app.get('/api/elections/empty', authRequired, citizenRequired, r(async (req, res) => {
+    const myCountry = await getMyCountry({ one }, req.citizen);
+    const rows = await sql(
+      `SELECT e.id, e.country_id, e.opens_at, e.closes_at, co.name AS name
+       FROM elections e JOIN country co ON co.id = e.country_id
+       WHERE e.type = 'parliament' AND e.status = 'open'
+       AND NOT EXISTS (SELECT 1 FROM election_candidates ec WHERE ec.election_id = e.id)
+       ORDER BY e.closes_at ASC`, []);
+    res.json({ elections: rows
+      .filter((x) => !myCountry || x.country_id !== myCountry.id)
+      .map((x) => ({ id: x.id, country_id: x.country_id, country_name: countryDisplayName(x), opens_at: x.opens_at, closes_at: x.closes_at })) });
+  }));
+
   // Nominasi calon presiden — ATURAN PEMILIK: calon HARUS lewat partai,
   // kepala partai yang menominasikan (TIDAK ada daftar sendiri). Kepala
   // partai boleh menominasikan dirinya sendiri ATAU anggota partainya
@@ -1821,12 +1840,26 @@ export function registerCivic(app) {
     const party = await one('SELECT * FROM parties WHERE id = ?', [c.party_id]);
     if (!party || party.leader_id !== c.id) return res.status(400).json({ error: 'Hanya kepala partai yang bisa mendaftarkan partainya.' });
     const myCountry = await getMyCountry({ one }, c);
-    if (!myCountry || e.country_id !== myCountry.id) return res.status(400).json({ error: 'Pemilu ini bukan dari negaramu.' });
-    const existing = await one('SELECT * FROM election_candidates WHERE election_id = ? AND party_id = ?', [e.id, party.id]);
-    if (existing) return res.status(400).json({ error: 'Partaimu sudah terdaftar di pemilu ini.' });
-    // Baris kandidat parlemen memakai citizen_id = kepala partai sebagai
-    // penanda (suara dihitung per partai, bukan per orang).
-    await run('INSERT INTO election_candidates (election_id, citizen_id, party_id, votes) VALUES (?,?,?,0) RETURNING election_id', [e.id, c.id, party.id]);
+    if (!myCountry) return res.status(400).json({ error: 'Kamu belum bernegara.' });
+    // Pemilu kosong boleh diisi partai negara lain (perintah pemilik 30 Nov
+    // 2026 18:28 WIB — wilayah tanpa partai di pemilu bisa diisi partai
+    // lain, laporan Kuroi_Sitorus: daftar vote kosong). Begitu pemilu sudah
+    // punya >=1 kandidat, pendaftaran kembali ke aturan lama (hanya partai
+    // senegara). Cek jumlah kandidat + insert dibungkus tx supaya dua
+    // ketua asing yang bersamaan mendaftar ke pemilu kosong yang sama
+    // tidak dua-duanya lolos (yang kedua harus ditolak).
+    const sameCountry = e.country_id === myCountry.id;
+    await tx(async (t) => {
+      if (!sameCountry) {
+        const candCount = await t.one('SELECT COUNT(*) AS n FROM election_candidates WHERE election_id = ?', [e.id]);
+        if ((candCount?.n || 0) > 0) throw Object.assign(new Error('Pemilu ini bukan dari negaramu.'), { status: 400 });
+      }
+      const existing = await t.one('SELECT * FROM election_candidates WHERE election_id = ? AND party_id = ?', [e.id, party.id]);
+      if (existing) throw Object.assign(new Error('Partaimu sudah terdaftar di pemilu ini.'), { status: 400 });
+      // Baris kandidat parlemen memakai citizen_id = kepala partai sebagai
+      // penanda (suara dihitung per partai, bukan per orang).
+      await t.run('INSERT INTO election_candidates (election_id, citizen_id, party_id, votes) VALUES (?,?,?,0) RETURNING election_id', [e.id, c.id, party.id]);
+    });
     res.json({ ok: true });
   }));
 

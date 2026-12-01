@@ -1,6 +1,6 @@
-// Parlementer — tes DOM Sensus: TERKAYA tampil dalam mata uang daerah v7.0.44 (jsdom + server sungguhan).
+// Parlementer — tes DOM Sensus: TERKAYA tampil dalam mata uang daerah v7.0.45 (jsdom + server sungguhan).
 // Membuktikan di API + UI (bukan cuma salah satu):
-//   (1) /api/world melaporkan versi 7.0.44, skema tetap 59 (tanpa migrasi);
+//   (1) /api/world melaporkan versi 7.0.45, skema tetap 59 (tanpa migrasi);
 //   (2) /api/census richest membawa kode + kurs wilayah asal tiap pemain
 //       (curCode/curRate dari home_region_id; sumber kurs sama seperti
 //       /api/currencies: regions.exchange_rate);
@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3541;
 const DB_PATH = '/tmp/parlementer-census-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.44';
+const EXPECTED_VERSION = '7.0.45';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -118,7 +118,7 @@ async function main() {
     check('server menyala dan halaman utama 200', up);
     if (!up) { console.log('[census-dom] server tidak menyala'); failed++; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.44', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.45', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftarkan 3 pemain: Jakarta, Jawa Barat, tanpa wilayah ---
     const jarJkt = makeJar();

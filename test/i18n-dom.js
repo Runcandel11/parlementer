@@ -19,7 +19,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3505;
 const DB_PATH = '/tmp/parlementer-i18n-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.44';
+const EXPECTED_VERSION = '7.0.45';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -94,7 +94,7 @@ async function main() {
     const i18nRes = await fetch(BASE + '/js/i18n.js');
     const i18nText = await i18nRes.text();
     check('/js/i18n.js tersaji 200', i18nRes.status === 200, `status=${i18nRes.status}`);
-    check('index.html memuat i18n.js SEBELUM app.js (defer, v7.0.44)', html.includes('<script src="/js/i18n.js" defer></script>') && html.indexOf('<script src="/js/i18n.js"') < html.indexOf('<script src="/js/app.js"'));
+    check('index.html memuat i18n.js SEBELUM app.js (defer, v7.0.45)', html.includes('<script src="/js/i18n.js" defer></script>') && html.indexOf('<script src="/js/i18n.js"') < html.indexOf('<script src="/js/app.js"'));
     check('i18n.js memakai localStorage parlementer_lang', i18nText.includes('parlementer_lang'));
     const appText = await (await fetch(BASE + '/js/app.js')).text();
     const idBlock = i18nText.slice(i18nText.indexOf('id: {'), i18nText.indexOf('en: {'));
@@ -109,11 +109,11 @@ async function main() {
     const usedHtml = [...new Set([...html.matchAll(/data-i18n(?:-html|-ph|-title|-aria)?="([a-z][a-z0-9]*(?:\.[a-z0-9_]+)+)"/g)].map((m) => m[1]))];
     const missingHtml = usedHtml.filter((k) => !idKeys.has(k) || !enKeys.has(k));
     check(`semua data-i18n* di index.html ada di kedua kamus (${usedHtml.length} kunci)`, missingHtml.length === 0, missingHtml.join(','));
-    // Panduan: entri bahasa baru ada, total 244.
+    // Panduan: entri bahasa baru ada, total 245.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check("panduan: entri mulai-11 'Ganti bahasa game' ada", guideText.includes("id: 'mulai-11'") && guideText.includes('Ganti bahasa game'));
-    check('panduan: total 244 entri', guideCount === 244, `count=${guideCount}`);
+    check('panduan: total 245 entri', guideCount === 245, `count=${guideCount}`);
 
     // --- (c) Default = ID ---
     dom = await bootDom(BASE + '/');
