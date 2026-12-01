@@ -585,6 +585,7 @@ async function main() {
   check('Baris militer valid tersimpan (10 Infanteri)', Number(milRow.rows[0]?.qty) === 10, `qty=${milRow.rows[0]?.qty}`);
   await pool.query('DELETE FROM military_units WHERE citizen_id = 999005');
   await pool.query('UPDATE regions SET country_id = NULL, controller = $1, controller_id = NULL WHERE id = $2', ['bebas', freeReg15Id]);
+  await pool.query('DELETE FROM ktp WHERE country_id = 999001'); // KTP (v7.0.49): backfill migrateKtp membuat baris ktp utk warga bernegara — hapus dulu supaya FK ktp_country_id_fkey tidak menolak hapus negara.
   await pool.query('DELETE FROM country WHERE id = 999001');
   // Fungsi murni Tahap 6 (unit, tanpa server).
   const s6 = await import('../src/game.js');
@@ -1413,7 +1414,9 @@ async function main() {
   await pool.query("DELETE FROM country_alliances WHERE proposer_id = 999094");
   await pool.query(`DELETE FROM wars WHERE id = ${war31Id}`);
   await pool.query('DELETE FROM elections WHERE id = ' + el31Id + ' AND country_id = 999041');
+  await pool.query('DELETE FROM ktp WHERE country_id IN (999040, 999041, 999042)'); // KTP (v7.0.49): hapus baris ktp dulu (FK ktp_country_id_fkey).
   await pool.query('DELETE FROM country WHERE id IN (999040, 999041, 999042)');
+  await pool.query('DELETE FROM ktp WHERE citizen_id = 999094'); // KTP (v7.0.49): hapus baris ktp warga dulu (FK ktp_citizen_id_fkey).
   await pool.query('DELETE FROM citizens WHERE id = 999094');
   await pool.query("DELETE FROM users WHERE email = 'w31@test.local'");
 
@@ -1536,6 +1539,7 @@ async function main() {
   const ver34b = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
   check('Idempotent: versi tetap 48', ver34b.rows[0]?.value === '61', `value=${ver34b.rows[0]?.value}`);  // Bersihkan seed.
   await pool.query('DELETE FROM elections WHERE country_id IN (999090, 999091)');
+  await pool.query('DELETE FROM ktp WHERE country_id IN (999090, 999091)'); // KTP (v7.0.49): hapus baris ktp dulu (FK ktp_country_id_fkey).
   await pool.query('DELETE FROM country WHERE id IN (999090, 999091)');
 
   console.log('\n[35] v5.7.22 — Deteksi IP voting: migrasi skema 34 (kolom ip + tabel vote_ip_warnings)');
