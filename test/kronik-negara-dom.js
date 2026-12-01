@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3522;
 const DB_PATH = '/tmp/parlementer-kronik-negara-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.46';
+const EXPECTED_VERSION = '7.0.47';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

@@ -2522,7 +2522,11 @@ async function migratePasswordResetColumns(t) {
 //  - db_meta parliament_opens_at: 2 Des 2026 -> 28 Nov 2026 20:00 WIB,
 //    hanya bila nilainya masih default lama (nilai yang diubah admin
 //    manual tidak ditimpa).
-//  - Reset nama semua negara jadi NULL (ditetapkan parlemen lewat mosi).
+//  - Reset nama semua negara jadi NULL saat v5.7.0 deploy 28 Nov 2026
+//    (ditetapkan parlemen lewat mosi) — reset satu-kali itu SUDAH terjadi;
+//    baris UPDATE-nya DIHAPUS di v7.0.47 (bug #81) karena tidak di-gate
+//    dan ikut jalan di tiap migrasi ulang (naik skema), sehingga menghapus
+//    semua nama negara yang sudah ditetapkan.
 // Idempotent: ADD COLUMN IF NOT EXISTS / cek PRAGMA; UPDATE reset hanya
 // mengubah baris yang namanya masih terisi.
 async function migrateV570Columns(t) {
@@ -2549,18 +2553,25 @@ async function migrateV570Columns(t) {
     if (col?.is_nullable === 'NO') await t.exec('ALTER TABLE election_votes ALTER COLUMN candidate_id DROP NOT NULL');
   }
   // country.name -> boleh NULL.
-  let nameNullable = false;
   if (isPg) {
     const col = await t.one(`SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'country' AND column_name = 'name'`);
-    nameNullable = col?.is_nullable === 'YES';
-    if (!nameNullable) { await t.exec('ALTER TABLE country ALTER COLUMN name DROP NOT NULL'); nameNullable = true; }
-  } else {
-    const cols = await t.sql('PRAGMA table_info(country)');
-    nameNullable = !cols.some((c) => c.name === 'name' && c.notnull === 1);
+    if (col?.is_nullable === 'NO') await t.exec('ALTER TABLE country ALTER COLUMN name DROP NOT NULL');
   }
+  // (v7.0.47, bug #81) DULU di sini ada reset satu-kali v5.7.0:
+  //   UPDATE country SET name = NULL WHERE name IS NOT NULL
+  // Reset itu sudah terjadi saat v5.7.0 deploy 28 Nov 2026 — tapi barisnya
+  // TIDAK di-gate, jadi tiap deploy yang menaikkan SCHEMA_VERSION
+  // menjalankan ulang migrateV570Columns dan MENGHAPUS semua nama negara
+  // yang sudah ditetapkan (presiden/pendiri/mosi): profil kembali
+  // "Belum Dinamai" padahal notifikasi penamaan sudah terkirim (kasus
+  // Vincent: KERAJAAN MALAKA hilang setelah deploy v7.0.46, skema 59->60).
+  // Reset DIHAPUS: nama negara yang sudah ditetapkan TIDAK PERNAH dihapus
+  // migrasi. Nama yang sudah terhapus sebelum perbaikan ini tidak bisa
+  // dipulihkan otomatis (tidak ada riwayat nama) — presiden/pendiri bisa
+  // menetapkan ulang langsung bila parlemen belum pernah duduk, atau
+  // lewat mosi parlemen.
   await t.run("UPDATE db_meta SET value = ? WHERE key = 'parliament_opens_at' AND value = ?",
     [String(Date.parse('2026-11-28T20:00:00+07:00')), String(Date.parse('2026-12-02T00:00:00+07:00'))]);
-  if (nameNullable) await t.run('UPDATE country SET name = NULL WHERE name IS NOT NULL');
 }
 
 // Migrasi v5.7.1 (skema 30 → 31) — "Clueless": (1) chat_messages.party_id
