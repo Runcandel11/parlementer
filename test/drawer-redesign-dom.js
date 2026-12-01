@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-drawer-redesign-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.54';
+const EXPECTED_VERSION = '7.0.55';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -175,7 +175,7 @@ async function main() {
     check('animasi lama utuh: goldShine 3.5s masih ada',
       css.includes('@keyframes goldShine'));
 
-    // --- HTML statis: 8 SVG inline (7 tombol HUD + tombol Discord mengambang v7.0.54, tanpa JS) ---
+    // --- HTML statis: 8 SVG inline (7 tombol HUD + tombol Discord mengambang v7.0.55, tanpa JS) ---
     const htmlRes = await fetch(BASE + '/');
     const html = await htmlRes.text();
     check('HTML statis: 8 ikon HUD berupa SVG inline',
