@@ -300,6 +300,13 @@ export function registerLaw(app) {
   // Setiap pemeriksaan DICATAT di account_inspections (audit log) —
   // bisa dilihat ADMIN di GET /api/law/inspections. Target TIDAK
   // diberitahu (pengawasan diam-diam; jejak ada di audit log).
+  // ID DI SINI ADALAH NOMOR PL (v7.0.42, fix #78): :id adalah users.id —
+  // SAMA dengan PL-ID yang ditampilkan panel admin/CS/profil. Dulu :id
+  // dibaca sebagai citizens.id, sehingga PL-000473 (users.id 473) malah
+  // memeriksa warga dengan citizens.id 473 (orang lain). Pemetaan
+  // users.id → citizens.id dilakukan di query (WHERE c.user_id = ?);
+  // id internal (citizens.id) TETAP dipakai untuk semua query internal
+  // (deposito, transfer, audit log) dan untuk field `id` di respons.
   app.get('/api/law/inspect/:id', authRequired, citizenRequired, r(async (req, res) => {
     const me = req.citizen;
     const kind = await lawJobKindOf(me);
@@ -307,9 +314,9 @@ export function registerLaw(app) {
     if (!isAdmin && kind !== 'kpk' && kind !== 'pajak') {
       return res.status(403).json({ error: 'Hanya Agen KPK, Petugas Pajak, atau admin yang bisa memeriksa rekening.' });
     }
-    const targetId = Number(req.params.id);
-    if (!targetId) return res.status(400).json({ error: 'Target tidak dikenal.' });
-    const target = await one('SELECT c.*, u.username FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [targetId]);
+    const targetUserId = Number(req.params.id);
+    if (!targetUserId) return res.status(400).json({ error: 'Target tidak dikenal.' });
+    const target = await one('SELECT c.*, u.username FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.user_id = ?', [targetUserId]);
     if (!target) return res.status(404).json({ error: 'Target tidak ditemukan.' });
     if (!isAdmin) {
       const myCountry = await getMyCountry({ one }, me);
@@ -318,16 +325,18 @@ export function registerLaw(app) {
       if (!targetCountry || targetCountry.id !== myCountry.id) return res.status(400).json({ error: 'Target bukan warga negaramu.' });
     }
     // Catat pemeriksaan (audit log) — SEBELUM mengembalikan data.
+    // target_id di audit log TETAP citizens.id (id internal).
+    const targetId = target.id;
     await run('INSERT INTO account_inspections (inspector_id, inspector_kind, target_id, created_at) VALUES (?,?,?,?)',
       [me.id, isAdmin ? 'admin' : kind, targetId, Date.now()]);
     const bank = TRANSFER_BANKS.find((b) => b.id === (target.bank_code || 'parlementer')) || TRANSFER_BANKS[1];
     const targetCountry = await getMyCountry({ one }, target);
     const deposits = await sql(`SELECT * FROM deposits WHERE citizen_id = ? ORDER BY
       CASE WHEN status = 'active' THEN 0 ELSE 1 END, created_at DESC LIMIT 20`, [targetId]);
-    const sent = await sql(`SELECT t.*, u.username AS other_name FROM transfers t
+    const sent = await sql(`SELECT t.*, u.username AS other_name, u.id AS other_user_id FROM transfers t
       JOIN citizens c ON c.id = t.receiver_id JOIN users u ON u.id = c.user_id
       WHERE t.sender_id = ? ORDER BY t.created_at DESC LIMIT 30`, [targetId]);
-    const received = await sql(`SELECT t.*, u.username AS other_name FROM transfers t
+    const received = await sql(`SELECT t.*, u.username AS other_name, u.id AS other_user_id FROM transfers t
       JOIN citizens c ON c.id = t.sender_id JOIN users u ON u.id = c.user_id
       WHERE t.receiver_id = ? ORDER BY t.created_at DESC LIMIT 30`, [targetId]);
     const transfers = [
@@ -338,11 +347,11 @@ export function registerLaw(app) {
         id: x.id, direction: x.direction, currency: x.currency, amount: x.amount,
         fee: x.fee, bank: x.bank, status: x.status, created_at: x.created_at,
         deliver_at: x.deliver_at, delivered_at: x.delivered_at,
-        other_name: x.other_name, other_plId: publicId(x.direction === 'out' ? x.receiver_id : x.sender_id),
+        other_name: x.other_name, other_plId: publicId(x.other_user_id),
       }));
     res.json({
       target: {
-        id: target.id, username: target.username, plId: publicId(target.id), level: target.level,
+        id: target.id, username: target.username, plId: publicId(target.user_id), level: target.level,
         country: targetCountry ? countryDisplayName(targetCountry) : null,
         bank: { id: bank.id, name: bank.name },
         usd: Number(target.usd), gold: Number(target.gold),
@@ -358,8 +367,11 @@ export function registerLaw(app) {
   }));
 
   // ---------- AUDIT LOG PENGAWASAN REKENING (admin saja) ----------
+  // PL-ID di log memakai users.id (v7.0.42, fix #78) — sama seperti
+  // admin/CS/profil. inspector_id/target_id mentah TETAP citizens.id.
   app.get('/api/law/inspections', authRequired, adminOnly, r(async (req, res) => {
-    const rows = await sql(`SELECT ai.*, iu.username AS inspector_name, tu.username AS target_name
+    const rows = await sql(`SELECT ai.*, iu.username AS inspector_name, tu.username AS target_name,
+      iu.id AS inspector_user_id, tu.id AS target_user_id
       FROM account_inspections ai
       JOIN citizens ic ON ic.id = ai.inspector_id JOIN users iu ON iu.id = ic.user_id
       JOIN citizens tc ON tc.id = ai.target_id JOIN users tu ON tu.id = tc.user_id
@@ -368,7 +380,7 @@ export function registerLaw(app) {
       inspections: rows.map((x) => ({
         id: x.id, inspector_id: x.inspector_id, inspector_kind: x.inspector_kind, target_id: x.target_id,
         created_at: x.created_at, inspector_name: x.inspector_name, target_name: x.target_name,
-        inspector_plId: publicId(x.inspector_id), target_plId: publicId(x.target_id),
+        inspector_plId: publicId(x.inspector_user_id), target_plId: publicId(x.target_user_id),
       })),
     });
   }));

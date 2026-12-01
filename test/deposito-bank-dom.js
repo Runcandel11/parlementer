@@ -41,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-deposito-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.41';
+const EXPECTED_VERSION = '7.0.42';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -310,29 +310,32 @@ async function main() {
     check('Transfer Kilat: pengirim emas berkurang 10,5', approx(sAfterTK.gold, 4890.2), `gold=${sAfterTK.gold}`);
     check('Transfer Kilat: penerima emas 100 + 10 = 110', approx(rAfterTK.gold, 110), `gold=${rAfterTK.gold}`);
 
-    // (9) Pengawasan rekening.
-    const inspK = await api(jarK, '/api/law/inspect/' + sender.id);
+    // (9) Pengawasan rekening — inspect memakai NOMOR PL (users.id, v7.0.42).
+    const profS = (await api(jarS, '/api/profile/penabung_dep')).data?.profile?.publicId;
+    const profR = (await api(jarR, '/api/profile/penerima_dep')).data?.profile?.publicId;
+    const inspK = await api(jarK, '/api/law/inspect/' + sender.user_id);
     check('KPK memeriksa rekening pengirim: ok', inspK.status === 200, `status=${inspK.status} ${inspK.data.error || ''}`);
-    check('Hasil periksa: nama + bank pilihan Kilat + saldo cocok DB + negara Belum Dinamai',
+    check('Hasil periksa: nama + bank pilihan Kilat + saldo cocok DB + negara Belum Dinamai + plId = PL admin/CS',
       inspK.data.target?.username === 'penabung_dep' && inspK.data.target?.bank?.id === 'kilat'
       && inspK.data.target?.country === 'Belum Dinamai'
-      && approx(inspK.data.target?.usd, sAfterTK.usd) && approx(inspK.data.target?.gold, sAfterTK.gold),
+      && approx(inspK.data.target?.usd, sAfterTK.usd) && approx(inspK.data.target?.gold, sAfterTK.gold)
+      && inspK.data.target?.plId === profS,
       JSON.stringify(inspK.data.target));
     check('Hasil periksa: deposito Rakyat 30 hari terlihat',
       (inspK.data.deposits || []).some((x) => x.id === d5.data.id && x.bank === 'rakyat'),
       `n=${(inspK.data.deposits || []).length}`);
-    check('Hasil periksa: riwayat transfer dari pengirim ke penerima terlihat',
-      (inspK.data.transfers || []).some((x) => x.direction === 'out' && x.other_name === 'penerima_dep' && approx(x.amount, 10)),
+    check('Hasil periksa: riwayat transfer dari pengirim ke penerima terlihat + other_plId = PL penerima',
+      (inspK.data.transfers || []).some((x) => x.direction === 'out' && x.other_name === 'penerima_dep' && approx(x.amount, 10) && x.other_plId === profR),
       `n=${(inspK.data.transfers || []).length}`);
-    const inspP = await api(jarP, '/api/law/inspect/' + sender.id);
+    const inspP = await api(jarP, '/api/law/inspect/' + sender.user_id);
     check('Petugas Pajak memeriksa rekening senegara: ok', inspP.status === 200, `status=${inspP.status}`);
-    const inspO = await api(jarO, '/api/law/inspect/' + sender.id);
+    const inspO = await api(jarO, '/api/law/inspect/' + sender.user_id);
     check('Warga biasa memeriksa rekening: DITOLAK 403', inspO.status === 403, `status=${inspO.status}`);
-    const inspX = await api(jarK, '/api/law/inspect/' + luarU.id);
+    const inspX = await api(jarK, '/api/law/inspect/' + luarU.user_id);
     check('KPK memeriksa warga negara lain: DITOLAK 400', inspX.status === 400, `status=${inspX.status}`);
     const insp404 = await api(jarK, '/api/law/inspect/999999');
     check('Periksa target tidak ada: 404', insp404.status === 404, `status=${insp404.status}`);
-    const inspA = await api(jarA, '/api/law/inspect/' + luarU.id);
+    const inspA = await api(jarA, '/api/law/inspect/' + luarU.user_id);
     check('ADMIN memeriksa warga negara lain: ok', inspA.status === 200, `status=${inspA.status}`);
     // Audit log: 3 pemeriksaan berhasil tercatat (KPK, pajak, admin).
     const audit = await api(jarA, '/api/law/inspections');

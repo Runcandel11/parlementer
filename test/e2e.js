@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = 3456;
 const DB_PATH = '/tmp/parlementer-e2e.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.41';
+const EXPECTED_VERSION = '7.0.42';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
@@ -8730,38 +8730,43 @@ async function main() {
   const rG86 = (await R86.get('/api/me')).data.citizen;
   check('[86] (g) Transfer Kilat: pengirim emas 4900,5 − 10,5 = 4890', Math.abs(sG86.gold - 4890) < 0.01, `gold=${sG86.gold}`);
   check('[86] (g) Transfer Kilat: penerima emas 100 + 10 = 110', Math.abs(rG86.gold - 110) < 0.01, `gold=${rG86.gold}`);
-  // (h) Pengawasan rekening.
-  r = await K86.get('/api/law/inspect/' + meD86.id);
+  // (h) Pengawasan rekening — inspect memakai NOMOR PL (users.id, v7.0.42).
+  const userD86 = (await D86.get('/api/me')).data.user;
+  const userR86 = (await R86.get('/api/me')).data.user;
+  const userX86 = (await X86.get('/api/me')).data.user;
+  r = await K86.get('/api/law/inspect/' + userD86.id);
   check('[86] (h) KPK memeriksa rekening penabung: ok', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-  check('[86] (h) Hasil periksa: bank pilihan Kilat + saldo cocok + negara Belum Dinamai',
+  check('[86] (h) Hasil periksa: bank pilihan Kilat + saldo cocok + negara Belum Dinamai + plId = PL admin/CS',
     r.data.target?.username === 'deposito_86' && r.data.target?.bank?.id === 'kilat'
     && r.data.target?.country === 'Belum Dinamai'
-    && Math.abs(r.data.target?.gold - sG86.gold) < 0.01 && Math.abs(r.data.target?.usd - sG86.usd) < 0.01,
+    && Math.abs(r.data.target?.gold - sG86.gold) < 0.01 && Math.abs(r.data.target?.usd - sG86.usd) < 0.01
+    && r.data.target?.plId === userD86.publicId,
     JSON.stringify(r.data.target));
   check('[86] (h) Hasil periksa: deposito Rakyat 30 hari terlihat',
     (r.data.deposits || []).some((x) => x.id === d86g && x.bank === 'rakyat'), `n=${(r.data.deposits || []).length}`);
-  check('[86] (h) Hasil periksa: riwayat transfer keluar ke deposito_86_r terlihat',
-    (r.data.transfers || []).some((x) => x.direction === 'out' && x.other_name === 'deposito_86_r' && Math.abs(x.amount - 10) < 0.01),
+  check('[86] (h) Hasil periksa: riwayat transfer keluar ke deposito_86_r terlihat + other_plId = PL penerima',
+    (r.data.transfers || []).some((x) => x.direction === 'out' && x.other_name === 'deposito_86_r' && Math.abs(x.amount - 10) < 0.01 && x.other_plId === userR86.publicId),
     `n=${(r.data.transfers || []).length}`);
-  r = await P86.get('/api/law/inspect/' + meD86.id);
+  r = await P86.get('/api/law/inspect/' + userD86.id);
   check('[86] (h) Petugas Pajak memeriksa rekening senegara: ok', r.status === 200, `status=${r.status}`);
-  r = await O86.get('/api/law/inspect/' + meD86.id);
+  r = await O86.get('/api/law/inspect/' + userD86.id);
   check('[86] (h) Warga biasa memeriksa rekening: DITOLAK 403', r.status === 403, `status=${r.status}`);
-  r = await K86.get('/api/law/inspect/' + meX86.id);
+  r = await K86.get('/api/law/inspect/' + userX86.id);
   check('[86] (h) KPK memeriksa warga negara lain: DITOLAK 400', r.status === 400, `status=${r.status}`);
   r = await K86.get('/api/law/inspect/999999');
   check('[86] (h) Periksa target tidak ada: 404', r.status === 404, `status=${r.status}`);
-  r = await ADM.get('/api/law/inspect/' + meX86.id);
+  r = await ADM.get('/api/law/inspect/' + userX86.id);
   check('[86] (h) ADMIN memeriksa warga negara lain: ok', r.status === 200, `status=${r.status}`);
   // (i) Audit log.
   const audit86 = await ADM.get('/api/law/inspections');
   const logged86 = (audit86.data.inspections || []).filter((x) => x.target_id === meD86.id || x.target_id === meX86.id);
-  check('[86] (i) Audit log: pemeriksaan KPK + pajak + admin tercatat',
+  check('[86] (i) Audit log: pemeriksaan KPK + pajak + admin tercatat + target_plId = PL users.id',
     audit86.status === 200 && logged86.length >= 3
     && logged86.some((x) => x.inspector_kind === 'kpk' && x.target_id === meD86.id)
     && logged86.some((x) => x.inspector_kind === 'pajak' && x.target_id === meD86.id)
-    && logged86.some((x) => x.inspector_kind === 'admin' && x.target_id === meX86.id),
-    `n=${logged86.length} ${JSON.stringify(logged86.map((x) => [x.inspector_kind, x.target_id]))}`);
+    && logged86.some((x) => x.inspector_kind === 'admin' && x.target_id === meX86.id)
+    && logged86.some((x) => x.target_id === meD86.id && x.target_plId === userD86.publicId),
+    `n=${logged86.length} ${JSON.stringify(logged86.map((x) => [x.inspector_kind, x.target_id, x.target_plId]))}`);
   r = await O86.get('/api/law/inspections');
   check('[86] (i) Audit log: warga biasa DITOLAK 403', r.status === 403, `status=${r.status}`);
   // (j) Panduan + versi.
@@ -8888,6 +8893,81 @@ async function main() {
     guide87.includes("id: 'hukum-10'") && (guide87.match(/\{ id: '[^']+', cat: '/g) || []).length === 244,
     `total=${(guide87.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   db87.close();
+
+  console.log('\n[88] v7.0.42 — PL-ID modul hukum konsisten dengan users.id (fix #78)');
+  const db88 = new DatabaseSync(DB_PATH);
+  // (a) Paksa users.id ≠ citizens.id: satu baris users tanpa warga.
+  // Semua pemain yang daftar sesudahnya punya users.id lebih besar dari
+  // citizens.id-nya — persis kondisi live yang memunculkan bug #78
+  // (GUMINTANG PL-000473 di admin/CS tapi PL-000466 di modul hukum).
+  // created_at wajib diisi (kolom NOT NULL tanpa default).
+  db88.prepare("INSERT INTO users (email, username, pass_hash, created_at) VALUES ('gap88@test.local', 'gap_88', 'x', ?)").run(Date.now());
+  // Wilayah bernegara TANPA pemilu open (gate pemilu wajib v7.0.31
+  // memblokir POST bila ada pemilu open — pola [87]).
+  const home88 = db88.prepare("SELECT id, country_id FROM regions WHERE country_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM elections WHERE country_id = regions.country_id AND status = 'open') ORDER BY id LIMIT 1").get();
+  const mk88 = async (suffix, ip) => {
+    const C = new Client(); C.extraHeaders = { 'X-Forwarded-For': ip };
+    const rr = await C.post('/api/auth/register', { email: `w88_${suffix}@test.local`, password: 'rahasia123', username: `w88_${suffix}` });
+    check(`[88] Daftar w88_${suffix}`, rr.status === 200 && rr.data.ok, `status=${rr.status}`);
+    const me = (await C.get('/api/me')).data;
+    db88.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, gold = 5000, usd = 100000 WHERE id = ?').run(home88.id, home88.id, me.citizen.id);
+    return { C, citizen: me.citizen, user: me.user };
+  };
+  const K88 = await mk88('kpk', '127.0.113.193');
+  const T88 = await mk88('target', '127.0.113.194');
+  const R88 = await mk88('penerima', '127.0.113.195');
+  check('[88] (a) users.id ≠ citizens.id untuk pemain baru (selisih seragam)',
+    T88.user.id !== T88.citizen.id && K88.user.id !== K88.citizen.id
+    && (T88.user.id - T88.citizen.id) === (K88.user.id - K88.citizen.id)
+    && (R88.user.id - R88.citizen.id) === (K88.user.id - K88.citizen.id),
+    `kpk user=${K88.user.id} citizen=${K88.citizen.id}; target user=${T88.user.id} citizen=${T88.citizen.id}; penerima user=${R88.user.id} citizen=${R88.citizen.id}`);
+  // (b) KPK melamar lowongan Agen KPK di wilayah target (pola [86] (c)).
+  db88.prepare('UPDATE citizens SET level = 5 WHERE id = ?').run(K88.citizen.id);
+  const jobs88 = await K88.C.get('/api/jobs');
+  const kpkJob88 = (jobs88.data.jobs || []).find((j) => j.region_id === home88.id && j.kind === 'kpk');
+  check('[88] (b) Ada lowongan Agen KPK di wilayah target', !!kpkJob88, `n=${(jobs88.data.jobs || []).length}`);
+  r = await K88.C.post('/api/jobs/apply', { job_id: kpkJob88?.id });
+  check('[88] (b) w88_kpk melamar Agen KPK', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const stK88 = await K88.C.get('/api/law/status');
+  check('[88] (b) Status hukum w88_kpk = kpk', stK88.data.jobKind === 'kpk', `jobKind=${stK88.data.jobKind}`);
+  // (c) Target transfer 10 emas ke penerima (bank Kilat, instan).
+  r = await T88.C.post('/api/transfer/bank', { bank: 'kilat' });
+  check('[88] (c) Target ganti bank pilihan ke Kilat: ok', r.status === 200 && r.data.bank?.id === 'kilat', `status=${r.status}`);
+  r = await T88.C.post('/api/transfer', { currency: 'gold', receiver_id: R88.citizen.id, amount: 10 });
+  check('[88] (c) Transfer 10 emas ke penerima: instan', r.status === 200 && r.data.status === 'done', `status=${r.status}`);
+  // (d) Inspect dengan NOMOR PL (users.id) → pemain yang benar + plId sama dengan profil.
+  const profT88 = (await K88.C.get('/api/profile/w88_target')).data.profile;
+  r = await K88.C.get('/api/law/inspect/' + T88.user.id);
+  check('[88] (d) Inspect nomor PL target: ok + username benar',
+    r.status === 200 && r.data.target?.username === 'w88_target', `status=${r.status} ${JSON.stringify(r.data.target)}`);
+  check('[88] (d) target.plId SAMA dengan publicId profil (PL admin/CS)',
+    r.data.target?.plId === T88.user.publicId && r.data.target?.plId === profT88.publicId,
+    `plId=${r.data.target?.plId} profil=${profT88.publicId} me=${T88.user.publicId}`);
+  check('[88] (d) Transfer keluar: other_plId SAMA dengan publicId penerima',
+    (r.data.transfers || []).some((x) => x.direction === 'out' && x.other_name === 'w88_penerima' && x.other_plId === R88.user.publicId),
+    `n=${(r.data.transfers || []).length} ${JSON.stringify((r.data.transfers || []).map((x) => [x.other_name, x.other_plId]))}`);
+  // (e) Semantik lama SUDAH TIDAK berlaku: angka citizens.id kini dibaca
+  // sebagai nomor PL — hasilnya pemilik users.id itu (atau 404 bila
+  // users.id itu milik baris tanpa warga). Yang pasti: BUKAN target.
+  const owner88 = db88.prepare('SELECT username FROM users WHERE id = ?').get(T88.citizen.id);
+  r = await K88.C.get('/api/law/inspect/' + T88.citizen.id);
+  check('[88] (e) Inspect angka citizens.id dibaca sebagai nomor PL (bukan target)',
+    owner88
+      ? (r.status === 200 && r.data.target?.username === owner88.username && r.data.target?.username !== 'w88_target')
+      : r.status === 404,
+    `status=${r.status} owner=${owner88?.username} target=${r.data.target?.username}`);
+  // (f) Audit log: plId pemeriksa + target memakai users.id.
+  const audit88 = await ADM.get('/api/law/inspections');
+  const logged88 = (audit88.data.inspections || []).filter((x) => x.target_id === T88.citizen.id);
+  check('[88] (f) Audit log: target_plId + inspector_plId = publicId users.id',
+    audit88.status === 200 && logged88.some((x) => x.target_plId === T88.user.publicId && x.inspector_plId === K88.user.publicId),
+    `n=${logged88.length} ${JSON.stringify(logged88.map((x) => [x.inspector_kind, x.target_plId, x.inspector_plId]))}`);
+  r = await K88.C.get('/api/law/inspect/999999');
+  check('[88] (f) Periksa PL tidak ada: 404', r.status === 404, `status=${r.status}`);
+  // (g) Versi.
+  const w88 = await (await fetch(BASE + '/api/world')).json();
+  check('[88] (g) /api/world: versi 7.0.42', w88.version === EXPECTED_VERSION, `version=${w88.version}`);
+  db88.close();
 
   dbS6.close();
 
