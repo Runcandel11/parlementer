@@ -6540,10 +6540,15 @@ ROUTES.law = async () => {
     const q = ($('#inspect-user')?.value || '').trim();
     if (!q) { toast('Tulis nama pemain atau PL-ID dulu.'); return; }
     try {
+      // PL-ID dikirim apa adanya (= users.id); nama pemain diselesaikan
+      // ke users.id lewat profil (v7.0.42, fix #78) — BUKAN citizen_id,
+      // karena /api/law/inspect memakai nomor PL. resolveTarget (dipakai
+      // tangkap/sita/bebaskan) tetap mengembalikan citizens.id, karena
+      // endpoint-endpoint itu memakai citizens.id secara internal.
       let id = null;
       const pl = q.match(/^PL-?0*(\d+)$/i);
       if (pl) id = Number(pl[1]);
-      else id = await resolveTarget(q);
+      else { const p = await api('/api/profile/' + encodeURIComponent(q)); id = p.profile.user_id; }
       const x = await api('/api/law/inspect/' + id);
       $('#inspect-result').innerHTML = renderInspect(x);
     } catch (e) { toast(e.message); }
