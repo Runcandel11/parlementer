@@ -9,6 +9,7 @@ import { processDueTransfers } from './api-transfer.js';
 import { processDueDeposits } from './api-deposit.js';
 import { fmtRp, fmtLocalMoney, homeCurrencyFor } from './util.js';
 import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyProductionTierOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE, usdToLocal } from './game.js';
+import { processBankDaily } from './api-bank.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
 
@@ -751,6 +752,8 @@ export async function maybeTick() {
     await processDueTransfers();
     // Deposito bank (v7.0.33): cairkan yang sudah jatuh tempo (pokok + bunga).
     await processDueDeposits();
+    // Bank pemain (v7.0.25): tandai pinjaman telat + bunga tabungan harian.
+    await processBankDaily();
   } catch (e) { console.error('[tick] gagal:', e.message); }
   finally { ticking = false; }
 }

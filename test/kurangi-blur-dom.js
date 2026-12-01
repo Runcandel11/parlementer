@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3536;
 const DB_PATH = '/tmp/parlementer-kurangi-blur-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.66';
+const EXPECTED_VERSION = '7.0.67';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -62,7 +62,7 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema tetap 59 (CSS saja, tanpa migrasi)',
-      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 63'));
+      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 64'));
 
     // --- (2)-(5) CSS yang disajikan server ---
     const cssRes = await fetch(BASE + '/css/style.css');

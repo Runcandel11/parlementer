@@ -5656,6 +5656,15 @@ ROUTES.transfer = async () => {
   let depRes = { deposits: [] };
   try { depBanksRes = await api('/api/deposit/banks'); } catch { /* bukan warga: panel deposito kosong */ }
   try { depRes = await api('/api/deposit'); } catch { /* abaikan */ }
+  // Bank pemain + pinjaman (v7.0.25): daftar bank, pinjamanku, panel pemilik.
+  const bankListRes = await api('/api/bank/list').catch(() => ({ banks: [], myBank: 'parlementer' }));
+  const myLoansRes = await api('/api/bank/loans').catch(() => ({ loans: [], blocked: false }));
+  const myBankRes = await api('/api/bank/mine').catch(() => null);
+  const allBanks = bankListRes.banks || [];
+  const myBankCode = bankListRes.myBank || 'parlementer';
+  const myBankName = (allBanks.find((b) => b.code === myBankCode) || {}).name || myBankCode;
+  const myLoans = myLoansRes.loans || [];
+  const myPlayerBank = myBankRes?.bank || null;
   const banks = banksRes.banks || [];
   const limits = banksRes.limits || { idrRp: 5000000, gold: 500 };
   const bankById = Object.fromEntries(banks.map((b) => [b.id, b]));
@@ -5683,6 +5692,11 @@ ROUTES.transfer = async () => {
     if (x.unit === 'usd') return fmtRp(x.fee);
     return fmtIDR(Math.round(x.fee * (x.amountRp || 0) / (x.amount || 1)));
   };
+  // v7.0.67 MERGE: jumlah bank/pinjaman ditampilkan dalam MATA UANG DAERAH
+  // pemain (server mengembalikan *_local + curCode). fmtAmt = versi master
+  // pasca-46 — JANGAN diubah; domain transfer milik master.
+  const myCurCode = bankListRes.curCode || myLoansRes.curCode || 'Rp';
+  const fmtBankLocal = (cur, amt, code) => (cur === 'idr' ? `${fmt(amt, 2)} ${code || myCurCode}` : `${fmt(amt, 2)} emas`);
   const fmtDate = (ms) => new Date(ms).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   const depStatusLabel = (s) => s === 'active' ? t('deposit.active') : s === 'matured' ? t('deposit.matured') : t('deposit.withdrawn');
   $('#page').innerHTML = page(t('transfer.title'), t('transfer.sub'), `
@@ -5696,6 +5710,32 @@ ROUTES.transfer = async () => {
     ${banks.map((b) => `<label class="kv" style="cursor:pointer"><span class="k"><input type="radio" name="my-bank" value="${b.id}" ${myBank && b.id === myBank.id ? 'checked' : ''}> <b>${esc(b.name)}</b> — ${b.delayLabel} · biaya ${Math.round(b.feePct * 1000) / 10}% · deposito 3/7/30 hari: ${depBankById[b.id] ? `${(depBankById[b.id].rates[3] * 100).toLocaleString('id-ID')}% / ${(depBankById[b.id].rates[7] * 100).toLocaleString('id-ID')}% / ${(depBankById[b.id].rates[30] * 100).toLocaleString('id-ID')}%` : ''}</span></label>`).join('')}
     <button class="btn-gold btn-sm" id="btn-change-bank" style="margin-top:8px">${t('transfer.changeBank')}</button>
   </div>
+  <div class="panel"><h3>🏦 ${t('bank.list')} — ${t('bank.myBank')}: <b>${esc(myBankName)}</b></h3>
+    <p class="muted small">Saldo Rupiah + emasmu disimpan di bank pilihanmu. Pindah bank gratis, instan — saldonya ikut pindah. Penabung di bank pemain mendapat bunga tabungan harian (dibayar dari saldo pemilik bank).</p>
+    ${allBanks.map((b) => `<div class="kv"><span class="k"><b>${esc(b.name)}</b> ${b.kind === 'player' ? `· 👤 ${esc(b.owner_name || '')}` : '· 🏛️ SISTEM'}<br><span class="muted small">${b.savings_rate === null || b.savings_rate === undefined ? 'Tabungan: — (pakai deposito berjangka)' : `Tabungan ${fmt(b.savings_rate * 100, 2)}%/30 hari`} · Pinjaman 7h ${fmt(b.loan_rates[7] * 100, 2)}% / 14h ${fmt(b.loan_rates[14] * 100, 2)}% / 30h ${fmt(b.loan_rates[30] * 100, 2)}%<br>${t('bank.depositors')}: ${b.depositors} · ${t('bank.totalDeposits')}: ${fmtBankLocal('idr', b.deposits_idr_local ?? b.deposits_idr)} · ${fmt(b.deposits_gold, 2)} emas</span></span>
+      <span class="v">${b.code === myBankCode ? '✅ ' + t('bank.myBank') : `<button class="btn-gold btn-sm" data-bank-pick="${esc(b.code)}">${t('bank.choose')}</button>`}</span></div>`).join('')}
+  </div>
+  ${myPlayerBank ? `<div class="panel"><h3>🏦 ${t('bank.mine')} — ${esc(myPlayerBank.name)}</h3>
+    <div class="kv"><span class="k">${t('bank.savingsRate')}: <b>${fmt(myPlayerBank.savings_rate * 100, 2)}%</b> · ${t('bank.loanRate')}: <b>${fmt(myPlayerBank.loan_rate * 100, 2)}%</b><br><span class="muted small">${t('bank.interestEarned')}: ${fmtBankLocal('idr', myPlayerBank.interest_earned_idr_local ?? myPlayerBank.interest_earned_idr)} · ${fmt(myPlayerBank.interest_earned_gold, 2)} emas · ${t('bank.interestPaid')}: ${fmtBankLocal('idr', myPlayerBank.interest_paid_idr_local ?? myPlayerBank.interest_paid_idr)} · ${fmt(myPlayerBank.interest_paid_gold, 2)} emas · ${t('bank.totalDeposits')}: ${fmtBankLocal('idr', myBankRes.deposits_idr_local ?? myBankRes.deposits_idr)} · ${fmt(myBankRes.deposits_gold, 2)} emas</span></span></div>
+    <div class="row">
+      <label>${t('bank.savingsRate')} (%)<input id="bk-sav" type="number" min="0" max="5" step="0.1" value="${fmt(myPlayerBank.savings_rate * 100, 2)}"></label>
+      <label>${t('bank.loanRate')} (%)<input id="bk-loan" type="number" min="0" max="30" step="0.1" value="${fmt(myPlayerBank.loan_rate * 100, 2)}"></label>
+      <button class="btn-gold" id="btn-bk-rates">SIMPAN BUNGA</button>
+    </div>
+    <p class="muted small">Perubahan bunga hanya berlaku untuk pinjaman/tabungan baru. Bunga tabungan penabung dibayar dari saldomu — jaga saldo cukup.</p>
+    <h4 style="margin:10px 0 6px">${t('bank.depositors')} (${(myBankRes.depositors || []).length})</h4>
+    ${(myBankRes.depositors || []).length ? myBankRes.depositors.map((d) => `<div class="kv"><span class="k">${esc(d.username)} (${d.plId})</span><span class="v">${fmtBankLocal('idr', d.usd, d.curCode)} · ${fmt(d.gold, 2)} emas</span></div>`).join('') : '<p class="muted">Belum ada penabung.</p>'}
+    <h4 style="margin:10px 0 6px">Pinjaman di bankku (${(myBankRes.loans || []).length})</h4>
+    ${(myBankRes.loans || []).length ? myBankRes.loans.map((x) => `<div class="kv"><span class="k">${esc(x.borrower_name)} (${x.borrower_plId}) · ${fmtBankLocal(x.currency, x.principalLocal ?? x.principal)} · ${x.term_days} hari · bunga ${fmt(x.rate * 100, 2)}%</span><span class="v">${x.status === 'repaid' ? '✅ ' + t('bank.repaid') : x.status === 'overdue' ? '⚠️ ' + t('bank.overdue') : '⏳ ' + t('bank.active')}<br><span class="muted small">${t('bank.due')} ${fmtDate(x.due_at)}</span></span></div>`).join('') : '<p class="muted">Belum ada pinjaman.</p>'}
+  </div>` : ((me.level || 0) >= 10 ? `<div class="panel"><h3>🏦 ${t('bank.found')}</h3>
+    <p class="muted small">Biaya pendirian <b>500 emas</b> — satu pemain max 1 bank. Kamu atur bunga tabungan (0–5% / 30 hari) + bunga pinjaman (0–30% / 30 hari) sendiri, dan untung dari selisihnya. Pemain lain bisa memilih bankmu sebagai bank pilihan + menabung di sana.</p>
+    <div class="row">
+      <label>${t('bank.name')}<input id="bk-name" maxlength="30" placeholder="cth: Bank Nusantara Jaya"></label>
+      <label>${t('bank.savingsRate')} (%)<input id="bk-sav-new" type="number" min="0" max="5" step="0.1" value="1"></label>
+      <label>${t('bank.loanRate')} (%)<input id="bk-loan-new" type="number" min="0" max="30" step="0.1" value="8"></label>
+    </div>
+    <button class="btn-gold" id="btn-bk-found" style="margin-top:10px">${t('bank.found')} (500 emas)</button>
+  </div>` : '')}
   <div class="panel"><h3>💸 ${t('transfer.send')} — TRANSFER BARU</h3>
     <p class="muted small">Biaya admin ditambah di atas jumlah — penerima menerima jumlah penuh (dalam mata uang daerahnya, dikonversi via Rupiah). Transfer bank butuh kewarganegaraan (punya negara). Transfer masuk tidak kena pajak. Transfer memakai bank pilihanmu: <b>${esc(myBank?.name || '')}</b> (${myBank ? myBank.delayLabel : ''} · biaya ${myBank ? Math.round(myBank.feePct * 1000) / 10 : ''}%).</p>
     <div class="row">
@@ -5722,6 +5762,21 @@ ROUTES.transfer = async () => {
     ${deposits.length ? deposits.map((d) => `<div class="kv"><span class="k">💰 ${d.currency === 'idr' ? fmtMoney(d.amountLocal, d.curCode) : fmtAmt(d.currency, d.amount)} · ${esc(d.bankName || d.bank)} · ${d.term_days} hari · ${t('deposit.rate')} ${(d.rate * 100).toLocaleString('id-ID')}% · ${t('deposit.interest')} ${d.currency === 'idr' ? fmtMoney(d.interestLocal, d.curCode) : fmtAmt(d.currency, d.interest)}</span>
       <span class="v">${d.status === 'active' ? '⏳ ' + depStatusLabel(d.status) + ' · ' + t('deposit.matures') + ' ' + fmtDate(d.mature_at) : '✅ ' + depStatusLabel(d.status) + ' · ' + fmtDate(d.closed_at || d.mature_at)}<br><span class="muted small">${fmtDate(d.created_at)}</span></span></div>${d.status === 'active' ? `<div class="row"><button class="btn-ghost btn-sm" data-dep-withdraw="${d.id}">${t('deposit.withdraw')} (bunga hangus)</button></div>` : ''}`).join('')
       : '<p class="muted">Belum ada deposito.</p>'}
+  <div class="panel"><h3>💳 ${t('bank.loans')}</h3>
+    <p class="muted small">Pinjam mata uang daerah/emas dari bank mana saja. Bunga ditentukan pemilik bank (bank sistem: Kilat 8%, Parlementer 5%, Rakyat 3% per 30 hari). Jangka 7/14/30 hari dunia, lunas sekaligus pokok + bunga. Telat = denda +1% per hari (maks +30%) + diblokir pinjam baru. Batas: 10× kekayaanmu (saldo + emas × kurs tengah).</p>
+    ${myLoansRes.blocked ? `<p class="warn">⚠️ ${t('bank.blocked')}</p>` : ''}
+    <div class="row">
+      <label>${t('transfer.bank')}<select id="ln-bank">${allBanks.map((b) => `<option value="${esc(b.code)}">${esc(b.name)}</option>`).join('')}</select></label>
+      <label>${t('bank.currency')}<select id="ln-cur"><option value="idr">Mata uang daerah (${esc(myCurCode)})</option><option value="gold">Emas</option></select></label>
+      <label>${t('bank.amount')} <span id="ln-amt-unit">(${esc(myCurCode)})</span><input id="ln-amount" type="number" min="1" step="any" placeholder="cth: 100000"></label>
+      <label>${t('bank.term')}<select id="ln-term"><option value="7">7 hari</option><option value="14">14 hari</option><option value="30" selected>30 hari</option></select></label>
+    </div>
+    <div class="panel" style="margin-top:10px"><div id="ln-preview" class="muted small">Isi jumlah untuk melihat bunga + total yang harus dibayar.</div></div>
+    <button class="btn-gold" id="btn-ln-borrow" style="margin-top:10px">${t('bank.borrow')}</button>
+    <h4 style="margin:12px 0 6px">Pinjamanku</h4>
+    ${myLoans.length ? myLoans.map((x) => `<div class="kv"><span class="k">${esc(x.bank_name)} · ${fmtBankLocal(x.currency, x.principalLocal ?? x.principal)} · ${x.term_days} hari · bunga ${fmt(x.rate * 100, 2)}% (${fmtBankLocal(x.currency, x.interestLocal ?? x.interest)})<br><span class="muted small">${t('bank.due')} ${fmtDate(x.due_at)}${x.status === 'overdue' ? ` · ⚠️ ${t('bank.overdue')} ${x.days_late} hari, denda ${fmtBankLocal(x.currency, x.penaltyLocal ?? x.penalty)}` : ''}</span></span>
+      <span class="v">${x.status === 'repaid' ? '✅ ' + t('bank.repaid') + '<br><span class="muted small">' + fmtDate(x.repaid_at) + '</span>' : `<b>${fmtBankLocal(x.currency, x.amountDueLocal ?? x.amount_due)}</b><br><button class="btn-gold btn-sm" data-ln-repay="${x.id}">${t('bank.repay')}</button>`}</span></div>`).join('')
+      : '<p class="muted">Belum ada pinjaman.</p>'}
   </div>
   <div class="panel"><h3>🧾 ${t('transfer.history')}</h3>
     ${histRes.transfers.length ? histRes.transfers.map((x) => `<div class="kv"><span class="k">${x.direction === 'out' ? '⬆️' : '⬇️'} ${x.direction === 'out' ? t('transfer.sent') : t('transfer.received')} — ${esc(x.other_name)} (${x.other_plId}) · ${fmtHistAmt(x)} · biaya ${fmtHistFee(x)} · ${esc(bankById[x.bank]?.name || x.bank)}</span>
@@ -5825,6 +5880,83 @@ ROUTES.transfer = async () => {
       await refreshMe(); route();
     } catch (e) { toast(e.message); }
   }));
+  // --- Bank pemain + pinjaman (v7.0.25) ---
+  const bankByCode = Object.fromEntries(allBanks.map((b) => [b.code, b]));
+  $$('[data-bank-pick]').forEach((b) => b.onclick = async () => {
+    try {
+      const r = await post('/api/bank/choose', { bank_code: b.dataset.bankPick });
+      toast(`Bank pilihanmu sekarang: ${r.bank_name}. Saldo ikut pindah ke bank itu.`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  });
+  const btnFound = $('#btn-bk-found');
+  if (btnFound) btnFound.onclick = async () => {
+    const name = $('#bk-name').value.trim();
+    if (!name) { toast('Tulis nama bank dulu.'); return; }
+    if (!confirm(`Dirikan bank "${name}"? Biaya 500 emas.`)) return;
+    try {
+      const r = await post('/api/bank/found', { name, savings_rate: Number($('#bk-sav-new').value) / 100, loan_rate: Number($('#bk-loan-new').value) / 100 });
+      toast(`Bank ${r.name} resmi berdiri!`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  };
+  const btnRates = $('#btn-bk-rates');
+  if (btnRates) btnRates.onclick = async () => {
+    try {
+      await post('/api/bank/rates', { savings_rate: Number($('#bk-sav').value) / 100, loan_rate: Number($('#bk-loan').value) / 100 });
+      toast('Bunga bank diperbarui (berlaku untuk pinjaman/tabungan baru).');
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  };
+  const updLoanPreview = () => {
+    const bank = bankByCode[$('#ln-bank').value] || allBanks[0];
+    const cur = $('#ln-cur').value;
+    const raw = Number($('#ln-amount').value);
+    const term = Number($('#ln-term').value);
+    if (!bank) return;
+    if (!raw || raw <= 0) { $('#ln-preview').textContent = 'Isi jumlah untuk melihat bunga + total yang harus dibayar.'; return; }
+    // v7.0.67: input idr = UNIT LOKAL (bukan Rupiah) — bunga dihitung dari
+    // jumlah lokal yang sama; server mengonversi ke acuan USD di boundary.
+    const amtLocal = raw;
+    const rate = bank.loan_rates[term];
+    const interest = Math.round(amtLocal * rate * 100) / 100;
+    $('#ln-preview').innerHTML = `Bank: <b>${esc(bank.name)}</b> · Bunga ${fmt(rate * 100, 2)}% / ${term} hari · Bunga: <b>${fmtBankLocal(cur, interest)}</b> · Total yang harus dibayar saat jatuh tempo: <b>${fmtBankLocal(cur, amtLocal + interest)}</b>`;
+  };
+  $('#ln-cur').onchange = () => {
+    $('#ln-amt-unit').textContent = $('#ln-cur').value === 'idr' ? `(${myCurCode})` : '(emas)';
+    $('#ln-amount').placeholder = $('#ln-cur').value === 'idr' ? 'cth: 100000' : 'cth: 10';
+    updLoanPreview();
+  };
+  $('#ln-amount').oninput = updLoanPreview;
+  $('#ln-bank').onchange = updLoanPreview;
+  $('#ln-term').onchange = updLoanPreview;
+  $('#btn-ln-borrow').onclick = async () => {
+    const bank = bankByCode[$('#ln-bank').value] || allBanks[0];
+    const cur = $('#ln-cur').value;
+    const raw = Number($('#ln-amount').value);
+    const term = Number($('#ln-term').value);
+    if (!raw || raw <= 0) { toast('Jumlah harus lebih dari 0.'); return; }
+    if (!bank) { toast('Pilih bank dulu.'); return; }
+    // v7.0.67: kirim jumlah LOKAL mentah (idr) — server konversi ke USD.
+    const amtLocal = raw;
+    const rate = bank.loan_rates[term];
+    const interest = Math.round(amtLocal * rate * 100) / 100;
+    if (!confirm(`Pinjam ${fmtBankLocal(cur, amtLocal)} dari ${bank.name} (${term} hari)?\nBunga ${fmtBankLocal(cur, interest)} — total yang harus dibayar ${fmtBankLocal(cur, amtLocal + interest)}.`)) return;
+    try {
+      const r = await post('/api/bank/loan', { bank_code: bank.code, currency: cur, amount: amtLocal, term_days: term });
+      toast(`Pinjaman cair — ${fmtBankLocal(cur, r.principalLocal ?? r.principal)} masuk ke saldomu. Jatuh tempo ${fmtDate(r.due_at)}, total bayar ${fmtBankLocal(cur, r.totalDueLocal ?? r.total_due)}.`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  };
+  $$('[data-ln-repay]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Lunasi pinjaman ini sekarang (pokok + bunga + denda bila telat)?')) return;
+    try {
+      const r = await post(`/api/bank/loan/${b.dataset.lnRepay}/repay`, {});
+      const ln = myLoans.find((x) => String(x.id) === String(b.dataset.lnRepay));
+      toast(`Pinjaman lunas — terbayar ${ln ? fmtBankLocal(ln.currency, r.paidLocal ?? r.paid) : r.paid}.`);
+      await refreshMe(); route();
+    } catch (e) { toast(e.message); }
+  });
 };
 
 // Label upah lowongan: ADMIN dibayar bahan mentah, perusahaan bayar dalam
