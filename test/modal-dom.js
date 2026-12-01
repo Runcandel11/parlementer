@@ -707,11 +707,15 @@ async function main() {
     window.eval('route()');
     await sleep(300);
     check('Profil orang lain: tombol Ubah Foto TIDAK tampil', !document.querySelector('#btn-avatar-change') && document.querySelector('#page').textContent.includes('orang_lain'));
-    // Halaman Inventaris: grid makanan 5 kartu.
+    // Halaman Inventaris (rombak v7.0.59): bukan lagi grid MAKANAN 5 kartu —
+    // barang tampil sebagai kartu per (nama, tingkat); aksi MAKAN hidup di
+    // panel detail kartu yang dipilih (di sini kartu Makanan T1 terpilih
+    // otomatis karena hanya ada satu barang).
     window.location.hash = '#/inventory';
     window.eval('route()');
     await sleep(300);
-    check('Inventaris: grid MAKANAN 5 kartu T1–T5', document.querySelectorAll('#page .food-grid .food-card').length === 5, `${document.querySelectorAll('#page .food-grid .food-card').length} kartu`);
+    check('Inventaris: 1 kartu Makanan tampil', document.querySelectorAll('#page [data-inv]').length === 1, `${document.querySelectorAll('#page [data-inv]').length} kartu`);
+    check('Inventaris: panel detail kartu Makanan berisi tombol MAKAN T1', !!document.querySelector('#inv-detail [data-eat="1"]'));
     // 17) Bug tab chat (laporan pemain Vincent): pill aktif harus mengikuti
     // ruangan — sebelumnya highlight selalu menempel di GLOBAL karena `room`
     // baru diubah setelah tab dirender. Uji tiap tab: pill + judul + isi.

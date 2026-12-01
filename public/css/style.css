@@ -1907,3 +1907,24 @@ html.hemat *, html.hemat *::before, html.hemat *::after {
 html.hemat *:not(.loading-spinner), html.hemat *::before, html.hemat *::after {
   animation: none !important;
 }
+
+/* ---------- INVENTARIS — rombak layout (v7.0.59) ----------
+   Struktur dari screenshot referensi bos (2 Des 2026); gaya tetap bahasa
+   visual Parlementer (panel + --gold/--line/--teal yang sudah ada).
+   Memakai ulang .tabs/.tab, .stat-grid/.stat-cell, .bar.gold. */
+.inv-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.inv-gold { font-family: 'Oswald', sans-serif; letter-spacing: .06em; color: var(--gold-bright); border: 1px solid var(--gold-dim); border-radius: 999px; padding: 6px 12px; }
+.inv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+@media (min-width: 700px) { .inv-grid { grid-template-columns: repeat(3, 1fr); } }
+.inv-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; text-align: left; color: var(--text); font-family: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.inv-card.selected { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.inv-card-top { display: flex; justify-content: space-between; align-items: flex-start; }
+.inv-ico { font-size: 28px; line-height: 1; }
+.inv-ico.big { font-size: 40px; }
+.inv-tier { color: var(--teal); border: 1px solid var(--teal); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: 700; }
+.inv-name { font-family: 'Oswald', sans-serif; letter-spacing: .06em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-qty { font-family: 'Oswald', sans-serif; font-size: 30px; font-weight: 700; line-height: 1; }
+.inv-bar { height: 6px; }
+.inv-cap { color: var(--muted2); font-size: 13px; }
+.inv-offer { color: var(--muted); font-size: 13px; }
+.inv-detail-body { display: flex; gap: 12px; align-items: center; margin: 6px 0 10px; }

@@ -143,8 +143,13 @@ async function main() {
     check('Penghitung tampil setelah runner minum: "sudah diminum runner: 10 kaleng"', jobsTxt3.includes('sudah diminum runner: 10 kaleng'), jobsTxt3.slice(0, 600));
 
     // (4) Inventaris: label ADMIN + tombol beli.
+    // Rombak v7.0.59: aksi minuman hidup di panel detail kartu Minuman
+    // Energi (atau panel mandiri bila kaleng habis) — pilih dulu kartunya
+    // bila ada, supaya panel detailnya tampil.
     dom.window.location.hash = '#/inventory';
     await sleep(1500);
+    [...document.querySelectorAll('[data-inv]')].find((el) => el.textContent.includes('Minuman Energi'))?.click();
+    await sleep(600);
     const invTxt = pageText(dom);
     check('Inventaris menyebut "Beli dari ADMIN — 0,10 emas/kaleng"', invTxt.includes('Beli dari ADMIN'), invTxt.slice(0, 500));
     const buyBtn = document.querySelector('#btn-drink-buy');
