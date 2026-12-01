@@ -9026,7 +9026,48 @@ async function main() {
   // (g) Versi.
   const w88 = await (await fetch(BASE + '/api/world')).json();
   check('[88] (g) /api/world: versi 7.0.43', w88.version === EXPECTED_VERSION, `version=${w88.version}`);
+  // [89] v7.0.44 — Sensus: TERKAYA tampil dalam mata uang daerah pemain.
+  console.log('\n[89] v7.0.44 — Sensus TERKAYA dalam mata uang daerah masing-masing pemain');
+  const db89 = new DatabaseSync(DB_PATH);
+  const jkt89 = db89.prepare("SELECT id FROM regions WHERE name = 'Jakarta'").get();
+  const jbr89 = db89.prepare("SELECT id FROM regions WHERE name = 'Jawa Barat'").get();
+  db89.prepare("UPDATE regions SET currency_code = 'JRp', exchange_rate = 2 WHERE id = ?").run(jkt89.id);
+  db89.prepare("UPDATE regions SET currency_code = 'JWRp', exchange_rate = 1.5 WHERE id = ?").run(jbr89.id);
+  const mk89 = async (suffix, ip, gold, homeRegion) => {
+    const C = new Client(); C.extraHeaders = { 'X-Forwarded-For': ip };
+    const rr = await C.post('/api/auth/register', { email: `kaya88_${suffix}@test.local`, password: 'rahasia123', username: `kaya88_${suffix}` });
+    check(`[89] Daftar kaya88_${suffix}`, rr.status === 200 && rr.data.ok, `status=${rr.status}`);
+    const id = (await C.get('/api/me')).data.citizen.id;
+    db89.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, gold = ?, usd = ? WHERE id = ?').run(homeRegion, homeRegion, gold, 1000, id);
+    return { C, id };
+  };
+  // Emas besar supaya ketiganya pasti 3 teratas (DB e2e sudah berisi
+  // banyak warga kaya dari seksi sebelumnya).
+  const K89a = await mk89('jkt', '127.0.0.88', 9000000, jkt89.id);
+  const K89b = await mk89('jbr', '127.0.0.89', 8000000, jbr89.id);
+  const K89c = await mk89('non', '127.0.0.90', 7000000, 9999);
+  const W89 = (await K89a.C.get('/api/world')).data;
+  check('[89] /api/world: versi 7.0.44', W89.version === EXPECTED_VERSION, `version=${W89.version}`);
+  r = await K89a.C.get('/api/census');
+  check('[89] GET /api/census: 200 + 6 ranking', r.status === 200
+    && Array.isArray(r.data.richest) && Array.isArray(r.data.strongest) && Array.isArray(r.data.press)
+    && Array.isArray(r.data.nightOwls) && Array.isArray(r.data.workers) && Array.isArray(r.data.traders),
+    `status=${r.status} keys=${Object.keys(r.data || {}).join(',')}`);
+  const rich89 = r.data.richest || [];
+  check('[89] richest: urutan tetap (emas) jkt > jbr > non',
+    rich89[0]?.username === 'kaya88_jkt' && rich89[1]?.username === 'kaya88_jbr' && rich89[2]?.username === 'kaya88_non',
+    `top3=${rich89.slice(0, 3).map((x) => x.username).join(',')}`);
+  check('[89] richest[0] kaya88_jkt: curCode JRp + curRate 2',
+    rich89[0]?.curCode === 'JRp' && rich89[0]?.curRate === 2, `curCode=${rich89[0]?.curCode} curRate=${rich89[0]?.curRate}`);
+  check('[89] richest[1] kaya88_jbr: curCode JWRp + curRate 1.5',
+    rich89[1]?.curCode === 'JWRp' && rich89[1]?.curRate === 1.5, `curCode=${rich89[1]?.curCode} curRate=${rich89[1]?.curRate}`);
+  check('[89] richest[2] kaya88_non: curCode/curRate null (tanpa wilayah)',
+    rich89[2]?.curCode === null && rich89[2]?.curRate === null, `curCode=${rich89[2]?.curCode} curRate=${rich89[2]?.curRate}`);
+  check('[89] richest: usd tetap apa adanya (konversi hanya tampilan)',
+    rich89[0]?.usd === 1000 && rich89[1]?.usd === 1000 && rich89[2]?.usd === 1000,
+    `usd=${rich89.slice(0, 3).map((x) => x.usd).join(',')}`);
   db88.close();
+  db89.close();
 
   dbS6.close();
 
