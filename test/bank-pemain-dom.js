@@ -22,7 +22,7 @@
 //       per hari, dibayar dari saldo pemilik; pemilik tidak dibungai;
 //   (9) Panel pemilik: penabung + pinjaman + bunga diterima/dibayar;
 //  (10) Statis: ROUTES.transfer memanggil /api/bank/* + panduan ekonomi-25
-//       (total 248) + i18n bank.* id+en; halaman #/transfer ter-render
+//       (total 249) + i18n bank.* id+en; halaman #/transfer ter-render
 //       (DAFTAR BANK + Bank Nusantara Jaya + PINJAMAN (HUTANG)).
 //  (12) MATA UANG DAERAH (v7.0.67 — adaptasi dari semantik lama):
 //       pemain JWRp 10.554.000 kurs 1,734 (≈ USD 1.000) limitnya ≈ 10.000
@@ -57,7 +57,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-bank-pemain-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.67';
+const EXPECTED_VERSION = '7.0.68';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -409,8 +409,8 @@ async function main() {
       'choose/rates/repay');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-25 ada (total 248)",
-      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 248, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-25 ada (total 249)",
+      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 249, `total=${guideIds.length}`);
     check("Statis: form pinjam kirim jumlah LOKAL (amount: amtLocal, bukan rpToUsd)",
       appText.includes('amount: amtLocal') && !/ln-amount[\s\S]{0,400}rpToUsd/.test(appText),
       'loan form lokal');

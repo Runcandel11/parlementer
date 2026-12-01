@@ -13,6 +13,7 @@ import {
 import { dbRateLimit } from './rate-limit.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote, goldFxMidRate, ensureKtp } from './api-civic.js';
 import { requireNotJailed } from './api-law.js';
+import { refundAndCloseListing } from './api-shares.js';
 import { roomCountFor, wibDateStr, fixedMissionClaimKey } from './chat-missions.js';
 import {
   VERSION, WA_TOPUP_URL, MINT_RATE, MIN_OFFER_QTY, TRADE_PACT_TAX_MULT, ideologyDef,
@@ -2796,6 +2797,10 @@ export function registerCore(app) {
     const result = await tx(async (t) => {
       const locked = await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [co.id]);
       if (!locked) throw Object.assign(new Error('Perusahaan tidak ditemukan.'), { status: 404 });
+      // (0) Saham publik (v7.0.26): perusahaan yang sudah go public WAJIB
+      // membeli kembali saham publiknya seharga IPO dari saldo pemilik —
+      // bila saldo tidak cukup, hapus GAGAL (400 dari refundAndCloseListing).
+      const shareRefund = await refundAndCloseListing(t, co.id, co.owner_id);
       // (1) Kembalikan stok bahan ke inventaris pemilik.
       const stock = await t.sql('SELECT * FROM company_stock WHERE company_id = ? AND qty > 0', [co.id]);
       const returned = [];
@@ -2816,9 +2821,9 @@ export function registerCore(app) {
       await t.run('DELETE FROM jobs WHERE company_id = ?', [co.id]);
       await t.run('DELETE FROM company_stock WHERE company_id = ?', [co.id]);
       await t.run('DELETE FROM companies WHERE id = ?', [co.id]);
-      return { employees: employees.length, returned };
+      return { employees: employees.length, returned, shareRefund };
     });
-    res.json({ ok: true, deleted: co.name, employees: result.employees, returnedStock: result.returned });
+    res.json({ ok: true, deleted: co.name, employees: result.employees, returnedStock: result.returned, refundedSharesLocal: result.shareRefund?.refundedLocal || 0, refundedSharesUsd: result.shareRefund?.refunded || 0 });
   }));
 
   // ---------- PASAR ----------

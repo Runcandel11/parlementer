@@ -20,7 +20,7 @@
 //   (7) DOM: halaman #/law menampilkan status pajak + tombol Bayar Pajak;
 //       halaman wilayah menampilkan tombol kendaraan TERKUNCI saat pajak
 //       jatuh tempo.
-//   (8) Statis: entri panduan hukum-10 ada (total 248); kunci i18n
+//   (8) Statis: entri panduan hukum-10 ada (total 249); kunci i18n
 //       law.vehicleTax* ada di id + en; app.js memanggil endpoint bayar.
 //   (9) Kurs tengah FX: dengan penawaran jual 14 + beli 10, kurs tengah
 //       = 12 USD/emas → pajak mobil 180 USD/minggu; tanpa penawaran,
@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-pajak-kendaraan-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.67';
+const EXPECTED_VERSION = '7.0.68';
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -285,8 +285,8 @@ async function main() {
     // --- (8) Statis: panduan + i18n + wiring ---
     const guideText = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan hukum-10 'Pajak kendaraan' ada (total 248 entri)",
-      guideText.includes("id: 'hukum-10'") && guideCount === 248, `count=${guideCount}`);
+    check("Panduan hukum-10 'Pajak kendaraan' ada (total 249 entri)",
+      guideText.includes("id: 'hukum-10'") && guideCount === 249, `count=${guideCount}`);
     const i18nText = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check('i18n: kunci law.vehicleTax* ada di id + en',
       ['law.vehicleTax', 'law.vehicleValue', 'law.goldRate', 'law.fxRateFallback', 'law.fxRateMid', 'law.payTax', 'law.taxPaidUntil', 'law.taxOverdue', 'law.vehicleTaxNote'].every((k) => i18nText.includes(`'${k}'`)));

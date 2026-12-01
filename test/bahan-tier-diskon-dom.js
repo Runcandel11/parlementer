@@ -17,7 +17,7 @@
 //   (8) Bonus shift ikut substitusi: Dapur stok 5× Gandum T2 → bonus 10× Makanan;
 //   (9) TIDAK berlaku untuk naik tingkat: upgrade dengan bahan T2 saja → 400;
 //  (10) Teks input produksi (API + halaman #/companies) menyebut substitusi;
-//  (11) Entri panduan ekonomi-21 ada di #/book (total 248).
+//  (11) Entri panduan ekonomi-21 ada di #/book (total 249).
 // Jalankan: node test/bahan-tier-diskon-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3521;
 const DB_PATH = '/tmp/parlementer-bahan-tier-diskon-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.67';
+const EXPECTED_VERSION = '7.0.68';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -298,7 +298,7 @@ async function main() {
     const bookTxt = domBook.window.document.body.textContent || '';
     check('#/book: entri ekonomi-21 "Bahan tingkat atas = produksi lebih murah" tampil',
       bookTxt.includes('Bahan tingkat atas = produksi lebih murah'), bookTxt.slice(0, 120));
-    check('#/book: penghitung 248 panduan', bookTxt.includes('248 panduan'), bookTxt.slice(0, 200));
+    check('#/book: penghitung 249 panduan', bookTxt.includes('249 panduan'), bookTxt.slice(0, 200));
     domCo = await bootDom(BASE + '/#/companies', jarO);
     const coTxt = await waitFor(() => {
       const t = domCo.window.document.body.textContent || '';

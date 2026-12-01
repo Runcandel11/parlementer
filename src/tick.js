@@ -7,6 +7,7 @@ import { grantChatDayRewards } from './chat-leaderboard.js';
 import { settleChatMissionFines } from './chat-missions.js';
 import { processDueTransfers } from './api-transfer.js';
 import { processDueDeposits } from './api-deposit.js';
+import { settleShareDividends } from './api-shares.js';
 import { fmtRp, fmtLocalMoney, homeCurrencyFor } from './util.js';
 import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyProductionTierOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE, usdToLocal } from './game.js';
 import { processBankDaily } from './api-bank.js';
@@ -243,6 +244,10 @@ export async function runDailyTick() {
   } catch (e) { console.error('[tick] kurs mata uang daerah gagal:', e.message); }
 
   // 2) Produksi perusahaan -> inventaris pemilik.
+  // (v7.0.26) Catat unit yang BENAR-BENAR diproduksi tiap perusahaan —
+  // dipakai settleShareDividends di bawah (dividen hanya dari produksi
+  // nyata; perusahaan yang stoknya habis = 0 unit = tanpa dividen).
+  const produced = new Map();
   const industryOwners = new Set((await sql(
     "SELECT citizen_id FROM convoys WHERE building = 'industry' AND expires_at > ?", [now]))
     .map((r) => r.citizen_id));
@@ -319,11 +324,19 @@ export async function runDailyTick() {
     const inv = await one('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?', [co.owner_id, com.id, ptier]);
     if (inv) await run('UPDATE inventory SET qty = qty + ? WHERE id = ?', [produce, inv.id]);
     else await run('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) RETURNING id', [co.owner_id, com.id, ptier, produce]);
+    produced.set(co.id, { units: produce, commodity, level: ptier });
     await notify(co.owner_id, 'EKONOMI', 'Produksi perusahaan',
       inputs.length
         ? `${co.name} mengolah ${consumedDesc.join(' + ')} menjadi ${produce}× ${tieredName(commodity, ptier)} hari ini.`
         : `${co.name} memproduksi ${produce}× ${tieredName(commodity, ptier)} hari ini.`);
   }
+
+  // 2b) Dividen saham (v7.0.26): perusahaan publik yang berproduksi hari
+  // ini membagikan dividen ke pemegang sahamnya. Dibungkus try/catch —
+  // kegagalan dividen tidak boleh menggagalkan tick (produksi/pemilu/perang).
+  try {
+    await settleShareDividends(produced);
+  } catch (e) { console.error('[tick] dividen saham gagal:', e.message); }
 
   // 3) Pemilu — PINDAH ke processDueElections() (v6.0.41, lihat di
   // bawah, sebelum activateDeclaredWars): buka/tutup pemilu kini
