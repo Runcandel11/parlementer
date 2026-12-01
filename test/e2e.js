@@ -6548,10 +6548,15 @@ async function main() {
     check('Panduan tingkat perusahaan: ekonomi-13 menjelaskan sistem tier v6.0.24', gText.includes("id: 'ekonomi-13'") && gText.includes('perusahaan tingkat n menghasilkan barang tingkat n'), 'tier dijelaskan');
     const idxRes = await fetch(BASE + '/');
     const idxText = await idxRes.text();
-    check('index.html memuat /js/guide-data.js SEBELUM app.js (defer, v7.0.48)', idxText.indexOf('<script src="/js/guide-data.js" defer>') !== -1 && idxText.indexOf('<script src="/js/guide-data.js" defer>') < idxText.indexOf('<script src="/js/app.js" defer>'), 'urutan tag script benar');
+    // Performa ringan: guide-data.js TIDAK lagi di-boot — lazy-load saat
+    // #/book via loadGuideData (app.js); file-nya tetap harus 200.
+    check('index.html TIDAK memuat guide-data.js di boot (lazy-load)', !idxText.includes('/js/guide-data.js'), 'tag guide-data tidak ada di index');
+    const gFile = await fetch(BASE + '/js/guide-data.js');
+    check('GET /js/guide-data.js tetap 200 (lazy-load)', gFile.status === 200, `status=${gFile.status}`);
     const appRes = await fetch(BASE + '/js/app.js');
     const appText = await appRes.text();
     check('ROUTES.book memakai GUIDE_DATA + pencarian + chip', appText.includes('GUIDE_DATA') && appText.includes('guide-search') && appText.includes('guide-chip'), 'book baru');
+    check('app.js memuat panduan on-demand via loadGuideData', appText.includes('loadGuideData') && appText.includes("typeof GUIDE_DATA === 'undefined'"), 'loader ada');
   }
   // [61] Gelar Pemain (v6.0.26): admin memberi/mengubah/menghapus gelar; gelar mengalir ke profil, /api/me, chat, DM; non-admin 403; validasi 400.
   console.log('\n[61] Gelar Pemain');
@@ -9465,6 +9470,31 @@ async function main() {
   r = await anon92.get('/api/ktp');
   check('[92] (f) Tanpa login: GET /api/ktp → 401', r.status === 401, `status=${r.status}`);
   db92.close();
+
+  // [93] Performa ringan (1 Des 2026): cache SWR + guide-data lazy-load.
+  // CATATAN penomoran: [93] juga diklaim cabang fix-batubara-t2 (#84) —
+  // urutan merge memutuskan (perintah: #84 dulu, lalu performa); bila #84
+  // merge duluan, seksi ini jadi [94] saat merge performa.
+  console.log('\n[93] Performa ringan — cache SWR + guide-data lazy-load');
+  const hApp = await fetch(BASE + '/js/app.js');
+  const hAppCC = hApp.headers.get('cache-control') || '';
+  check('[93] (a) app.js: Cache-Control stale-while-revalidate=86400', hAppCC.includes('stale-while-revalidate=86400'), hAppCC);
+  check('[93] (a) app.js: ETag dikirim', !!hApp.headers.get('etag'), hApp.headers.get('etag') || 'tanpa etag');
+  const hJpg = await fetch(BASE + '/img/backgrounds/city.jpg');
+  check('[93] (a) city.jpg: Cache-Control stale-while-revalidate', (hJpg.headers.get('cache-control') || '').includes('stale-while-revalidate=86400'), hJpg.headers.get('cache-control') || '');
+  const hIdx = await fetch(BASE + '/');
+  const hIdxCC = hIdx.headers.get('cache-control') || '';
+  check('[93] (a) index.html: max-age=0 TANPA SWR', hIdxCC.includes('max-age=0') && !hIdxCC.includes('stale-while-revalidate'), hIdxCC);
+  const hIdxText = await hIdx.text();
+  check('[93] (b) index.html TIDAK memuat guide-data.js di boot', !hIdxText.includes('/js/guide-data.js'), 'tag guide-data tidak ada');
+  const hGuide = await fetch(BASE + '/js/guide-data.js');
+  check('[93] (b) GET /js/guide-data.js tetap 200 (lazy-load)', hGuide.status === 200, `status=${hGuide.status}`);
+  const hAppText = await hApp.text();
+  check('[93] (b) app.js: loadGuideData + guard typeof GUIDE_DATA', hAppText.includes('loadGuideData') && hAppText.includes("typeof GUIDE_DATA === 'undefined'"), 'loader ada');
+  check('[93] (c) app.js: preload via requestIdleCallback + fallback', hAppText.includes('requestIdleCallback') && hAppText.includes('preloadPageBgs'), 'idle + fallback ada');
+  check('[93] (c) app.js: mode hemat (applyHemat + hematAuto)', hAppText.includes('applyHemat') && hAppText.includes('hematAuto'), 'hemat ada');
+  const hCss = await (await fetch(BASE + '/css/style.css')).text();
+  check('[93] (c) style.css: aturan html.hemat mematikan backdrop-filter', hCss.includes('html.hemat') && hCss.includes('backdrop-filter: none !important'), 'aturan hemat ada');
 
   dbS6.close();
 
