@@ -1960,7 +1960,7 @@ const PAGE_BG = {
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
   law: 'parliament',
   freelance: 'market',
-  transfer: 'market',
+  transfer: 'market', shares: 'market',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
