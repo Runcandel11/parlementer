@@ -334,7 +334,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
   .bottom-nav {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
     background: rgba(10, 15, 28, .92); border-top: 1px solid var(--line);
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     padding: 6px 2px calc(6px + env(safe-area-inset-bottom, 0px));
   }
   .bottom-nav-item {
@@ -1075,28 +1075,28 @@ body {
 .panel, .card, .modal-card, .auth-card, .offer-card, .popover-card {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 10px 30px rgba(0,0,0,.35);
 }
 .stat-cell, .inv-card, .food-card, .map-tile {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 .hud {
   background: rgba(13, 21, 38, .72);
   border-bottom: 1px solid var(--glass-border);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 .drawer {
   background: rgba(10, 15, 28, .86);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
-.energy-bar { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.energy-bar { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 
 /* Ikon atas: diperkecil + dirapikan seperti referensi 11. */
 .hud-icon { width: 32px; height: 32px; font-size: 15px; border-radius: 8px; }
@@ -1579,10 +1579,10 @@ body {
   --glass-bg-strong: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.06) 55%, rgba(255,255,255,.03));
   --glass-border: 1px solid rgba(255,255,255,.16);
   --glass-shadow: 0 10px 28px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.14);
-  --glass-blur: blur(16px) saturate(1.35);
+  --glass-blur: blur(8px) saturate(1.35);
 }
 
-/* --- Kartu / panel / modal: bayangan kaca (blur 12px dasar dipertahankan) --- */
+/* --- Kartu / panel / modal: bayangan kaca (blur 8px dasar, v7.0.41 kurangi-blur) --- */
 .panel, .card, .modal-card, .auth-card, .offer-card, .popover-card { box-shadow: var(--glass-shadow); }
 .stat { box-shadow: var(--glass-shadow); }
 
@@ -1625,19 +1625,19 @@ body {
 /* --- Chrome: HUD / nav bawah / drawer / overlay modal --- */
 .hud {
   background: linear-gradient(180deg, rgba(20,26,44,.78), rgba(13,17,28,.62));
-  backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(8px) saturate(1.4);
   border-bottom: 1px solid rgba(255,255,255,.14);
   box-shadow: 0 8px 24px rgba(0,0,0,.35);
 }
 .bottom-nav {
   background: linear-gradient(180deg, rgba(20,26,44,.72), rgba(13,17,28,.8));
-  backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(8px) saturate(1.4);
   border-top: 1px solid rgba(255,255,255,.16);
   box-shadow: 0 -8px 24px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.1);
 }
 .drawer {
   background: linear-gradient(180deg, rgba(20,26,44,.85), rgba(13,17,28,.78));
-  backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(8px) saturate(1.4);
   border-right: 1px solid rgba(255,255,255,.16);
   box-shadow: 12px 0 32px rgba(0,0,0,.4);
 }
@@ -1700,7 +1700,7 @@ body {
 .chat-input {
   background: var(--glass-bg-strong);
   border: 1px solid rgba(255,255,255,.16);
-  backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(8px) saturate(1.3);
   box-shadow: var(--glass-shadow);
 }
 .msg-actions button {
@@ -1741,7 +1741,7 @@ input:focus, select:focus, textarea:focus {
 .toast {
   background: linear-gradient(160deg, rgba(20,26,44,.88), rgba(13,17,28,.82));
   border: 1px solid rgba(255,255,255,.18);
-  backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(8px) saturate(1.3);
   box-shadow: 0 10px 28px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14);
 }
 .cs-panel {
@@ -1753,7 +1753,7 @@ input:focus, select:focus, textarea:focus {
 .music-mini {
   background: linear-gradient(160deg, rgba(20,26,44,.85), rgba(13,17,28,.78));
   border: 1px solid rgba(255,255,255,.16);
-  backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(8px) saturate(1.3);
   box-shadow: var(--glass-shadow);
 }
 
@@ -1761,7 +1761,7 @@ input:focus, select:focus, textarea:focus {
 .landing-stat {
   background: var(--glass-bg);
   border: var(--glass-border);
-  backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(8px) saturate(1.3);
   border-radius: var(--radius);
   box-shadow: var(--glass-shadow);
   padding: 14px 10px;
@@ -1798,14 +1798,14 @@ html { scroll-behavior: smooth; }
   #page { transition: none; }
   #page.page-enter { opacity: 1; transform: none; }
 }
-/* --- Lag-kompresi (v7.0.1): blur lebih murah di HP ---
+/* --- Lag-kompresi (v7.0.1) + kurangi-blur (v7.0.41): blur lebih murah ---
    Permukaan kaca besar (.chat-column, .cs-panel) memakai token
-   --glass-blur: di layar kecil radiusnya turun 16px -> 10px (tetap
-   saturate, tetap tampak glass, biaya blur per frame jauh lebih kecil).
-   Hanya token yang ditimpa — aturan tiap elemen tidak disentuh supaya
-   asersi desktop tetap berlaku. */
+   --glass-blur: v7.0.41 radiusnya 8px di semua layar (dulu 16px desktop /
+   10px HP) — tetap saturate, tetap tampak glass, biaya blur per frame
+   jauh lebih kecil. Override HP dipertahankan (8px) supaya struktur
+   media-query tetap ada bila perlu disetel lagi. */
 @media (max-width: 560px) {
-  :root { --glass-blur: blur(10px) saturate(1.25); }
+  :root { --glass-blur: blur(8px) saturate(1.25); }
 }
 /* ---------- re-design drawer + badge level (v7.0.1) ----------
    Perintah bos 30 Nov 00:09 + 00:14 WIB (screenshot HP, live v7.0.0):
@@ -1850,9 +1850,9 @@ html { scroll-behavior: smooth; }
    saat menu di-scroll mentok, footer duduk tepat di bawah Pengaturan/
    Akun (Keluar). Anak-anak flex:none supaya tinggi isi tidak berubah
    (seperti block). backdrop-filter diulang di sini supaya aturan
-   TERAKHIR .drawer tetap membawa blur 18px v7 (ui-overhaul-dom
+   TERAKHIR .drawer tetap membawa blur 8px v7.0.41 (ui-overhaul-dom
    mengecek via lastRule). */
-.drawer { display: flex; flex-direction: column; backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
+.drawer { display: flex; flex-direction: column; backdrop-filter: blur(8px) saturate(1.4); -webkit-backdrop-filter: blur(8px) saturate(1.4); }
 #drawer-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
 .drawer-footer { flex: none; padding: 12px 10px 14px; background: linear-gradient(180deg, rgba(20,26,44,.88), rgba(26,18,6,.92)); border: 1px solid rgba(242,193,78,.35); border-radius: 12px; box-shadow: 0 -6px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.14); overflow: hidden; }
 .drawer-footer::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.12) 50%, transparent 60%); transform: translateX(-130%) skewX(-20deg); animation: drawerSheen 5s ease-in-out infinite; pointer-events: none; }

@@ -3,7 +3,7 @@
 //   (1) /api/world melaporkan versi 7.0.3 (tanpa migrasi skema);
 //   (2) Seksi v7 di CSS: token kaca (--glass-bg-strong, --glass-blur)
 //       + radius modern 16px;
-//   (3) Glass di chrome: HUD / nav bawah / drawer blur 18px, overlay
+//   (3) Glass di chrome: HUD / nav bawah / drawer blur 8px, overlay
 //       modal blur 8px; kartu/panel/modal bayangan kaca;
 //   (4) Tombol emas glass-gold: gradasi 5 stop + kilau atas ::before
 //       + sapuan ::after .38 (aturan EFEKTIF = yang terakhir di file);
@@ -16,9 +16,9 @@
 //       favicon + landing + loading + auth + footer; PNG 512/192/64
 //       tetap ada (apple-touch-icon tetap PNG);
 //   (8) Halaman kunci tetap render + animasi lama TIDAK dihapus
-//       (goldShine 3.5s masih ada; blur 12px dasar masih ada).
+//       (goldShine 3.5s masih ada; blur 8px dasar masih ada).
 //   (9) Lag-kompresi v7.0.1: blur hanya di permukaan besar/chrome;
-//       HP (<=560px) menurunkan token --glass-blur jadi 10px; preload
+//       HP (<=560px) menurunkan token --glass-blur jadi 8px; preload
 //       latar dibatasi 3 inti di layar kecil.
 // Catatan jujur: jsdom tidak merender visual sungguhan — "kaca"
 // dibuktikan lewat nilai CSS-nya. Periksa visual akhir di browser
@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3508;
 const DB_PATH = '/tmp/parlementer-ui-overhaul-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.40';
+const EXPECTED_VERSION = '7.0.41';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -78,13 +78,13 @@ async function main() {
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
     check('seksi v7.0.0 ada di CSS', css.includes('v7.0.0 — UI OVERHAUL'));
     check('token kaca kuat --glass-bg-strong ada', css.includes('--glass-bg-strong:'));
-    check('token blur kaca --glass-blur ada', css.includes('--glass-blur: blur(16px) saturate(1.35);'));
+    check('token blur kaca --glass-blur ada', css.includes('--glass-blur: blur(8px) saturate(1.35);'));
     check('radius modern 16px (v7)', css.includes('--radius: 16px;'));
 
     // --- (3) Glass di chrome ---
-    check('HUD: blur 18px + saturate', lastRule(css, '.hud').includes('backdrop-filter: blur(18px) saturate(1.4);'));
-    check('nav bawah: blur 18px + saturate', lastRule(css, '.bottom-nav').includes('backdrop-filter: blur(18px) saturate(1.4);'));
-    check('drawer: blur 18px + saturate', lastRule(css, '.drawer').includes('backdrop-filter: blur(18px) saturate(1.4);'));
+    check('HUD: blur 8px + saturate', lastRule(css, '.hud').includes('backdrop-filter: blur(8px) saturate(1.4);'));
+    check('nav bawah: blur 8px + saturate', lastRule(css, '.bottom-nav').includes('backdrop-filter: blur(8px) saturate(1.4);'));
+    check('drawer: blur 8px + saturate', lastRule(css, '.drawer').includes('backdrop-filter: blur(8px) saturate(1.4);'));
     check('overlay modal: blur 8px', lastRule(css, '.modal-overlay').includes('backdrop-filter: blur(8px) saturate(1.2);'));
     check('kartu/panel/modal: bayangan kaca', css.includes('.panel, .card, .modal-card, .auth-card, .offer-card, .popover-card { box-shadow: var(--glass-shadow); }'));
 
@@ -124,11 +124,11 @@ async function main() {
       lastRule(css, '.msg-bubble').includes('background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));')
       && lastRule(css, '.msg-bubble').includes('border: 1px solid rgba(255,255,255,.1);')
       && !lastRule(css, '.msg-bubble').includes('backdrop-filter'));
-    check('input chat: kaca + blur 14px', lastRule(css, '.chat-input').includes('backdrop-filter: blur(14px) saturate(1.3);'));
+    check('input chat: kaca + blur 8px', lastRule(css, '.chat-input').includes('backdrop-filter: blur(8px) saturate(1.3);'));
     check('input fokus: bingkai emas', css.includes('border-color: rgba(242,193,78,.6);'));
-    check('toast: kaca + blur 14px', lastRule(css, '.toast').includes('backdrop-filter: blur(14px) saturate(1.3);'));
+    check('toast: kaca + blur 8px', lastRule(css, '.toast').includes('backdrop-filter: blur(8px) saturate(1.3);'));
     check('panel CS: kaca kuat', lastRule(css, '.cs-panel').includes('backdrop-filter: var(--glass-blur);'));
-    check('kartu statistik landing: kaca', lastRule(css, '.landing-stat').includes('backdrop-filter: blur(12px) saturate(1.3);'));
+    check('kartu statistik landing: kaca', lastRule(css, '.landing-stat').includes('backdrop-filter: blur(8px) saturate(1.3);'));
 
     // --- (7) Logo baru ---
     const svgRes = await fetch(BASE + '/logo.svg');
@@ -157,12 +157,12 @@ async function main() {
     check('app.js disajikan (200)', appRes.status === 200 && appJs.length > 50000, `bytes=${appJs.length}`);
     check('animasi lama TIDAK dihapus: keyframes goldShine ada', css.includes('@keyframes goldShine'));
     check('animasi lama TIDAK dihapus: sapuan 3.5s ada', css.includes('animation: goldShine 3.5s ease-in-out infinite;'));
-    check('kontrak kaca lama utuh: blur 12px masih ada di CSS', css.includes('blur(12px)'));
+    check('kontrak kaca lama utuh: blur 8px masih ada di CSS', css.includes('blur(8px)'));
 
     // --- (9) Lag-kompresi v7.0.1: blur mahal dicabut dari elemen kecil/berulang ---
     // Gelembung (200x), input, chip, tombol hantu, ikon kecil, dan pill
     // tidak lagi mem-blur backdrop-nya sendiri; chrome tetap + permukaan
-    // besar tetap pakai token --glass-blur (16px desktop, 10px di HP).
+    // besar tetap pakai token --glass-blur (8px di semua layar, v7.0.41).
     // (Catatan: .map-overlay di luar seksi v7 masih pakai blur(8px) —
     // satu panel peta, bukan elemen berulang di dalam scroll.)
     check('lag-kompresi: input form TANPA backdrop-filter (aturan v7)',
@@ -171,10 +171,10 @@ async function main() {
       !lastRule(css, '.chip').includes('backdrop-filter'));
     check('lag-kompresi: TIDAK ada lagi backdrop-filter blur(10px) (hantu/ikon/pill)',
       !css.includes('backdrop-filter: blur(10px) saturate(1.3);'));
-    check('lag-kompresi: HP <=560px menurunkan token --glass-blur jadi 10px',
-      css.includes('@media (max-width: 560px)') && css.includes('--glass-blur: blur(10px) saturate(1.25);'));
+    check('lag-kompresi: HP <=560px menurunkan token --glass-blur jadi 8px',
+      css.includes('@media (max-width: 560px)') && css.includes('--glass-blur: blur(8px) saturate(1.25);'));
     check('lag-kompresi: chrome tetap berkaca (HUD 18px, modal 8px)',
-      lastRule(css, '.hud').includes('backdrop-filter: blur(18px) saturate(1.4);')
+      lastRule(css, '.hud').includes('backdrop-filter: blur(8px) saturate(1.4);')
       && lastRule(css, '.modal-overlay').includes('backdrop-filter: blur(8px) saturate(1.2);'));
     check('lag-kompresi: preload latar dibatasi 3 inti di layar kecil (app.js)',
       appJs.includes('smallScreen') && appJs.includes('innerWidth <= 560') && appJs.includes('(slow || smallScreen)'));

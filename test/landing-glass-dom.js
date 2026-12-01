@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3462;
 const DB_PATH = '/tmp/parlementer-landing-glass-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.40';
+const EXPECTED_VERSION = '7.0.41';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -271,7 +271,7 @@ async function main() {
 
     // --- CSS: kaca + ikon kecil ---
     const css = fs.readFileSync(ROOT + 'public/css/style.css', 'utf8');
-    check('CSS: panel memakai backdrop-filter (kaca)', css.includes('backdrop-filter: blur(12px)'));
+    check('CSS: panel memakai backdrop-filter (kaca)', css.includes('backdrop-filter: blur(8px)'));
     check('CSS: HUD memakai backdrop-filter (kaca)', /\.hud \{[^}]*backdrop-filter/.test(css));
     check('CSS: ikon atas diperkecil (32px)', /\.hud-icon \{[^}]*width: 32px/.test(css));
     check('CSS: ubin merdeka punya aturan kaca abu-abu (.map-tile.free)', css.includes('.map-tile.free') && css.includes('--glass-free'));
