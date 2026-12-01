@@ -939,18 +939,34 @@ function setMusicEnabled(on) {
 // `hemat` di <html>, lihat akhir style.css) — kemenangan terbesar yang
 // tersisa untuk HP low-end setelah blur dikurangi (v7.0.41) dan LIO
 // bilang "sama aja". Manual: toggle di Pengaturan (localStorage
-// 'parlementer_hemat' = '1'). Otomatis: hemat-data aktif
-// (navigator.connection.saveData) — pemain itu SUDAH memilih ringan,
-// jadi mode hemat menyala sendiri. TIDAK otomatis untuk semua orang:
-// pemilik 1 Des 2026 memilih kurangi-blur, bukan mode hemat otomatis.
+// 'parlementer_hemat' = '1' paksa nyala / '0' paksa mati). Otomatis:
+// (a) hemat-data aktif (navigator.connection.saveData) — pemain itu
+// SUDAH memilih ringan, jadi mode hemat menyala sendiri dan TIDAK bisa
+// dimatikan manual; (b) sejak v7.0.58, layar DESKTOP lebar (>1024px) —
+// keputusan pemilik 2 Des 00:03, profiler PC membuktikan animasi latar
+// + backdrop-filter bikin scroll ~2,7 fps di 1920×1080 vs 60 fps mode
+// hemat. Auto desktop BISA dimatikan manual (pilihan pemain menang).
 const HEMAT_KEY = 'parlementer_hemat';
 function hematAuto() {
-  try { const c = navigator.connection; return !!(c && c.saveData === true); } catch { return false; }
+  try {
+    const c = navigator.connection;
+    if (c && c.saveData === true) return true;
+    // Desktop lebar: ambang >1024 (HP/tablet potret di bawahnya;
+    // jsdom default 1024 ikut sisi HP, jadi tes lama tak berubah).
+    return typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth > 1024;
+  } catch { return false; }
 }
 function hematManual() {
-  try { return localStorage.getItem(HEMAT_KEY) === '1'; } catch { return false; }
+  // Tri-state: true = paksa nyala, false = paksa mati (mengalahkan
+  // auto desktop), null = tidak ada pilihan → ikut auto.
+  try { const v = localStorage.getItem(HEMAT_KEY); return v === '1' ? true : v === '0' ? false : null; } catch { return null; }
 }
-function hematEnabled() { return hematManual() || hematAuto(); }
+function hematEnabled() {
+  // hemat-data selalu menang; selain itu manual mengalahkan auto.
+  try { const c = navigator.connection; if (c && c.saveData === true) return true; } catch { /* abaikan */ }
+  const m = hematManual();
+  return m !== null ? m : hematAuto();
+}
 function setHematManual(on) {
   try { localStorage.setItem(HEMAT_KEY, on ? '1' : '0'); } catch { /* abaikan */ }
 }
@@ -4357,7 +4373,9 @@ ROUTES.settings = async () => {
     toast(on ? t('settings.toast.music.on') : t('settings.toast.music.off'));
   };
   $('#btn-hemat-toggle').onclick = () => {
-    setHematManual(!hematManual());
+    // Balik status EFEKTIF (bukan manual): di desktop auto-nyala, ketuk
+    // pertama langsung mematikan (manual '0' mengalahkan auto desktop).
+    setHematManual(!hematEnabled());
     applyHemat();
     // Teks tombol memakai status EFEKTIF (bila hemat-data aktif, tombol
     // tetap NYALA walau preferensi manual dimatikan — lihat desc panel).

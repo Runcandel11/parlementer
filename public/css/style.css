@@ -1885,8 +1885,9 @@ html { scroll-behavior: smooth; }
 .hud-shield-badge::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; background: linear-gradient(105deg, transparent, rgba(255,255,255,.5), transparent); transform: translateX(-220%) skewX(-20deg); animation: goldShine 3.5s ease-in-out infinite; pointer-events: none; }
 /* ========== MODE HEMAT (performa ringan, 1 Des 2026) ==========
    Tanpa class `hemat` di <html>, tampilan TIDAK berubah sama sekali.
-   Dengan class itu — toggle manual di Pengaturan, atau otomatis bila
-   hemat-data aktif (navigator.connection.saveData) — dua hal dimatikan:
+   Dengan class itu — toggle manual di Pengaturan, otomatis bila
+   hemat-data aktif (navigator.connection.saveData) atau layar desktop
+   lebar (>1024px, sejak v7.0.58) — dua hal dimatikan:
    (a) backdrop-filter di mana pun (30×, semua ≤8px sejak v7.0.41 — tiap
    geser layar GPU harus menggambar ulang latar di balik kaca; di HP
    low-end ini sumber lag yang tersisa setelah blur dikurangi, dan LIO
@@ -1895,7 +1896,10 @@ html { scroll-behavior: smooth; }
    DIBIARKAN berputar supaya status loading tetap terbaca. Elemen yang
    animasi masuknya dimatikan tampil langsung (opacity alami 1) — tidak
    ada yang hilang. Pemilik 1 Des 2026 memilih kurangi-blur, BUKAN mode
-   hemat otomatis untuk semua — karena itu auto hanya untuk hemat-data. */
+   hemat otomatis untuk semua — karena itu auto awalnya hanya untuk
+   hemat-data; 2 Des 2026 pemilik memutuskan hemat otomatis juga untuk
+   desktop (profiler PC: scroll ~2,7 fps normal vs 60 fps mode hemat).
+   Manual '0' mengalahkan auto desktop, tapi bukan hemat-data. */
 html.hemat *, html.hemat *::before, html.hemat *::after {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
