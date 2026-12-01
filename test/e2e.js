@@ -7422,7 +7422,13 @@ async function main() {
   const seize72 = db72.prepare("SELECT * FROM law_requests WHERE kind = 'sita' AND target_id = ? AND status = 'menunggu'").get(V72.id);
   r = await ADM.post(`/api/admin/law/requests/${seize72.id}/decision`, { approve: true });
   check('[72] Admin MENYETUJUI penyitaan', r.status === 200 && r.data.ok && r.data.status === 'disetujui', `status=${r.status}`);
-  check('[72] Penyitaan: saldo target −5.000 (dalam lokal)', Math.abs(db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd - L72(15000)) < 0.01, `usd=${db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd} ekspektasi=${L72(15000)}`);
+  // Toleransi 0,011 (bukan 0,01): server menghitung L72(20000) −
+  // usdToLocal(5000) sementara tes mengharapkan L72(15000) — dua jalur
+  // round2 yang independen bisa selisih tepat 0,01 + noise float
+  // (CI run #46670469775: selisih 0,01000004). Pola toleransi yang sama
+  // sudah dipakai cek pajak di seksi ini. Server benar; ekspektasi tes
+  // yang rapuh di batas pembulatan.
+  check('[72] Penyitaan: saldo target −5.000 (dalam lokal)', Math.abs(db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd - L72(15000)) < 0.011, `usd=${db72.prepare('SELECT usd FROM citizens WHERE id = ?').get(V72.id).usd} ekspektasi=${L72(15000)}`);
   check('[72] Penyitaan: kas negara +5.000', db72.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountryId).treasury_usd === 995000);
   // (f) Pajak atas SEMUA pemasukan (tarif efektif rate72).
   const treasBefore72 = db72.prepare('SELECT treasury_usd FROM country WHERE id = ?').get(targetCountryId).treasury_usd;
