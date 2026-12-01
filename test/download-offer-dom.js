@@ -15,7 +15,7 @@
 //   (6) Tombol permanen "Unduh Aplikasi" ada di drawer (grup BANTUAN),
 //       berupa anchor ke URL Drive yang sama (target _blank) + ikon SVG;
 //   (7) Statis: kunci i18n download.* + nav.download ada di id+en;
-//       panduan mulai-03 menyebut unduh aplikasi + APK (total tetap 249).
+//       panduan mulai-03 menyebut unduh aplikasi + APK (total tetap 250).
 // Jalankan: node test/download-offer-dom.js  (atau: npm run test:download-offer)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3499;
 const DB_PATH = '/tmp/parlementer-download-offer-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.68';
+const EXPECTED_VERSION = '7.0.69';
 const APK_URL = 'https://drive.google.com/file/d/1701V_InagaA09fZdUft3ft5TBqBLeC4H/view?usp=drivesdk';
 const OFFER_KEY_PREFIX = 'parlementer_download_offered_';
 const REAL_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -229,7 +229,7 @@ async function main() {
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check("panduan: mulai-03 menyebut 'Unduh Aplikasi' + APK", guideText.includes("id: 'mulai-03'") && guideText.includes('Unduh Aplikasi') && guideText.includes('APK'));
-    check('panduan: total tetap 249 entri (tidak ada entri baru)', guideCount === 249, `count=${guideCount}`);
+    check('panduan: total tetap 250 entri (tidak ada entri baru)', guideCount === 250, `count=${guideCount}`);
   } finally {
     for (const d of doms) { try { d.window.close(); } catch {} }
     stop();

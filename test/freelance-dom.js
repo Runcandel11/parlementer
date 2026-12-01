@@ -14,7 +14,7 @@
 //   (6) DOM: #/freelance ambassador (link + 4 template + statistik);
 //       #/freelance non-ambassador (form apply → kirim → panel ditinjau);
 //       #/admin/roles (seksi pengajuan + blok bagikan link freelance).
-//   (7) Statis: panduan sosial-16 (total 249); i18n nav.freelance id+en;
+//   (7) Statis: panduan sosial-16 (total 250); i18n nav.freelance id+en;
 //       ROUTES.freelance + NAV freelance + FREELANCE_TEMPLATES.
 // Jalankan: node test/freelance-dom.js  (atau: npm run test:freelance-dom)
 import { spawn } from 'node:child_process';
@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3519);
 const DB_PATH = testDbPath('/tmp/parlementer-freelance-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.68';
+const EXPECTED_VERSION = '7.0.69';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -128,10 +128,10 @@ async function main() {
 
     // --- (1) Skema 64 ---
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 64: tabel ambassador_applications ada',
+    check('Skema 65: tabel ambassador_applications ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='ambassador_applications'").get().n === 1);
-    check('Skema 64: db_meta schema_version = 64',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '64',
+    check('Skema 65: db_meta schema_version = 65',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '65',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
 
     // --- (2) Apply: validasi + pending ---
@@ -239,8 +239,8 @@ async function main() {
     // --- (7) Statis: panduan + i18n + route ---
     const guide = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
     const guideIds = guide.match(/id: '[a-z]+-\d+'/g) || [];
-    check("Panduan: entri sosial-16 'Freelance' ada (total 249)",
-      guide.includes("id: 'sosial-16'") && guideIds.length === 249, `total=${guideIds.length}`);
+    check("Panduan: entri sosial-16 'Freelance' ada (total 250)",
+      guide.includes("id: 'sosial-16'") && guideIds.length === 250, `total=${guideIds.length}`);
     const i18n = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check("i18n: 'nav.freelance' ada di id + en",
       (i18n.match(/'nav\.freelance'/g) || []).length >= 2);
