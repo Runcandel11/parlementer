@@ -9704,12 +9704,30 @@ async function main() {
   const db96 = new DatabaseSync(DB_PATH);
   const mePT0 = (await PT.get('/api/me')).data;
   const ptId = mePT0.citizen.id;
+  // (a0) Pemilu-wajib (2x merah run vehicle #46755658870, deterministik di
+  // CI): [80]/[90] membuka pemilu parlemen +/-1 jam untuk sejumlah negara;
+  // bila negara domisili PT sedang pemilu terbuka + ada kandidat partai,
+  // SEMUA mutasi PT ditolak 403 sampai ia memilih — perusahaan tak pernah
+  // didirikan, lalu stock96(undefined) melempar TypeError dan mematikan
+  // seluruh run (seksi [97] tak sempat jalan). Pilih dulu bila wajib.
+  for (const mv96 of (mePT0.mustVote?.elections || [])) {
+    if (mv96.type === 'parliament') {
+      const cand96 = db96.prepare('SELECT party_id FROM election_candidates WHERE election_id = ? AND party_id IS NOT NULL LIMIT 1').get(mv96.id);
+      if (cand96) { r = await PT.post(`/api/elections/${mv96.id}/vote`, { party_id: cand96.party_id }); check('[96] (a0) Pilih di pemilu parlemen terbuka', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`); }
+    } else {
+      const cand96 = db96.prepare('SELECT id FROM election_candidates WHERE election_id = ? LIMIT 1').get(mv96.id);
+      if (cand96) { r = await PT.post(`/api/elections/${mv96.id}/vote`, { candidate_id: cand96.id }); check('[96] (a0) Pilih di pemilu terbuka', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`); }
+    }
+  }
   db96.prepare('UPDATE citizens SET gold = 100000 WHERE id = ?').run(ptId);
   seedBuildMaterials(db96, ptId, 200);
   const besi96 = db96.prepare("SELECT id FROM commodities WHERE name = 'Besi Mentah'").get();
   const bahan96 = db96.prepare("SELECT id FROM commodities WHERE name = 'Bahan Bangunan'").get();
   const inv96 = (commodityId, tier) => db96.prepare('SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?').get(ptId, commodityId, tier)?.qty || 0;
-  const stock96 = (companyId, commodityId, tier) => db96.prepare('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?').get(companyId, commodityId, tier)?.qty || 0;
+  // Guard: bila pendirian perusahaan gagal (mis. 403 pemilu-wajib), id
+  // undefined — kembalikan 0 supaya run tidak mati TypeError (pelajaran
+  // run vehicle #46755658870: crash di stock96 mematikan seksi [97]).
+  const stock96 = (companyId, commodityId, tier) => companyId == null ? 0 : db96.prepare('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?').get(companyId, commodityId, tier)?.qty || 0;
   r = await PT.post('/api/companies', { type: 'resource', name: 'Tambang Tier', resource: 'Besi Mentah', level: 3 });
   check('[96] (a) Tambang T3 didirikan', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
   const tambang96 = r.data.companyId;
@@ -9820,6 +9838,21 @@ async function main() {
   // Kurs acuan deterministik: hapus penawaran FX (bila ada dari seksi
   // sebelumnya) supaya goldFxMidRate null → fallback 10 USD/emas.
   db97.prepare('DELETE FROM fx_offers').run();
+  // (a0) Pemilu-wajib (pelajaran [96] di run vehicle #46755658870): bila
+  // negara domisili salah satu warga sedang pemilu parlemen terbuka, semua
+  // mutasi ditolak 403 sampai ia memilih — pilih dulu bila wajib.
+  for (const cl97 of [BK, BD, BB, BZ]) {
+    const meV97 = (await cl97.get('/api/me')).data;
+    for (const mv97 of (meV97.mustVote?.elections || [])) {
+      if (mv97.type === 'parliament') {
+        const cand97 = db97.prepare('SELECT party_id FROM election_candidates WHERE election_id = ? AND party_id IS NOT NULL LIMIT 1').get(mv97.id);
+        if (cand97) { r = await cl97.post(`/api/elections/${mv97.id}/vote`, { party_id: cand97.party_id }); check('[97] (a0) Pilih di pemilu parlemen terbuka', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`); }
+      } else {
+        const cand97 = db97.prepare('SELECT id FROM election_candidates WHERE election_id = ? LIMIT 1').get(mv97.id);
+        if (cand97) { r = await cl97.post(`/api/elections/${mv97.id}/vote`, { candidate_id: cand97.id }); check('[97] (a0) Pilih di pemilu terbuka', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`); }
+      }
+    }
+  }
   // v7.0.67: saldo dalam UNIT LOKAL. Wilayah negara ini kurs 1,83
   // (faktor tepat 10.000 lokal per USD): usd 10.000 lama = 100.000.000 lokal.
   db97.prepare('UPDATE citizens SET level = 10, gold = 2000, usd = 100000000 WHERE id = ?').run(meBK.id);
@@ -9936,6 +9969,17 @@ async function main() {
     check('[97] (h) Daftar bank_97_j (JWRp)', r.status === 200 && r.data.ok, `status=${r.status}`);
     const meBJ = (await BJ.get('/api/me')).data.citizen;
     if (jw97) db97.prepare('UPDATE citizens SET home_region_id = ?, level = 10, gold = 0, usd = 10554000 WHERE id = ?').run(jw97.id, meBJ.id);
+    // (h0) Pemilu-wajib (pelajaran [96]): BJ kini berdomisili di negara
+    // pemilik bank — pilih dulu bila negara itu sedang pemilu terbuka.
+    for (const mv97 of (((await BJ.get('/api/me')).data.mustVote?.elections) || [])) {
+      if (mv97.type === 'parliament') {
+        const cand97 = db97.prepare('SELECT party_id FROM election_candidates WHERE election_id = ? AND party_id IS NOT NULL LIMIT 1').get(mv97.id);
+        if (cand97) { r = await BJ.post(`/api/elections/${mv97.id}/vote`, { party_id: cand97.party_id }); check('[97] (h0) Pilih di pemilu parlemen terbuka', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`); }
+      } else {
+        const cand97 = db97.prepare('SELECT id FROM election_candidates WHERE election_id = ? LIMIT 1').get(mv97.id);
+        if (cand97) { r = await BJ.post(`/api/elections/${mv97.id}/vote`, { candidate_id: cand97.id }); check('[97] (h0) Pilih di pemilu terbuka', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`); }
+      }
+    }
     r = await BJ.post('/api/bank/loan', { bank_code: pb97, currency: 'idr', amount: 200000000, term_days: 30 });
     check('[97] (h) JWRp 10.554.000: pinjam 200.000.000 lokal DITOLAK 400 (limit ≈ 105,5 jt)',
       r.status === 400 && (r.data.error || '').includes('10× kekayaan'), `status=${r.status} ${r.data.error || ''}`);
