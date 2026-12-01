@@ -9,10 +9,10 @@
 //   (3) Klik #btn-share → #/share menampilkan link pribadi (/s/<kode
 //       10 karakter>), tombol salin, statistik hari ini (klik/emas/sisa
 //       kuota), dan aturan "1 IP = 1 klik terhitung per hari";
-//   (4) Halaman Notifikasi: panel "Pusat Notifikasi" muncul SEBELUM
-//       panel "APA YANG BARU" (tidak perlu scroll ke bawah), dan
-//       notifikasi SISTEM dibedakan dengan chip teal "⚙️ SISTEM"
-//       (bukan chip kategori polos);
+//   (4) Halaman Notifikasi: panel "Pusat Notifikasi" tampil, notifikasi
+//       SISTEM dibedakan dengan chip teal "⚙️ SISTEM" (bukan chip kategori
+//       polos), dan pengumuman ada di tab "Pengumuman" (sejak v7.0.49
+//       panel "APA YANG BARU" pindah ke tab keempat — anti-duplikat);
 //   (5) Deteksi HEIC klien: isHeicFile mengenali MIME image/heic,
 //       ekstensi .heic, dan magic bytes ftyp+heic — tapi TIDAK menandai
 //       JPEG biasa sebagai HEIC; imageErrorMessage('heic') memberi
@@ -153,18 +153,21 @@ async function main() {
     check('Halaman #/share: aturan "1 IP = 1 klik terhitung per hari"',
       pageText(dom).includes('1 IP = 1 klik terhitung per hari'));
 
-    // --- (4) Notifikasi: pusat di atas, SISTEM dibedakan.
+    // --- (4) Notifikasi: pusat di atas, SISTEM dibedakan, pengumuman di tab.
     dom.window.location.hash = '#/notifications';
     await sleep(900);
-    const notifHtml = doc.querySelector('#page')?.innerHTML || '';
-    const pusatIdx = notifHtml.indexOf('Pusat Notifikasi');
-    const baruIdx = notifHtml.indexOf('APA YANG BARU');
-    check('Notifikasi: "Pusat Notifikasi" muncul SEBELUM "APA YANG BARU"',
-      pusatIdx !== -1 && baruIdx !== -1 && pusatIdx < baruIdx, `pusat=${pusatIdx} baru=${baruIdx}`);
+    let notifHtml = doc.querySelector('#page')?.innerHTML || '';
+    check('Notifikasi: panel "Pusat Notifikasi" tampil',
+      notifHtml.includes('Pusat Notifikasi'), `pusat=${notifHtml.indexOf('Pusat Notifikasi')}`);
     check('Notifikasi: notifikasi SISTEM punya chip teal "⚙️ SISTEM"',
       notifHtml.includes('⚙️ SISTEM') && notifHtml.includes('chip teal'), notifHtml.slice(0, 400));
-    check('Notifikasi: panel pengumuman diberi label "Pengumuman update game"',
-      notifHtml.includes('Pengumuman update game'));
+    // v7.0.49: panel "APA YANG BARU" pindah ke tab "Pengumuman".
+    check('Notifikasi: tab "Pengumuman" ada',
+      !!doc.querySelector('#notif-tabs [data-ntab="pengumuman"]'));
+    doc.querySelector('#notif-tabs [data-ntab="pengumuman"]')?.click();
+    notifHtml = doc.querySelector('#page')?.innerHTML || '';
+    check('Notifikasi: tab Pengumuman menampilkan label "PENGUMUMAN resmi update game"',
+      notifHtml.includes('PENGUMUMAN resmi update game'));
 
     // --- (5) Deteksi HEIC di klien (fungsi global app.js).
     const win = dom.window;
