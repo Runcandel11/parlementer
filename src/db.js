@@ -3413,7 +3413,16 @@ export async function migrateLocalCurrency(t) {
     console.log('[migrasi uang-daerah] sudah pernah jalan — dilewati.');
     return { skipped: true };
   }
-  await t.run(`UPDATE citizens SET usd = usd * 18300 / COALESCE(NULLIF((SELECT exchange_rate FROM regions WHERE regions.id = citizens.home_region_id), 0), 1)`);
+  // v7.0.45: DUA UPDATE (bukan satu subquery korelasi) — pg-mem TIDAK bisa
+  // parse `citizens.home_region_id` di dalam subquery SET (ColumnNotFound)
+  // sehingga initDb crash di job CI pg-mem (misc xp-rollback + pg-test);
+  // bentuk UPDATE..FROM + NOT IN ini teruji jalan di pg-mem, Postgres
+  // sungguhan, dan SQLite dengan hasil identik (100 USD @ kurs 2 →
+  // 915.000; @ 0,5 → 3.660.000; kurs 0 / tanpa wilayah → fallback 1 →
+  // 1.830.000). Pernyataan 1: warga yang wilayahnya ada + kurs ≠ 0.
+  // Pernyataan 2: sisanya (kurs 0 / tanpa wilayah) di kurs fallback 1.
+  await t.run(`UPDATE citizens SET usd = usd * 18300 / regions.exchange_rate FROM regions WHERE regions.id = citizens.home_region_id AND regions.exchange_rate <> 0`);
+  await t.run(`UPDATE citizens SET usd = usd * 18300 WHERE home_region_id NOT IN (SELECT id FROM regions WHERE exchange_rate <> 0)`);
   await t.run("INSERT INTO db_meta (key, value) VALUES ('local_currency_migrated', '1')");
   return { ok: true };
 }

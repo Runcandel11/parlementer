@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3519);
 const DB_PATH = testDbPath('/tmp/parlementer-freelance-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.44';
+const EXPECTED_VERSION = '7.0.45';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -130,8 +130,8 @@ async function main() {
     const db = new DatabaseSync(DB_PATH);
     check('Skema 59: tabel ambassador_applications ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='ambassador_applications'").get().n === 1);
-    check('Skema 59: db_meta schema_version = 59',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '59',
+    check('Skema 60: db_meta schema_version = 60',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '60',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
 
     // --- (2) Apply: validasi + pending ---

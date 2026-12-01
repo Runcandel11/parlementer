@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Sensus: TERKAYA tampil dalam mata uang daerah v7.0.44 (jsdom + server sungguhan).
 // Membuktikan di API + UI (bukan cuma salah satu):
-//   (1) /api/world melaporkan versi 7.0.44, skema tetap 59 (tanpa migrasi);
+//   (1) /api/world melaporkan versi 7.0.45, skema 60 (tanpa migrasi);
 //   (2) /api/census richest membawa kode + kurs wilayah asal tiap pemain
 //       (curCode/curRate dari home_region_id; sumber kurs sama seperti
 //       /api/currencies: regions.exchange_rate);

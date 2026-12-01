@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Mata Uang Daerah (v7.0.25, tampilan v7.0.28, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.44;
+//   (1) /api/world melaporkan versi 7.0.45;
 //   (2) Statis (fungsi murni src/game.js): aturan kode mata uang —
 //       Riau→RRp, Jakarta→JRp, Jawa Barat→JWRp (contoh pemilik), peta
 //       lengkap 17 wilayah, tabrakan diperpanjang (Jawa Timur→JaTRp,
