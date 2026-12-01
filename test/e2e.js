@@ -1791,7 +1791,9 @@ async function main() {
   r = await GO.post(`/api/companies/${tambangId}/photo`, { photo: tinyJpeg, photo_sm: tinyJpeg });
   check('Pemilik pasang foto (JPEG mungil valid)', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
   r = await GO.get('/api/companies');
-  const tambangFoto = (r.data.companies || []).find((x) => x.id === tambangId);
+  // v7.0.53 (fix #85): foto besar hanya dibawa data.mine — daftar
+  // data.companies hanya photo_sm.
+  const tambangFoto = (r.data.mine || []).find((x) => x.id === tambangId);
   check('GET /api/companies: foto tersimpan sebagai data URL', typeof tambangFoto?.photo === 'string' && tambangFoto.photo.startsWith('data:image/jpeg;base64,'));
   r = await HO.post(`/api/companies/${tambangId}/photo`, { photo: tinyJpeg });
   check('Bukan pemilik pasang foto → 403', r.status === 403, `status=${r.status}`);
@@ -9465,6 +9467,69 @@ async function main() {
   r = await anon92.get('/api/ktp');
   check('[92] (f) Tanpa login: GET /api/ktp → 401', r.status === 401, `status=${r.status}`);
   db92.close();
+
+  console.log('\n[93] v7.0.53 — fix #85: upah pekerja tersimpan + halaman perusahaan tidak lagi lambat (foto besar tidak dikirim untuk perusahaan orang lain)');
+  // (a) PATCH upah tersimpan (mata uang daerah: 60000 JWRp → 5,69 USD acuan).
+  const G93 = new Client();
+  G93.extraHeaders = { 'X-Forwarded-For': '127.0.113.197' }; // IP sendiri — hindari limit daftar (429) di akhir suite
+  r = await G93.post('/api/auth/register', { email: 'gaji93@test.local', password: 'rahasia123', username: 'gaji93' });
+  check('[93] (a) Daftar gaji93', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const db93 = new DatabaseSync(DB_PATH);
+  const jabar93 = db93.prepare("SELECT id FROM regions WHERE name = 'Jawa Barat'").get();
+  const me93 = (await G93.get('/api/me')).data.citizen;
+  db93.prepare('UPDATE regions SET exchange_rate = 1.734 WHERE id = ?').run(jabar93.id);
+  db93.prepare('UPDATE citizens SET home_region_id = ?, region_id = ?, usd = ?, gold = 500 WHERE id = ?').run(jabar93.id, jabar93.id, 671000000, me93.id);
+  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+    const cid = db93.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
+    if (cid) db93.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(me93.id, cid);
+  }
+  r = await G93.post('/api/companies', { type: 'resource', name: 'Tambang Gaji93', resource: 'Besi Mentah' });
+  check('[93] (a) Dirikan perusahaan', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
+  const co93 = r.data.companyId;
+  const mine93 = (await G93.get('/api/companies')).data.mine.find((c) => c.id === co93);
+  const job93 = mine93?.jobs?.[0];
+  check('[93] (a) Lowongan default ada', !!job93, `job=${job93?.id} "${job93?.title}" gaji=${job93?.salary}`);
+  r = await G93.patch(`/api/jobs/${job93.id}`, { salary: 60000 });
+  check('[93] (a) PATCH upah 60000 JWRp → 200', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const after93 = (await G93.get('/api/companies')).data.mine.find((c) => c.id === co93).jobs.find((j) => j.id === job93.id);
+  check('[93] (a) Upah tersimpan = 5,69 USD acuan', after93.salary === 5.69, `salary=${after93.salary}`);
+  // (b) Upah di atas saldo → 400 + pesan jelas.
+  r = await G93.patch(`/api/jobs/${job93.id}`, { salary: 999999999 });
+  check('[93] (b) PATCH di atas saldo → 400 Upah maksimal', r.status === 400 && (r.data.error || '').includes('Upah maksimal'), `status=${r.status} ${r.data.error || ''}`);
+  const still93 = (await G93.get('/api/companies')).data.mine.find((c) => c.id === co93).jobs.find((j) => j.id === job93.id);
+  check('[93] (b) Gaji lama tetap 5,69 sesudah ditolak', still93.salary === 5.69, `salary=${still93.salary}`);
+  // (c) Duplikat lowongan → 400. (Job kedua dibuat saat job pertama
+  // masih di 5,69 — kalau dibalik, pembuatan job kedua ditolak duplikat.)
+  r = await G93.post(`/api/companies/${co93}/job`, { title: job93.title, salary: 50000, salary_type: 'fixed', seats: 1 });
+  check('[93] (c) Lowongan kedua (judul + upah 50000) dibuat', r.status === 200 && !!r.data.jobId, `status=${r.status} ${r.data.error || ''}`);
+  r = await G93.patch(`/api/jobs/${job93.id}`, { salary: 50000 });
+  check('[93] (c) PATCH ke upah duplikat → 400 sama dengan lowongan lain', r.status === 400 && (r.data.error || '').includes('sama dengan lowongan lain'), `status=${r.status} ${r.data.error || ''}`);
+  // (d) Bukan pemilik → 403; upah tidak valid → 400.
+  const H93 = new Client();
+  H93.extraHeaders = { 'X-Forwarded-For': '127.0.113.198' };
+  r = await H93.post('/api/auth/register', { email: 'gaji93b@test.local', password: 'rahasia123', username: 'gaji93b' });
+  check('[93] (d) Daftar gaji93b', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const h93id = (await H93.get('/api/me')).data.citizen.id;
+  r = await H93.patch(`/api/jobs/${job93.id}`, { salary: 100 });
+  check('[93] (d) Bukan pemilik PATCH upah → 403', r.status === 403, `status=${r.status}`);
+  r = await G93.patch(`/api/jobs/${job93.id}`, { salary: 0 });
+  check('[93] (d) Upah 0 → 400', r.status === 400, `status=${r.status}`);
+  // (e) Payload: foto besar TIDAK dikirim untuk perusahaan orang lain.
+  const BIG93 = 'data:image/jpeg;base64,' + Buffer.alloc(375000, 0x41).toString('base64');
+  db93.prepare('UPDATE companies SET photo = ?, photo_sm = ? WHERE id = ?').run(BIG93, BIG93.slice(0, 60000), co93);
+  for (let i = 0; i < 4; i++) {
+    db93.prepare("INSERT INTO companies (owner_id, name, about, type, region_id, resource, level, created_at, photo, photo_sm) VALUES (?,?,?,?,?,?,?,?,?,?)").run(h93id, 'Tambang Tetangga93 ' + i, '', 'resource', jabar93.id, 'Besi Mentah', 1, Date.now(), BIG93, BIG93.slice(0, 60000));
+  }
+  r = await G93.get('/api/companies');
+  const payload93 = JSON.stringify(r.data).length;
+  const others93 = (r.data.companies || []).filter((c) => c.id !== co93);
+  check('[93] (e) 5 perusahaan termuat', (r.data.companies || []).length >= 5, `${r.data.companies?.length} perusahaan`);
+  check('[93] (e) Daftar companies: foto besar orang lain = null', others93.length >= 4 && others93.every((c) => !c.photo), `photo: ${others93.map((c) => String(c.photo).slice(0, 12)).join(' | ')}`);
+  check('[93] (e) Daftar companies: photo_sm tetap ada untuk 5 perusahaan berfoto', (() => { const w = (r.data.companies || []).filter((c) => c.id === co93 || (c.name || '').startsWith('Tambang Tetangga93')); return w.length === 5 && w.every((c) => typeof c.photo_sm === 'string' && c.photo_sm.startsWith('data:image/jpeg;base64,')); })(), `${(r.data.companies || []).filter((c) => c.id === co93 || (c.name || '').startsWith('Tambang Tetangga93')).length} berfoto`);
+  const mine93b = (r.data.mine || []).find((c) => c.id === co93);
+  check('[93] (e) mine: foto besar milik sendiri tetap dibawa', typeof mine93b?.photo === 'string' && mine93b.photo.startsWith('data:image/jpeg;base64,'), (mine93b?.photo || '').slice(0, 30));
+  check('[93] (e) Payload 5 perusahaan berfoto < 1,2 MB (sebelum fix ~3,3 MB)', payload93 < 1200 * 1024, `${Math.round(payload93 / 1024)} KB`);
+  db93.close();
 
   dbS6.close();
 
