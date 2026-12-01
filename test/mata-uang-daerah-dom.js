@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Mata Uang Daerah (v7.0.25, tampilan v7.0.28, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.40;
+//   (1) /api/world melaporkan versi 7.0.42;
 //   (2) Statis (fungsi murni src/game.js): aturan kode mata uang —
 //       Riau→RRp, Jakarta→JRp, Jawa Barat→JWRp (contoh pemilik), peta
 //       lengkap 17 wilayah, tabrakan diperpanjang (Jawa Timur→JaTRp,
@@ -34,6 +34,11 @@
 //   mata uang daerah penjual, Rupiah hanya catatan kecil (Rp…/unit),
 //   tanpa baris "mata uang … penjual" yang duplikat; nama penjual tampil
 //   utuh + CSS .offer-top membungkus supaya tidak terhimpit vertikal.
+// (11) Tabel konversi di halaman wilayah (v7.0.42): blok 🔁 KONVERSI di
+//   panel MATA UANG DAERAH — 1 unit mata uang wilayah ini = rasio kurs di
+//   tiap mata uang daerah lain (diurutkan kode), baris Rp tetap ada,
+//   wilayah sendiri tidak masuk daftar; data kurs lain kosong → blok
+//   hilang tapi halaman tetap jalan.
 // Murni tampilan + konversi — suite ini tidak mengubah saldo, pajak,
 // atau aturan pasar apa pun (ledger tetap Rupiah).
 // Jalankan: node test/mata-uang-daerah-dom.js
@@ -51,7 +56,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3523;
 const DB_PATH = '/tmp/parlementer-mata-uang-daerah-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.41';
+const EXPECTED_VERSION = '7.0.42';
 
 // Peta kode yang diharapkan (aturan regionCurrencyCode, id menaik).
 const EXPECTED_CODES = {
@@ -204,7 +209,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.40', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.42', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9) Statis: panduan + i18n + penanda client.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
@@ -222,6 +227,9 @@ async function main() {
     check('app.js: fmtLocal + panel MATA UANG DAERAH + regionCurrency + seller_currency_code ada',
       appText.includes('const fmtLocal') && appText.includes('MATA UANG DAERAH')
       && appText.includes('ME.regionCurrency') && appText.includes('seller_currency_code'));
+    check("app.js (v7.0.42): blok KONVERSI di panel wilayah ada (fetch /api/currencies + rasio kurs)",
+      appText.includes('KONVERSI') && appText.includes("api('/api/currencies')"),
+      'blok konversi tidak ditemukan');
 
     // (3) Skema: kolom mata uang daerah di tabel regions.
     const db = new DatabaseSync(DB_PATH);
@@ -357,6 +365,38 @@ async function main() {
     check('DOM #/region: panel MATA UANG DAERAH (kode + kurs + indeks)',
       !!regionTxt && regionTxt.includes(otherRegion.code) && regionTxt.includes('Kurs') && regionTxt.includes('Indeks kota'),
       regionTxt ? regionTxt.slice(regionTxt.indexOf('MATA UANG DAERAH'), regionTxt.indexOf('MATA UANG DAERAH') + 120) : 'panel tidak muncul');
+
+    // (11) Tabel konversi (v7.0.42): blok 🔁 KONVERSI di panel yang sama.
+    {
+      const target = curs2.filter((c) => c.regionId !== otherRegion.regionId)
+        .sort((a, b) => String(a.code).localeCompare(String(b.code)))[0];
+      const ratioFmt = (newMine.rate / Number(target.rate)).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+      const rowCount = (regionTxt.match(new RegExp('1 ' + otherRegion.code + ' = ', 'g')) || []).length;
+      check('DOM #/region (11a): blok 🔁 KONVERSI muncul dengan nilai rasio kurs yang benar',
+        !!regionTxt && regionTxt.includes('KONVERSI') && regionTxt.includes(`1 ${otherRegion.code} = ${ratioFmt} ${target.code}`),
+        `harap 1 ${otherRegion.code} = ${ratioFmt} ${target.code}`);
+      check('DOM #/region (11b): baris Rp lama tetap ada (1 KODE = Rp…)',
+        !!regionTxt && regionTxt.includes(`1 ${otherRegion.code} = Rp`),
+        'baris Rp hilang');
+      check('DOM #/region (11c): wilayah sendiri tidak masuk daftar konversi (16 baris + 1 baris Rp = 17)',
+        rowCount === 17 && !regionTxt.includes(`1 ${otherRegion.code} = 1,00 ${otherRegion.code}`),
+        `baris "1 ${otherRegion.code} = " = ${rowCount}`);
+    }
+    // (11d) Data kurs lain kosong → blok konversi hilang, halaman tetap jalan.
+    const jarNoCur = async (url, opts = {}) => {
+      if (String(url).includes('/api/currencies')) {
+        return new Response(JSON.stringify({ currencies: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return jarA(url, opts);
+    };
+    const domNC = track(await bootDom(BASE + '/#/region/' + otherRegion.regionId, jarNoCur));
+    const noCurTxt = await waitFor(() => {
+      const t = domNC.window.document.body.textContent || '';
+      return t.includes('MATA UANG DAERAH') ? t : null;
+    });
+    check('DOM #/region (11d): kurs lain kosong → blok KONVERSI hilang, panel + baris Rp tetap ada',
+      !!noCurTxt && !noCurTxt.includes('KONVERSI') && noCurTxt.includes(`1 ${otherRegion.code} = Rp`),
+      noCurTxt ? noCurTxt.slice(noCurTxt.indexOf('MATA UANG DAERAH'), noCurTxt.indexOf('MATA UANG DAERAH') + 150) : 'panel tidak muncul');
 
     // (8c) DOM halaman negara: kurs semua 17 wilayah.
     const domC = track(await bootDom(BASE + '/#/country', jarA));

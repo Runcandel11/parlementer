@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = 3456;
 const DB_PATH = '/tmp/parlementer-e2e.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.41';
+const EXPECTED_VERSION = '7.0.42';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
@@ -5290,7 +5290,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.41', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.42', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
   check('Server: /sw.js 200 + menangani push', swRes.status === 200 && swText.includes("addEventListener('push'"), `status=${swRes.status}`);
@@ -5779,7 +5779,7 @@ async function main() {
   const fr2Id = (await FR2.get('/api/me')).data.citizen.id;
   const fr3Id = (await FR3.get('/api/me')).data.citizen.id;
   r = await (await fetch(BASE + '/api/world')).json();
-  check('Versi dunia 7.0.41', r.version === EXPECTED_VERSION, `version=${r.version}`);
+  check('Versi dunia 7.0.42', r.version === EXPECTED_VERSION, `version=${r.version}`);
   // Daftar awal kosong.
   r = await FR1.get('/api/friends');
   check('Daftar teman awal kosong', r.status === 200 && r.data.friends.length === 0 && r.data.incoming.length === 0 && r.data.outgoing.length === 0, `status=${r.status}`);
@@ -7022,7 +7022,7 @@ async function main() {
   // GET /api/world TANPA login mengembalikan semua field yang dipakai seksi
   // KEADAAN DUNIA di landing; tanpa data pemain apa pun.
   const w64 = await (await fetch(BASE + '/api/world')).json();
-  check('[69] /api/world tanpa login: version 7.0.41', w64.version === EXPECTED_VERSION, `version=${w64.version}`);
+  check('[69] /api/world tanpa login: version 7.0.42', w64.version === EXPECTED_VERSION, `version=${w64.version}`);
   check('[69] /api/world tanpa login: day + population + countries + regions angka', typeof w64.day === 'number' && typeof w64.population === 'number' && typeof w64.countries === 'number' && typeof w64.regions === 'number' && w64.regions === 17, `day=${w64.day} pop=${w64.population} countries=${w64.countries} regions=${w64.regions}`);
   check('[69] /api/world tanpa login: onlineCount angka', typeof w64.onlineCount === 'number', `online=${w64.onlineCount}`);
   check('[69] /api/world tanpa login: event punya name + icon + effect', typeof w64.event?.name === 'string' && typeof w64.event?.icon === 'string' && typeof w64.event?.effect === 'string', `event=${w64.event?.icon} ${w64.event?.name}`);
@@ -7055,7 +7055,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.41', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.42', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
   const db70 = new DatabaseSync(DB_PATH);
@@ -8123,9 +8123,9 @@ async function main() {
     goldAfter79 === goldBefore79 + r.data.reward, `sebelum=${goldBefore79} sesudah=${goldAfter79} reward=${r.data.reward}`);
   r = await KG.post('/api/chronicle/claim', { chapter: 1 });
   check('[80] (e) Klaim Babak 1 kedua kali ditolak (sudah diklaim)', r.status === 400, `status=${r.status}`);
-  // (f) Versi dunia 7.0.41.
+  // (f) Versi dunia 7.0.42.
   const w79 = await (await fetch(BASE + '/api/world')).json();
-  check('[80] (f) /api/world: versi 7.0.41', w79.version === EXPECTED_VERSION, `version=${w79.version}`);
+  check('[80] (f) /api/world: versi 7.0.42', w79.version === EXPECTED_VERSION, `version=${w79.version}`);
   console.log('\n[81] v7.0.16 — Bahan tingkat atas = produksi lebih murah (1× T+1 = 2× setingkat)');
   // (a) Tick Pabrik T1 stok 0× T1 + 5× Besi T2 → +5 Bahan Bangunan (nilai 10, 2/unit).
   const TD = new Client();
@@ -8310,13 +8310,13 @@ async function main() {
   check('[82] (d) GET /api/market: penawaran membawa seller_currency_code + rate penjual',
     offer82?.seller_currency_code === mine82.code && Number(offer82?.seller_exchange_rate) === Number(mine82.rate),
     `code=${offer82?.seller_currency_code} rate=${offer82?.seller_exchange_rate}`);
-  // (e) Panduan ekonomi-22 (total 244) + /api/world 7.0.41.
+  // (e) Panduan ekonomi-22 (total 244) + /api/world 7.0.42.
   const guide82 = await (await fetch(BASE + '/js/guide-data.js')).text();
   check("[82] (e) Panduan ekonomi-22 'Mata uang daerah' ada (total 244)",
     guide82.includes("id: 'ekonomi-22'") && (guide82.match(/\{ id: '[^']+', cat: '/g) || []).length === 244,
     `total=${(guide82.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const world82 = await (await fetch(BASE + '/api/world')).json();
-  check('[82] (e) /api/world: versi 7.0.41', world82.version === EXPECTED_VERSION, `version=${world82.version}`);
+  check('[82] (e) /api/world: versi 7.0.42', world82.version === EXPECTED_VERSION, `version=${world82.version}`);
   console.log('\n[83] v7.0.31 — Pemilu Wajib (belum memilih tidak bisa main)');
   // Deterministik soal wilayah merdeka: jumlah wilayah merdeka saat [83]
   // mulai tidak menentu (tergantung pendaratan acak + pendirian negara di
@@ -8474,9 +8474,9 @@ async function main() {
   check('[83] (i) app.js: route guard ME.mustVote → #/elections + spanduk #must-vote-banner ada',
     appJs80.includes('ME?.mustVote') && appJs80.includes("location.hash = '#/elections'") && appJs80.includes('must-vote-banner'),
     'guard ada');
-  // (j) Versi dunia 7.0.41.
+  // (j) Versi dunia 7.0.42.
   const w80 = await (await fetch(BASE + '/api/world')).json();
-  check('[83] (j) /api/world: versi 7.0.41', w80.version === EXPECTED_VERSION, `version=${w80.version}`);
+  check('[83] (j) /api/world: versi 7.0.42', w80.version === EXPECTED_VERSION, `version=${w80.version}`);
 
   db82.close();
 
@@ -8590,7 +8590,7 @@ async function main() {
     guide84.includes("id: 'ekonomi-23'") && (guide84.match(/\{ id: '[^']+', cat: '/g) || []).length === 244,
     `total=${(guide84.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w84 = await (await fetch(BASE + '/api/world')).json();
-  check('[84] (h) /api/world: versi 7.0.41', w84.version === EXPECTED_VERSION, `version=${w84.version}`);
+  check('[84] (h) /api/world: versi 7.0.42', w84.version === EXPECTED_VERSION, `version=${w84.version}`);
   db84.close();
 
   console.log('\n[86] v7.0.33 — Deposito bank + pengawasan rekening KPK & Dirjen Pajak');
@@ -8770,7 +8770,7 @@ async function main() {
     guide86.includes("id: 'ekonomi-24'") && (guide86.match(/\{ id: '[^']+', cat: '/g) || []).length === 244,
     `total=${(guide86.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w86 = await (await fetch(BASE + '/api/world')).json();
-  check('[86] (j) /api/world: versi 7.0.41', w86.version === EXPECTED_VERSION, `version=${w86.version}`);
+  check('[86] (j) /api/world: versi 7.0.42', w86.version === EXPECTED_VERSION, `version=${w86.version}`);
   db86.close();
 
   console.log('\n[87] v7.0.38 — Pajak kendaraan mingguan: 3% nilai kendaraan, kurs tengah FX, bayar manual (Rupiah), jatuh tempo = terkunci');
@@ -8794,7 +8794,7 @@ async function main() {
   };
   const V87 = await mk87('pajak', '127.0.0.87');
   const W87 = (await V87.C.get('/api/world')).data;
-  check('[87] /api/world: versi 7.0.41', W87.version === EXPECTED_VERSION, `version=${W87.version}`);
+  check('[87] /api/world: versi 7.0.42', W87.version === EXPECTED_VERSION, `version=${W87.version}`);
   // (a) Beli kendaraan: minggu pertama pajak sudah termasuk.
   const tBuy87 = Date.now();
   r = await V87.C.post('/api/shop/car', {});
@@ -8888,6 +8888,65 @@ async function main() {
     guide87.includes("id: 'hukum-10'") && (guide87.match(/\{ id: '[^']+', cat: '/g) || []).length === 244,
     `total=${(guide87.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   db87.close();
+
+  console.log('\n[85] v7.0.42 — Tabel konversi mata uang daerah di halaman wilayah (1 JWRp = … RRp / Rp)');
+  // Data yang dibutuhkan klien untuk blok 🔁 KONVERSI di panel MATA UANG
+  // DAERAH (#/region/:id): /api/currencies (kode + kurs semua wilayah)
+  // dan /api/regions/:id (kode + kurs wilayah ini) harus sepakat; rasio
+  // antar mata uang = kurs_A ÷ kurs_B (1 unit A = rateA/rateB unit B).
+  const T85 = new Client();
+  T85.extraHeaders = { 'X-Forwarded-For': '127.0.0.85' }; // IP sendiri — hindari limit daftar (429) di akhir suite
+  r = await T85.post('/api/auth/register', { email: 'konversi85@test.local', password: 'rahasia123', username: 'konversi_85' });
+  check('[85] (a) Daftar konversi_85', r.status === 200 && r.data.ok, `status=${r.status}`);
+  let curs85 = [];
+  for (let i = 0; i < 50; i++) {
+    const cur = await T85.get('/api/currencies');
+    curs85 = cur.data.currencies || [];
+    if (curs85.length === 17 && curs85.every((c) => c.code && Number(c.rate) > 0)) break;
+    await sleep(200);
+  }
+  check('[85] (a) GET /api/currencies: 17 wilayah, semua punya kode + kurs > 0 (data blok konversi)',
+    curs85.length === 17 && curs85.every((c) => c.code && Number(c.rate) > 0),
+    `n=${curs85.length} tanpaKode=${curs85.filter((c) => !c.code).length}`);
+  check('[85] (a) GET /api/currencies: kode unik (17 kode berbeda — kunci urut blok konversi)',
+    new Set(curs85.map((c) => c.code)).size === 17,
+    curs85.map((c) => c.code).join(','));
+  // (b) Matematika rasio antar mata uang (contoh pemilik: 1 JWRp = … RRp).
+  const jw85 = curs85.find((c) => c.regionName === 'Jawa Barat');
+  const rr85 = curs85.find((c) => c.regionName === 'Kepulauan Riau');
+  const round2_85 = (n) => Math.round(n * 100) / 100;
+  check('[85] (b) Jawa Barat = JWRp, Kepulauan Riau = RRp (contoh pemilik)',
+    jw85?.code === 'JWRp' && rr85?.code === 'RRp', `JWRp=${jw85?.code} RRp=${rr85?.code}`);
+  {
+    const ratio = jw85.rate / rr85.rate; // 1 JWRp = ratio RRp
+    const back = ratio * rr85.rate; // bolak-balik harus kembali ke kurs JWRp
+    check('[85] (b) 1 JWRp = kurs_JWRp ÷ kurs_RRp RRp (2 desimal; arah benar bila kurs beda)',
+      round2_85(ratio) > 0 && (Math.abs(jw85.rate - rr85.rate) < 0.005
+        || Math.abs(round2_85(ratio) - round2_85(rr85.rate / jw85.rate)) > 0.001),
+      `1 JWRp = ${round2_85(ratio)} RRp (kurs ${jw85.rate} ÷ ${rr85.rate})`);
+    check('[85] (b) Bolak-balik: (1 JWRp dalam RRp) × kurs_RRp ≈ kurs_JWRp',
+      Math.abs(back - jw85.rate) < 0.0001, `bolak-balik=${back} kurs=${jw85.rate}`);
+    // Rasio semua pasangan terdefinisi (kurs > 0) — klien tidak membagi nol.
+    const bad85 = [];
+    for (const a of curs85) for (const b of curs85) {
+      if (a.regionId === b.regionId) continue;
+      const v = a.rate / b.rate;
+      if (!Number.isFinite(v) || v <= 0) bad85.push(`${a.code}/${b.code}`);
+    }
+    check('[85] (b) Rasio semua pasangan wilayah terdefinisi (terhingga, > 0)',
+      bad85.length === 0, bad85.join('; ') || '16×17 rasio OK');
+  }
+  // (c) /api/regions/:id sepakat dengan /api/currencies untuk wilayah itu.
+  const me85 = (await T85.get('/api/me')).data;
+  const home85 = me85.citizen.home_region_id;
+  const reg85 = (await T85.get('/api/regions/' + home85)).data.region;
+  const curHome85 = curs85.find((c) => c.regionId === home85);
+  check('[85] (c) /api/regions/:id: kode + kurs wilayah domisili = entri /api/currencies yang sama',
+    reg85?.currency_code === curHome85?.code && Number(reg85?.exchange_rate) === Number(curHome85?.rate),
+    `region=${reg85?.currency_code}/${reg85?.exchange_rate} currencies=${curHome85?.code}/${curHome85?.rate}`);
+  check('[85] (c) /api/regions/:id: baris Rp (1 KODE = Rp kurs) tetap ada datanya',
+    !!reg85?.currency_code && Number(reg85?.exchange_rate) > 0,
+    `1 ${reg85?.currency_code} = Rp${reg85?.exchange_rate}`);
 
   dbS6.close();
 
