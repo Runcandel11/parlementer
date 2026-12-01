@@ -397,6 +397,42 @@ export function registerAdmin(app) {
     res.json({ ok: true });
   }));
 
+  // ---------- ATUR LEVEL PEMAIN (v7.0.68, perintah pemilik 2 Des 2026) ----------
+  // Admin mengubah level seorang pemain lewat Panel Admin (#/admin, kartu
+  // pemain). Level = kolom citizens.level; XP tersimpan = sisa dalam level
+  // berjalan (xpForLevel(L) = L*100, game.js). TIDAK ADA LEVEL_MAX di kode
+  // game — achievement tertinggi level_50 — jadi rentang admin 1–100
+  // (cukup di atas semua konten level, mencegah angka absurd seperti
+  // 999999). Set level L => level = L, xp = 0 (awal level L, konsisten
+  // dengan model sisa-XP: xp selalu dalam [0, L*100)). BUKAN naik level
+  // normal: TANPA emas level-up, TANPA payout referral, TANPA penanda
+  // kronik — murni alat koreksi admin (mis. perbaiki level hasil exploit).
+  // Pemain tetap bisa mengklaim achievement level (10/20/35/50) lewat
+  // alur klaim normal karena kini memenuhi syarat levelnya. Jejak di
+  // admin_actions + notifikasi ADMIN ke pemain.
+  const ADMIN_LEVEL_MIN = 1;
+  const ADMIN_LEVEL_MAX = 100;
+  app.post('/api/admin/users/:id/level', authRequired, admin, r(async (req, res) => {
+    const rawLevel = (req.body || {}).level;
+    if (typeof rawLevel !== 'number' && typeof rawLevel !== 'string') {
+      return res.status(400).json({ error: `Level harus bilangan bulat ${ADMIN_LEVEL_MIN}–${ADMIN_LEVEL_MAX}.` });
+    }
+    const level = Number(rawLevel);
+    if (!Number.isInteger(level) || level < ADMIN_LEVEL_MIN || level > ADMIN_LEVEL_MAX) {
+      return res.status(400).json({ error: `Level harus bilangan bulat ${ADMIN_LEVEL_MIN}–${ADMIN_LEVEL_MAX}.` });
+    }
+    const targetId = parseTargetId(req.params.id);
+    if (!targetId) return res.status(404).json({ error: 'Pemain tidak ditemukan.' });
+    const target = await one('SELECT u.*, c.id AS citizen_id, c.level AS old_level FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.id = ?', [targetId]);
+    if (!target) return res.status(404).json({ error: 'Pemain tidak ditemukan.' });
+    await tx(async (t) => {
+      await t.run('UPDATE citizens SET level = ?, xp = 0 WHERE id = ?', [level, target.citizen_id]);
+      await logAction(t, req.userId, target.id, 'level', `Level ${target.old_level} → ${level} (XP direset ke 0)`);
+      await notifyCitizen(t, target.citizen_id, 'Levelmu diubah admin', `Admin mengubah levelmu dari ${target.old_level} menjadi ${level}.`);
+    });
+    res.json({ ok: true, user_id: target.id, level, xp: 0 });
+  }));
+
   // ---------- MODERATOR & BRAND AMBASSADOR (v6.0.28, skema 46) ----------
   // Peran diberikan admin lewat Panel Admin (tidak ada endpoint promosi
   // diri). Moderator TIDAK mendapat kuasa admin: semua route admin lama
