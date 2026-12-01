@@ -3,7 +3,8 @@
 //   (1) Buku → Riwayat Update: span tanggal punya flex-shrink:0 (tidak
 //       meluber/terpotong di tepi kanan);
 //   (2) Notifikasi: span "Dibaca" punya white-space:nowrap + flex-shrink:0
-//       (tidak terlipat jadi "Dib/aca");
+//       (tidak terlipat jadi "Dib/aca") — sejak v7.0.49 pengumuman ada di
+//       tab "Pengumuman", jadi tab itu diklik dulu sebelum memeriksa;
 //   (3) Banner countdown parlemen: sebelum dibuka, tanggal dipisah ke
 //       baris kedua (<br>) + "28 Nov 2026" tetap tampil; sesudah dibuka
 //       (28 Nov 2026 20:00 WIB) countdown disembunyikan (sadar-waktu);
@@ -13,9 +14,10 @@
 //       "khusus Premium".
 //   (6) Warga baru tidak kena spam pengumuman lama (v7.0.39): pengumuman
 //       terbit sebelum akun dibuat dianggap sudah dibaca — unreadCount 0,
-//       /api/me unread = 1 (hanya sambutan), NOL tombol [data-ann-read],
-//       modal pengumuman hidden; pengumuman baru setelah daftar tetap
-//       muncul belum dibaca (warga baru maupun lama 0 → 1 → 0).
+//       /api/me unread = 1 (hanya sambutan), NOL tombol [data-ann-read]
+//       (di tab "Pengumuman", v7.0.49), modal pengumuman hidden; pengumuman
+//       baru setelah daftar tetap muncul belum dibaca (warga baru maupun
+//       lama 0 → 1 → 0).
 // Jalankan: node test/offside-dom.js  (atau: npm run test:offside)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -74,6 +76,9 @@ async function bootDom(url, jarFetchFn) {
   await sleep(1800);
   return dom;
 }
+// v7.0.49: pengumuman pindah ke tab "Pengumuman" (dulu panel di bawah
+// daftar notifikasi) — klik tab dulu sebelum memeriksa isi pengumuman.
+const openAnnTab = (d) => { d.window.document.querySelector('#notif-tabs [data-ntab="pengumuman"]')?.click(); };
 const pageText = (dom) => dom.window.document.querySelector('#page')?.textContent || '';
 
 async function main() {
@@ -145,6 +150,7 @@ async function main() {
 
     // --- (2) Notifikasi: label "Dibaca" tidak terlipat.
     dom = await bootDom(BASE + '/#/notifications', jarP);
+    openAnnTab(dom); // v7.0.49: pengumuman ada di tab "Pengumuman"
     const readSpan = [...dom.window.document.querySelectorAll('#page .v.small')]
       .find((el) => el.textContent.trim() === 'Dibaca');
     check('Notifikasi: label "Dibaca" tampil', !!readSpan);
@@ -172,6 +178,7 @@ async function main() {
     check('Warga lama: unreadCount = 0 sebelum pengumuman baru', annsP0.data.unreadCount === 0, `unread=${annsP0.data.unreadCount}`);
     // DOM: halaman Notifikasi warga baru — NOL tombol "Tandai Dibaca".
     dom = await bootDom(BASE + '/#/notifications', jarB);
+    openAnnTab(dom); // v7.0.49: pengumuman ada di tab "Pengumuman"
     check('Notifikasi warga baru: NOL tombol [data-ann-read]', dom.window.document.querySelectorAll('[data-ann-read]').length === 0,
       `tombol=${dom.window.document.querySelectorAll('[data-ann-read]').length}`);
     dom.window.close(); dom = null;
@@ -194,6 +201,7 @@ async function main() {
     check('Warga lama: unreadCount = 1 setelah pengumuman baru', annsP2.data.unreadCount === 1, `unread=${annsP2.data.unreadCount}`);
     // DOM: halaman Notifikasi warga baru kini punya 1 tombol "Tandai Dibaca".
     dom = await bootDom(BASE + '/#/notifications', jarB);
+    openAnnTab(dom); // v7.0.49: pengumuman ada di tab "Pengumuman"
     check('Notifikasi warga baru: 1 tombol [data-ann-read] setelah pengumuman baru', dom.window.document.querySelectorAll('[data-ann-read]').length === 1,
       `tombol=${dom.window.document.querySelectorAll('[data-ann-read]').length}`);
     dom.window.close(); dom = null;
