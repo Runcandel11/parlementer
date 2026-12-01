@@ -50,7 +50,7 @@ const PORT = 3527;
 const DB_PATH = '/tmp/parlementer-uang-daerah-dom.db';
 const MIGRATE_DB = '/tmp/parlementer-uang-daerah-migrate.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.65';
+const EXPECTED_VERSION = '7.0.66';
 // Saldo awal: 500 USD acuan @ kurs 1 = 9.150.000 unit lokal.
 const START_LOCAL = 9150000;
 

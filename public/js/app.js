@@ -126,6 +126,35 @@ function boardPriceHtml(scope, c) {
   return `<span class="board-price price-flash ${up ? 'price-up' : 'price-down'}">${fmt(c.best, 2)} <span class="price-delta" aria-hidden="true">${up ? '▲' : '▼'} ${fmt(pct, 1)}%</span></span>`;
 }
 
+// Harga terbaik terakhir yang dilihat pita berjalan pasar, per
+// scope+komoditas (v7.0.32, Lane 2 — Market Ticker Tape): pita memakai
+// peta sendiri supaya tidak mengganggu Price Flash di papan (keduanya
+// membandingkan harga render ini dengan render sebelumnya, jadi arah
+// panah pita selalu sama dengan arah kedip papan).
+const lastTickerPrice = new Map();
+function tickerItemHtml(scope, c) {
+  if (c.best == null) return '';
+  const key = scope + ':' + c.id;
+  const prev = lastTickerPrice.get(key);
+  lastTickerPrice.set(key, c.best);
+  const delta = (prev == null || prev === c.best) ? ''
+    : (() => { const pct = Math.abs((c.best - prev) / prev * 100); const up = c.best > prev;
+      return ` <span class="ticker-delta ${up ? 'ticker-up' : 'ticker-down'}" aria-hidden="true">${up ? '▲' : '▼'} ${fmt(pct, 1)}%</span>`; })();
+  return `<span class="ticker-item"><span class="ticker-name">${esc(c.name)}</span> <span class="ticker-price">${fmt(c.best, 2)}</span>${delta}</span>`;
+}
+// Pita harga berjalan di atas papan pasar: nama + harga terbaik tiap
+// komoditas yang punya penawaran. Isi digandakan 2× supaya animasi CSS
+// translateX(-50%) berputar mulus tanpa lompatan. aria-hidden — harga
+// yang sama sudah tampil (dan terbaca screen reader) di papan pasar.
+// Bila belum ada penawaran sama sekali, pita disembunyikan (tidak ada
+// strip kosong).
+function marketTickerHtml(scope, commodities) {
+  const items = (commodities || []).map((c) => tickerItemHtml(scope, c)).filter(Boolean);
+  if (!items.length) return '';
+  const list = items.join('');
+  return `<div class="ticker-tape" aria-hidden="true"><div class="ticker-track">${list}${list}</div></div>`;
+}
+
 // Avatar bulat: foto (data URL) bila ada, huruf awal nama bila tidak.
 const avatarHtml = (avatar, username, size = 40) => avatar
   ? `<img src="${esc(avatar)}" class="avatar-img" style="width:${size}px;height:${size}px" alt="">`
@@ -5289,6 +5318,7 @@ function marketPage(scope) {
       <button class="tab ${scope === 'local' ? 'active' : ''}" data-goto="#/market">Pasar Lokal</button>
       <button class="tab ${scope === 'global' ? 'active' : ''}" data-goto="#/global">Pasar Global</button>
     </div>
+    ${marketTickerHtml(scope, data.commodities)}
     <div class="panel">
       <div class="panel-head"><h3>📊 PAPAN PASAR</h3></div>
       <div class="board">
