@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3511;
 const DB_PATH = '/tmp/parlementer-perf-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.51';
+const EXPECTED_VERSION = '7.0.53';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -114,7 +114,7 @@ async function main() {
 
     // (0) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.51', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.53', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (1) Header cache statis.
     const appRes = await fetch(BASE + '/js/app.js');
