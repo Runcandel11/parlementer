@@ -516,7 +516,7 @@ async function main() {
       // z-index 80 > popover 70) dan popover tidak tertutup — regresi CI
       // run #46413470733 (modal-dom 155/156). Bukan perilaku produksi:
       // pemain asli tidak bisa membuka popover di balik overlay tutorial.
-      // v7.0.47: saldo tersimpan dalam unit lokal — mock 9.150.000 lokal
+      // v7.0.48: saldo tersimpan dalam unit lokal — mock 9.150.000 lokal
       // (= Rp9.150.000 tanpa wilayah, kurs fallback 1; saldo awal pemain
       // baru 500 USD di kurs 1). Dulu usd 500 = Rp9.150.000 (USD × 18300).
       citizen: { id: 1, user_id: 1, username: 'warga_tes', energy: 100, energyCap: 100, gold: 500, usd: 9150000, xp: 0, level: 1, fatigue: 0, energy_spent_today: 0, bread_today: 0, last_claim_date: '2000-01-01', attr_str: 0, attr_edu: 0, attr_eco: 0, isPremium: false, tutorial_done: 1 },

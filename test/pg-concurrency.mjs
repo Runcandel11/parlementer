@@ -30,7 +30,7 @@ function check(name, cond, detail = '') {
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
 }
 function eq(a, b, eps = 0.001) { return Math.abs(a - b) < eps; }
-// v7.0.47: saldo tersimpan dalam unit lokal; harga pasar + pembayaran
+// v7.0.48: saldo tersimpan dalam unit lokal; harga pasar + pembayaran
 // dihitung dalam lokal. Suite ini tidak pernah men-tick (last_tick_date =
 // hari ini) sehingga kurs seed = 1 untuk semua wilayah: 1 USD = 18.300
 // unit lokal. Pola yang sama seperti toLocal() di test/e2e.js.
@@ -112,7 +112,7 @@ async function main() {
     await pool.query(
       'INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES ($1, $2, 1, 20) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = 20',
       [sId, com.rows[0].id]);
-    // v7.0.47: harga dikirim dalam unit lokal (9 USD = 164.700 @ kurs 1).
+    // v7.0.48: harga dikirim dalam unit lokal (9 USD = 164.700 @ kurs 1).
     let r = await S.post('/api/market/sell', { scope: 'local', commodity_id: com.rows[0].id, tier: 1, qty: 10, price: toLocal(9) });
     check('Penjual memasang 10× Makanan @ 9 USD (164.700 lokal)', r.status === 200 && !!r.data.offerId, `offerId=${r.data.offerId}`);
     const offerId = r.data.offerId;

@@ -156,7 +156,7 @@ async function main() {
     sellTier.dispatchEvent(new window.Event('change', { bubbles: true }));
     check('form jual: ganti tier ke T2 menunjukkan Milikmu: 5', sellOwn().includes('Milikmu: 5'), sellOwn());
     // Bug #55 (DAMIANEL): label harga harus menyebut satuan yang benar —
-    // lokal = kode mata uang daerah pemain (v7.0.47; dulu Rp), global emas.
+    // lokal = kode mata uang daerah pemain (v7.0.48; dulu Rp), global emas.
     const myCodeM = me.regionCurrency?.code || 'Rp';
     const sellPriceLabel = [...document.querySelectorAll('label')].find((l) => l.textContent.includes('HARGA / UNIT'));
     check('form jual lokal: label harga memakai kode mata uang daerah', sellPriceLabel?.textContent.includes(`(${myCodeM})`), sellPriceLabel?.textContent);

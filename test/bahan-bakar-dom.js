@@ -38,7 +38,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3533);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-bakar-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.47';
+const EXPECTED_VERSION = '7.0.48';
 const RP_PER_USD = 18300;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -114,7 +114,7 @@ async function main() {
     if (!up) { console.log('[bahan-bakar-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.47', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
     check('Skema 60: db_meta schema_version = 60',
@@ -147,7 +147,7 @@ async function main() {
     // Saldo awal diketahui persis (20.000.000 unit lokal @ kurs 1 =
     // Rp20.000.000) supaya delta saldo bisa ditegaskan — bukan sekadar
     // "berkurang". Cukup untuk 1000 Bensin Rp10.000.000 + 100 Pertamax
-    // Rp1.800.000 + 100 Avtur Rp2.331.500, plus perjalanan tes. v7.0.47:
+    // Rp1.800.000 + 100 Avtur Rp2.331.500, plus perjalanan tes. v7.0.48:
     // saldo tersimpan lokal — delta tagihan = harga Rp ÷ kurs (kurs 1 di
     // sini, tanpa tick), BUKAN harga Rp ÷ 18300.
     db.prepare('UPDATE citizens SET level = 10, gold = 3000, usd = 20000000 WHERE id = ?').run(meId);
@@ -202,7 +202,7 @@ async function main() {
     check('Jumlah 1001 (di atas maks 1000) DITOLAK (400)', r.status === 400, `status=${r.status}`);
     db.prepare('UPDATE citizens SET usd = 0.0001 WHERE id = ?').run(meId); // ≈Rp0,0001 (lokal)
     r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 1000 });
-    // v7.0.47: pesan kekurangan saldo menyebut kebutuhan dalam unit lokal
+    // v7.0.48: pesan kekurangan saldo menyebut kebutuhan dalam unit lokal
     // (kode mata uang daerah wilayah domisili — acak di suite ini), bukan
     // Rupiah: "Butuh 10.000.000 SBRp ..." di kurs 1.
     check('Saldo tidak cukup: beli 1000 Bensin DITOLAK (400) + pesan butuh 10.000.000 (lokal)',

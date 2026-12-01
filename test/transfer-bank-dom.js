@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Transfer Rupiah & Emas lewat bank (v7.0.33, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 09:36 WIB — prioritas):
-//   (1) /api/world melaporkan versi 7.0.47;
+//   (1) /api/world melaporkan versi 7.0.48;
 //   (2) GET /api/transfer/banks: 3 bank (Kilat instan 5%, Parlementer 1 jam 2%,
 //       Rakyat 6 jam 0,5%) + batas harian Rp5.000.000 / 500 emas + bank
 //       pilihan pemain (default Parlementer, v7.0.33);
@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3524;
 const DB_PATH = '/tmp/parlementer-transfer-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.47';
+const EXPECTED_VERSION = '7.0.48';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -121,7 +121,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.47', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // (1b) Skema 60: tabel transfers ada + db_meta = 60.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 60: db_meta schema_version = 60', schemaRow?.value === '60', `schema=${schemaRow?.value}`);
@@ -227,7 +227,7 @@ async function main() {
       (histS2.data.transfers || []).some((x) => x.bank === 'parlementer' && x.status === 'done' && approx(x.amount, 20)), JSON.stringify((histS2.data.transfers || []).map((x) => [x.bank, x.status])));
 
     // (8) Transfer Rupiah instan (bank pilihan Kilat, 183.000 unit lokal =
-    // Rp183.000 = 10 USD @ kurs 1, biaya 5% = 9.150 lokal). v7.0.47:
+    // Rp183.000 = 10 USD @ kurs 1, biaya 5% = 9.150 lokal). v7.0.48:
     // jumlah dikirim dalam unit lokal; pengirim diisi 1.000.000 lokal dulu
     // (saldo 1000 lokal dari (5) tidak cukup untuk 183.000).
     const sw3 = await api(jarS, '/api/transfer/bank', { bank: 'kilat' });

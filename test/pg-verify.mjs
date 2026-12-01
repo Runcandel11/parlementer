@@ -1356,6 +1356,7 @@ async function main() {
   // Simulasi skema lama: country.name masih NOT NULL + berisi nama lama.
   await pool.query("UPDATE country SET name = 'Negara Lama' WHERE name IS NULL");
   await pool.query('ALTER TABLE country ALTER COLUMN name SET NOT NULL');
+  const namesBefore31 = await pool.query('SELECT COUNT(*) AS n FROM country WHERE name IS NOT NULL');
   await pool.query("UPDATE db_meta SET value = '29' WHERE key = 'schema_version'");
   await initDb();
   const ver31 = await pool.query("SELECT value FROM db_meta WHERE key = 'schema_version'");
@@ -1371,7 +1372,9 @@ async function main() {
   const nameNull31 = await pool.query("SELECT is_nullable FROM information_schema.columns WHERE table_name = 'country' AND column_name = 'name'");
   check('Migrasi: country.name jadi boleh NULL (ALTER dari NOT NULL lama)', nameNull31.rows[0]?.is_nullable === 'YES', `is_nullable=${nameNull31.rows[0]?.is_nullable}`);
   const names31 = await pool.query('SELECT COUNT(*) AS n FROM country WHERE name IS NOT NULL');
-  check('Migrasi: semua nama negara lama di-reset ke NULL', Number(names31.rows[0]?.n) === 0, `n=${names31.rows[0]?.n}`);
+  check('Migrasi: nama negara lama DIPERTAHANKAN (bug #81 — tidak lagi di-reset ke NULL)', Number(names31.rows[0]?.n) === Number(namesBefore31.rows[0]?.n) && Number(names31.rows[0]?.n) > 0, `n=${names31.rows[0]?.n} sebelum=${namesBefore31.rows[0]?.n}`);
+  const name999040 = await pool.query('SELECT name FROM country WHERE id = 999040');
+  check("Migrasi: negara fixture 'Negara Lama' (id 999040) tetap bernama", name999040.rows[0]?.name === 'Negara Lama', `name=${name999040.rows[0]?.name}`);
   const opens31 = await pool.query("SELECT value FROM db_meta WHERE key = 'parliament_opens_at'");
   check('Migrasi: parlemen buka 28 Nov 2026 20:00 WIB (1795870800000)', opens31.rows[0]?.value === '1795870800000', `value=${opens31.rows[0]?.value}`);
   const cand31 = await pool.query("SELECT is_nullable FROM information_schema.columns WHERE table_name = 'election_votes' AND column_name = 'candidate_id'");
@@ -2273,7 +2276,7 @@ async function main() {
   await pool.query('DELETE FROM citizens WHERE id IN (999077, 999078)');
   await pool.query('DELETE FROM users WHERE id IN (999077, 999078)');
 
-  console.log('\n[56] Migrasi uang daerah sebagai mata uang pegangan (v7.0.47, skema 60)');
+  console.log('\n[56] Migrasi uang daerah sebagai mata uang pegangan (v7.0.48, skema 60)');
   // PELAJARAN OUTAGE 30 Nov 2026: SQL migrasi yang hanya jalan di Postgres
   // sungguhan WAJIB diverifikasi terhadap Postgres sungguhan — migrasi ini
   // (migrateLocalCurrency) tidak teruji hijau pg-mem. Seksi ini menjalankannya

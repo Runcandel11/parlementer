@@ -1,5 +1,5 @@
 // Parlementer — tes DOM dashboard tidak loncat tiap klik kerja/makan/latih
-// (fix #80, v7.0.47; laporan Vincent PL-000038, Discord #bugs 1 Des 12:55 WIB:
+// (fix #80, v7.0.48; laporan Vincent PL-000038, Discord #bugs 1 Des 12:55 WIB:
 // dashboard loncat/turun sendiri setiap klik kerja, makan roti, atau up stat.
 // Perangkat pelapor: HP Google Chrome — viewport tes disetel 390×700.)
 // Akar penyebab (public/js/app.js): tiap aksi memanggil refreshMe() +
@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3487;
 const DB_PATH = '/tmp/parlementer-dashboard-jump-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.47';
+const EXPECTED_VERSION = '7.0.48';
 // Viewport HP (Vincent: HP Google Chrome) — layar pendek membuat jepitan
 // scroll saat render ulang jauh lebih terasa daripada di desktop.
 const VIEW_W = 390;

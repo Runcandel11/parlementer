@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Pajak Kendaraan mingguan (v7.0.38, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.47; skema 60 (kolom car_tax_until,
+//   (1) /api/world melaporkan versi 7.0.48; skema 60 (kolom car_tax_until,
 //       plane_tax_until, car_tax_notified_at, plane_tax_notified_at ada).
 //   (2) Beli mobil/pesawat SUDAH termasuk minggu pertama pajak: jatuh tempo
 //       ≈ sekarang + 7 hari (GET /api/law/status: carTaxUntil/planeTaxUntil).
@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-pajak-kendaraan-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.47';
+const EXPECTED_VERSION = '7.0.48';
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -110,7 +110,7 @@ async function main() {
     if (!up) { console.log('[pajak-kendaraan-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.47', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
     check('Skema 60: db_meta schema_version = 60',
@@ -127,7 +127,7 @@ async function main() {
     await api(jar, '/api/tutorial/done', { via: 'test' });
     await api(jar, '/api/announcements/read', { all: true });
     const meId = (await jar('/api/me').then((x) => x.json())).citizen.id;
-    // v7.0.47: saldo dalam unit lokal — 50.000.000 lokal @ kurs 1 cukup
+    // v7.0.48: saldo dalam unit lokal — 50.000.000 lokal @ kurs 1 cukup
     // untuk pajak mobil 1 minggu (Rp2.745.000) + pesawat 2 minggu
     // (Rp21.960.000) + bayar lagi nanti (Rp2.745.000).
     db.prepare('UPDATE citizens SET level = 5, gold = 3000, usd = 50000000 WHERE id = ?').run(meId);
@@ -249,7 +249,7 @@ async function main() {
     await api(jarR, '/api/auth/register', { email: 'warga_pesawat@test.local', password: 'rahasia123', username: 'warga_pesawat' });
     await api(jarR, '/api/tutorial/done', { via: 'test' });
     const rId = (await jarR('/api/me').then((x) => x.json())).citizen.id;
-    // v7.0.47: saldo lokal — 20.000.000 cukup untuk pajak pesawat 1 minggu
+    // v7.0.48: saldo lokal — 20.000.000 cukup untuk pajak pesawat 1 minggu
     // (Rp10.980.000) + Avtur 10 (Rp233.150).
     db.prepare('UPDATE citizens SET level = 5, gold = 3000, usd = 20000000, region_id = ? WHERE id = ?').run(jktId, rId);
     r = await api(jarR, '/api/shop/plane', {});

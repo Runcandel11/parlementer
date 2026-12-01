@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Pemilu Parlemen Kosong Bisa Diisi Partai Negara
-// Lain (v7.0.47, jsdom + server sungguhan). Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.47;
+// Lain (v7.0.48, jsdom + server sungguhan). Membuktikan:
+//   (1) /api/world melaporkan versi 7.0.48;
 //   (2) Statis: entri panduan politik-19 ada (total 245 entri); endpoint
 //       GET /api/elections/empty ada di src/api-civic.js; seksi
 //       #empty-elections + label "PEMILU PARLEMEN KOSONG DI NEGARA LAIN"
@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3535;
 const DB_PATH = '/tmp/parlementer-empty-election-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.47';
+const EXPECTED_VERSION = '7.0.48';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -122,7 +122,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.47', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Statis: panduan + endpoint + seksi klien.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();

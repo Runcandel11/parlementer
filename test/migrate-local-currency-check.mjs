@@ -1,4 +1,4 @@
-// Parlementer — cek migrasi uang daerah (v7.0.47) terhadap SQLite sungguhan.
+// Parlementer — cek migrasi uang daerah (v7.0.48) terhadap SQLite sungguhan.
 // Dijalankan sebagai proses terpisah oleh test/uang-daerah-pegangan-dom.js
 // dengan DATABASE_PATH menunjuk file scratch baru:
 //   DATABASE_PATH=/tmp/parlementer-uang-daerah-migrate.db node test/migrate-local-currency-check.mjs
