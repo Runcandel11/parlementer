@@ -7605,11 +7605,28 @@ ROUTES.contracts = async () => {
 };
 
 // ---------- PARTAI ----------
+// Acak urutan (Fisher-Yates) — dipakai HANYA untuk daftar gabung partai
+// di #/parties (perintah pemilik 1 Des 2026: partai terbesar tidak boleh
+// selalu di atas, tidak adil). API /api/parties TIDAK diubah (tetap
+// seats DESC) — halaman Pemilu hanya memakai parties.mine + parties.members
+// dari endpoint itu, dan surat suara parlemen datang dari /api/elections,
+// jadi urutan pemilu/parlemen tidak tersentuh. Shuffle di sini hanya
+// mengubah urutan tampil di halaman gabung, tiap kali halaman dibuka.
+function shuffleArr(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 const PARTY_ROLE_LABEL = { leader: '👑 Ketua', secretary: '📋 Sekretaris', member: 'Anggota', pending: '⏳ Menunggu' };
 ROUTES.parties = async (arg) => {
   // Detail partai: #/parties/<id> — isi + daftar member + urus lamaran.
   if (arg && /^\d+$/.test(arg)) { await partyDetail(Number(arg)); return; }
   const data = await api('/api/parties');
+  // Daftar gabung diacak tiap kali dibuka (lihat shuffleArr di atas).
+  const partiesAcak = shuffleArr(data.parties);
   $('#page').innerHTML = page('PARTAI-PARTAI', 'Bergabunglah dengan salah satu partai — atau dirikan partaimu sendiri dan bawa ke parlemen.', `
   <div class="panel"><h3>🚩 PARTAIMU</h3>
     ${data.mine ? `
@@ -7630,7 +7647,8 @@ ROUTES.parties = async (arg) => {
     <p class="muted small">Gabung partai = masuk kelompok politik (untuk pemilu parlemen &amp; kursi). <b>Kewarganegaraanmu TIDAK ikut pindah</b> — kewarganegaraan diatur lewat Peta: kunjungi wilayah lain dengan BEPERGIAN (1 Tiket, beberapa menit perjalanan), atau pindah kewarganegaraan dengan PINDAH KEWARGANEGARAAN di halaman wilayah (gratis, bisa pindah lagi setelah 7 hari). Jadi ajakan "masuk Jakarta dan gabung partaiku" itu <b>dua langkah berbeda</b>.</p>
   </div>
   <div class="panel"><h3>🗺️ PETA KEKUATAN</h3>
-    ${data.parties.length ? data.parties.map((p) => `
+    <p class="muted small">Urutan partai di bawah diacak setiap kali halaman ini dibuka — tidak ada partai yang selalu di atas.</p>
+    ${partiesAcak.length ? partiesAcak.map((p) => `
       <div class="card"><div class="panel-head"><h4>${esc(p.display_name || p.name)} [${esc(p.tag)}]</h4><span class="chip">${p.seats} kursi</span></div>
       <p class="muted small">Ketua: ${esc(p.leader_name)} · ${esc(p.ideology)} · ${p.members} anggota · ${p.type === 'open' ? 'Terbuka' : p.type === 'application' ? 'Lewat Lamaran' : 'Tertutup'}</p>
       <button class="btn-ghost btn-sm" data-goto="#/parties/${p.id}">LIHAT DETAIL</button>

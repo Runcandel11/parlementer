@@ -11,6 +11,10 @@
 //   (6) v5.7.3 — Ketua bisa mengeluarkan anggota (tombol Keluarkan) dan
 //       membubarkan partai (tombol Bubarkan Partai); anggota biasa tidak
 //       melihat kedua tombol itu.
+//   (7) Acak urutan daftar gabung (perintah pemilik 1 Des 2026): daftar
+//       PETA KEKUATAN di #/parties diacak tiap dibuka (Fisher-Yates) —
+//       dengan Math.random() di-stub ke 0, permutasinya bisa dihitung
+//       persis dan dibandingkan dengan urutan API (seats DESC).
 // Jalankan: node test/party-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -50,7 +54,7 @@ async function api(jar, path, body, method) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
-async function bootDom(url, jarFetchFn) {
+async function bootDom(url, jarFetchFn, opts = {}) {
   const html = await (await fetch(BASE + '/')).text();
   const htmlNoFonts = html.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/g, '')
     .replace(/<link[^>]*fonts\.gstatic\.com[^>]*>\s*/g, '');
@@ -61,6 +65,9 @@ async function bootDom(url, jarFetchFn) {
     pretendToBeVisual: true,
     beforeParse(window) {
       window.fetch = jarFetchFn;
+      // Tes (7): stub Math.random() ke 0 supaya shuffle Fisher-Yates
+      // deterministik (j selalu 0) dan permutasinya bisa dihitung persis.
+      if (opts.randomZero) window.Math.random = () => 0;
       window.URL.createObjectURL = () => 'blob:stub';
       window.URL.revokeObjectURL = () => {};
       window.confirm = () => true;
@@ -194,6 +201,45 @@ async function main() {
     await sleep(900);
     check('Setelah Bubarkan: kembali ke daftar partai (#/parties)', window.location.hash === '#/parties', window.location.hash);
     check('Setelah Bubarkan: Partai DOM hilang dari daftar', !txt().includes('Partai DOM'));
+
+    // --- (7) Acak urutan daftar gabung (perintah pemilik 1 Des 2026) ---
+    // Tiga partai baru (masing-masing 1 anggota = ketua saja) supaya
+    // daftar gabung punya ≥2 kartu. Urutan API dibaca langsung (tetap
+    // seats DESC, members DESC); dengan Math.random() di-stub ke 0,
+    // Fisher-Yates menghasilkan permutasi yang bisa dihitung persis.
+    const acakNames = ['Partai Acak A', 'Partai Acak B', 'Partai Acak C'];
+    const acakTags = ['ACA', 'ACB', 'ACC'];
+    for (let i = 0; i < 3; i++) {
+      const jar = makeJar();
+      r = await api(jar, '/api/auth/register', { email: `acak${i}@test.local`, password: 'rahasia123', username: `acak_${i}` });
+      check(`Daftar acak_${i} (API)`, r.status === 200 && r.data.ok, `status=${r.status}`);
+      const cid = (await api(jar, '/api/me', undefined, 'GET')).data.citizen.id;
+      {
+        const db = new DatabaseSync(DB_PATH);
+        db.prepare('UPDATE citizens SET level = 10, gold = 200 WHERE id = ?').run(cid);
+        db.close();
+      }
+      r = await api(jar, '/api/parties', { name: acakNames[i], tag: acakTags[i], ideology: 'Progresif', type: 'open' });
+      check(`acak_${i} dirikan ${acakNames[i]} (API)`, r.status === 200 && r.data.ok, `status=${r.status}`);
+    }
+    // Urutan API (seats DESC, members DESC) — acuan deterministik.
+    const apiParties = (await api(jarL, '/api/parties', undefined, 'GET')).data.parties || [];
+    const apiOrder = apiParties.map((p) => p.name);
+    check('API /api/parties: ketiga partai acak ada', acakNames.every((n) => apiOrder.includes(n)), apiOrder.join(', '));
+    // Render #/parties dengan Math.random() = 0 terus (Fisher-Yates:
+    // j selalu 0 → [A,B,C] menjadi [B,C,A]).
+    const domAcak = await bootDom(BASE + '/#/parties', jarL, { randomZero: true });
+    const docAcak = domAcak.window.document;
+    const panelAcak = [...docAcak.querySelectorAll('.panel')].find((p) => p.querySelector('h3')?.textContent.includes('PETA KEKUATAN'));
+    const cardNames = panelAcak ? [...panelAcak.querySelectorAll('.card h4')].map((h) => h.textContent.replace(/\s*\[[A-Z]+\]\s*$/, '').trim()) : [];
+    // Permutasi yang diharapkan dari Fisher-Yates dengan rand() = 0.
+    const expected = [...apiOrder];
+    for (let i = expected.length - 1; i > 0; i--) { const j = 0; [expected[i], expected[j]] = [expected[j], expected[i]]; }
+    check('Daftar gabung: urutan tampil = hasil Fisher-Yates (rand=0)', cardNames.join('|') === expected.join('|'), `tampil=${cardNames.join(', ')} | harap=${expected.join(', ')}`);
+    check('Daftar gabung: urutan tampil BUKAN urutan API (seats DESC)', cardNames.join('|') !== apiOrder.join('|'), `api=${apiOrder.join(', ')}`);
+    check('Daftar gabung: himpunan partai sama (tidak ada yang hilang/ganda)', [...cardNames].sort().join('|') === [...apiOrder].sort().join('|'));
+    check('Daftar gabung: ada keterangan urutan diacak', !!panelAcak?.textContent.includes('diacak setiap kali'));
+    domAcak.window.close();
   } finally {
     if (dom) dom.window.close();
     stop();
