@@ -126,8 +126,8 @@ async function main() {
     printRun(cold);
     const slow = await measureRun(browser, token, 'LOW-END — CPU 4x + 3G lambat (400kbps, latensi 300ms)', true);
     printRun(slow);
-    fs.writeFileSync('/tmp/parl-website-ringan-sesudah.json', JSON.stringify({ cold, slow }, null, 2));
-    console.log('\nProfil tersimpan: /tmp/parl-website-ringan-sesudah.json');
+    fs.writeFileSync('/tmp/parl-website-ringan-minify.json', JSON.stringify({ cold, slow }, null, 2));
+    console.log('\nProfil tersimpan: /tmp/parl-website-ringan-minify.json');
   } finally { await browser.close(); }
   process.exit(0);
 }

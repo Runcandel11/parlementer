@@ -7139,8 +7139,8 @@ async function main() {
 
   console.log('\n[66] v6.0.38 — Bahasa Inggris (i18n fase 1): kerangka + landing/auth/menu/dashboard/Pengaturan');
   const i18nHtml = await (await fetch(BASE + '/')).text();
-  check('i18n: index.html memuat /js/i18n.js SEBELUM /js/app.js (defer, v7.0.48)',
-    i18nHtml.includes('<script src="/js/i18n.js" defer></script>') && i18nHtml.indexOf('<script src="/js/i18n.js"') < i18nHtml.indexOf('<script src="/js/app.js"'));
+  check('i18n: index.html memuat /js/i18n.min.js SEBELUM /js/app.min.js (defer, v7.0.48)',
+    i18nHtml.includes('<script src="/js/i18n.min.js" defer></script>') && i18nHtml.indexOf('<script src="/js/i18n.min.js"') < i18nHtml.indexOf('<script src="/js/app.min.js"'));
   check('i18n: toggle bahasa pre-login ada (id=lang-switch, tombol ID + EN)',
     i18nHtml.includes('id="lang-switch"') && i18nHtml.includes('data-lang="id"') && i18nHtml.includes('data-lang="en"'));
   check('i18n: CTA landing + menu memakai data-i18n (bukan hardcode mentah)',

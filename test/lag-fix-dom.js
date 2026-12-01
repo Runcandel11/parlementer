@@ -142,8 +142,8 @@ async function main() {
     // saat #/book (lihat loadGuideData di app.js); i18n + app tetap defer.
     const indexHtml = await (await fetch(BASE + '/')).text();
     check('index: guide-data.js TIDAK dimuat di boot (lazy-load saat #/book)', !indexHtml.includes('guide-data.js'));
-    check('index: i18n.js memakai defer', indexHtml.includes('<script src="/js/i18n.js" defer>'));
-    check('index: app.js memakai defer', indexHtml.includes('<script src="/js/app.js" defer>'));
+    check('index: i18n.min.js memakai defer (website-ringan fase 2)', indexHtml.includes('<script src="/js/i18n.min.js" defer>'));
+    check('index: app.min.js memakai defer (website-ringan fase 2)', indexHtml.includes('<script src="/js/app.min.js" defer>'));
 
     const jarA = makeJar(BASE);
     const jarB = makeJar(BASE);

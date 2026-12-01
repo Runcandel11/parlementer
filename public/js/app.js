@@ -10072,7 +10072,7 @@ function loadGuideData() {
   if (!guideDataPromise) {
     guideDataPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = '/js/guide-data.js';
+      s.src = '/js/guide-data.min.js'; // website-ringan fase 2: sajikan hasil minify (esbuild)
       s.onload = () => resolve();
       s.onerror = () => { guideDataPromise = null; reject(new Error('gagal memuat panduan')); };
       document.head.appendChild(s);
