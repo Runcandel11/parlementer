@@ -291,6 +291,10 @@ async function main() {
     check('Minuman Energi: emas 50 → 49 setelah beli 10 kaleng', r.data.citizen.gold === 49, `emas=${r.data.citizen.gold}`);
     db.prepare('UPDATE citizens SET energy = 109, energy_updated_at = ? WHERE id = ?').run(Date.now(), meA.citizen.id);
     await goto(dom, '#/inventory');
+    // Rombak v7.0.59: tombol MINUM hidup di panel detail kartu Minuman
+    // Energi — pilih dulu kartunya (dulu tombol itu selalu tampil).
+    [...document.querySelectorAll('[data-inv]')].find((el) => el.textContent.includes('Minuman Energi'))?.click();
+    await sleep(600);
     document.querySelector('#btn-drink').click();
     await sleep(1300);
     r = await api(jarA, '/api/me', undefined, 'GET');

@@ -3871,46 +3871,14 @@ ROUTES.chronicle = async () => {
 
 // ---------- INVENTARIS ----------
 ROUTES.inventory = async () => {
-  const inv = await api('/api/inventory');
-  const foods = inv.items.filter((i) => i.name === 'Makanan');
-  const foodQty = (t) => foods.find((f) => f.tier === t)?.qty || 0;
-  $('#page').innerHTML = page('INVENTARIS', `${inv.totalQty} unit · ${inv.items.length} jenis barang · nilai pasar ±${ME.regionCurrency ? fmtLocal(inv.marketValue, ME.regionCurrency) : fmtRp(inv.marketValue)}`, `
-  <div class="panel"><h3>🍞 MAKANAN</h3>
-    <p class="muted small">Sisa roti hari ini: ${(ME.citizen.breadLimit || 10) - ME.citizen.bread_today}/${ME.citizen.breadLimit || 10} · Ketuk kartu untuk makan.</p>
-    <div class="food-grid" style="margin-top:10px">${[1, 2, 3, 4, 5].map((t) => {
-      const q = foodQty(t);
-      return `<button class="food-card ${q ? '' : 'empty'}" type="button" data-eat="${t}" ${q ? '' : 'disabled'} aria-label="Makan Makanan T${t}, tambah ${t * 10} energi">
-        <span class="tier">T${t}</span><span class="val">⚡${t * 10}</span><span class="qty">×${q}</span>${q ? '<span class="eat">MAKAN</span>' : ''}</button>`;
-    }).join('')}</div>
-    ${foods.length ? '' : '<p class="muted" style="margin-top:8px">Tidak ada roti. Beli di Pasar.</p>'}
-  </div>
-  <div class="panel"><h3>🥤 MINUMAN ENERGI</h3>
-    <p class="muted small">Sekali tekan minum sampai energi penuh (atau sampai kaleng habis) — bukan satu kaleng per tekan. Beli dari ADMIN — 0,10 emas/kaleng, langsung masuk inventaris. Minum memakai kaleng tier terendah dulu (tier tidak mengubah efek: +1 energi per kaleng).</p>
-    <div class="kv"><span class="k">Kaleng yang kamu punya</span><span class="v"><b>×${inv.items.filter((i) => i.name === 'Minuman Energi').reduce((s, i) => s + (i.qty || 0), 0)}</b></span></div>
-    <div class="kv"><span class="k">Energi sekarang</span><span class="v">${ME.citizen.energy}/${ME.citizen.energyCap || 100} ⚡</span></div>
-    <div class="row">
-      <label>JUMLAH BELI<input id="drink-buy-qty" type="number" value="10" min="1"></label>
-      <button class="btn-gold" id="btn-drink-buy" type="button">BELI DARI ADMIN · 0,10 emas/kaleng</button>
-      <button class="btn-gold" id="btn-drink" type="button" ${inv.items.some((i) => i.name === 'Minuman Energi' && (i.qty || 0) > 0) ? '' : 'disabled'}>MINUM SAMPAI PENUH</button>
-    </div>
-  </div>
-  <div class="panel"><h3>📦 SEMUA BARANG</h3>
-    ${inv.items.length ? `<table class="table"><tr><th>Barang</th><th>Tingkat</th><th>Jumlah</th><th>Nilai</th></tr>
-    ${inv.items.map((i) => `<tr><td>${esc(i.name)}</td><td>T${i.tier}</td><td>×${i.qty}</td><td>${fmtRp(i.qty * i.ref_usd)}</td></tr>`).join('')}</table>`
-      : '<p class="muted">Inventaris kosong.</p>'}
-  </div>`);
-  $$('[data-eat]').forEach((b) => b.onclick = async () => {
-    try { const r = await post('/api/eat', { tier: Number(b.dataset.eat) }); toast(`Energi +${r.gained} (sekarang ${r.energy}/${ME.citizen.energyCap || 100}).`); await refreshMe(); route(); }
-    catch (e) { toast(e.message); }
-  });
-  $('#btn-drink-buy').onclick = async () => {
-    try { const r = await post('/api/shop/energy-drink', { qty: Number($('#drink-buy-qty').value || 1) }); toast(`Membeli ${r.qty} kaleng Minuman Energi seharga ${r.cost} emas.`); await refreshMe(); route(); }
-    catch (e) { toast(e.message); }
-  };
-  $('#btn-drink').onclick = async () => {
-    try { const r = await post('/api/inventory/drink', {}); toast(`Energi +${r.gained} (sekarang ${r.energy}/${r.cap}). Sisa kaleng: ${r.remaining}.`); await refreshMe(); route(); }
-    catch (e) { toast(e.message); }
-  };
+  // Rombak v7.0.59: tampilan di public/js/inventory-ui.js (renderInventoryPage).
+  // Pasar global dimuat paralel untuk harga terbaik + jumlah katalog
+  // komoditas; bila gagal, inventaris tetap tampil (market = null).
+  const [inv, market] = await Promise.all([
+    api('/api/inventory'),
+    api('/api/market?scope=global').catch(() => null),
+  ]);
+  renderInventoryPage(inv, market);
 };
 
 // ---------- KONVOI ----------
