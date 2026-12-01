@@ -6,7 +6,7 @@
 //       max-age=0 tanpa SWR, ETag tetap dikirim (revalidasi murah);
 //   (2) guide-data.js lazy-load: TIDAK dimuat saat boot dashboard
 //       (GUIDE_DATA undefined, tanpa tag script), dimuat on-demand saat
-//       pindah ke #/book (246 entri, halaman panduan tampil);
+//       pindah ke #/book (247 entri, halaman panduan tampil);
 //   (3) Preload latar menunggu browser menganggur (requestIdleCallback)
 //       bila tersedia; bila tidak (jsdom), fallback setTimeout 1200ms
 //       tetap memuat 12 latar — perilaku lama dipertahankan;
@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3511;
 const DB_PATH = '/tmp/parlementer-perf-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.62';
+const EXPECTED_VERSION = '7.0.63';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -155,10 +155,10 @@ async function main() {
     let guideOk = false;
     for (let i = 0; i < 25 && !guideOk; i++) {
       await sleep(200);
-      guideOk = guideCount() === 246;
+      guideOk = guideCount() === 247;
     }
-    check('#/book: GUIDE_DATA dimuat on-demand (246 entri)', guideOk, `n=${guideCount()}`);
-    check('#/book: 246 entri panduan ter-render', domBook.window.document.querySelectorAll('.guide-entry').length === 246, `${domBook.window.document.querySelectorAll('.guide-entry').length} entri`);
+    check('#/book: GUIDE_DATA dimuat on-demand (247 entri)', guideOk, `n=${guideCount()}`);
+    check('#/book: 247 entri panduan ter-render', domBook.window.document.querySelectorAll('.guide-entry').length === 247, `${domBook.window.document.querySelectorAll('.guide-entry').length} entri`);
     check('#/book: halaman panduan tampil (kolom cari)', !!domBook.window.document.querySelector('#guide-search'));
 
     // (3) Preload latar: requestIdleCallback dipakai bila ada.

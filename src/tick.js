@@ -8,7 +8,7 @@ import { settleChatMissionFines } from './chat-missions.js';
 import { processDueTransfers } from './api-transfer.js';
 import { processDueDeposits } from './api-deposit.js';
 import { fmtRp, fmtLocalMoney, homeCurrencyFor } from './util.js';
-import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyLevelOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE, usdToLocal } from './game.js';
+import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyProductionTierOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE, usdToLocal } from './game.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
 
@@ -145,10 +145,10 @@ export async function applyRegionCurrencyRates(now = Date.now()) {
   if (!regions.length) return { updated: 0 };
   const popRows = await sql('SELECT home_region_id AS region_id, COUNT(*) AS n FROM citizens WHERE home_region_id IS NOT NULL GROUP BY home_region_id');
   const popMap = Object.fromEntries(popRows.map((r) => [r.region_id, Number(r.n) || 0]));
-  const companies = await sql('SELECT region_id, type, level FROM companies');
+  const companies = await sql('SELECT region_id, type, level, production_tier FROM companies');
   const prodMap = {};
   for (const co of companies) {
-    prodMap[co.region_id] = (prodMap[co.region_id] || 0) + companyDailyOutput(co.type, companyLevelOf(co));
+    prodMap[co.region_id] = (prodMap[co.region_id] || 0) + companyDailyOutput(co.type, companyProductionTierOf(co));
   }
   const since = now - 7 * DAY_MS;
   const txRows = await sql(
@@ -248,9 +248,12 @@ export async function runDailyTick() {
   const companies = await sql('SELECT * FROM companies');
   for (const co of companies) {
     // v6.0.24: hasil harian SETINGKAT — bahan mentah 20÷tingkat, barang
-    // jadi tetap (companyDailyOutput).
-    const level = companyLevelOf(co);
-    const baseAmount = companyDailyOutput(co.type, level);
+    // jadi tetap (companyDailyOutput). v7.0.50: "tingkat" di sini adalah
+    // tingkat PRODUKSI efektif (companyProductionTierOf) — pemilik boleh
+    // memilih produksi di bawah tingkat perusahaannya; NULL = ikuti
+    // tingkat perusahaan (perilaku lama persis).
+    const ptier = companyProductionTierOf(co);
+    const baseAmount = companyDailyOutput(co.type, ptier);
     // Bonus konvoi (Tahap 3, BUG-7): Gudang Industri aktif -> produksi +10%.
     const amount = industryOwners.has(co.owner_id) ? productionWithBonus(baseAmount) : baseAmount;
     // v6.0.24 — produksi BERTINGKAT: perusahaan tingkat L menghasilkan
@@ -274,23 +277,23 @@ export async function runDailyTick() {
     // dulu, lalu tingkat atas; konsumsi unit utuh (kelebihan hangus).
     let produce = amount;
     // v6.0.32: resep per PRODUK (Pabrik Minuman Energi = Gandum).
-    const inputs = productionInputsForProduct(co.type, commodity, level);
+    const inputs = productionInputsForProduct(co.type, commodity, ptier);
     const usedInputs = [];
     for (const input of inputs) {
       const inputRow = await one('SELECT id FROM commodities WHERE name = ?', [input.commodity]);
-      const rows = inputRow ? await sql('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier >= ? ORDER BY tier', [co.id, inputRow.id, level]) : [];
-      const value = substitutableValue(rows, level);
+      const rows = inputRow ? await sql('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier >= ? ORDER BY tier', [co.id, inputRow.id, ptier]) : [];
+      const value = substitutableValue(rows, ptier);
       produce = Math.min(produce, Math.floor(value / input.perUnit));
       usedInputs.push({ input, rows, value });
     }
     const stockText = (idx) => {
       const rows = usedInputs[idx].rows;
-      if (!rows.length) return `0× ${tieredName(inputs[idx].commodity, level)}`;
+      if (!rows.length) return `0× ${tieredName(inputs[idx].commodity, ptier)}`;
       return rows.map((r) => `${r.qty}× ${tieredName(inputs[idx].commodity, r.tier)}`).join(', ');
     };
     if (inputs.length && produce <= 0) {
       await notify(co.owner_id, 'EKONOMI', `${co.name} kekurangan bahan`,
-        `${co.name} tidak berproduksi hari ini: stok bahan habis (butuh ${inputs.map((i) => `${amount * i.perUnit}× ${tieredName(i.commodity, level)}`).join(' + ')}; stok sekarang ${inputs.map((i, idx) => stockText(idx)).join(', ')}). Isi stok dari halaman Industri → PERUSAHAANKU → ISI BAHAN.`);
+        `${co.name} tidak berproduksi hari ini: stok bahan habis (butuh ${inputs.map((i) => `${amount * i.perUnit}× ${tieredName(i.commodity, ptier)}`).join(' + ')}; stok sekarang ${inputs.map((i, idx) => stockText(idx)).join(', ')}). Isi stok dari halaman Industri → PERUSAHAANKU → ISI BAHAN.`);
       continue;
     }
     // Konsumsi per rencana substitusi (setingkat dulu, lalu tingkat atas).
@@ -298,7 +301,7 @@ export async function runDailyTick() {
     for (const { input, rows } of usedInputs) {
       const need = produce * input.perUnit;
       if (need <= 0) continue;
-      const { plan, covered } = planTierSubstitution(need, rows, level);
+      const { plan, covered } = planTierSubstitution(need, rows, ptier);
       if (!covered) { produce = 0; break; } // stok berubah bersamaan — lewati hari ini
       for (const p of plan) {
         const row = rows.find((r) => Number(r.tier) === p.tier);
@@ -312,13 +315,13 @@ export async function runDailyTick() {
     if (produce <= 0) continue;
     const com = await one('SELECT id FROM commodities WHERE name = ?', [commodity]);
     if (!com) continue;
-    const inv = await one('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?', [co.owner_id, com.id, level]);
+    const inv = await one('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?', [co.owner_id, com.id, ptier]);
     if (inv) await run('UPDATE inventory SET qty = qty + ? WHERE id = ?', [produce, inv.id]);
-    else await run('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) RETURNING id', [co.owner_id, com.id, level, produce]);
+    else await run('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) RETURNING id', [co.owner_id, com.id, ptier, produce]);
     await notify(co.owner_id, 'EKONOMI', 'Produksi perusahaan',
       inputs.length
-        ? `${co.name} mengolah ${consumedDesc.join(' + ')} menjadi ${produce}× ${tieredName(commodity, level)} hari ini.`
-        : `${co.name} memproduksi ${produce}× ${tieredName(commodity, level)} hari ini.`);
+        ? `${co.name} mengolah ${consumedDesc.join(' + ')} menjadi ${produce}× ${tieredName(commodity, ptier)} hari ini.`
+        : `${co.name} memproduksi ${produce}× ${tieredName(commodity, ptier)} hari ini.`);
   }
 
   // 3) Pemilu — PINDAH ke processDueElections() (v6.0.41, lihat di

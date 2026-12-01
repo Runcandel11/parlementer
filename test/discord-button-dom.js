@@ -1,6 +1,6 @@
 // Parlementer — tes DOM tombol Discord mengambang (v7.0.55).
 // Membuktikan, dari file yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 7.0.55, skema tetap 61 (tanpa migrasi);
+//   (1) /api/world melaporkan versi 7.0.55, skema 62 (migrasi produksi-tier);
 //   (2) Tombol Discord ada tepat DI BAWAH tombol CS yang melayang:
 //       urutan DOM setelah #btn-cs + posisi CSS top calc(50% + 29px)
 //       (bawah CS = 50% + 23px, tinggi 46px → celah 6px);
@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3551);
 const DB_PATH = testDbPath('/tmp/parlementer-discord-button-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.62';
+const EXPECTED_VERSION = '7.0.63';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -116,7 +116,7 @@ async function main() {
     // --- (1) Versi + skema (tanpa bump di branch ini) ---
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.55', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    check('skema tetap 61 (tanpa migrasi)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 61'));
+    check('skema 62 (migrasi produksi-tier)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 62'));
 
     // --- (2) HTML statis: tombol ada, tepat setelah #btn-cs ---
     const htmlRes = await fetch(BASE + '/');

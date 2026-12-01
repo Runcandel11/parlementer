@@ -20,7 +20,7 @@ import {
   energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, FIXED_DAILY_MISSIONS, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor, nextConvoySlotLevel,
-  FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct, substitutableValue, planTierSubstitution,
+  FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyProductionTierOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct, substitutableValue, planTierSubstitution,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
   FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME, fuelUnitsForMinutes, carTravelMinutes, regionIslandOf,
   GOLD_FX_FALLBACK_RATE_USD, vehicleTaxWeeklyUsd, vehicleTaxOverdue,
@@ -1992,22 +1992,24 @@ export function registerCore(app) {
       if (desiredUnits <= 0) return 0;
       // v6.0.24: resep SETINGKAT — jumlah per unit = dasar × tingkat.
       // v6.0.32: resep per PRODUK (Pabrik Minuman Energi = Gandum).
-      const level = companyLevelOf(co);
-      const inputs = productionInputsForProduct(co.type, companyProduct(co), level);
+      // v7.0.50: tingkat di sini = tingkat PRODUKSI efektif (bisa di
+      // bawah tingkat perusahaan bila pemilik memilih begitu).
+      const ptier = companyProductionTierOf(co);
+      const inputs = productionInputsForProduct(co.type, companyProduct(co), ptier);
       if (!inputs.length) return desiredUnits;
       let affordable = desiredUnits;
       const stocks = [];
       for (const input of inputs) {
         const inputRow = await t.one('SELECT id FROM commodities WHERE name = ?', [input.commodity]);
-        const rows = inputRow ? await t.sql('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier >= ? ORDER BY tier', [co.id, inputRow.id, level]) : [];
-        stocks.push({ input, rows, value: substitutableValue(rows, level) });
-        affordable = Math.min(affordable, Math.floor(substitutableValue(rows, level) / input.perUnit));
+        const rows = inputRow ? await t.sql('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier >= ? ORDER BY tier', [co.id, inputRow.id, ptier]) : [];
+        stocks.push({ input, rows, value: substitutableValue(rows, ptier) });
+        affordable = Math.min(affordable, Math.floor(substitutableValue(rows, ptier) / input.perUnit));
       }
       if (affordable <= 0) return 0;
       for (const s of stocks) {
         const need = affordable * s.input.perUnit;
         if (need <= 0) continue;
-        const { plan, covered } = planTierSubstitution(need, s.rows, level);
+        const { plan, covered } = planTierSubstitution(need, s.rows, ptier);
         if (!covered) throw Object.assign(new Error('Stok bahan perusahaan berubah di tengah shift — coba lagi.'), { status: 400 });
         for (const p of plan) {
           const row = s.rows.find((r) => Number(r.tier) === p.tier);
@@ -2024,13 +2026,15 @@ export function registerCore(app) {
       if (!co) return null;
       const product = companyProduct(co);
       // v6.0.24: bonus masuk sebagai barang SETINGKAT perusahaan.
-      const level = companyLevelOf(co);
-      const productLabel = tieredName(product, level);
+      // v7.0.50: tingkat bonus = tingkat PRODUKSI efektif (mengikuti
+      // pilihan pemilik, bukan selalu tingkat perusahaan).
+      const ptier = companyProductionTierOf(co);
+      const productLabel = tieredName(product, ptier);
       const com = product ? await t.one('SELECT * FROM commodities WHERE name = ?', [product]) : null;
       if (!com) return null;
       // v6.0.24: bonus memakai hasil harian SETINGKAT (bahan mentah
       // 20÷tingkat; barang jadi tetap).
-      const daily = companyDailyOutput(co.type, level);
+      const daily = companyDailyOutput(co.type, ptier);
       if (daily <= 0) return null;
       // v6.0.42 (perintah pemilik 29 Nov 2026): 1 energi = 0,5 barang —
       // shift penuh = 2,5× hasil harian. `added` dihitung dalam PERSEPULUH
@@ -2051,11 +2055,11 @@ export function registerCore(app) {
       // (supaya pekerja yang menekan tombol kerja tahu kenapa bonusnya
       // tertunda — pemberitahuan ke pekerja yang diminta tiket LIO).
       // v6.0.32: resep per PRODUK (Pabrik Minuman Energi = Gandum).
-      const inputs = productionInputsForProduct(co.type, companyProduct(co), level);
+      const inputs = productionInputsForProduct(co.type, companyProduct(co), ptier);
       let shortage = false;
       let shortageNeed = '';
       if (units > 0 && inputs.length) {
-        shortageNeed = inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, level)}`).join(' + ');
+        shortageNeed = inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, ptier)}`).join(' + ');
         const made = await consumeProductionInputs(t, co, units);
         if (made <= 0) {
           units = 0; credit = total; shortage = true;
@@ -2067,8 +2071,8 @@ export function registerCore(app) {
               const inputRow = await t.one('SELECT id FROM commodities WHERE name = ?', [input.commodity]);
               // v7.0.16: tampilkan stok semua tingkat (bahan tingkat atas
               // bisa menggantikan — 1× T+1 = 2× setingkat).
-              const rows = inputRow ? await t.sql('SELECT qty, tier FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier >= ? ORDER BY tier', [co.id, inputRow.id, level]) : [];
-              stockTxt.push(rows.length ? rows.map((s) => `${s.qty}× ${tieredName(input.commodity, s.tier)}`).join(' + ') : `0× ${tieredName(input.commodity, level)}`);
+              const rows = inputRow ? await t.sql('SELECT qty, tier FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier >= ? ORDER BY tier', [co.id, inputRow.id, ptier]) : [];
+              stockTxt.push(rows.length ? rows.map((s) => `${s.qty}× ${tieredName(input.commodity, s.tier)}`).join(' + ') : `0× ${tieredName(input.commodity, ptier)}`);
             }
             await notify(co.owner_id, 'EKONOMI', 'Bonus shift tertunda',
               `${co.name} tidak mendapat bonus shift: stok bahan habis (butuh ${shortageNeed} per unit ${productLabel}; stok sekarang ${stockTxt.join(', ')}). Isi stok dari halaman Industri → PERUSAHAANKU → ISI BAHAN.`, t);
@@ -2085,7 +2089,7 @@ export function registerCore(app) {
       }
       await t.run('UPDATE companies SET bonus_credit = ?, bonus_given = bonus_given + ? WHERE id = ?', [credit, units, co.id]);
       if (units > 0) {
-        await addItem(co.owner_id, com.id, level, units, t);
+        await addItem(co.owner_id, com.id, ptier, units, t);
         await notify(co.owner_id, 'EKONOMI', 'Bonus shift karyawan',
           `${worker.username} menyelesaikan shift di ${co.name}: +${units}× ${productLabel} masuk inventarismu.`, t);
         return { company: co.name, product: productLabel, qty: units };
@@ -2167,22 +2171,23 @@ export function registerCore(app) {
       // Industri Ringan/Berat dibayar Gandum Mentah (bukan produk
       // perusahaannya) — nilai totalnya sama, tapi barangnya salah.
       // Bagi hasil kini SETINGKAT perusahaan + harga acuan bertingkat.
+      // v7.0.50: tingkat bagi hasil = tingkat PRODUKSI efektif.
       const resource = companyProduct(company);
-      const level = companyLevelOf(company);
-      const resourceLabel = tieredName(resource, level);
+      const ptier = companyProductionTierOf(company);
+      const resourceLabel = tieredName(resource, ptier);
       const com = await one('SELECT * FROM commodities WHERE name = ?', [resource]);
       if (!com) throw Object.assign(new Error('Produk perusahaan ini tidak dikenal.'), { status: 500 });
-      const refUsd = tieredRef(com.ref_usd, level);
+      const refUsd = tieredRef(com.ref_usd, ptier);
       const spent = await tx(async (t) => {
         const s = await spendEnergy(t);
         const gross = shiftSalary(job.salary, s.eco, s.fatigue, taxRate).gross * s.fraction;
         const desired = Math.max(0, Math.floor((gross * pct / 100) / refUsd));
         const co = await t.one(forUpdate('SELECT * FROM companies WHERE id = ?'), [company.id]);
         // v6.0.32: resep per PRODUK (Pabrik Minuman Energi = Gandum).
-        const inputs = productionInputsForProduct(co.type, companyProduct(co), level);
+        const inputs = productionInputsForProduct(co.type, companyProduct(co), ptier);
         const units = await consumeProductionInputs(t, co, desired);
         if (desired > 0 && units <= 0 && inputs.length) {
-          throw Object.assign(new Error(`${co.name} kehabisan bahan (butuh ${inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, level)}`).join(' + ')} per unit ${resourceLabel}). Pemilik harus mengisi stok bahan dulu.`), { status: 400 });
+          throw Object.assign(new Error(`${co.name} kehabisan bahan (butuh ${inputs.map((i) => `${i.perUnit}× ${tieredName(i.commodity, ptier)}`).join(' + ')} per unit ${resourceLabel}). Pemilik harus mengisi stok bahan dulu.`), { status: 400 });
         }
         const cost = Math.round(units * refUsd * 100) / 100;
         if (cost > 0 && co.owner_id !== c.id) {
@@ -2196,7 +2201,7 @@ export function registerCore(app) {
             throw Object.assign(new Error(`Pemilik ${co.name} tidak mampu membayar bagi hasilmu (${fmtLocalMoney(costLocal, ownerCur.code)}; uang pemilik sekarang ${fmtLocalMoney(ownerUsd, ownerCur.code)}). Shift dibatalkan — barang tidak dicetak.`), { status: 400 });
           }
         }
-        if (units > 0) await addItem(c.id, com.id, level, units, t);
+        if (units > 0) await addItem(c.id, com.id, ptier, units, t);
         // v5.7.1 (Clueless): seperti shift ADMIN, bagi hasil dibayar BARANG
         // — nilainya dicatat ke total_goods_usd, bukan total_salary.
         const goodsUsd = Math.round(units * refUsd * 100) / 100;
@@ -2433,13 +2438,18 @@ export function registerCore(app) {
       [req.citizen.id]);
     const withBonus = rows.map((x) => {
       const level = companyLevelOf(x);
+      // v7.0.50: tampilan produksi (bonus, resep, produk) memakai
+      // tingkat PRODUKSI efektif — bukan selalu tingkat perusahaan.
+      const ptier = companyProductionTierOf(x);
       return {
         ...x, level,
+        production_tier: x.production_tier ?? null,
+        production_tier_effective: ptier,
         bonus_text: shiftBonusText(x), bonus_given: x.bonus_given || 0,
-        input_text: productionInputText(x.type, level, companyProduct(x)),
-        inputs: productionInputsForProduct(x.type, companyProduct(x), level).map((i) => i.commodity),
-        product: companyProduct(x), product_tier: level,
-        product_label: tieredName(companyProduct(x), level),
+        input_text: productionInputText(x.type, ptier, companyProduct(x)),
+        inputs: productionInputsForProduct(x.type, companyProduct(x), ptier).map((i) => i.commodity),
+        product: companyProduct(x), product_tier: ptier,
+        product_label: tieredName(companyProduct(x), ptier),
         upgrade_cost: level >= COMPANY_MAX_LEVEL ? null : companyUpgradeCost(x.type, level + 1),
         upgrade_materials: level >= COMPANY_MAX_LEVEL ? null : companyBuildMaterials(1),
         stock: stockByCompany[x.id] || [], jobs: myJobs.filter((j) => j.company_id === x.id),
@@ -2533,7 +2543,10 @@ export function registerCore(app) {
     if (!co) return res.status(404).json({ error: 'Perusahaan tidak ditemukan.' });
     if (co.owner_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya pemilik yang bisa mengisi stok perusahaan ini.' });
     // v6.0.32: resep per PRODUK (Pabrik Minuman Energi = Gandum).
-    const inputs = productionInputsForProduct(co.type, companyProduct(co), companyLevelOf(co));
+    // v7.0.50: resep dinilai pada tingkat PRODUKSI efektif (komoditas
+    // yang dibutuhkan sama di semua tingkat — hanya jumlah + tingkat
+    // bahannya yang berubah).
+    const inputs = productionInputsForProduct(co.type, companyProduct(co), companyProductionTierOf(co));
     if (!inputs.length) return res.status(400).json({ error: `${co.name} tidak butuh bahan baku (menambang langsung dari wilayah).` });
     const { commodity, qty, tier } = req.body || {};
     const input = inputs.find((i) => i.commodity === commodity);
@@ -2592,6 +2605,37 @@ export function registerCore(app) {
       ok: true, level: newLevel, cost, materials: upMats,
       product: companyProduct(updated), product_label: tieredName(companyProduct(updated), newLevel),
       next_cost: newLevel >= COMPANY_MAX_LEVEL ? null : companyUpgradeCost(updated.type, newLevel + 1),
+    });
+  }));
+
+  // Pilih tingkat produksi perusahaan (v7.0.50, perintah pemilik 1 Des
+  // 2026 17:14 WIB — "perusahaan yang udah naik tingkat bisa pilih mau
+  // produksi T berapa"): HANYA pemilik. Perusahaan tingkat L boleh
+  // produksi di tingkat 1..L (atau null/kosong = ikuti tingkat
+  // perusahaan — perilaku lama, termasuk ikut naik saat upgrade). Ganti
+  // GRATIS, berlaku mulai tick harian berikutnya (produksi hari ini yang
+  // sudah jalan tidak diulang). Validasi server: tier harus bilangan
+  // bulat 1..tingkat perusahaan — tier di atas tingkat ditolak (400).
+  app.post('/api/companies/:id/production-tier', authRequired, citizenRequired, r(async (req, res) => {
+    const co = await one('SELECT * FROM companies WHERE id = ?', [req.params.id]);
+    if (!co) return res.status(404).json({ error: 'Perusahaan tidak ditemukan.' });
+    if (co.owner_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya pemilik yang bisa mengubah tingkat produksi perusahaan ini.' });
+    const level = companyLevelOf(co);
+    const { tier } = req.body || {};
+    let ptier = null;
+    if (tier !== null && tier !== undefined && tier !== '') {
+      const n = Number(tier);
+      if (!Number.isInteger(n) || n < 1 || n > COMPANY_MAX_LEVEL) return res.status(400).json({ error: `Tingkat produksi harus 1–${COMPANY_MAX_LEVEL} (atau kosong = ikuti tingkat perusahaan).` });
+      if (n > level) return res.status(400).json({ error: `Tingkat produksi maksimal T${level} — sama dengan tingkat perusahaan ini.` });
+      ptier = n;
+    }
+    await run('UPDATE companies SET production_tier = ? WHERE id = ?', [ptier, co.id]);
+    const updated = await one('SELECT * FROM companies WHERE id = ?', [co.id]);
+    const effective = companyProductionTierOf(updated);
+    res.json({
+      ok: true, production_tier: updated.production_tier ?? null, production_tier_effective: effective,
+      product: companyProduct(updated), product_label: tieredName(companyProduct(updated), effective),
+      input_text: productionInputText(updated.type, effective, companyProduct(updated)),
     });
   }));
 

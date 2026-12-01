@@ -16,7 +16,7 @@
 //   (7) Transfer Rupiah instan (Kilat, 183.000 unit lokal = Rp183.000 = 10 USD @ kurs 1): usd bergerak;
 //   (8) Batas harian emas 500/hari: 300 ok, 300 lagi ditolak 400;
 //   (9) Statis: ROUTES.transfer + tautan drawer + panduan ekonomi-22
-//       (total 246) + i18n nav.transfer & transfer.* id+en;
+//       (total 247) + i18n nav.transfer & transfer.* id+en;
 //   (10) Halaman #/transfer ter-render di browser (judul + nama bank).
 // Aturan yang disengaja (lihat src/api-transfer.js): pengirim HARUS
 // berkewarganegaraan (sejalan desain KTP v7.0.22); transfer masuk TIDAK kena
@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3524;
 const DB_PATH = '/tmp/parlementer-transfer-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.62';
+const EXPECTED_VERSION = '7.0.63';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -122,11 +122,11 @@ async function main() {
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    // (1b) Skema 61: tabel transfers ada + db_meta = 61.
+    // (1b) Skema 62: tabel transfers ada + db_meta = 62.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 61: db_meta schema_version = 61', schemaRow?.value === '61', `schema=${schemaRow?.value}`);
+    check('Skema 62: db_meta schema_version = 62', schemaRow?.value === '62', `schema=${schemaRow?.value}`);
     const trTable = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'transfers'").get();
-    check('Skema 61: tabel transfers ada', !!trTable);
+    check('Skema 62: tabel transfers ada', !!trTable);
 
     // (2) Daftar bank + batas harian.
     const jarS = makeJar(BASE);
@@ -261,8 +261,8 @@ async function main() {
       appText.includes("['transfer', 'nav.transfer'"), 'nav.transfer');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-23 ada (total 246)",
-      guideJs.includes("id: 'ekonomi-23'") && guideIds.length === 246, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-23 ada (total 247)",
+      guideJs.includes("id: 'ekonomi-23'") && guideIds.length === 247, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("Statis: i18n nav.transfer + transfer.title ada (id+en)",
       (i18nJs.match(/'nav\.transfer'/g) || []).length >= 2 && (i18nJs.match(/'transfer\.title'/g) || []).length >= 2,

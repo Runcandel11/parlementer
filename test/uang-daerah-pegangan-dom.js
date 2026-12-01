@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Uang Daerah sebagai mata uang pegangan (v7.0.48,
 // jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.50; panduan total 246
+//   (1) /api/world melaporkan versi 7.0.63; panduan total 247
 //       (tidak ada panduan baru); app.js memakai fmtMoney + menampilkan
 //       dompet dalam mata uang daerah + "≈ Rp";
 //   (2) Fungsi murni src/game.js: usdToLocal/localToUsd bolak-balik,
@@ -50,7 +50,7 @@ const PORT = 3527;
 const DB_PATH = '/tmp/parlementer-uang-daerah-dom.db';
 const MIGRATE_DB = '/tmp/parlementer-uang-daerah-migrate.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.62';
+const EXPECTED_VERSION = '7.0.63';
 // Saldo awal: 500 USD acuan @ kurs 1 = 9.150.000 unit lokal.
 const START_LOCAL = 9150000;
 
@@ -177,7 +177,7 @@ async function main() {
     check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check('Panduan total 246 (bertambah 1: negara-21 KTP)', guideCount === 246, `count=${guideCount}`);
+    check('Panduan total 247 (bertambah 1: perusahaan-16 pilih tingkat produksi)', guideCount === 247, `count=${guideCount}`);
     const appText = await (await fetch(BASE + '/js/app.js')).text();
     check('app.js: fmtMoney + dompet lokal + "≈ " + regionCurrency.balanceRp ada',
       appText.includes('const fmtMoney') && appText.includes('Uang Daerahmu')
@@ -194,7 +194,7 @@ async function main() {
     const tCols = db.prepare('PRAGMA table_info(transfers)').all().map((c) => c.name);
     check('Skema: transfers punya amount_rp', tCols.includes('amount_rp'), tCols.join(','));
     const schemaVer = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value;
-    check('Skema: schema_version = 61', schemaVer === '61', `value=${schemaVer}`);
+    check('Skema: schema_version = 62', schemaVer === '62', `value=${schemaVer}`);
 
     // ---------- (4) Daftar A + B; A dirikan negara (syarat transfer) ----------
     const jarA = makeJar(BASE);

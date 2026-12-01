@@ -11,8 +11,8 @@
 // tidak pernah di-gate, jadi tiap deploy yang menaikkan SCHEMA_VERSION
 // menghapus SEMUA nama negara yang sudah ditetapkan parlemen/presiden.
 // Cek ini meniru restart deploy: beri nama dua negara, paksa jalur
-// migrasi lambat (schema_version 61 -> 60), initDb() lagi, lalu pastikan
-// kedua nama MASIH ada (dan skema kembali 60).
+// migrasi lambat (schema_version 62 -> 60), initDb() lagi, lalu pastikan
+// kedua nama MASIH ada (dan skema kembali 62).
 // Keluar 0 bila semua cek lolos, 1 bila ada yang gagal.
 import fs from 'node:fs';
 
@@ -35,7 +35,7 @@ function check(name, cond, detail = '') {
 try {
   await initDb();
   const ver0 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Skema awal: schema_version = 61 setelah initDb pertama', ver0?.value === '61', `value=${ver0?.value}`);
+  check('Skema awal: schema_version = 62 setelah initDb pertama', ver0?.value === '62', `value=${ver0?.value}`);
 
   // Dua negara bernama (tiruan keadaan live: satu dinamai langsung oleh
   // presiden/pendiri, satu lewat mosi parlemen — keduanya tersimpan di
@@ -63,13 +63,13 @@ try {
   check('Nama tersimpan sebelum restart: 2 negara bernama', before.length === 2 && before.some((x) => x.name === 'KERAJAAN MALAKA') && before.some((x) => x.name === 'REPUBLIK NUSANTARA'),
     before.map((x) => x.name).join(', ') || '(kosong)');
 
-  // Tiru deploy berikutnya: skema naik (61 -> 60 di db_meta) supaya
+  // Tiru deploy berikutnya: skema naik (62 -> 60 di db_meta) supaya
   // initDb menempuh jalur migrasi lambat — persis yang terjadi saat
   // v7.0.46 live (skema 59 -> 60).
   await run("UPDATE db_meta SET value = '60' WHERE key = 'schema_version'");
   await initDb();
   const ver1 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Skema kembali 61 setelah migrasi ulang', ver1?.value === '61', `value=${ver1?.value}`);
+  check('Skema kembali 62 setelah migrasi ulang', ver1?.value === '62', `value=${ver1?.value}`);
   const after = await sql('SELECT id, name FROM country WHERE id IN (?,?) ORDER BY id', [c1.id, c2.id]);
   check('Nama selamat dari migrasi ulang: KERAJAAN MALAKA masih ada', after[0]?.name === 'KERAJAAN MALAKA', `name=${after[0]?.name ?? 'NULL'}`);
   check('Nama selamat dari migrasi ulang: REPUBLIK NUSANTARA masih ada', after[1]?.name === 'REPUBLIK NUSANTARA', `name=${after[1]?.name ?? 'NULL'}`);
