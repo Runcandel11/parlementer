@@ -8855,9 +8855,12 @@ async function main() {
   const userX86 = (await X86.get('/api/me')).data.user;
   r = await K86.get('/api/law/inspect/' + userD86.id);
   check('[86] (h) KPK memeriksa rekening penabung: ok', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
-  check('[86] (h) Hasil periksa: bank pilihan Kilat + saldo cocok + negara Belum Dinamai + plId = PL admin/CS',
+  // Negara 1 dinamai "Nusantara Baru" di [40] dan sejak v7.0.47 (bug #81)
+  // nama itu BERTAHAN melewati restart server (dulu wipe migrasi me-resetnya
+  // jadi NULL → tampil "Belum Dinamai").
+  check('[86] (h) Hasil periksa: bank pilihan Kilat + saldo cocok + negara Nusantara Baru + plId = PL admin/CS',
     r.data.target?.username === 'deposito_86' && r.data.target?.bank?.id === 'kilat'
-    && r.data.target?.country === 'Belum Dinamai'
+    && r.data.target?.country === 'Nusantara Baru'
     && Math.abs(r.data.target?.gold - sG86.gold) < 0.01 && Math.abs(r.data.target?.usd - sG86.usd) < 0.01
     && r.data.target?.plId === userD86.publicId,
     JSON.stringify(r.data.target));
