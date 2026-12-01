@@ -156,9 +156,10 @@ async function main() {
     sellTier.dispatchEvent(new window.Event('change', { bubbles: true }));
     check('form jual: ganti tier ke T2 menunjukkan Milikmu: 5', sellOwn().includes('Milikmu: 5'), sellOwn());
     // Bug #55 (DAMIANEL): label harga harus menyebut satuan yang benar —
-    // lokal Rp, global emas — supaya pemain tidak salah mengira satuannya.
+    // lokal = kode mata uang daerah pemain (v7.0.46; dulu Rp), global emas.
+    const myCodeM = me.regionCurrency?.code || 'Rp';
     const sellPriceLabel = [...document.querySelectorAll('label')].find((l) => l.textContent.includes('HARGA / UNIT'));
-    check('form jual lokal: label harga memakai Rp', sellPriceLabel?.textContent.includes('(Rp)'), sellPriceLabel?.textContent);
+    check('form jual lokal: label harga memakai kode mata uang daerah', sellPriceLabel?.textContent.includes(`(${myCodeM})`), sellPriceLabel?.textContent);
 
     // Order beli (sell-to-order): baris order Gandum T2 menunjukkan milik T2.
     const buyOrderText = document.body.textContent;

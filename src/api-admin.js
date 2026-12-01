@@ -5,9 +5,9 @@
 // benar (lihat api-core.js), atau migrasi initDb yang menjaga akun admin
 // Khalid yang sudah ada (koboijuniorkhalid@gmail.com).
 import { sql, one, run, tx, forUpdate, convoyBuildings } from './db.js';
-import { authRequired, publicId, bootstrapActive, fmtRp, fmtIDR, creditScoreSettled, todayStr } from './util.js';
+import { authRequired, publicId, bootstrapActive, fmtRp, fmtIDR, creditScoreSettled, todayStr, homeCurrencyFor } from './util.js';
 import { checkRateLimit } from './rate-limit.js';
-import { energyCapFor, CREDIT_DEDUCTION_PROVEN_REPORT, CREDIT_UNBAN_RESET_SCORE, SHARE_GOLD_PER_CLICK, TITLE_MAX_LEN, BA_CLICK_RP, BA_CLICK_RP_MAX, ambassadorClickRp } from './game.js';
+import { energyCapFor, CREDIT_DEDUCTION_PROVEN_REPORT, CREDIT_UNBAN_RESET_SCORE, SHARE_GOLD_PER_CLICK, TITLE_MAX_LEN, BA_CLICK_RP, BA_CLICK_RP_MAX, ambassadorClickRp, regionCurrencyCode, usdToLocal } from './game.js';
 
 const PREMIUM_MONTHS = [1, 3, 6, 12];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -132,7 +132,11 @@ export function registerAdmin(app) {
     // emas + grant manual PEMBELIAN); batas hari UTC — todayStr, sama
     // seperti statistik harian lain di overview ini.
     const salesToday = await one('SELECT COUNT(*) AS n, COALESCE(SUM(days), 0) AS days, COALESCE(SUM(gold_paid), 0) AS gold FROM premium_sales WHERE created_at >= ?', [dayStart]);
-    const sums = await one('SELECT COALESCE(SUM(gold), 0) AS gold, COALESCE(SUM(usd), 0) AS usd FROM citizens');
+    // v7.0.46: citizens.usd kini UNIT LOKAL per wilayah — SUM(usd) lintas
+    // mata uang tidak ada artinya. Total Rupiah = Σ(lokal × kurs wilayah
+    // domisili); totalUsd = padanan USD-nya (÷18300, untuk kompatibilitas
+    // klien yang menampilkan fmtRp(totalUsd)).
+    const sums = await one('SELECT COALESCE(SUM(gold), 0) AS gold, COALESCE(SUM(c.usd * COALESCE(r.exchange_rate, 1)), 0) AS totalRp FROM citizens c LEFT JOIN regions r ON r.id = c.home_region_id');
     const byRegion = await sql(
       `SELECT r.name AS name, COUNT(c.id) AS players
        FROM regions r LEFT JOIN citizens c ON c.region_id = r.id
@@ -166,7 +170,8 @@ export function registerAdmin(app) {
       premiumDaysSoldToday: Number(salesToday.days),
       premiumGoldToday: Number(salesToday.gold),
       totalGold: Number(sums.gold),
-      totalUsd: Number(sums.usd),
+      totalUsd: Number(sums.totalRp) / 18300,
+      totalRp: Number(sums.totalRp),
       newByDay,
       byRegion: byRegion.map((x) => ({ name: x.name, players: Number(x.players) })),
     });
@@ -182,8 +187,10 @@ export function registerAdmin(app) {
     else if (q) { where += ' AND (u.username LIKE ? OR u.email LIKE ?)'; params.push(`%${q}%`, `%${q}%`); }
     const rows = await sql(
       `SELECT u.id, u.username, u.email, u.avatar, u.is_admin, u.is_banned, u.banned_reason,
-         u.premium_until, u.created_at, u.is_moderator, u.is_brand_ambassador, c.level, c.gold, c.usd, c.credit_score, c.title
+         u.premium_until, u.created_at, u.is_moderator, u.is_brand_ambassador, c.level, c.gold, c.usd, c.credit_score, c.title,
+         r.currency_code AS cur_code, r.exchange_rate AS cur_rate, r.name AS home_region_name
        FROM users u JOIN citizens c ON c.user_id = u.id
+       LEFT JOIN regions r ON r.id = c.home_region_id
        WHERE ${where} ORDER BY u.id ASC LIMIT 100`,
       params);
     // Hitung total di atas LIMIT 100 (bug Khalid 28 Nov 2026: panel Hadiah
@@ -202,6 +209,11 @@ export function registerAdmin(app) {
       eligible: Number(eligRow.n),
       players: rows.map((p) => ({
         ...p,
+        // v7.0.46: c.usd = unit lokal pemain; klien menampilkan fmtMoney
+        // dengan kode/kurs wilayah domisili ini (fallback Rp bila tanpa
+        // wilayah: cur_code null → tampil Rupiah).
+        curCode: p.home_region_name ? (p.cur_code || regionCurrencyCode(p.home_region_name)) : null,
+        curRate: p.home_region_name ? (Number(p.cur_rate) || 1) : null,
         publicId: publicId(p.id),
         isPremium: p.premium_until > Date.now(),
       })),
@@ -724,11 +736,15 @@ export function registerAdmin(app) {
     if (!amt || amt <= 0 || amt > MAX_GRANT || !Number.isFinite(amt)) {
       return res.status(400).json({ error: `Jumlah Rupiah harus ${fmtRp(1)}–${fmtRp(MAX_GRANT)}.` });
     }
-    const target = await one('SELECT u.*, c.id AS citizen_id FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.id = ?', [Number(user_id)]);
+    const target = await one('SELECT u.*, c.id AS citizen_id, c.home_region_id FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.id = ?', [Number(user_id)]);
     if (!target) return res.status(404).json({ error: 'Pemain tidak ditemukan.' });
     const kind = grantKind(req.body);
     await tx(async (t) => {
-      await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [amt, target.citizen_id]);
+      // v7.0.46: admin mengirim acuan USD (klien Rp→USD); dikreditkan
+      // sebagai unit lokal di kurs domisili target. Log/notif tetap
+      // menampilkan nilai Rupiah-nya.
+      const targetCur = await homeCurrencyFor(t, target);
+      await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [usdToLocal(amt, targetCur.rate), target.citizen_id]);
       await logAction(t, req.userId, target.id, 'usd', `+${fmtRp(amt)} (${kind})`);
       const note = kind === 'pembelian'
         ? { title: 'Pembelian diterima', content: `${fmtRp(amt)} diterima dari pembelian.` }
@@ -819,7 +835,7 @@ export function registerAdmin(app) {
     const msg = String(message || '').trim().slice(0, 200);
     const now = Date.now();
     const recipients = await sql(
-      'SELECT u.id AS user_id, u.premium_until, c.id AS citizen_id, c.level FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.is_banned = 0');
+      'SELECT u.id AS user_id, u.premium_until, c.id AS citizen_id, c.level, c.home_region_id, COALESCE(r.exchange_rate, 1) AS rate FROM users u JOIN citizens c ON c.user_id = u.id LEFT JOIN regions r ON r.id = c.home_region_id WHERE u.is_banned = 0');
     if (!recipients.length) return res.status(400).json({ error: 'Tidak ada pemain yang bisa menerima hadiah.' });
     // Pemilik RS Lapangan (untuk batas energi per pemain, Tahap 4).
     const healthOwners = new Set((await sql("SELECT citizen_id FROM convoys WHERE building = 'health' AND expires_at > ?", [now]))
@@ -832,7 +848,9 @@ export function registerAdmin(app) {
     await tx(async (tt) => {
       for (const rc of recipients) {
         if (kind === 'gold') await tt.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [amt, rc.citizen_id]);
-        else if (kind === 'usd') await tt.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [amt, rc.citizen_id]);
+        // v7.0.46: hadiah massal Rupiah (acuan USD) dikreditkan sebagai
+        // unit lokal masing-masing penerima di kurs domisilinya.
+        else if (kind === 'usd') await tt.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [usdToLocal(amt, Number(rc.rate) || 1), rc.citizen_id]);
         else if (kind === 'item') await addItemTx(tt, rc.citizen_id, com.id, t, amt);
         else if (kind === 'premium') {
           const until = Math.max(now, rc.premium_until || 0) + amt * DAY_MS;

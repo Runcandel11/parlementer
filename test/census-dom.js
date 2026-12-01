@@ -1,6 +1,6 @@
-// Parlementer — tes DOM Sensus: TERKAYA tampil dalam mata uang daerah v7.0.45 (jsdom + server sungguhan).
+// Parlementer — tes DOM Sensus: TERKAYA tampil dalam mata uang daerah v7.0.46 (jsdom + server sungguhan).
 // Membuktikan di API + UI (bukan cuma salah satu):
-//   (1) /api/world melaporkan versi 7.0.45, skema tetap 59 (tanpa migrasi);
+//   (1) /api/world melaporkan versi 7.0.46, skema 60 (migrasi konversi lokal);
 //   (2) /api/census richest membawa kode + kurs wilayah asal tiap pemain
 //       (curCode/curRate dari home_region_id; sumber kurs sama seperti
 //       /api/currencies: regions.exchange_rate);
@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3541;
 const DB_PATH = '/tmp/parlementer-census-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.45';
+const EXPECTED_VERSION = '7.0.46';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -118,7 +118,7 @@ async function main() {
     check('server menyala dan halaman utama 200', up);
     if (!up) { console.log('[census-dom] server tidak menyala'); failed++; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.45', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.46', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftarkan 3 pemain: Jakarta, Jawa Barat, tanpa wilayah ---
     const jarJkt = makeJar();
@@ -179,12 +179,12 @@ async function main() {
       && censusText.indexOf('kaya_jabar') < censusText.indexOf('kaya_tanpa'));
     check('#/census: judul TERKAYA menyebut mata uang daerah (bukan Rupiah)',
       censusText.includes('mata uang daerah') && !censusText.includes('emas + Rupiah'));
-    check('#/census: Jakarta tampil 9.150.000 JRp (Rp18.300.000 / kurs 2)',
-      censusText.includes('9.150.000 JRp'));
-    check('#/census: Jawa Barat tampil 12.200.000 JWRp (Rp18.300.000 / kurs 1,5)',
-      censusText.includes('12.200.000 JWRp'));
-    check('#/census: tanpa wilayah fallback Rupiah (Rp18.300.000)',
-      censusText.includes('Rp18.300.000'));
+    check('#/census: Jakarta tampil 1.000 JRp (saldo lokal tersimpan, v7.0.46)',
+      censusText.includes('1.000 JRp'));
+    check('#/census: Jawa Barat tampil 1.000 JWRp (saldo lokal tersimpan, v7.0.46)',
+      censusText.includes('1.000 JWRp'));
+    check('#/census: tanpa wilayah fallback Rupiah (Rp1.000)',
+      censusText.includes('Rp1.000'));
     check('#/census: emas TIDAK berubah (◈ 5.000 / 4.000 / 3.000)',
       censusText.includes('◈ 5.000') && censusText.includes('◈ 4.000') && censusText.includes('◈ 3.000'));
     check('#/census: seksi lain tidak berubah (TERKUAT, KORAN, BEGADANG, KERJA, DAGANG)',

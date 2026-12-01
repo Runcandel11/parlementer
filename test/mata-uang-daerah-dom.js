@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Mata Uang Daerah (v7.0.25, tampilan v7.0.28, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.45;
+//   (1) /api/world melaporkan versi 7.0.46;
 //   (2) Statis (fungsi murni src/game.js): aturan kode mata uang —
 //       Riau→RRp, Jakarta→JRp, Jawa Barat→JWRp (contoh pemilik), peta
 //       lengkap 17 wilayah, tabrakan diperpanjang (Jawa Timur→JaTRp,
@@ -17,7 +17,8 @@
 //       kurs tertinggi; pindah domisili + tick ulang → faktor populasi
 //       pindah dan kurs ikut berubah;
 //   (6) GET /api/me: regionCurrency (domisili) + currentRegionCurrency —
-//       kode cocok wilayah domisili, balanceLocal = Rupiah/kurs;
+//       kode cocok wilayah domisili, balanceLocal = saldo lokal tersimpan,
+//       balanceRp = lokal × kurs (v7.0.46: saldo dipegang dalam lokal);
 //   (7) Pasar lokal: penawaran membawa seller_currency_code +
 //       seller_exchange_rate (mata uang daerah penjual); kartu penawaran
 //       di #/market menampilkan harga lokal (≈ ... RRp); form jual
@@ -56,7 +57,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3523;
 const DB_PATH = '/tmp/parlementer-mata-uang-daerah-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.45';
+const EXPECTED_VERSION = '7.0.46';
 
 // Peta kode yang diharapkan (aturan regionCurrencyCode, id menaik).
 const EXPECTED_CODES = {
@@ -209,7 +210,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.45', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.46', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9) Statis: panduan + i18n + penanda client.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
@@ -307,9 +308,9 @@ async function main() {
     const rc = meA.regionCurrency;
     check('GET /api/me: regionCurrency kode = kode wilayah domisili',
       rc?.code === homeCodeA, `code=${rc?.code} home=${homeNameA} (${homeCodeA})`);
-    check('GET /api/me: balanceLocal = Rupiah/kurs (USD × 18300 ÷ kurs)',
-      rc && Math.abs(round2(meA.citizen.usd * 18300 / rc.rate) - round2(rc.balanceLocal)) < 0.01,
-      `usd=${meA.citizen.usd} rate=${rc?.rate} local=${rc?.balanceLocal}`);
+    check('GET /api/me: balanceLocal = saldo lokal tersimpan (citizens.usd), balanceRp = lokal × kurs',
+      rc && Math.abs(round2(rc.balanceLocal) - round2(meA.citizen.usd)) < 0.01 && Math.abs(round2(rc.balanceRp) - round2(meA.citizen.usd * rc.rate)) < 0.01,
+      `usd=${meA.citizen.usd} rate=${rc?.rate} local=${rc?.balanceLocal} rp=${rc?.balanceRp}`);
     check('GET /api/me: currentRegionCurrency ada (lokasi saat ini)',
       !!meA.currentRegionCurrency?.code && meA.currentRegionCurrency.regionId === meA.citizen.region_id,
       `code=${meA.currentRegionCurrency?.code}`);
@@ -457,8 +458,8 @@ async function main() {
     check('CSS (v7.0.28): .offer-top boleh membungkus + .offer-mid punya lebar minimum (nama penjual tidak terhimpit)',
       /\.offer-top\s*\{[^}]*flex-wrap:\s*wrap/.test(cssText) && /\.offer-mid\s*\{[^}]*min-width:\s*80px/.test(cssText),
       'offer-top/offer-mid');
-    check('app.js (v7.0.28): pill header punya fallback Rp bila regionCurrency tidak ada',
-      appText.includes("$('#hud-usd').textContent = ME.regionCurrency") && appText.includes(': fmtRp(c.usd)'),
+    check('app.js (v7.0.28, v7.0.46): pill header punya fallback Rp bila regionCurrency tidak ada',
+      appText.includes("$('#hud-usd').textContent = ME.regionCurrency") && appText.includes(': fmtIDR(c.usd)'),
       'fallback Rp ada');
 
     db.close();

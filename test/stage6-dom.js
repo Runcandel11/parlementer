@@ -18,7 +18,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3469;
 const DB_PATH = '/tmp/parlementer-stage6-dom.db';
-const EXPECTED_VERSION = '7.0.45';
+const EXPECTED_VERSION = '7.0.46';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -143,7 +143,9 @@ async function main() {
     let pageText = document.querySelector('#page')?.textContent || '';
     check('Militer: judul + REKRUT PASUKAN tampil', pageText.includes('MILITER') && pageText.includes('REKRUT PASUKAN'));
     check('Militer: 3 jenis unit tampil', pageText.includes('Infanteri') && pageText.includes('Drone Perang') && pageText.includes('Kendaraan Berat'), pageText.slice(0, 200));
-    check('Militer: perawatan harian dijelaskan', pageText.includes('Perawatan') && pageText.includes('Rupiah per hari'));
+    // v7.0.46: perawatan dibayar dalam mata uang daerah — sub-teksnya
+    // "<kode> per hari" (atau "Rupiah per hari" bila tanpa wilayah).
+    check('Militer: perawatan harian dijelaskan', pageText.includes('Perawatan') && pageText.includes('per hari'));
     const qtyInput = document.querySelector('#recruit-qty-infantry');
     const recruitBtn = document.querySelector('[data-recruit="infantry"]');
     check('Militer: input jumlah + tombol REKRUT Infanteri ada', !!qtyInput && !!recruitBtn);
@@ -186,7 +188,9 @@ async function main() {
     check('Perusahaan: jenis tanpa input menjelaskan "Tanpa bahan baku"', pageText.includes('Tanpa bahan baku'), pageText.slice(0, 400));
 
     // --- (6) Pasar: reputasi penjual di kartu penawaran ---
-    r = await api(jarA, '/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: 9 });
+    // v7.0.46: harga dikirim dalam unit lokal (9 USD di kurs domisili).
+    const rateS6 = meA.regionCurrency?.rate || 1;
+    r = await api(jarA, '/api/market/sell', { scope: 'local', commodity_id: besiId, tier: 1, qty: 10, price: Math.round(9 * 18300 / rateS6) });
     check('Pasar: A pasang penawaran 10× Besi @9 (API)', r.status === 200 && !!r.data.offerId, `status=${r.status}`);
     await goto(dom, '#/market');
     pageText = document.querySelector('#page')?.textContent || '';

@@ -30,6 +30,11 @@ function check(name, cond, detail = '') {
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
 }
 function eq(a, b, eps = 0.001) { return Math.abs(a - b) < eps; }
+// v7.0.46: saldo tersimpan dalam unit lokal; harga pasar + pembayaran
+// dihitung dalam lokal. Suite ini tidak pernah men-tick (last_tick_date =
+// hari ini) sehingga kurs seed = 1 untuk semua wilayah: 1 USD = 18.300
+// unit lokal. Pola yang sama seperti toLocal() di test/e2e.js.
+const toLocal = (usd) => Math.round(usd * 18300);
 
 class Client {
   constructor() { this.cookie = ''; }
@@ -107,8 +112,9 @@ async function main() {
     await pool.query(
       'INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES ($1, $2, 1, 20) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = 20',
       [sId, com.rows[0].id]);
-    let r = await S.post('/api/market/sell', { scope: 'local', commodity_id: com.rows[0].id, tier: 1, qty: 10, price: 9 });
-    check('Penjual memasang 10× Makanan @ 9 USD', r.status === 200 && !!r.data.offerId, `offerId=${r.data.offerId}`);
+    // v7.0.46: harga dikirim dalam unit lokal (9 USD = 164.700 @ kurs 1).
+    let r = await S.post('/api/market/sell', { scope: 'local', commodity_id: com.rows[0].id, tier: 1, qty: 10, price: toLocal(9) });
+    check('Penjual memasang 10× Makanan @ 9 USD (164.700 lokal)', r.status === 200 && !!r.data.offerId, `offerId=${r.data.offerId}`);
     const offerId = r.data.offerId;
     const beforeS = await goldUsdOf(S);
     const beforeB1 = await goldUsdOf(B1);
@@ -126,8 +132,8 @@ async function main() {
     const afterB1 = await goldUsdOf(B1);
     const afterB2 = await goldUsdOf(B2);
     const paidTotal = (beforeB1.usd - afterB1.usd) + (beforeB2.usd - afterB2.usd);
-    check('Pembeli membayar tepat 90 USD sekali saja', eq(paidTotal, 90), `dibayar=${paidTotal}`);
-    check('Penjual menerima tepat 88,20 USD sekali saja', eq(afterS.usd - beforeS.usd, 88.2), `diterima=${afterS.usd - beforeS.usd}`);
+    check('Pembeli membayar tepat 90 USD sekali saja (1.647.000 lokal)', eq(paidTotal, toLocal(90)), `dibayar=${paidTotal}`);
+    check('Penjual menerima tepat 88,20 USD sekali saja (1.614.060 lokal)', eq(afterS.usd - beforeS.usd, toLocal(88.2)), `diterima=${afterS.usd - beforeS.usd}`);
     r = await S.get('/api/market?scope=local');
     check('Penawaran habis (0 penawaran)', r.data.stats.offers === 0, `offers=${r.data.stats.offers}`);
 
@@ -217,8 +223,8 @@ async function main() {
         'INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES ($1, $2, 1, 10) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = 10',
         [sid, besiCid]);
     }
-    r = await U.post('/api/market/buy-order', { scope: 'local', commodity_id: besiCid, tier: 1, qty: 10, price: 9 });
-    check('Pembeli memasang order beli 10× Besi @ 9 USD', r.status === 200 && !!r.data.orderId, `orderId=${r.data.orderId} ${JSON.stringify(r.data)}`);
+    r = await U.post('/api/market/buy-order', { scope: 'local', commodity_id: besiCid, tier: 1, qty: 10, price: toLocal(9) });
+    check('Pembeli memasang order beli 10× Besi @ 9 USD (164.700 lokal)', r.status === 200 && !!r.data.orderId, `orderId=${r.data.orderId} ${JSON.stringify(r.data)}`);
     const orderId = r.data.orderId;
     const treBefore = await pool.query('SELECT treasury_usd FROM country WHERE id = 1');
     const usdS1Before = await goldUsdOf(S1);
@@ -237,7 +243,7 @@ async function main() {
     const usdS1After = await goldUsdOf(S1);
     const usdS2After = await goldUsdOf(S2);
     const paidSellers = (usdS1After.usd - usdS1Before.usd) + (usdS2After.usd - usdS2Before.usd);
-    check('Tepat 1 penjual dibayar 88,20 USD (90 − pajak 2%)', eq(paidSellers, 88.2), `dibayar=${paidSellers}`);
+    check('Tepat 1 penjual dibayar 88,20 USD (90 − pajak 2%) (1.614.060 lokal)', eq(paidSellers, toLocal(88.2)), `dibayar=${paidSellers}`);
     const treAfter = await pool.query('SELECT treasury_usd FROM country WHERE id = 1');
     check('Pajak order beli tepat 1,80 USD masuk kas negara', eq(Number(treAfter.rows[0].treasury_usd) - Number(treBefore.rows[0].treasury_usd), 1.8),
       `delta=${Number(treAfter.rows[0].treasury_usd) - Number(treBefore.rows[0].treasury_usd)}`);

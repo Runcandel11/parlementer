@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.45';
+export const VERSION = '7.0.46';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -434,13 +434,25 @@ export function computeCityIndex(f) {
 export function regionRateFromIndex(cityIndex) {
   return Math.round(Math.max(REGION_RATE_MIN, Math.min(REGION_RATE_MAX, cityIndex / 100)) * 10000) / 10000;
 }
-// Konversi Rupiah ↔ mata uang daerah. "Rupiah" di sini = Rupiah tampilan
-// (saldo USD internal × Rp18.300 — RP_PER_USD). Ledger tetap Rupiah
-// (TIDAK ada saldo per mata uang daerah — fragmentasi saldo dihindari);
-// mata uang daerah adalah SATUAN TAMPILAN & HARGA LOKAL: saldo
-// ditampilkan dalam mata uang wilayah domisili, harga pasar lokal
-// ditampilkan dalam mata uang daerah penjual; transaksi tetap dibukukan
-// dalam Rupiah.
+// v7.0.46 UANG DAERAH SEBAGAI MATA UANG PEGANGAN (perintah pemilik 1 Des
+// 2026 ~10:18 WIB, "benerin bro"): pemain TIDAK LAGI memegang Rupiah.
+// Saldo tersimpan dalam UNIT LOKAL mata uang daerah wilayahnya — kolom
+// citizens.usd DIPAKAI ULANG untuk menampung unit lokal (nama kolomnya
+// sudah bohong sejak lama, jadi tidak diganti; semua pemakai baru WAJIB
+// baca komentar ini). Rp hanya nilai acuan awal: nilai Rupiah kekayaan =
+// saldo_lokal × kurs_wilayah (kurs = Rp per 1 unit lokal, bergerak tiap
+// daily tick → kekayaan bisa menyusut/naik terhadap Rupiah =
+// inflasi/deflasi). Kurs A→B via Rp (live v7.0.43, tidak berubah).
+// Migrasi 1:1 di kurs migrasi (migrateLocalCurrency, db.js): saldo Rp lama
+// ÷ kurs → unit lokal, jadi tidak ada yang untung/rugi. Emas tetap emas.
+// Semua jumlah acuan (harga, gaji, pajak, treasury, tarif deposito) tetap
+// dalam USD (1 USD = Rp18.300, RP_PER_USD di util.js) dan dikonversi
+// ke/dari lokal HANYA di boundary transaksi lewat helper di bawah —
+// JANGAN membagi/mengali 18300 atau kurs di tempat lain. Semua helper
+// dibulatkan 2 desimal (sama seperti tampilan) supaya saldo tidak membawa
+// ekor desimal panjang.
+export function usdToLocal(usd, rate) { return Math.round(((Number(usd) || 0) * 18300 / (rate || 1)) * 100) / 100; }
+export function localToUsd(local, rate) { return Math.round(((Number(local) || 0) * (rate || 1) / 18300) * 100) / 100; }
 export function rupiahToLocal(rupiah, rate) { return Math.round(((Number(rupiah) || 0) / (rate || 1)) * 100) / 100; }
 export function localToRupiah(local, rate) { return Math.round((Number(local) || 0) * (rate || 1) * 100) / 100; }
 
@@ -622,9 +634,11 @@ export const PLANE_PRICE_GOLD = 2000;
 // Mobil Bensin (Rp10.000–60.000/trip) vs Pertamax (Rp18.000–108.000/trip,
 // 25% lebih cepat) vs 1 Tiket (~Rp22+); pesawat (Rp23.315–139.890/trip)
 // membayar kemudahan antar-pulau tanpa tiket.
-// HARGA DALAM RUPIAH (bukan USD): saldo citizens.usd disimpan dalam USD
-// (1 USD = Rp18.300, RP_PER_USD di util.js) — endpoint /api/shop/fuel
-// HARUS membagi harga Rupiah dengan RP_PER_USD sebelum memotong saldo.
+// HARGA DALAM RUPIAH (bukan USD): saldo citizens.usd tersimpan dalam
+// UNIT LOKAL mata uang daerah (v7.0.46; 1 USD = Rp18.300, RP_PER_USD di
+// util.js) — endpoint /api/shop/fuel HARUS membagi harga Rupiah dengan
+// RP_PER_USD (jadi USD acuan) lalu mengonversi ke lokal di kurs wilayah
+// pemain (usdToLocal) sebelum memotong saldo.
 // v7.0.26 (tiket Vincent PL-000038, 30 Nov 2026): konstanta ini dulu
 // bernama FUEL_*_PRICE_USD dan dipakai mentah sebagai USD — 1000 Bensin
 // ditagih 3000 USD = Rp54,9 jt padahal UI/panduan menjanjikan Rp3.000.

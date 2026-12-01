@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3517);
 const DB_PATH = testDbPath('/tmp/parlementer-company-delete-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.45';
+const EXPECTED_VERSION = '7.0.46';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -128,7 +128,9 @@ async function main() {
     r = await api(jarA, `/api/companies/${coId}/stock`, { commodity: 'Besi Mentah', tier: 1, qty: 10 });
     check('Isi stok 10× Besi Mentah T1', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
 
-    r = await api(jarA, `/api/companies/${coId}/job`, { title: 'Operator', salary: 10 });
+    // v7.0.46: gaji dikirim dalam unit lokal (10 USD di kurs domisili).
+    const rateDel = (await api(jarA, '/api/me', undefined, 'GET')).data.regionCurrency?.rate || 1;
+    r = await api(jarA, `/api/companies/${coId}/job`, { title: 'Operator', salary: Math.round(10 * 18300 / rateDel) });
     check('Buka lowongan Operator (gaji 10 USD)', r.status === 200 && !!r.data.jobId, `status=${r.status} ${r.data.error || ''}`);
     const jobId = r.data.jobId;
 

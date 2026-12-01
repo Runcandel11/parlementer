@@ -19,22 +19,32 @@ const fmt = (n, d = 0) => Number(n || 0).toLocaleString('id-ID', { maximumFracti
 // ini" (activeToday) selalu angka asli. API/server + panel admin/CS tidak
 // pernah berubah (selalu real).
 const fmtIDR = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
-// Kurs tampilan Rupiah — SATU tempat: 1 USD = Rp18.300. Semua jumlah USD
-// (saldo, harga, gaji, kas negara, hadiah) ditampilkan sebagai Rupiah;
-// database & API tetap dalam USD (tidak ada migrasi saldo — ekonomi tidak
-// berubah). Konversi pulih tepat: nilai USD disimpan REAL, jadi
-// fmtRp(rpToUsd(x)) sama dengan nilai Rupiah asal setelah dibulatkan.
+// Kurs tampilan Rupiah — SATU tempat: 1 USD = Rp18.300. Jumlah ACUAN USD
+// (harga, gaji, kas negara, hadiah, tarif) ditampilkan sebagai Rupiah;
+// database & API tetap dalam USD acuan (tidak ada migrasi saldo acuan).
+// v7.0.46: SALDO pemain (citizen.usd) BUKAN lagi USD — tersimpan dalam
+// UNIT LOKAL mata uang daerah (lihat server: game.js). fmtRp tetap untuk
+// jumlah acuan USD; untuk saldo / jumlah lokal pakai fmtMoney di bawah.
 const RP_PER_USD = 18300;
 const fmtRp = (usd) => fmtIDR(Math.round(Number(usd || 0) * RP_PER_USD));
 const rpToUsd = (rp) => Number(rp || 0) / RP_PER_USD;
-// Mata uang daerah (v7.0.25): format jumlah USD dalam mata uang daerah
-// wilayahnya (cur = { code, rate }; kurs = Rupiah per 1 unit lokal;
-// Rupiah tampilan = USD × 18300, lalu dibagi kurs).
+// Mata uang daerah (v7.0.25 tampilan, v7.0.46 pegangan): format jumlah USD
+// ACUAN dalam mata uang daerah wilayahnya (cur = { code, rate }; kurs =
+// Rupiah per 1 unit lokal; Rupiah tampilan = USD × 18300, lalu dibagi kurs).
 const fmtLocal = (usd, cur) => {
   if (!cur || !cur.code) return '—';
   const v = (Number(usd || 0) * RP_PER_USD) / (Number(cur.rate) || 1);
   return fmt(v, 2) + ' ' + cur.code;
 };
+// v7.0.46: format jumlah yang SUDAH dalam unit lokal: "1.234,56 JWRp".
+// Tanpa kode (pemain tanpa wilayah) → Rupiah polos, karena unit lokal =
+// Rupiah di sana. localToUsd = kebalikan fmtLocal untuk input pengguna:
+// jumlah lokal yang diketik → acuan USD untuk server.
+const fmtMoney = (local, code) => {
+  if (!code) return fmtIDR(Number(local || 0));
+  return fmt(Number(local || 0), 2) + ' ' + code;
+};
+const localToUsd = (local, cur) => (Number(local || 0) * (Number(cur?.rate) || 1)) / RP_PER_USD;
 const fmtTime = (ts) => { const d = toDate(ts); return d ? d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '—'; };
 const fmtDate = (ts) => { const d = toDate(ts); return d ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; };
 const fmtDateTime = (ts) => {
@@ -1873,7 +1883,7 @@ function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer-overl
 // Pasokan harian (rombak UI): peti di HUD menggantikan tombol AMBIL PASOKAN
 // lama — POST /api/claim, lalu segarkan HUD + halaman.
 async function claimDaily() {
-  try { const r = await post('/api/claim'); toast(`Pasokan diterima: +${r.reward.gold} emas, +${fmtRp(r.reward.usd)}, +${r.reward.xp} XP.${r.claimStreak ? ` 🔥 Streak klaim: ${r.claimStreak} hari!` : ''}`); await refreshMe(); route(); }
+  try { const r = await post('/api/claim'); toast(`Pasokan diterima: +${r.reward.gold} emas, +${ME.regionCurrency ? fmtLocal(r.reward.usd, ME.regionCurrency) : fmtRp(r.reward.usd)}, +${r.reward.xp} XP.${r.claimStreak ? ` 🔥 Streak klaim: ${r.claimStreak} hari!` : ''}`); await refreshMe(); route(); }
   catch (e) { toast(e.message); }
 }
 
@@ -2071,11 +2081,13 @@ function renderHUD() {
   const c = ME.citizen;
   $('#hud-name').innerHTML = esc(c.username) + (c.isPremium ? ' ◆' : '') + titleTag(c.title);
   $('#hud-region').textContent = (ME.region?.name || '') + ' · ' + (ME.region?.country_name || ME.country?.name || t('hud.stateless'));
-  // Mata uang daerah (v7.0.28): pill dompet header tampil dalam mata uang
-  // wilayah domisili (kode + saldo lokal) bila ada; tanpa domisili, Rupiah.
+  // Mata uang daerah (v7.0.28 tampilan, v7.0.46 pegangan): pill dompet
+  // header tampil dalam mata uang wilayah domisili (kode + saldo lokal)
+  // bila ada; tanpa domisili, unit lokal = Rupiah (fmtIDR, bukan fmtRp —
+  // saldo BUKAN lagi USD).
   $('#hud-usd').textContent = ME.regionCurrency
     ? ME.regionCurrency.code + fmt(ME.regionCurrency.balanceLocal, 2)
-    : fmtRp(c.usd);
+    : fmtIDR(c.usd);
   // Animasi saldo emas (v5.7.3 — poles Lane 2): teks #hud-gold SELALU
   // nilai akhir secara sinkron (tes DOM + pembaca layar tetap benar);
   // animasinya hanya lapisan visual — chip selisih + denyut pill —
@@ -3232,7 +3244,7 @@ ROUTES.dashboard = async () => {
   ${ME.military ? `<div class="panel" id="dash-military">
     <div class="panel-head"><h3>${t('dash.military.title')}</h3><button class="btn-text gold" type="button" data-goto="#/military">${t('dash.military.manage')}</button></div>
     <div class="kv"><span class="k">${t('dash.military.power')}</span><span class="v">${ME.military.power} · Kerusakan perang ×${ME.military.mult}</span></div>
-    <div class="kv"><span class="k">${t('dash.military.troops')}</span><span class="v">${ME.military.count}/${ME.military.cap} unit · Perawatan ${fmtRp(ME.military.upkeep)}/hari</span></div></div>` : ''}
+    <div class="kv"><span class="k">${t('dash.military.troops')}</span><span class="v">${ME.military.count}/${ME.military.cap} unit · Perawatan ${ME.regionCurrency ? fmtLocal(ME.military.upkeep, ME.regionCurrency) : fmtRp(ME.military.upkeep)}/hari</span></div></div>` : ''}
   <div class="panel">
     <div class="profile-hero ${heroCountry ? '' : 'free'}">
       ${heroCountry ? '' : '<span class="hero-q" aria-hidden="true">?</span>'}
@@ -3267,8 +3279,8 @@ ROUTES.dashboard = async () => {
     <div class="stat-block">
       <div class="stat-head"><span class="lbl">${t('dash.wallet')}</span><button class="btn-text gold" type="button" data-goto="#/shop">${t('dash.wallet.topup')}</button></div>
       <div class="kv"><span class="k">${t('dash.wallet.gold')}</span><span class="v gold-text">◈ ${fmt(c.gold)}</span></div>
-      <div class="kv"><span class="k">${t('dash.wallet.rupiah')}</span><span class="v">${fmtRp(c.usd)}</span></div>
-      ${ME.regionCurrency ? `<div class="kv"><span class="k">${t('dash.wallet.local', { code: esc(ME.regionCurrency.code) })}</span><span class="v">${fmt(ME.regionCurrency.balanceLocal, 2)} ${esc(ME.regionCurrency.code)}</span></div>` : ''}
+      <div class="kv"><span class="k">${ME.regionCurrency ? t('dash.wallet.local', { code: esc(ME.regionCurrency.code) }) : t('dash.wallet.rupiah')}</span><span class="v">${ME.regionCurrency ? fmtMoney(c.usd, ME.regionCurrency.code) : fmtIDR(c.usd)}</span></div>
+      ${ME.regionCurrency ? `<div class="kv"><span class="k">${t('dash.wallet.rupiah')}</span><span class="v muted">≈ ${fmtIDR(ME.regionCurrency.balanceRp)}</span></div>` : ''}
     </div>
   </div>
   ${ME.job ? `<div class="panel" id="dash-shift">
@@ -3682,7 +3694,7 @@ ROUTES.inventory = async () => {
   const inv = await api('/api/inventory');
   const foods = inv.items.filter((i) => i.name === 'Makanan');
   const foodQty = (t) => foods.find((f) => f.tier === t)?.qty || 0;
-  $('#page').innerHTML = page('INVENTARIS', `${inv.totalQty} unit · ${inv.items.length} jenis barang · nilai pasar ±${fmtRp(inv.marketValue)}`, `
+  $('#page').innerHTML = page('INVENTARIS', `${inv.totalQty} unit · ${inv.items.length} jenis barang · nilai pasar ±${ME.regionCurrency ? fmtLocal(inv.marketValue, ME.regionCurrency) : fmtRp(inv.marketValue)}`, `
   <div class="panel"><h3>🍞 MAKANAN</h3>
     <p class="muted small">Sisa roti hari ini: ${(ME.citizen.breadLimit || 10) - ME.citizen.bread_today}/${ME.citizen.breadLimit || 10} · Ketuk kartu untuk makan.</p>
     <div class="food-grid" style="margin-top:10px">${[1, 2, 3, 4, 5].map((t) => {
@@ -3831,7 +3843,7 @@ ROUTES.activity = async () => {
   const a = await api('/api/activity');
   // Uang transaksi per baris mengikuti mata uang ruangannya (global = emas,
   // lokal = Rupiah) — nilai API tetap USD, diformat di sini.
-  const txMoney = (t, v) => t.scope === 'global' ? fmt(v, 2) + ' emas' : fmtRp(v);
+  const txMoney = (t, v) => t.scope === 'global' ? fmt(v, 2) + ' emas' : (ME.regionCurrency ? fmtLocal(v, ME.regionCurrency) : fmtRp(v));
   $('#page').innerHTML = page('AKTIVITAS SAYA', 'Transaksi pasar dan aktivitas terakhirmu (50 terbaru)', `
   <div class="panel"><h3>🛒 TRANSAKSI PASAR</h3>
     ${a.transactions.length ? a.transactions.map((t) => `
@@ -3932,8 +3944,8 @@ ROUTES.profile = async (username) => {
   </div>
   <div class="panel"><h3>💼 CATATAN KERJA</h3>
     <div class="kv"><span class="k">Shift dikerjakan</span><span class="v">${pr.shifts}</span></div>
-    <div class="kv"><span class="k">Total gaji</span><span class="v">${fmtRp(pr.total_salary)}</span></div>
-    <div class="kv"><span class="k">Total upah bahan</span><span class="v">~${fmtRp(pr.total_goods_usd || 0)} (setara)</span></div>
+    <div class="kv"><span class="k">Total gaji</span><span class="v">${ME.regionCurrency ? fmtLocal(pr.total_salary, ME.regionCurrency) : fmtRp(pr.total_salary)}</span></div>
+    <div class="kv"><span class="k">Total upah bahan</span><span class="v">~${ME.regionCurrency ? fmtLocal(pr.total_goods_usd || 0, ME.regionCurrency) : fmtRp(pr.total_goods_usd || 0)} (setara)</span></div>
     ${(pr.total_goods_usd || 0) > 0 ? '<p class="muted small">Shift ADMIN &amp; bagi hasil dibayar bahan mentah, bukan Rupiah — nilai di atas dihitung dari harga acuan bahan. Jadi "Total gaji Rp0" bukan bug: gajimu dibayar bahan.</p>' : ''}
     <div class="kv"><span class="k">Perusahaan dikelola</span><span class="v">${pr.companies.length}</span></div>
   </div>
@@ -4280,7 +4292,7 @@ ROUTES.admin = async (q) => {
     <div class="kv"><span class="k">Level</span><span class="v">${p.level}</span></div>
     <div class="kv"><span class="k">Skor Kredit</span><span class="v"><b>${p.credit_score ?? 100}/100</b> <button class="btn-ghost btn-sm" data-act="credit-history" type="button">📉 Riwayat</button></span></div>
     <div class="credit-history-box"></div>
-    <div class="kv"><span class="k">Emas / Rupiah</span><span class="v">${fmt(p.gold)} emas · ${fmtRp(p.usd)}</span></div>
+    <div class="kv"><span class="k">Emas / Uang daerah</span><span class="v">${fmt(p.gold)} emas · ${fmtMoney(p.usd, p.curCode)}</span></div>
     <div class="kv"><span class="k">Premium</span><span class="v">${p.isPremium ? 'Aktif sampai ' + fmtDate(p.premium_until) : 'Tidak aktif'}</span></div>
     <div class="kv"><span class="k">Gelar</span><span class="v">${p.title ? `<span class="title-tag">${esc(p.title)}</span>` : '—'}</span></div>
     ${p.is_banned ? `<div class="kv"><span class="k">Alasan ban</span><span class="v">${esc(p.banned_reason || '')}</span></div>` : ''}
@@ -5465,14 +5477,17 @@ function marketPage(scope) {
     }
     const own = (cid, tier) => owned.get(cid + ':' + tier) || 0;
     const ownTotal = (cid) => ownedTotal.get(cid) || 0;
-    // Mata uang pasar: global = emas, lokal = Rupiah (nilai API tetap USD).
-    // money() memformat satu nilai dalam mata uang pasar ini; harga yang
-    // diketik pemain (Rp di pasar lokal) dikonversi ke USD sebelum dikirim.
-    const money = (v) => scope === 'global' ? fmt(v, 2) + ' emas' : fmtRp(v);
-    const curLabel = scope === 'global' ? 'emas' : 'Rp';
-    const priceInputUsd = (input) => scope === 'global' ? Number(input.value) : rpToUsd(Number(input.value));
+    // Mata uang pasar: global = emas, lokal = mata uang daerah pemain
+    // (v7.0.46 — dulu Rupiah; nilai API tetap USD acuan). money()
+    // memformat satu nilai acuan dalam mata uang pasar ini; harga yang
+    // diketik pemain (unit lokal di pasar lokal) dikirim apa adanya —
+    // server mengonversi ke USD acuan.
+    const money = (v) => scope === 'global' ? fmt(v, 2) + ' emas' : (ME.regionCurrency ? fmtLocal(v, ME.regionCurrency) : fmtRp(v));
+    const curLabel = scope === 'global' ? 'emas' : (ME.regionCurrency ? ME.regionCurrency.code : 'Rp');
+    const priceInput = (input) => Number(input.value); // lokal dikirim apa adanya; global = emas.
+    const exRp = (rp) => fmt(rp / (ME.regionCurrency?.rate || 1), 0);
     $('#page').innerHTML = page(scope === 'global' ? 'PASAR GLOBAL' : 'EKONOMI',
-      scope === 'global' ? 'Perdagangan antarnegara dalam EMAS · pajak impor 2%' : 'Pasar lokal — barang diperdagangkan dalam Rupiah', `
+      scope === 'global' ? 'Perdagangan antarnegara dalam EMAS · pajak impor 2%' : 'Pasar lokal — barang diperdagangkan dalam mata uang daerahmu', `
     <div class="stat-grid">
       <div class="stat-cell"><div class="stat-label">📋 Penawaran Terbuka</div><div class="stat-num">${fmt(data.stats.offers)}</div><div class="stat-sub">di ${data.commodities.length} komoditas</div></div>
       <div class="stat-cell"><div class="stat-label">📈 Transaksi · 24J</div><div class="stat-num">${fmt(data.stats.tx)}</div><div class="stat-sub">${fmt(data.stats.units)} unit berpindah tangan</div></div>
@@ -5512,7 +5527,7 @@ function marketPage(scope) {
       <div class="row">
         <label>TINGKAT<select id="buy-tier"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
         <label>JUMLAH (min 10)<input id="buy-qty" type="number" value="10" min="10"></label>
-        <label>HARGA / UNIT (${curLabel})<input id="buy-price" type="number" step="0.01" placeholder="cth: ${scope === 'global' ? '9.00' : '164.700'}"></label>
+        <label>HARGA / UNIT (${curLabel})<input id="buy-price" type="number" step="0.01" placeholder="cth: ${scope === 'global' ? '9.00' : exRp(164700)}"></label>
       </div>
       <p class="muted small">Saldo baru dipotong saat ada penjual yang memenuhi order ini. Bila order dibatalkan, tidak ada dana yang berpindah.</p>
       <button class="btn-gold" id="btn-buy-order">PASANG ORDER BELI</button>
@@ -5528,7 +5543,7 @@ function marketPage(scope) {
       <div class="row">
         <label>TINGKAT<select id="sell-tier"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
         <label>JUMLAH (min 10)<input id="sell-qty" type="number" value="10" min="10"></label>
-        <label>HARGA / UNIT (${curLabel})<input id="sell-price" type="number" step="0.01" placeholder="cth: ${scope === 'global' ? '10.80' : '197.640'}"></label>
+        <label>HARGA / UNIT (${curLabel})<input id="sell-price" type="number" step="0.01" placeholder="cth: ${scope === 'global' ? '10.80' : exRp(197640)}"></label>
       </div>
       <p class="muted small" id="sell-own"></p>
       <p class="muted small" id="sell-local-hint"></p>
@@ -5601,7 +5616,7 @@ function marketPage(scope) {
       $$('[data-buy]').forEach((bb) => bb.onclick = async () => {
         const qty = Number($('#q-' + bb.dataset.buy)?.value || 1);
         try { const r = await post('/api/market/buy', { offer_id: Number(bb.dataset.buy), qty });
-          toast(`Membeli ${qty}× ${com.name} seharga ${r.currency === 'gold' ? fmt(r.total, 2) + ' emas' : fmtRp(r.total)}.`);
+          toast(`Membeli ${qty}× ${com.name} seharga ${r.currency === 'gold' ? fmt(r.total, 2) + ' emas' : (ME.regionCurrency ? fmtLocal(r.total, ME.regionCurrency) : fmtRp(r.total))}.`);
           await refreshMe(); route(); }
         catch (e) { toast(e.message); }
       });
@@ -5639,13 +5654,13 @@ function marketPage(scope) {
       const qty = Number($('#qo-' + b.dataset.sellOrder)?.value || 1);
       try {
         const r = await post('/api/market/sell-to-order', { order_id: Number(b.dataset.sellOrder), qty });
-        toast(`Terjual ${qty} unit (diterima ${r.currency === 'gold' ? fmt(r.sellerReceives, 2) + ' emas' : fmtRp(r.sellerReceives)} setelah pajak).`);
+        toast(`Terjual ${qty} unit (diterima ${r.currency === 'gold' ? fmt(r.sellerReceives, 2) + ' emas' : (ME.regionCurrency ? fmtLocal(r.sellerReceives, ME.regionCurrency) : fmtRp(r.sellerReceives))} setelah pajak).`);
         await refreshMe(); route();
       } catch (e) { toast(e.message); }
     });
     $('#btn-buy-order').onclick = async () => {
       try {
-        await post('/api/market/buy-order', { scope, commodity_id: Number($('#buy-com').value), tier: Number($('#buy-tier').value), qty: Number($('#buy-qty').value), price: priceInputUsd($('#buy-price')) });
+        await post('/api/market/buy-order', { scope, commodity_id: Number($('#buy-com').value), tier: Number($('#buy-tier').value), qty: Number($('#buy-qty').value), price: priceInput($('#buy-price')) });
         toast('Order beli dipasang.');
         await refreshMe(); route();
       } catch (e) { toast(e.message); }
@@ -5664,15 +5679,15 @@ function marketPage(scope) {
     const updateSellOwn = () => {
       const el = $('#sell-own');
       if (el) el.textContent = `Milikmu: ${fmt(own(Number($('#sell-com').value), Number($('#sell-tier').value)))} (T${$('#sell-tier').value}) — bisa dijual bila ≥ 10.`;
-      // Mata uang daerah (v7.0.25): harga yang diketik (Rupiah) tampil
-      // juga dalam mata uang daerah pemain — diperbarui tiap ketikan.
+      // Mata uang daerah (v7.0.25 tampilan, v7.0.46 pegangan): harga yang
+      // diketik kini dalam mata uang daerah — tampil juga nilai Rupiah-nya.
       const hint = $('#sell-local-hint');
       if (hint) {
         if (scope === 'local' && ME.regionCurrency) {
-          const rp = Number($('#sell-price').value || 0);
-          hint.textContent = rp > 0
-            ? `≈ ${fmtLocal(rpToUsd(rp), ME.regionCurrency)} dalam mata uang daerahmu (${ME.regionCurrency.code}) — kurs 1 ${ME.regionCurrency.code} = Rp${fmt(ME.regionCurrency.rate, 2)}.`
-            : `Harga tampil juga dalam mata uang daerahmu (${ME.regionCurrency.code}) — kurs 1 ${ME.regionCurrency.code} = Rp${fmt(ME.regionCurrency.rate, 2)}.`;
+          const local = Number($('#sell-price').value || 0);
+          hint.textContent = local > 0
+            ? `≈ ${fmtIDR(Math.round(local * ME.regionCurrency.rate))} (kurs 1 ${ME.regionCurrency.code} = Rp${fmt(ME.regionCurrency.rate, 2)}).`
+            : `Harga dalam mata uang daerahmu (${ME.regionCurrency.code}) — kurs 1 ${ME.regionCurrency.code} = Rp${fmt(ME.regionCurrency.rate, 2)}.`;
         } else hint.textContent = '';
       }
     };
@@ -5682,7 +5697,7 @@ function marketPage(scope) {
     updateSellOwn();
     $('#btn-sell').onclick = async () => {
       try {
-        await post('/api/market/sell', { scope, commodity_id: Number($('#sell-com').value), tier: Number($('#sell-tier').value), qty: Number($('#sell-qty').value), price: priceInputUsd($('#sell-price')) });
+        await post('/api/market/sell', { scope, commodity_id: Number($('#sell-com').value), tier: Number($('#sell-tier').value), qty: Number($('#sell-qty').value), price: priceInput($('#sell-price')) });
         toast('Penawaran dipajang di pasar.');
         await refreshMe(); route();
       } catch (e) { toast(e.message); }
@@ -5708,7 +5723,7 @@ function marketPage(scope) {
       box.querySelector('.edit-cancel').onclick = () => { box.hidden = true; box.innerHTML = ''; };
       box.querySelector('.edit-save').onclick = async () => {
         try {
-          await onSave(Number(box.querySelector('.edit-qty').value), priceInputUsd(box.querySelector('.edit-price')));
+          await onSave(Number(box.querySelector('.edit-qty').value), priceInput(box.querySelector('.edit-price')));
           toast('Penawaran diubah.');
           await refreshMe(); route();
         } catch (e) { toast(e.message); }
@@ -5717,16 +5732,16 @@ function marketPage(scope) {
     $$('[data-edit-offer]').forEach((b) => b.onclick = () => {
       const o = data.mine.find((x) => x.id === Number(b.dataset.editOffer));
       if (!o) return;
-      // Harga tersimpan dalam mata uang ruangannya (lokal = USD, tampil
-      // Rupiah; global = emas) — isi form dengan nilai TAMPIL, bukan USD
-      // mentah, supaya konsisten dengan form jual (priceInputUsd).
-      const displayPrice = scope === 'global' ? o.price : Math.round(o.price * RP_PER_USD);
+      // Harga tersimpan dalam mata uang ruangannya (lokal = USD acuan,
+      // tampil dalam mata uang daerah; global = emas) — isi form dengan
+      // nilai TAMPIL, bukan USD mentah, supaya konsisten dengan form jual.
+      const displayPrice = scope === 'global' ? o.price : Math.round(o.price * RP_PER_USD / (ME.regionCurrency?.rate || 1));
       openEditBox($('#edit-offer-' + o.id), o.qty, displayPrice, (qty, price) => patch('/api/market/offers/' + o.id, { qty, price }));
     });
     $$('[data-edit-order]').forEach((b) => b.onclick = () => {
       const o = data.myBuyOrders.find((x) => x.id === Number(b.dataset.editOrder));
       if (!o) return;
-      const displayPrice = scope === 'global' ? o.price : Math.round(o.price * RP_PER_USD);
+      const displayPrice = scope === 'global' ? o.price : Math.round(o.price * RP_PER_USD / (ME.regionCurrency?.rate || 1));
       openEditBox($('#edit-order-' + o.id), o.qty, displayPrice, (qty, price) => patch('/api/market/buy-orders/' + o.id, { qty, price }));
     });
   };
@@ -5745,56 +5760,58 @@ ROUTES.fx = async () => {
     const y = 100 - ((h.price - minP) / (maxP - minP || 1)) * 100;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
-  $('#page').innerHTML = page('VALAS — RUPIAH ⇄ EMAS', 'Perdagangkan emas terhadap Rupiah. Valas tidak dipungut pajak.', `
+  const fxLocal = (usd) => ME.regionCurrency ? fmtLocal(usd, ME.regionCurrency) : fmtRp(usd);
+  const fxCode = ME.regionCurrency?.code || 'Rupiah';
+  $('#page').innerHTML = page(`VALAS — ${fxCode} ⇄ EMAS`, `Perdagangkan emas terhadap ${fxCode}. Valas tidak dipungut pajak.`, `
   <div class="stat-grid">
-    <div class="stat-cell"><div class="stat-label">⬇️ Jual Terbaik</div><div class="stat-num gold">${fx.bestSell != null ? fmtRp(fx.bestSell) : '—'}</div><div class="stat-sub">${fx.sellCount} penawaran menjual emas</div></div>
-    <div class="stat-cell"><div class="stat-label">⬆️ Beli Terbaik</div><div class="stat-num" style="color:var(--teal)">${fx.bestBuy != null ? fmtRp(fx.bestBuy) : '—'}</div><div class="stat-sub">${fx.buyCount} penawaran membeli emas</div></div>
-    <div class="stat-cell"><div class="stat-label">⚖️ Selisih</div><div class="stat-num">${fx.spread != null ? fmtRp(fx.spread) : '—'}</div><div class="stat-sub">dari kurs tengah</div></div>
-    <div class="stat-cell"><div class="stat-label">💎 Kurs Cetak</div><div class="stat-num">${fmtRp(10)}</div><div class="stat-sub">Patokan: 1 emas = ${fmtRp(10)}</div></div>
+    <div class="stat-cell"><div class="stat-label">⬇️ Jual Terbaik</div><div class="stat-num gold">${fx.bestSell != null ? fxLocal(fx.bestSell) : '—'}</div><div class="stat-sub">${fx.sellCount} penawaran menjual emas</div></div>
+    <div class="stat-cell"><div class="stat-label">⬆️ Beli Terbaik</div><div class="stat-num" style="color:var(--teal)">${fx.bestBuy != null ? fxLocal(fx.bestBuy) : '—'}</div><div class="stat-sub">${fx.buyCount} penawaran membeli emas</div></div>
+    <div class="stat-cell"><div class="stat-label">⚖️ Selisih</div><div class="stat-num">${fx.spread != null ? fxLocal(fx.spread) : '—'}</div><div class="stat-sub">dari kurs tengah</div></div>
+    <div class="stat-cell"><div class="stat-label">💎 Kurs Cetak</div><div class="stat-num">${fxLocal(10)}</div><div class="stat-sub">Patokan: 1 emas = ${fxLocal(10)}</div></div>
   </div>
   <div class="panel"><h3>📈 PENJUALAN EMAS — VWAP</h3>
     ${chart.length ? `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:140px;background:#0a0f1c;border-radius:8px">
       <polyline points="${points}" fill="none" stroke="#d9a441" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
-      <p class="muted small">Terakhir ${fmtRp(chart[chart.length - 1].price)} /emas · ${chart.length} transaksi tercatat</p>`
+      <p class="muted small">Terakhir ${fxLocal(chart[chart.length - 1].price)} /emas · ${chart.length} transaksi tercatat</p>`
       : '<p class="muted">Belum ada perdagangan emas. Grafik muncul setelah ada transaksi.</p>'}
-    <p class="muted small" style="margin-top:8px">Harga pasar emas adalah ${fmtRp(10)} — jangan beli emas di atas ${fmtRp(10)}, karena pemerintah mencetak emas resmi dengan harga itu. Perdagangan pemain bersifat sukarela dan berisiko.</p>
+    <p class="muted small" style="margin-top:8px">Harga pasar emas adalah ${fxLocal(10)} — jangan beli emas di atas ${fxLocal(10)}, karena pemerintah mencetak emas resmi dengan harga itu. Perdagangan pemain bersifat sukarela dan berisiko.</p>
   </div>
-  <div class="panel"><h3>🏛️ CETAK RUPIAH</h3>
-    <p class="muted small">Tukar emasmu menjadi Rupiah dengan kurs resmi 1 emas = ${fmtRp(10)}.</p>
+  <div class="panel"><h3>🏛️ CETAK ${fxCode.toUpperCase()}</h3>
+    <p class="muted small">Tukar emasmu menjadi ${fxCode} dengan kurs resmi 1 emas = ${fxLocal(10)}.</p>
     <div class="row"><input id="mint-gold" type="number" value="1" min="1" placeholder="Jumlah emas"><button class="btn-gold" id="btn-mint">CETAK</button></div>
   </div>
   <div class="panel"><h3>📝 PASANG PENAWARAN EMAS</h3>
     <p class="muted small">Berlaku 72 jam. 1 penawaran terbuka per arah. Dana dikunci sampai penawaran diambil/dibatalkan.</p>
     <div class="row">
-      <label>ARAH<select id="fx-dir"><option value="sell">Jual Emas (terima Rupiah)</option><option value="buy">Beli Emas (bayar Rupiah)</option></select></label>
-      <label>HARGA / EMAS (Rp)<input id="fx-price" type="number" step="0.01" placeholder="cth: 150.000"></label>
+      <label>ARAH<select id="fx-dir"><option value="sell">Jual Emas (terima ${fxCode})</option><option value="buy">Beli Emas (bayar ${fxCode})</option></select></label>
+      <label>HARGA / EMAS (${fxCode})<input id="fx-price" type="number" step="0.01" placeholder="cth: ${fmt(150000 / (ME.regionCurrency?.rate || 1), 0)}"></label>
       <label>JUMLAH EMAS<input id="fx-qty" type="number" step="0.01" placeholder="cth: 10"></label>
     </div>
     <button class="btn-gold" id="btn-fx-offer">PASANG PENAWARAN</button>
   </div>
   <div class="panel"><h3>📋 PENAWARAN JUAL EMAS</h3>
-    ${fx.sells.length ? fx.sells.map((o) => `<div class="kv"><span class="k">${esc(o.citizen_name)} · ${fmtRp(o.price)} /emas · sisa ${fmt(o.qty_gold - o.qty_filled, 2)} emas</span>
+    ${fx.sells.length ? fx.sells.map((o) => `<div class="kv"><span class="k">${esc(o.citizen_name)} · ${fxLocal(o.price)} /emas · sisa ${fmt(o.qty_gold - o.qty_filled, 2)} emas</span>
       <span class="v"><input type="number" step="0.01" value="1" min="0.01" style="width:70px" id="fq-${o.id}"><button class="btn-gold btn-sm" data-take="${o.id}">AMBIL</button></span></div>`).join('')
       : '<p class="muted">Tidak ada penawaran jual.</p>'}
   </div>
   <div class="panel"><h3>📋 PENAWARAN BELI EMAS</h3>
-    ${fx.buys.length ? fx.buys.map((o) => `<div class="kv"><span class="k">${esc(o.citizen_name)} · ${fmtRp(o.price)} /emas · sisa ${fmt(o.qty_gold - o.qty_filled, 2)} emas</span>
+    ${fx.buys.length ? fx.buys.map((o) => `<div class="kv"><span class="k">${esc(o.citizen_name)} · ${fxLocal(o.price)} /emas · sisa ${fmt(o.qty_gold - o.qty_filled, 2)} emas</span>
       <span class="v"><input type="number" step="0.01" value="1" min="0.01" style="width:70px" id="fq-${o.id}"><button class="btn-gold btn-sm" data-take="${o.id}">JUAL KE DIA</button></span></div>`).join('')
       : '<p class="muted">Tidak ada penawaran beli.</p>'}
   </div>
-  ${fx.mine.length ? `<div class="panel"><h3>🧾 PENAWARANKU</h3>${fx.mine.map((o) => `<div class="kv"><span class="k">${o.direction === 'sell' ? 'Jual' : 'Beli'} · ${fmtRp(o.price)} · ${fmt(o.qty_gold - o.qty_filled, 2)}/${fmt(o.qty_gold, 2)} emas</span>
+  ${fx.mine.length ? `<div class="panel"><h3>🧾 PENAWARANKU</h3>${fx.mine.map((o) => `<div class="kv"><span class="k">${o.direction === 'sell' ? 'Jual' : 'Beli'} · ${fxLocal(o.price)} · ${fmt(o.qty_gold - o.qty_filled, 2)}/${fmt(o.qty_gold, 2)} emas</span>
     <span class="v"><button class="btn-danger btn-sm" data-fx-cancel="${o.id}">Batalkan</button></span></div>`).join('')}</div>` : ''}`);
   $('#btn-mint').onclick = async () => {
-    try { const r = await post('/api/fx/mint', { gold: Number($('#mint-gold').value) }); toast(`Dicetak ${fmtRp(r.usd)}.`); await refreshMe(); route(); }
+    try { const r = await post('/api/fx/mint', { gold: Number($('#mint-gold').value) }); toast(`Dicetak ${fxLocal(r.usd)}.`); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   };
   $('#btn-fx-offer').onclick = async () => {
-    try { await post('/api/fx/offer', { direction: $('#fx-dir').value, price: rpToUsd(Number($('#fx-price').value)), qty_gold: Number($('#fx-qty').value) }); toast('Penawaran valas dipasang (72 jam).'); route(); }
+    try { await post('/api/fx/offer', { direction: $('#fx-dir').value, price: Number($('#fx-price').value), qty_gold: Number($('#fx-qty').value) }); toast('Penawaran valas dipasang (72 jam).'); route(); }
     catch (e) { toast(e.message); }
   };
   $$('[data-take]').forEach((b) => b.onclick = async () => {
     try { const r = await post('/api/fx/take', { offer_id: Number(b.dataset.take), qty: Number($('#fq-' + b.dataset.take).value) });
-      toast(`Transaksi valas selesai: ${fmt(r.gold, 2)} emas / ${fmtRp(r.usd)}.`); await refreshMe(); route(); }
+      toast(`Transaksi valas selesai: ${fmt(r.gold, 2)} emas / ${fxLocal(r.usd)}.`); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   });
   $$('[data-fx-cancel]').forEach((b) => b.onclick = async () => {
@@ -5828,14 +5845,30 @@ ROUTES.transfer = async () => {
   const deposits = depRes.deposits || [];
   const me = ME?.citizen || {};
   transferRecipient = null;
-  const fmtAmt = (cur, amt) => (cur === 'idr' ? fmtRp(amt) : `${fmt(amt, 2)} emas`);
+  // v7.0.46: jumlah 'idr' kini UNIT LOKAL (kode = mata uang daerah saya);
+  // baris legacy (unit 'usd') masih tampil Rupiah. Riwayat masuk: jumlah
+  // yang diterima saya = amountRp ÷ kurs saya (bukan jumlah lokal pengirim).
+  const myCode = ME.regionCurrency?.code || null;
+  const myRate = ME.regionCurrency?.rate || 1;
+  const fmtAmt = (cur, amt, unit) => (cur === 'idr' ? (unit === 'usd' ? fmtRp(amt) : fmtMoney(amt, myCode)) : `${fmt(amt, 2)} emas`);
+  const fmtHistAmt = (x) => {
+    if (x.currency !== 'idr') return `${fmt(x.amount, 2)} emas`;
+    if (x.unit === 'usd') return fmtRp(x.amount);
+    const mine = x.direction === 'in' ? (x.amountRp || 0) / myRate : x.amount;
+    return fmtMoney(mine, myCode);
+  };
+  const fmtHistFee = (x) => {
+    if (x.currency !== 'idr') return `${fmt(x.fee, 2)} emas`;
+    if (x.unit === 'usd') return fmtRp(x.fee);
+    return fmtIDR(Math.round(x.fee * (x.amountRp || 0) / (x.amount || 1)));
+  };
   const fmtDate = (ms) => new Date(ms).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   const depStatusLabel = (s) => s === 'active' ? t('deposit.active') : s === 'matured' ? t('deposit.matured') : t('deposit.withdrawn');
   $('#page').innerHTML = page(t('transfer.title'), t('transfer.sub'), `
   <div class="stat-grid">
-    <div class="stat-cell"><div class="stat-label">💰 Rupiahmu</div><div class="stat-num">${fmtRp(me.usd)}</div><div class="stat-sub">saldo Rupiah (USD × Rp18.300) · 🏦 ${esc(myBank?.name || '')}</div></div>
+    <div class="stat-cell"><div class="stat-label">💰 ${myCode ? 'Uang Daerahmu' : 'Rupiahmu'}</div><div class="stat-num">${fmtMoney(me.usd, myCode)}</div><div class="stat-sub">${ME.regionCurrency ? `saldo ${myCode} · ≈ ${fmtIDR(ME.regionCurrency.balanceRp)} · 🏦 ${esc(myBank?.name || '')}` : `saldo Rupiah · 🏦 ${esc(myBank?.name || '')}`}</div></div>
     <div class="stat-cell"><div class="stat-label">💎 Emasmu</div><div class="stat-num gold">${fmt(me.gold, 2)}</div><div class="stat-sub">saldo emas · 🏦 ${esc(myBank?.name || '')}</div></div>
-    <div class="stat-cell"><div class="stat-label">🏦 Batas harian</div><div class="stat-num">${fmtRp(limits.idrRp)} / ${fmt(limits.gold)} emas</div><div class="stat-sub">per pengirim, per hari — reset 00:00 WIB</div></div>
+    <div class="stat-cell"><div class="stat-label">🏦 Batas harian</div><div class="stat-num">${fmtMoney(limits.idrRp / myRate, myCode)} / ${fmt(limits.gold)} emas</div><div class="stat-sub">per pengirim, per hari — reset 00:00 WIB</div></div>
   </div>
   <div class="panel"><h3>🏦 ${t('transfer.myBank')}</h3>
     <p class="muted small">Saldomu berada di <b>${esc(myBank?.name || '')}</b>. Transfer memakai bank ini (biaya + kecepatan bank ini). Ganti bank = saldo pindah ke bank baru — gratis, instan. Deposito lama tetap di bank asal sampai jatuh tempo.</p>
@@ -5843,10 +5876,10 @@ ROUTES.transfer = async () => {
     <button class="btn-gold btn-sm" id="btn-change-bank" style="margin-top:8px">${t('transfer.changeBank')}</button>
   </div>
   <div class="panel"><h3>💸 ${t('transfer.send')} — TRANSFER BARU</h3>
-    <p class="muted small">Biaya admin ditambah di atas jumlah — penerima menerima jumlah penuh. Transfer bank butuh kewarganegaraan (punya negara). Transfer masuk tidak kena pajak. Transfer memakai bank pilihanmu: <b>${esc(myBank?.name || '')}</b> (${myBank ? myBank.delayLabel : ''} · biaya ${myBank ? Math.round(myBank.feePct * 1000) / 10 : ''}%).</p>
+    <p class="muted small">Biaya admin ditambah di atas jumlah — penerima menerima jumlah penuh (dalam mata uang daerahnya, dikonversi via Rupiah). Transfer bank butuh kewarganegaraan (punya negara). Transfer masuk tidak kena pajak. Transfer memakai bank pilihanmu: <b>${esc(myBank?.name || '')}</b> (${myBank ? myBank.delayLabel : ''} · biaya ${myBank ? Math.round(myBank.feePct * 1000) / 10 : ''}%).</p>
     <div class="row">
-      <label>${t('transfer.currency')}<select id="tr-cur"><option value="idr">Rupiah (Rp)</option><option value="gold">Emas</option></select></label>
-      <label>${t('transfer.amount')} <span id="tr-amt-unit">(Rp)</span><input id="tr-amount" type="number" min="1" step="any" placeholder="cth: 100000"></label>
+      <label>${t('transfer.currency')}<select id="tr-cur"><option value="idr">${myCode || 'Rupiah'} (${myCode || 'Rp'})</option><option value="gold">Emas</option></select></label>
+      <label>${t('transfer.amount')} <span id="tr-amt-unit">(${myCode || 'Rp'})</span><input id="tr-amount" type="number" min="1" step="any" placeholder="cth: ${fmt(100000 / myRate, 0)}"></label>
     </div>
     <h4 style="margin:10px 0 6px">${t('transfer.recipient')}</h4>
     <div class="row"><input id="tr-q" placeholder="Nama pemain atau PL-ID (cth: PL-000123)" style="flex:2"><button class="btn-gold" id="btn-tr-search">${t('transfer.search')}</button></div>
@@ -5856,21 +5889,21 @@ ROUTES.transfer = async () => {
     <button class="btn-gold" id="btn-tr-send" style="margin-top:10px">${t('transfer.send')}</button>
   </div>
   <div class="panel"><h3>💰 ${t('deposit.title')}</h3>
-    <p class="muted small">Simpan Rupiah/emas berjangka di bank pilihanmu (<b>${esc(myBank?.name || '')}</b>). Dana terkunci sampai jatuh tempo, lalu pokok + bunga kembali otomatis. Tarik dini = pokok kembali, bunga hangus. Deposito tidak kena pajak. Min ${fmtRp(depLimits.minIdrRp)} / ${depLimits.minGold} emas · maks total aktif ${fmtRp(depLimits.maxTotalIdrRp)} / ${depLimits.maxTotalGold} emas.</p>
+    <p class="muted small">Simpan ${myCode || 'Rupiah'}/emas berjangka di bank pilihanmu (<b>${esc(myBank?.name || '')}</b>). Dana terkunci sampai jatuh tempo, lalu pokok + bunga kembali otomatis. Tarik dini = pokok kembali, bunga hangus. Deposito tidak kena pajak. Min ${fmtMoney(depLimits.minIdrRp / myRate, myCode)} / ${depLimits.minGold} emas · maks total aktif ${fmtMoney(depLimits.maxTotalIdrRp / myRate, myCode)} / ${depLimits.maxTotalGold} emas.</p>
     <div class="row">
-      <label>${t('transfer.currency')}<select id="dep-cur"><option value="idr">Rupiah (Rp)</option><option value="gold">Emas</option></select></label>
+      <label>${t('transfer.currency')}<select id="dep-cur"><option value="idr">${myCode || 'Rupiah'} (${myCode || 'Rp'})</option><option value="gold">Emas</option></select></label>
       <label>${t('deposit.term')}<select id="dep-term">${[3, 7, 30].map((d) => `<option value="${d}">${d} hari — ${myBank && depBankById[myBank.id] ? (depBankById[myBank.id].rates[d] * 100).toLocaleString('id-ID') : '?'}%</option>`).join('')}</select></label>
-      <label>${t('deposit.amount')} <span id="dep-amt-unit">(Rp)</span><input id="dep-amount" type="number" min="1" step="any" placeholder="cth: 100000"></label>
+      <label>${t('deposit.amount')} <span id="dep-amt-unit">(${myCode || 'Rp'})</span><input id="dep-amount" type="number" min="1" step="any" placeholder="cth: ${fmt(100000 / myRate, 0)}"></label>
     </div>
     <div class="panel" style="margin-top:10px"><div id="dep-preview" class="muted small">Isi jumlah untuk melihat bunga.</div></div>
     <button class="btn-gold" id="btn-dep-create" style="margin-top:10px">${t('deposit.create')}</button>
     <h4 style="margin:14px 0 6px">${t('deposit.mine')}</h4>
-    ${deposits.length ? deposits.map((d) => `<div class="kv"><span class="k">💰 ${fmtAmt(d.currency, d.amount)} · ${esc(d.bankName || d.bank)} · ${d.term_days} hari · ${t('deposit.rate')} ${(d.rate * 100).toLocaleString('id-ID')}% · ${t('deposit.interest')} ${fmtAmt(d.currency, d.interest)}</span>
+    ${deposits.length ? deposits.map((d) => `<div class="kv"><span class="k">💰 ${d.currency === 'idr' ? fmtMoney(d.amountLocal, d.curCode) : fmtAmt(d.currency, d.amount)} · ${esc(d.bankName || d.bank)} · ${d.term_days} hari · ${t('deposit.rate')} ${(d.rate * 100).toLocaleString('id-ID')}% · ${t('deposit.interest')} ${d.currency === 'idr' ? fmtMoney(d.interestLocal, d.curCode) : fmtAmt(d.currency, d.interest)}</span>
       <span class="v">${d.status === 'active' ? '⏳ ' + depStatusLabel(d.status) + ' · ' + t('deposit.matures') + ' ' + fmtDate(d.mature_at) : '✅ ' + depStatusLabel(d.status) + ' · ' + fmtDate(d.closed_at || d.mature_at)}<br><span class="muted small">${fmtDate(d.created_at)}</span></span></div>${d.status === 'active' ? `<div class="row"><button class="btn-ghost btn-sm" data-dep-withdraw="${d.id}">${t('deposit.withdraw')} (bunga hangus)</button></div>` : ''}`).join('')
       : '<p class="muted">Belum ada deposito.</p>'}
   </div>
   <div class="panel"><h3>🧾 ${t('transfer.history')}</h3>
-    ${histRes.transfers.length ? histRes.transfers.map((x) => `<div class="kv"><span class="k">${x.direction === 'out' ? '⬆️' : '⬇️'} ${x.direction === 'out' ? t('transfer.sent') : t('transfer.received')} — ${esc(x.other_name)} (${x.other_plId}) · ${fmtAmt(x.currency, x.amount)} · biaya ${fmtAmt(x.currency, x.fee)} · ${esc(bankById[x.bank]?.name || x.bank)}</span>
+    ${histRes.transfers.length ? histRes.transfers.map((x) => `<div class="kv"><span class="k">${x.direction === 'out' ? '⬆️' : '⬇️'} ${x.direction === 'out' ? t('transfer.sent') : t('transfer.received')} — ${esc(x.other_name)} (${x.other_plId}) · ${fmtHistAmt(x)} · biaya ${fmtHistFee(x)} · ${esc(bankById[x.bank]?.name || x.bank)}</span>
       <span class="v">${x.status === 'done' ? '✅ ' + t('transfer.done') : '⏳ ' + t('transfer.pending') + ' · ' + t('transfer.arrives') + ' ' + fmtDate(x.deliver_at)}<br><span class="muted small">${fmtDate(x.created_at)}</span></span></div>`).join('')
       : '<p class="muted">Belum ada transfer.</p>'}
   </div>`);
@@ -5881,10 +5914,11 @@ ROUTES.transfer = async () => {
     const bank = selBank();
     if (!bank) return;
     if (!raw || raw <= 0) { $('#tr-preview').textContent = 'Isi jumlah untuk melihat biaya + total.'; return; }
-    const amtUsd = cur === 'idr' ? rpToUsd(raw) : raw;
-    const fee = Math.round(amtUsd * bank.feePct * 100) / 100;
-    const total = amtUsd + fee;
-    $('#tr-preview').innerHTML = `Bank: <b>${esc(bank.name)}</b> · ${t('transfer.arrives')}: <b>${bank.delayLabel}</b><br>${t('transfer.fee')}: <b>${fmtAmt(cur, fee)}</b> · Total dipotong dari saldomu: <b>${fmtAmt(cur, total)}</b> · Penerima terima: <b>${fmtAmt(cur, amtUsd)}</b>`;
+    // v7.0.46: jumlah yang diketik sudah dalam unit lokal — biaya + total
+    // juga lokal; server mengonversi ke mata uang daerah penerima via Rp.
+    const fee = Math.round(raw * bank.feePct * 100) / 100;
+    const total = raw + fee;
+    $('#tr-preview').innerHTML = `Bank: <b>${esc(bank.name)}</b> · ${t('transfer.arrives')}: <b>${bank.delayLabel}</b><br>${t('transfer.fee')}: <b>${fmtAmt(cur, fee)}</b> · Total dipotong dari saldomu: <b>${fmtAmt(cur, total)}</b> · Penerima terima: <b>${fmtAmt(cur, raw)}</b> (dikonversi ke mata uang daerahnya via Rupiah)`;
   };
   const updDepPreview = () => {
     const cur = $('#dep-cur').value;
@@ -5892,19 +5926,18 @@ ROUTES.transfer = async () => {
     const term = Number($('#dep-term').value);
     const rate = myBank && depBankById[myBank.id] ? depBankById[myBank.id].rates[term] : 0;
     if (!raw || raw <= 0) { $('#dep-preview').textContent = 'Isi jumlah untuk melihat bunga.'; return; }
-    const amtUsd = cur === 'idr' ? rpToUsd(raw) : raw;
-    const interest = Math.round(amtUsd * rate * 100) / 100;
-    $('#dep-preview').innerHTML = `Bank: <b>${esc(myBank?.name || '')}</b> · ${term} hari · ${t('deposit.rate')}: <b>${(rate * 100).toLocaleString('id-ID')}%</b><br>${t('deposit.interest')}: <b>${fmtAmt(cur, interest)}</b> · Kembali saat jatuh tempo: <b>${fmtAmt(cur, amtUsd + interest)}</b>`;
+    const interest = Math.round(raw * rate * 100) / 100;
+    $('#dep-preview').innerHTML = `Bank: <b>${esc(myBank?.name || '')}</b> · ${term} hari · ${t('deposit.rate')}: <b>${(rate * 100).toLocaleString('id-ID')}%</b><br>${t('deposit.interest')}: <b>${fmtAmt(cur, interest)}</b> · Kembali saat jatuh tempo: <b>${fmtAmt(cur, raw + interest)}</b>`;
   };
   $('#tr-cur').onchange = () => {
-    $('#tr-amt-unit').textContent = $('#tr-cur').value === 'idr' ? '(Rp)' : '(emas)';
-    $('#tr-amount').placeholder = $('#tr-cur').value === 'idr' ? 'cth: 100000' : 'cth: 10';
+    $('#tr-amt-unit').textContent = $('#tr-cur').value === 'idr' ? `(${myCode || 'Rp'})` : '(emas)';
+    $('#tr-amount').placeholder = $('#tr-cur').value === 'idr' ? `cth: ${fmt(100000 / myRate, 0)}` : 'cth: 10';
     updPreview();
   };
   $('#tr-amount').oninput = updPreview;
   $('#dep-cur').onchange = () => {
-    $('#dep-amt-unit').textContent = $('#dep-cur').value === 'idr' ? '(Rp)' : '(emas)';
-    $('#dep-amount').placeholder = $('#dep-cur').value === 'idr' ? 'cth: 100000' : 'cth: 10';
+    $('#dep-amt-unit').textContent = $('#dep-cur').value === 'idr' ? `(${myCode || 'Rp'})` : '(emas)';
+    $('#dep-amount').placeholder = $('#dep-cur').value === 'idr' ? `cth: ${fmt(100000 / myRate, 0)}` : 'cth: 10';
     updDepPreview();
   };
   $('#dep-term').onchange = updDepPreview;
@@ -5940,7 +5973,7 @@ ROUTES.transfer = async () => {
     if (!transferRecipient) { toast('Pilih penerima dulu (cari nama / PL-ID).'); return; }
     if (!raw || raw <= 0) { toast('Jumlah harus lebih dari 0.'); return; }
     if (!bank) { toast('Pilih bank dulu.'); return; }
-    const amtUsd = cur === 'idr' ? rpToUsd(raw) : raw;
+    const amtUsd = raw; // v7.0.46: jumlah yang diketik sudah unit lokal — dikirim apa adanya.
     const fee = Math.round(amtUsd * bank.feePct * 100) / 100;
     if (!confirm(`Kirim ${fmtAmt(cur, amtUsd)} ke ${transferRecipient.username} (${transferRecipient.plId}) via ${bank.name}?\nBiaya admin ${fmtAmt(cur, fee)} — total dipotong ${fmtAmt(cur, amtUsd + fee)}.`)) return;
     try {
@@ -5954,12 +5987,12 @@ ROUTES.transfer = async () => {
     const raw = Number($('#dep-amount').value);
     const term = Number($('#dep-term').value);
     if (!raw || raw <= 0) { toast('Jumlah harus lebih dari 0.'); return; }
-    const amtUsd = cur === 'idr' ? rpToUsd(raw) : raw;
+    const amtUsd = raw; // v7.0.46: jumlah yang diketik sudah unit lokal — dikirim apa adanya.
     const rate = myBank && depBankById[myBank.id] ? depBankById[myBank.id].rates[term] : 0;
     if (!confirm(`Buka deposito ${fmtAmt(cur, amtUsd)} di ${myBank?.name || ''} — ${term} hari, bunga ${(rate * 100).toLocaleString('id-ID')}%?\nDana terkunci sampai jatuh tempo; tarik dini = bunga hangus.`)) return;
     try {
       const r = await post('/api/deposit', { currency: cur, term_days: term, amount: amtUsd });
-      toast(`Deposito dibuka di ${r.bank.name} — jatuh tempo ${fmtDate(r.mature_at)}, bunga ${fmtAmt(cur, r.interest)}.`);
+      toast(`Deposito dibuka di ${r.bank.name} — jatuh tempo ${fmtDate(r.mature_at)}, bunga ${fmtAmt(cur, r.interestLocal ?? r.interest)}.`);
       await refreshMe(); route();
     } catch (e) { toast(e.message); }
   };
@@ -5973,13 +6006,13 @@ ROUTES.transfer = async () => {
   }));
 };
 
-// Label upah lowongan: ADMIN dibayar bahan mentah, perusahaan bayar Rupiah
-// (nilai server USD) / bagi hasil.
+// Label upah lowongan: ADMIN dibayar bahan mentah, perusahaan bayar dalam
+// mata uang daerah (nilai server USD acuan) / bagi hasil.
 // Untuk lowongan ADMIN, pakai effectiveQty (jumlah setelah pengali UU upah
 // ADMIN yang berlaku) bila ada — sama dengan yang diterima saat shift.
 const payLabel = (j) => j.salary_type === 'goods'
   ? `${fmt(j.effectiveQty ?? j.pay_qty)}× ${j.resource} / shift`
-  : `${fmtRp(j.salary)} / shift`;
+  : `${ME.regionCurrency ? fmtLocal(j.salary, ME.regionCurrency) : fmtRp(j.salary)} / shift`;
 
 // Shift dari mana saja (halaman Pekerjaan + dashboard): satu handler yang
 // sama — POST /api/jobs/shift lalu segarkan data + halaman. Pesan toast
@@ -5997,7 +6030,11 @@ async function doShift() {
     if (r.firstShift) fireConversionEvent('mulai_bermain');
     const xpNote = r.xpGained ? ` +${r.xpGained} XP${r.doubleXp ? ' (×2 jam ganda!)' : ''}${r.lowLevelXp ? ' (×2 level 1–9!)' : ''}` : '';
     const kronikNote = energyBefore < 100 ? ' Catatan: tugas Kronik "shift" butuh 100 energi penuh — makan roti dulu sebelum shift.' : '';
-    toast((r.goods ? `Shift selesai! ${r.note}${xpNote}` : `Shift selesai!${r.note ? ' ' + r.note : ''} Gaji bersih ${fmtRp(r.net)} (pajak ${fmtRp(r.tax)}).${xpNote}`) + kronikNote);
+    // v7.0.46: r.netLocal (bila ada) sudah unit lokal pekerja; r.net/r.tax
+    // USD acuan → fmtLocal. r.note server sudah berisi gaji lokal.
+    const netTxt = r.netLocal != null ? fmtMoney(r.netLocal, r.netCode) : (ME.regionCurrency ? fmtLocal(r.net, ME.regionCurrency) : fmtRp(r.net));
+    const taxTxt = ME.regionCurrency ? fmtLocal(r.tax, ME.regionCurrency) : fmtRp(r.tax);
+    toast((r.goods ? `Shift selesai! ${r.note}${xpNote}` : `Shift selesai!${r.note ? ' ' + r.note : ''} Gaji bersih ${netTxt} (pajak ${taxTxt}).${xpNote}`) + kronikNote);
     await refreshMe(); route();
   } catch (e) { toast(e.message); }
 }
@@ -6051,7 +6088,7 @@ ROUTES.jobs = async () => {
         ${g.rows.length > 1 ? `<p class="muted small">📋 ${g.rows.length} lowongan serupa digabung — kursi dijumlahkan.</p>` : ''}
         <p class="small">${esc(j.description || '')}</p>
         <div class="kv"><span class="k">${j.salary_type === 'goods' ? 'Upah (bahan mentah)' : j.salary_type === 'share' ? 'Bagi hasil' : j.salary_type === 'state' ? 'Gaji negara' : 'Gaji tetap'}</span><span class="v gold-text">${payLabel(j)}</span></div>
-        ${j.salary_type === 'goods' ? `<p class="muted small">Setara ~${fmtRp(j.salary)} / shift · jual bahannya di pasar untuk uang.</p>` : ''}
+        ${j.salary_type === 'goods' ? `<p class="muted small">Setara ~${ME.regionCurrency ? fmtLocal(j.salary, ME.regionCurrency) : fmtRp(j.salary)} / shift · jual bahannya di pasar untuk uang.</p>` : ''}
         ${local
           ? inGroup
             ? `<button class="btn-gold btn-sm" disabled>✓ Pekerjaanmu</button>`
@@ -6129,7 +6166,7 @@ ROUTES.companies = async () => {
   <div class="panel"><h3>📖 CARA KERJA PERUSAHAAN</h3>
     <p class="small">• <b>Produksi harian:</b> setiap perusahaan menghasilkan produk setiap hari (otomatis saat pergantian hari) dan langsung masuk inventaris pemilik.</p>
     <p class="small">• <b>Karyawan:</b> setiap shift karyawan menambah produk ke inventaris pemilik — 2,5× produksi harian per shift penuh (1 energi = 0,5 barang: Tambang T1 +50 bahan, T2 25, T3 17,5, T4 12,5, T5 10; Pabrik +25, Industri Ringan +20, Industri Berat +7,5). Produk kecil langsung masuk; produk pecahan seperti Drone terakumulasi beberapa shift.</p>
-    <p class="small">• <b>Gaji:</b> gaji karyawan <b>DIPOTONG dari uangmu</b> (Rupiah) tiap shift — bukan dicetak sistem. Gaji maksimal = uang yang sedang kamu pegang; bila uangmu tidak cukup, shift karyawan gagal dan mereka tidak digaji. Gantinya, tiap shift karyawan menambah produk ke inventarismu (bonus shift di atas). Pemilik yang bekerja di perusahaannya sendiri tidak digaji (net nol).</p>
+    <p class="small">• <b>Gaji:</b> gaji karyawan <b>DIPOTONG dari uangmu</b> (mata uang daerahmu) tiap shift — bukan dicetak sistem. Gaji maksimal = uang yang sedang kamu pegang; bila uangmu tidak cukup, shift karyawan gagal dan mereka tidak digaji. Gantinya, tiap shift karyawan menambah produk ke inventarismu (bonus shift di atas). Pemilik yang bekerja di perusahaannya sendiri tidak digaji (net nol).</p>
     <p class="small">• <b>Bahan baku:</b> semua perusahaan (kecuali Pabrik Sumber Daya) butuh bahan baku dari <b>STOK perusahaan</b> — pemilik mengisi stok dulu lewat ISI BAHAN di kartu perusahaannya (bahan pindah dari inventaris ke stok). Tingkat 1: Pabrik 2× Besi Mentah per Bahan Bangunan; Industri Ringan 1× Gandum Mentah per Makanan; Industri Berat 1× Besi Mentah + 1× Minyak Mentah per Drone — resep naik × tingkat perusahaan (lihat bullet Tingkat perusahaan). Produksi maupun bonus shift berhenti bila stok habis (pemilik &amp; pekerja diberi tahu).</p>
     <p class="small">• <b>Tingkat perusahaan (v6.0.24):</b> perusahaan punya tingkat 1–5. Perusahaan tingkat L menghasilkan barang tingkat L (contoh: Pabrik T3 + Besi Mentah T3 → Bahan Bangunan T3; bahan tingkat lain tidak bisa dipakai). Makin tinggi tingkat, makin BANYAK bahan yang dibutuhkan per unit (Pabrik: 2× tingkat Besi Mentah — T3 butuh 6×; Industri Ringan: 1× tingkat Gandum; Industri Berat: 1× tingkat Besi + Minyak) — dan Tambang tingkat tinggi menghasilkan makin SEDIKIT bahan mentah per hari (T1: 20×, T2: 10×, T3: 7×, T4: 5×, T5: 4×) karena makin langka. Naik tingkat dari kartu PERUSAHAANKU — 50 emas + 10× Besi Mentah + 10× Kayu + 10× Batu Bara (tingkat 1) per tingkat — atau langsung dirikan di tingkat 1–5 dari form di bawah (harga emas +50 per tingkat, bahan 10× per tingkat). Mendirikan perusahaan juga butuh bahan konstruksi dari inventarismu (tingkat 1). Makanan T3 memberi 30 energi, Senjata/Drone tingkat tinggi lebih kuat di perang (damage +15% per tingkat), dan harga acuan barang = harga T1 × tingkat. Pabrik juga bisa memilih produk: Bahan Bangunan, Senjata, atau Minuman Energi (dari Gandum Mentah).</p>    <p class="small">• <b>Milikmu:</b> pemilik bisa mengubah nama, tentang, dan bahan yang diproduksi, serta memasang foto perusahaan. Pemilik juga bisa <b>menghapus</b> perusahaannya (tombol HAPUS di kartu PERUSAHAANKU) — karyawan dilepas dan diberi tahu, stok bahan kembali ke inventarismu, biaya pendirian tidak kembali.</p>
   </div>
@@ -6159,13 +6196,13 @@ ROUTES.companies = async () => {
       <p class="muted small">📦 Stok bahan: ${c.stock?.length ? c.stock.map((s) => `${fmt(s.qty)}× ${esc(s.commodity)}${s.tier > 1 ? ' T' + s.tier : ''}`).join(', ') : 'KOSONG — isi dulu supaya produksi &amp; bonus shift jalan.'}</p>
       ${c.inputs?.length ? `<div class="row"><select id="stock-commodity-${c.id}">${c.inputs.map((i) => `<option>${esc(i)}</option>`).join('')}</select><select id="stock-tier-${c.id}" style="max-width:70px">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${n === (c.level || 1) ? 'selected' : ''}>T${n}</option>`).join('')}</select><input placeholder="Jumlah" type="number" min="1" value="10" id="stock-qty-${c.id}" style="max-width:100px"><button class="btn-gold btn-sm" data-stockco="${c.id}">📦 ISI BAHAN</button></div>
       <p class="muted small">Bahan diambil dari inventarismu ke stok perusahaan. Isi bahan SETINGKAT perusahaan (T${c.level || 1}) supaya bisa dipakai produksi.</p>` : ''}
-      ${c.jobs?.length ? `<div style="margin-top:8px"><p class="muted small">💼 Lowonganmu (edit upah — maks ${fmtRp(ME.citizen?.usd || 0)}, sesuai uangmu sekarang):</p>${c.jobs.map((j) => `
-        <div class="row"><span class="small" style="flex:1">${esc(j.title)} · ${fmt(j.workers || 0)} pekerja · sekarang ${fmtRp(j.salary)}</span>
-        <input placeholder="Upah baru (Rp)" type="number" min="1" id="wage-${j.id}" style="max-width:130px">
+      ${c.jobs?.length ? `<div style="margin-top:8px"><p class="muted small">💼 Lowonganmu (edit upah — maks ${fmtMoney(ME.citizen?.usd || 0, ME.regionCurrency?.code)}, sesuai uangmu sekarang):</p>${c.jobs.map((j) => `
+        <div class="row"><span class="small" style="flex:1">${esc(j.title)} · ${fmt(j.workers || 0)} pekerja · sekarang ${ME.regionCurrency ? fmtLocal(j.salary, ME.regionCurrency) : fmtRp(j.salary)}</span>
+        <input placeholder="Upah baru (${ME.regionCurrency?.code || 'Rp'})" type="number" min="1" id="wage-${j.id}" style="max-width:130px">
         <button class="btn-gold btn-sm" data-wagejob="${j.id}">SIMPAN UPAH</button></div>`).join('')}</div>` : ''}
-      <div class="row"><input placeholder="Judul lowongan baru" id="job-title-${c.id}"><input placeholder="Gaji (Rp)" type="number" id="job-salary-${c.id}" style="max-width:120px">
+      <div class="row"><input placeholder="Judul lowongan baru" id="job-title-${c.id}"><input placeholder="Gaji (${ME.regionCurrency?.code || 'Rp'})" type="number" id="job-salary-${c.id}" style="max-width:120px">
       <button class="btn-gold btn-sm" data-newjob="${c.id}">BUKA LOWONGAN</button></div>
-      <p class="muted small">Gaji maksimal ${fmtRp(ME.citizen?.usd || 0)} — sesuai uang yang sedang kamu pegang.</p>
+      <p class="muted small">Gaji maksimal ${fmtMoney(ME.citizen?.usd || 0, ME.regionCurrency?.code)} — sesuai uang yang sedang kamu pegang.</p>
       <div class="row" style="margin-top:8px"><button class="btn-gold btn-sm" data-editco="${c.id}">✏️ EDIT</button>
       ${c.upgrade_cost != null ? `<button class="btn-gold btn-sm" data-upgradeco="${c.id}">⬆️ NAIK TINGKAT (${fmt(c.upgrade_cost)} emas + 10× bahan)</button>` : '<span class="muted small">★ TINGKAT MAKS (5)</span>'}
       <button class="btn-gold btn-sm" data-photoco="${c.id}">📷 PASANG FOTO</button>
@@ -6258,7 +6295,7 @@ ROUTES.companies = async () => {
   $$('[data-newjob]').forEach((b) => b.onclick = async () => {
     const id = b.dataset.newjob;
     try {
-      await post(`/api/companies/${id}/job`, { title: $('#job-title-' + id).value.trim(), salary: rpToUsd(Number($('#job-salary-' + id).value)), salary_type: 'fixed', seats: 4 });
+      await post(`/api/companies/${id}/job`, { title: $('#job-title-' + id).value.trim(), salary: Number($('#job-salary-' + id).value), salary_type: 'fixed', seats: 4 }); // v7.0.46: gaji diketik dalam unit lokal — dikirim apa adanya.
       toast('Lowongan dibuka.');
       route();
     } catch (e) { toast(e.message); }
@@ -6288,9 +6325,9 @@ ROUTES.companies = async () => {
   $$('[data-wagejob]').forEach((b) => b.onclick = async () => {
     const id = b.dataset.wagejob;
     const rp = Number($('#wage-' + id).value);
-    if (!rp || rp <= 0) { toast('Isi upah baru (Rp) dulu.'); return; }
+    if (!rp || rp <= 0) { toast('Isi upah baru (mata uang daerahmu) dulu.'); return; }
     try {
-      await api(`/api/jobs/${id}`, { method: 'PATCH', body: { salary: rpToUsd(rp) } });
+      await api(`/api/jobs/${id}`, { method: 'PATCH', body: { salary: rp } }); // v7.0.46: upah dalam unit lokal — dikirim apa adanya.
       toast('Upah diperbarui.');
       route();
     } catch (e) { toast(e.message); }
@@ -6417,12 +6454,12 @@ ROUTES.law = async () => {
   <div class="panel"><h3>🚗 ${t('law.vehicles')}</h3>
     <div class="kv"><span class="k">🚗 Mobil</span><span class="v">${d.hasCar ? '✓ Punya — bepergian satu pulau tanpa tiket, pakai Bensin atau Pertamax (Pertamax 25% lebih cepat)' : 'Belum punya'}</span></div>
     ${d.hasCar ? `<div class="kv"><span class="k">💰 ${t('law.vehicleValue')} mobil</span><span class="v">${fmt(d.carGoldPrice || 500)} emas × ${fmtRp(d.goldFxRate)}/emas = ${fmtRp(d.carValueUsd)}</span></div>
-    <div class="kv"><span class="k">💰 ${t('law.vehicleTax')} mobil</span><span class="v">${(!d.carTaxUntil || d.carTaxUntil <= Date.now()) ? '⚠️ ' + t('law.taxOverdue') : '✅ ' + t('law.taxPaidUntil') + ' ' + fmtDateTime(d.carTaxUntil)} · ${fmtRp(d.carTaxPerWeek)}/minggu</span></div>
-    <div class="row"><select id="car-tax-weeks" aria-label="Jumlah minggu pajak mobil"><option value="1">1 minggu · ${fmtRp(d.carTaxPerWeek)}</option><option value="2">2 minggu · ${fmtRp((d.carTaxPerWeek || 0) * 2)}</option><option value="4">4 minggu · ${fmtRp((d.carTaxPerWeek || 0) * 4)}</option></select><button class="btn-gold btn-sm" id="btn-pay-car-tax">${t('law.payTax')}</button></div>` : `<button class="btn-gold btn-sm" id="btn-buy-car">${t('law.buyCar')}</button>`}
+    <div class="kv"><span class="k">💰 ${t('law.vehicleTax')} mobil</span><span class="v">${(!d.carTaxUntil || d.carTaxUntil <= Date.now()) ? '⚠️ ' + t('law.taxOverdue') : '✅ ' + t('law.taxPaidUntil') + ' ' + fmtDateTime(d.carTaxUntil)} · ${ME.regionCurrency ? fmtLocal(d.carTaxPerWeek, ME.regionCurrency) : fmtRp(d.carTaxPerWeek)}/minggu</span></div>
+    <div class="row"><select id="car-tax-weeks" aria-label="Jumlah minggu pajak mobil"><option value="1">1 minggu · ${ME.regionCurrency ? fmtLocal(d.carTaxPerWeek, ME.regionCurrency) : fmtRp(d.carTaxPerWeek)}</option><option value="2">2 minggu · ${ME.regionCurrency ? fmtLocal((d.carTaxPerWeek || 0) * 2, ME.regionCurrency) : fmtRp((d.carTaxPerWeek || 0) * 2)}</option><option value="4">4 minggu · ${ME.regionCurrency ? fmtLocal((d.carTaxPerWeek || 0) * 4, ME.regionCurrency) : fmtRp((d.carTaxPerWeek || 0) * 4)}</option></select><button class="btn-gold btn-sm" id="btn-pay-car-tax">${t('law.payTax')}</button></div>` : `<button class="btn-gold btn-sm" id="btn-buy-car">${t('law.buyCar')}</button>`}
     <div class="kv"><span class="k">✈️ Pesawat</span><span class="v">${d.hasPlane ? '✓ Punya — bepergian antar-pulau tanpa tiket, pakai Avtur' : 'Belum punya'}</span></div>
     ${d.hasPlane ? `<div class="kv"><span class="k">💰 ${t('law.vehicleValue')} pesawat</span><span class="v">${fmt(d.planeGoldPrice || 2000)} emas × ${fmtRp(d.goldFxRate)}/emas = ${fmtRp(d.planeValueUsd)}</span></div>
-    <div class="kv"><span class="k">💰 ${t('law.vehicleTax')} pesawat</span><span class="v">${(!d.planeTaxUntil || d.planeTaxUntil <= Date.now()) ? '⚠️ ' + t('law.taxOverdue') : '✅ ' + t('law.taxPaidUntil') + ' ' + fmtDateTime(d.planeTaxUntil)} · ${fmtRp(d.planeTaxPerWeek)}/minggu</span></div>
-    <div class="row"><select id="plane-tax-weeks" aria-label="Jumlah minggu pajak pesawat"><option value="1">1 minggu · ${fmtRp(d.planeTaxPerWeek)}</option><option value="2">2 minggu · ${fmtRp((d.planeTaxPerWeek || 0) * 2)}</option><option value="4">4 minggu · ${fmtRp((d.planeTaxPerWeek || 0) * 4)}</option></select><button class="btn-gold btn-sm" id="btn-pay-plane-tax">${t('law.payTax')}</button></div>` : `<button class="btn-gold btn-sm" id="btn-buy-plane">${t('law.buyPlane')}</button>`}
+    <div class="kv"><span class="k">💰 ${t('law.vehicleTax')} pesawat</span><span class="v">${(!d.planeTaxUntil || d.planeTaxUntil <= Date.now()) ? '⚠️ ' + t('law.taxOverdue') : '✅ ' + t('law.taxPaidUntil') + ' ' + fmtDateTime(d.planeTaxUntil)} · ${ME.regionCurrency ? fmtLocal(d.planeTaxPerWeek, ME.regionCurrency) : fmtRp(d.planeTaxPerWeek)}/minggu</span></div>
+    <div class="row"><select id="plane-tax-weeks" aria-label="Jumlah minggu pajak pesawat"><option value="1">1 minggu · ${ME.regionCurrency ? fmtLocal(d.planeTaxPerWeek, ME.regionCurrency) : fmtRp(d.planeTaxPerWeek)}</option><option value="2">2 minggu · ${ME.regionCurrency ? fmtLocal((d.planeTaxPerWeek || 0) * 2, ME.regionCurrency) : fmtRp((d.planeTaxPerWeek || 0) * 2)}</option><option value="4">4 minggu · ${ME.regionCurrency ? fmtLocal((d.planeTaxPerWeek || 0) * 4, ME.regionCurrency) : fmtRp((d.planeTaxPerWeek || 0) * 4)}</option></select><button class="btn-gold btn-sm" id="btn-pay-plane-tax">${t('law.payTax')}</button></div>` : `<button class="btn-gold btn-sm" id="btn-buy-plane">${t('law.buyPlane')}</button>`}
     <div class="kv"><span class="k">📈 ${t('law.goldRate')}</span><span class="v">${fmtRp(d.goldFxRate)}/emas${d.goldFxRateFallback ? ' · ' + t('law.fxRateFallback') : ' · ' + t('law.fxRateMid')}</span></div>
     <p class="muted small">Kendaraan dibeli sekali, selamanya. Perjalanan memakai 1 unit bahan bakar per 5 menit waktu tempuh aktual (dibulatkan ke atas). Pertamax 25% lebih cepat dari Bensin. ${t('law.vehicleTaxNote')}</p>
   </div>
@@ -6482,14 +6519,14 @@ ROUTES.law = async () => {
     try {
       const weeks = Number($(selectId)?.value || 1);
       const r = await post('/api/law/vehicle-tax/pay', { vehicle, weeks });
-      toast(`Pajak ${vehicle === 'car' ? 'mobil' : 'pesawat'} dibayar ${r.weeks} minggu (${fmtRp(r.cost)}) — lunas sampai ${fmtDateTime(r.paidUntil)}.`);
+      toast(`Pajak ${vehicle === 'car' ? 'mobil' : 'pesawat'} dibayar ${r.weeks} minggu (${ME.regionCurrency ? fmtLocal(r.cost, ME.regionCurrency) : fmtRp(r.cost)}) — lunas sampai ${fmtDateTime(r.paidUntil)}.`);
       await reload();
     } catch (e) { toast(e.message); }
   };
   $('#btn-pay-car-tax')?.addEventListener('click', payVehicleTax('car', '#car-tax-weeks'));
   $('#btn-pay-plane-tax')?.addEventListener('click', payVehicleTax('plane', '#plane-tax-weeks'));
   const buyFuel = (kind, inputId) => async () => {
-    try { const qty = Number($(inputId)?.value || 0); const r = await post('/api/shop/fuel', { kind, qty }); toast(`Beli ${r.qty} unit ${kind === 'bensin' ? 'Bensin' : kind === 'pertamax' ? 'Pertamax' : 'Avtur'} — ${fmtRp(r.cost)}.`); await reload(); }
+    try { const qty = Number($(inputId)?.value || 0); const r = await post('/api/shop/fuel', { kind, qty }); toast(`Beli ${r.qty} unit ${kind === 'bensin' ? 'Bensin' : kind === 'pertamax' ? 'Pertamax' : 'Avtur'} — ${ME.regionCurrency ? fmtLocal(r.cost, ME.regionCurrency) : fmtRp(r.cost)}.`); await reload(); }
     catch (e) { toast(e.message); }
   };
   $('#btn-fuel-bensin')?.addEventListener('click', buyFuel('bensin', '#fuel-qty-bensin'));
@@ -6528,13 +6565,29 @@ ROUTES.law = async () => {
   });
   const renderInspect = (x) => {
     const tg = x.target;
-    const fmtAmt = (cur, amt) => (cur === 'idr' ? fmtRp(amt) : `${fmt(amt, 2)} emas`);
+    // v7.0.46: saldo target (usd) kini UNIT LOKAL target; deposito
+    // (amountLocal) sudah dikonversi ke lokal target; transfer 'idr'
+    // amount = lokal pengirim (keluar = lokal target; masuk = lokal
+    // pengirim → konversi via amountRp ÷ kurs target).
+    const tCode = tg.currency?.code || null;
+    const tRate = tg.currency?.rate || 1;
+    const fmtAmt = (cur, amt, unit) => (cur === 'idr' ? (unit === 'usd' ? fmtRp(amt) : fmtMoney(amt, tCode)) : `${fmt(amt, 2)} emas`);
+    const fmtTr = (tr) => {
+      if (tr.currency !== 'idr') return `${fmt(tr.amount, 2)} emas`;
+      if (tr.unit === 'usd') return fmtRp(tr.amount);
+      return tr.direction === 'out' ? fmtMoney(tr.amount, tCode) : fmtMoney((tr.amountRp || 0) / tRate, tCode);
+    };
+    const fmtTrFee = (tr) => {
+      if (tr.currency !== 'idr') return `${fmt(tr.fee, 2)} emas`;
+      if (tr.unit === 'usd') return fmtRp(tr.fee);
+      return fmtIDR(Math.round(tr.fee * (tr.amountRp || 0) / (tr.amount || 1)));
+    };
     return `<div class="panel" style="margin-top:10px"><h4>👤 ${esc(tg.username)} (${tg.plId}) · Level ${tg.level} · ${esc(tg.country || 'Tanpa negara')}</h4>
     <div class="kv"><span class="k">🏦 Bank pilihan</span><span class="v">${esc(tg.bank.name)}</span></div>
-    <div class="kv"><span class="k">💰 Saldo Rupiah</span><span class="v">${fmtRp(tg.usd)}</span></div>
+    <div class="kv"><span class="k">💰 Saldo ${tCode || 'Rupiah'}</span><span class="v">${fmtMoney(tg.usd, tCode)} <span class="muted small">≈ ${fmtIDR(tg.balanceRp)}</span></span></div>
     <div class="kv"><span class="k">💎 Saldo emas</span><span class="v">${fmt(tg.gold, 2)} emas</span></div>
-    <h4>Deposito</h4>${x.deposits.length ? x.deposits.map((d) => `<div class="kv"><span class="k">${fmtAmt(d.currency, d.amount)} · ${esc(d.bankName)} · ${d.term_days} hari · bunga ${(d.rate * 100).toLocaleString('id-ID')}%</span><span class="v">${d.status === 'active' ? '⏳ Aktif · jatuh tempo ' + fmtDate(d.mature_at) : d.status === 'matured' ? '✅ Jatuh Tempo' : '↩️ Ditarik Dini'}</span></div>`).join('') : '<p class="muted">Tidak ada deposito.</p>'}
-    <h4>Riwayat transfer</h4>${x.transfers.length ? x.transfers.map((tr) => `<div class="kv"><span class="k">${tr.direction === 'out' ? '⬆️ ke' : '⬇️ dari'} ${esc(tr.other_name)} (${tr.other_plId}) · ${fmtAmt(tr.currency, tr.amount)} · biaya ${fmtAmt(tr.currency, tr.fee)} · ${esc(tr.bank)}</span><span class="v">${tr.status === 'done' ? '✅ Selesai' : '⏳ Menunggu'} · ${fmtDate(tr.created_at)}</span></div>`).join('') : '<p class="muted">Tidak ada transfer.</p>'}</div>`;
+    <h4>Deposito</h4>${x.deposits.length ? x.deposits.map((d) => `<div class="kv"><span class="k">${d.currency === 'idr' ? fmtMoney(d.amountLocal, tCode) : fmtAmt(d.currency, d.amount)} · ${esc(d.bankName)} · ${d.term_days} hari · bunga ${(d.rate * 100).toLocaleString('id-ID')}%</span><span class="v">${d.status === 'active' ? '⏳ Aktif · jatuh tempo ' + fmtDate(d.mature_at) : d.status === 'matured' ? '✅ Jatuh Tempo' : '↩️ Ditarik Dini'}</span></div>`).join('') : '<p class="muted">Tidak ada deposito.</p>'}
+    <h4>Riwayat transfer</h4>${x.transfers.length ? x.transfers.map((tr) => `<div class="kv"><span class="k">${tr.direction === 'out' ? '⬆️ ke' : '⬇️ dari'} ${esc(tr.other_name)} (${tr.other_plId}) · ${fmtTr(tr)} · biaya ${fmtTrFee(tr)} · ${esc(tr.bank)}</span><span class="v">${tr.status === 'done' ? '✅ Selesai' : '⏳ Menunggu'} · ${fmtDate(tr.created_at)}</span></div>`).join('') : '<p class="muted">Tidak ada transfer.</p>'}</div>`;
   };
   $('#btn-inspect')?.addEventListener('click', async () => {
     const q = ($('#inspect-user')?.value || '').trim();
@@ -7176,7 +7229,7 @@ ROUTES.country = async () => {
   <div class="panel"><h3>🎁 SUMBANG KE KAS NEGARA</h3>
     <p class="muted small">Sumbanganmu masuk kas negaramu dan tercatat di ARUS KAS di atas. Tidak ada hadiah balik — ini murni sumbangan untuk negaramu.</p>
     <div class="row"><input id="donate-gold" type="number" min="1" placeholder="Jumlah emas" style="flex:1"><button class="btn-gold btn-sm" id="btn-donate-gold">SUMBANG EMAS</button></div>
-    <div class="row"><input id="donate-rp" type="number" min="1" placeholder="Jumlah (Rp)" style="flex:1"><button class="btn-gold btn-sm" id="btn-donate-rp">SUMBANG RUPIAH</button></div>
+    <div class="row"><input id="donate-rp" type="number" min="1" placeholder="Jumlah (${ME.regionCurrency?.code || 'Rp'})" style="flex:1"><button class="btn-gold btn-sm" id="btn-donate-rp">SUMBANG ${ME.regionCurrency?.code || 'RUPIAH'}</button></div>
     ${d.myDonateItems?.length ? `<div class="row"><select id="donate-commodity">${d.myDonateItems.map((i) => `<option value="${esc(i.name)}">${esc(i.name)} (punya ${fmt(i.qty)})</option>`).join('')}</select><input id="donate-qty" type="number" min="1" value="1" style="max-width:90px"><button class="btn-gold btn-sm" id="btn-donate-item">SUMBANG BAHAN</button></div>
     <p class="muted small">Bahan disumbangkan dari inventarismu (tier 1) — dicatat di kas negara setara nilai acuannya.</p>`
       : '<p class="muted small">Kamu tidak punya bahan tier 1 di inventaris untuk disumbangkan.</p>'}
@@ -7238,7 +7291,7 @@ ROUTES.country = async () => {
   // Rp sekian), dan indeks kota; ★ = wilayah anggota negaraku. Tampil di
   // kedua keadaan (bernegara / merdeka) karena kurs berlaku untuk semua.
   const currencyPanel = `<div class="panel"><h3>💱 MATA UANG DAERAH</h3>
-    <p class="muted small">Tiap wilayah punya mata uang sendiri — kursnya dihitung tiap hari dari keadaan kota (populasi, produksi, kas negara, aktivitas pasar, pendidikan, skor kota). Rupiahmu otomatis dikonversi ke mata uang wilayahmu; harga pasar lokal ditampilkan dalam mata uang daerah penjual. ★ = wilayah negaramu.</p>
+    <p class="muted small">Tiap wilayah punya mata uang sendiri — kursnya dihitung tiap hari dari keadaan kota (populasi, produksi, kas negara, aktivitas pasar, pendidikan, skor kota). Saldomu tersimpan dalam mata uang daerah wilayah domisilimu; nilai Rupiahnya ikut bergerak mengikuti kurs (bisa naik/turun). Harga pasar lokal ditampilkan dalam mata uang daerah penjual. ★ = wilayah negaramu.</p>
     ${(regionsData.regions || []).map((r) => `<div class="kv"><span class="k">${esc(r.name)}${c && r.country_id === c.id ? ' ★' : ''}</span><span class="v">${esc(r.currency_code || '—')} · 1 ${esc(r.currency_code || '')} = Rp${fmt(Number(r.exchange_rate) || 1, 2)} · indeks ${fmt(Number(r.city_index) || 100, 2)}</span></div>`).join('') || '<p class="muted">Memuat kurs…</p>'}
   </div>`;
   // page() mengembalikan <h2> judul + sub + body — judul/sub dihitung di
@@ -7250,7 +7303,7 @@ ROUTES.country = async () => {
     catch (e) { toast(e.message); }
   });
   $('#btn-donate-rp')?.addEventListener('click', async () => {
-    try { const r = await post('/api/country/donate', { type: 'usd', amount: rpToUsd(Number($('#donate-rp').value)) }); toast(`Sumbangan ${fmtRp(r.amount)} diterima.`); await refreshMe(); route(); }
+    try { const r = await post('/api/country/donate', { type: 'usd', amount: Number($('#donate-rp').value) }); toast(`Sumbangan ${ME.regionCurrency ? fmtLocal(r.amount, ME.regionCurrency) : fmtRp(r.amount)} diterima.`); await refreshMe(); route(); } // v7.0.46: sumbangan diketik dalam unit lokal.
     catch (e) { toast(e.message); }
   });
   $('#btn-donate-item')?.addEventListener('click', async () => {
@@ -7411,8 +7464,8 @@ ROUTES.stats = async () => {
   </div>
   <div class="panel"><h3>💱 VALAS</h3>
     <div class="kv"><span class="k">Kurs cetak</span><span class="v">1 emas = ${fmtRp(10)}</span></div>
-    <div class="kv"><span class="k">Jual terbaik</span><span class="v">${fx.bestSell != null ? fmtRp(fx.bestSell) : '—'}</span></div>
-    <div class="kv"><span class="k">Beli terbaik</span><span class="v">${fx.bestBuy != null ? fmtRp(fx.bestBuy) : '—'}</span></div>
+    <div class="kv"><span class="k">Jual terbaik</span><span class="v">${fx.bestSell != null ? (ME.regionCurrency ? fmtLocal(fx.bestSell, ME.regionCurrency) : fmtRp(fx.bestSell)) : '—'}</span></div>
+    <div class="kv"><span class="k">Beli terbaik</span><span class="v">${fx.bestBuy != null ? (ME.regionCurrency ? fmtLocal(fx.bestBuy, ME.regionCurrency) : fmtRp(fx.bestBuy)) : '—'}</span></div>
     <div class="kv"><span class="k">Transaksi 24 jam</span><span class="v">${fmt(fx.stats.tx)} · ${fmt(fx.stats.volume, 2)} emas</span></div>
   </div>`);
   $$('[data-full]').forEach((b) => b.onclick = async () => {
@@ -7445,7 +7498,7 @@ ROUTES.census = async () => {
       <div class="bar leader-bar"><i style="width:${Math.round((Number(val(x)) / (Number(val(list[0])) || 1)) * 100)}%"></i></div></div>
       <span class="leader-val">${val(x)}</span></div>`).join('') : emptyRows;
   $('#page').innerHTML = page('SENSUS DUNIA', 'Peringkat warga dari data yang ada — tanpa bot, tanpa angka palsu.', `
-  <div class="panel"><h3>💰 TERKAYA (emas + mata uang daerah)</h3>${rows(d.richest, (x) => `◈ ${fmt(x.gold)} · ${x.curCode && x.curRate ? fmtLocal(x.usd, { code: x.curCode, rate: x.curRate }) : fmtRp(x.usd)}`)}</div>
+  <div class="panel"><h3>💰 TERKAYA (emas + mata uang daerah)</h3>${rows(d.richest, (x) => `◈ ${fmt(x.gold)} · ${x.curCode && x.curRate ? fmtMoney(x.usd, x.curCode) : fmtIDR(x.usd)}`)}</div>
   <div class="panel"><h3>💪 TERKUAT (Kekuatan)</h3>${rows(d.strongest, (x) => `LV ${x.attr_str} · ${fmt(x.total_damage)} damage`)}</div>
   <div class="panel"><h3>📰 PALING AKTIF KORAN (pembaca)</h3>${rows(d.press, (x) => `${fmt(x.views)} pembaca · ${x.articles} artikel`)}</div>
   <div class="panel"><h3>🌙 PALING BANYAK BEGADANG (chat 00:00–04:59)</h3>${rows(d.nightOwls, (x) => `${fmt(x.n)} pesan`)}</div>
@@ -7462,7 +7515,7 @@ ROUTES.contracts = async () => {
   <div class="panel"><h3>🧾 RIWAYAT DAGANG</h3>
     <p class="muted small">Setiap pembelian di pasar tercatat di sini. Ini hanya riwayat transaksi — tidak ada kontrak yang mengikat.</p>
     ${all.length ? all.map((t) => `<div class="kv"><span class="k">${esc(t.commodity_name)} T${t.tier} ×${t.qty} <span class="chip">${t.scope}</span></span>
-      <span class="v">${t.scope === 'Global' ? fmt(t.total, 2) + ' emas' : fmtRp(t.total)} · ${ago(t.created_at)}</span></div>`).join('')
+      <span class="v">${t.scope === 'Global' ? fmt(t.total, 2) + ' emas' : (ME.regionCurrency ? fmtLocal(t.total, ME.regionCurrency) : fmtRp(t.total))} · ${ago(t.created_at)}</span></div>`).join('')
       : emptyState('🧾', 'Belum ada transaksi', 'Pasar masih kosong. Jadilah yang pertama berdagang!')}
   </div>`);
 };
@@ -8117,17 +8170,17 @@ ROUTES.military = async () => {
   <div class="stat-grid">
     <div class="stat-cell"><div class="stat-label">⚔️ Kekuatan</div><div class="stat-num">${fmt(d.power)}</div><div class="stat-sub">kerusakan perang ×${d.mult}</div></div>
     <div class="stat-cell"><div class="stat-label">🪖 Pasukan</div><div class="stat-num">${fmt(d.count)}<span style="font-size:18px;color:var(--muted)">/${fmt(d.cap)}</span></div><div class="stat-sub">batas naik 10 per level</div></div>
-    <div class="stat-cell"><div class="stat-label">💰 Perawatan</div><div class="stat-num">${fmtRp(d.upkeep)}</div><div class="stat-sub">Rupiah per hari</div></div>
+    <div class="stat-cell"><div class="stat-label">💰 Perawatan</div><div class="stat-num">${ME.regionCurrency ? fmtLocal(d.upkeep, ME.regionCurrency) : fmtRp(d.upkeep)}</div><div class="stat-sub">${ME.regionCurrency?.code || 'Rupiah'} per hari</div></div>
     <div class="stat-cell"><div class="stat-label">🏆 Kekuatan Teratas</div><div class="stat-num" style="font-size:20px">${d.top?.[0] ? esc(d.top[0].username) : '—'}</div><div class="stat-sub">${d.top?.[0] ? fmt(d.top[0].power) + ' kekuatan' : 'belum ada pasukan'}</div></div>
   </div>
   <div class="panel"><h3>🪖 REKRUT PASUKAN</h3>
-    <p class="muted small">Bayar komoditas dari inventaris + Rupiah. Perawatan harian dipotong tiap pergantian hari — bila saldo kurang, unit termahal desersi dulu.</p>
+    <p class="muted small">Bayar komoditas dari inventaris + ${ME.regionCurrency?.code || 'Rupiah'}. Perawatan harian dipotong tiap pergantian hari — bila saldo kurang, unit termahal desersi dulu.</p>
     ${defs.map((u) => `
     <div class="card"><h4>${esc(u.name)}</h4>
       <p class="muted small">${esc(u.desc)}</p>
       <div class="kv"><span class="k">Kekuatan per unit</span><span class="v">${u.power}</span></div>
-      <div class="kv"><span class="k">Biaya rekrut</span><span class="v">${u.commodityQty}× ${esc(u.commodity)} + ${fmtRp(u.usd)}</span></div>
-      <div class="kv"><span class="k">Perawatan</span><span class="v">${fmtRp(u.upkeep)}/hari</span></div>
+      <div class="kv"><span class="k">Biaya rekrut</span><span class="v">${u.commodityQty}× ${esc(u.commodity)} + ${ME.regionCurrency ? fmtLocal(u.usd, ME.regionCurrency) : fmtRp(u.usd)}</span></div>
+      <div class="kv"><span class="k">Perawatan</span><span class="v">${ME.regionCurrency ? fmtLocal(u.upkeep, ME.regionCurrency) : fmtRp(u.upkeep)}/hari</span></div>
       <div class="kv"><span class="k">Milikmu</span><span class="v">${fmt(owned[u.type] || 0)} unit</span></div>
       <div class="row"><input type="number" id="recruit-qty-${u.type}" value="1" min="1" max="50" style="max-width:90px" aria-label="Jumlah ${esc(u.name)}">
       <button class="btn-gold btn-sm" data-recruit="${u.type}">REKRUT</button>

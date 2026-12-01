@@ -1,6 +1,7 @@
 // ---------- TRANSFER ANTAR PEMAIN LEWAT BANK (v7.0.32) ----------
-// Kirim Rupiah (kolom `usd`, tampil ×Rp18.300) atau emas ke pemain lain
-// lewat 3 bank fiktif dalam game — tiap bank beda biaya admin + kecepatan:
+// Kirim UNIT LOKAL mata uang daerah pengirim (kolom `usd` dipakai ulang
+// untuk unit lokal, v7.0.46) atau emas ke pemain lain lewat 3 bank fiktif
+// dalam game — tiap bank beda biaya admin + kecepatan:
 //   Bank Kilat Nusantara — instan, biaya 5%.
 //   Bank Parlementer      — 1 jam, biaya 2%.
 //   Bank Rakyat Bersatu   — 6 jam, biaya 0,5%.
@@ -8,11 +9,17 @@
 // (citizens.bank_code, default 'parlementer') — ganti bank lewat
 // POST /api/transfer/bank di #/transfer; lihat src/api-deposit.js.
 // Biaya admin DITAMBAHKAN di atas jumlah: pengirim membayar jumlah + biaya,
-// penerima menerima jumlah PENUH. Dana pengirim dipotong saat transfer
-// DIBUAT (bukan saat tiba) — saldo tidak bisa dipakai dua kali selama
-// transfer tertunda menunggu. Transfer instan langsung commit dalam satu
-// transaksi; transfer tertunda disimpan di tabel `transfers` (skema 56)
-// dan dicairkan processDueTransfers() yang dipanggil maybeTick tiap request.
+// penerima menerima jumlah PENUH (dalam mata uang daerahnya sendiri —
+// konversi lintas wilayah VIA RUPIAH: lokal_A × kurs_A ÷ kurs_B).
+// Dana pengirim dipotong saat transfer DIBUAT (bukan saat tiba) — saldo
+// tidak bisa dipakai dua kali selama transfer tertunda menunggu. Transfer
+// instan langsung commit dalam satu transaksi; transfer tertunda disimpan
+// di tabel `transfers` (skema 56) dan dicairkan processDueTransfers()
+// yang dipanggil maybeTick tiap request. Nilai Rupiah transfer disimpan
+// di transfers.amount_rp (v7.0.46, skema 60): pencairan + limit harian
+// dihitung dari nilai Rupiah itu — jadi bila kurs bergerak selama
+// penundaan, penerima tetap menerima nilai Rupiah yang sama (bukan
+// jumlah lokal yang sama).
 //
 // Aturan yang disengaja:
 //   - Pengirim HARUS berkewarganegaraan (punya negara). Sejalan dengan
@@ -34,9 +41,10 @@
 //     `AND status='pending'` — bila dua proses tick balapan, hanya satu
 //     yang berhasil mengkredit penerima.
 import { sql, one, tx } from './db.js';
-import { authRequired, citizenRequired, RP_PER_USD, fmtRp, publicId } from './util.js';
+import { authRequired, citizenRequired, RP_PER_USD, fmtRp, fmtIDR, fmtLocalMoney, homeCurrencyFor, publicId } from './util.js';
 import { getMyCountry, notify } from './api-civic.js';
 import { wibDateStr } from './chat-missions.js';
+import { localToRupiah, rupiahToLocal } from './game.js';
 
 export const TRANSFER_BANKS = [
   { id: 'kilat', name: 'Bank Kilat Nusantara', feePct: 0.05, delayMs: 0, delayLabel: 'Instan' },
@@ -44,7 +52,8 @@ export const TRANSFER_BANKS = [
   { id: 'rakyat', name: 'Bank Rakyat Bersatu', feePct: 0.005, delayMs: 6 * 3600_000, delayLabel: '6 jam' },
 ];
 // Batas harian (per pengirim, per mata uang, per hari WIB): Rp5.000.000
-// dan 500 emas. IDR disimpan sebagai USD — batas Rp dikonversi di sini.
+// dan 500 emas. v7.0.46: limit 'idr' dihitung dalam RUPIAH dari
+// transfers.amount_rp (baris legacy: amount × 18300).
 export const TRANSFER_DAILY_LIMIT_IDR_RP = 5_000_000;
 export const TRANSFER_DAILY_LIMIT_GOLD = 500;
 export const TRANSFER_DAILY_LIMIT_IDR = TRANSFER_DAILY_LIMIT_IDR_RP / RP_PER_USD;
@@ -53,8 +62,10 @@ const round2 = (x) => Math.round(Number(x) * 100) / 100;
 export function transferFee(bank, amount) {
   return round2(amount * bank.feePct);
 }
-function fmtAmount(currency, amount) {
-  return currency === 'idr' ? fmtRp(amount) : `${Number(amount).toLocaleString('id-ID', { maximumFractionDigits: 2 })} emas`;
+// v7.0.46: amount 'idr' = unit lokal (code = kode mata uang daerah
+// pemilik jumlah itu); legacy (tanpa code) → tampil Rupiah.
+function fmtAmount(currency, amount, code) {
+  return currency === 'idr' ? fmtLocalMoney(amount, code) : `${Number(amount).toLocaleString('id-ID', { maximumFractionDigits: 2 })} emas`;
 }
 
 export function registerTransfer(app) {
@@ -106,34 +117,51 @@ export function registerTransfer(app) {
     // Syarat bank: pengirim harus berkewarganegaraan (lihat header file).
     const myCountry = await getMyCountry({ one }, c);
     if (!myCountry) return res.status(400).json({ error: 'Transfer bank butuh kewarganegaraan — dirikan atau gabung negara dulu.' });
+    // v7.0.46: jumlah + biaya dalam UNIT LOKAL pengirim; nilai Rupiah
+    // transfer disimpan di amount_rp (dipakai pencairan + limit harian).
+    const senderCur = await homeCurrencyFor({ one }, c);
     const fee = transferFee(bank, amt);
     const total = round2(amt + fee);
     const col = currency === 'idr' ? 'usd' : 'gold';
-    const limit = currency === 'idr' ? TRANSFER_DAILY_LIMIT_IDR : TRANSFER_DAILY_LIMIT_GOLD;
     const dayKey = wibDateStr();
-    const used = await one('SELECT COALESCE(SUM(amount),0) AS s FROM transfers WHERE sender_id = ? AND currency = ? AND day_key = ?', [c.id, currency, dayKey]);
-    if (Number(used?.s || 0) + amt > limit + 1e-9) {
-      return res.status(400).json({ error: `Batas transfer harian terlampaui (${currency === 'idr' ? fmtRp(limit) : `${limit} emas`} per hari).` });
+    if (currency === 'idr') {
+      const used = await one("SELECT COALESCE(SUM(COALESCE(amount_rp, amount * 18300)),0) AS s FROM transfers WHERE sender_id = ? AND currency = 'idr' AND day_key = ?", [c.id, dayKey]);
+      const amtRp = localToRupiah(amt, senderCur.rate);
+      if (Number(used?.s || 0) + amtRp > TRANSFER_DAILY_LIMIT_IDR_RP + 1e-9) {
+        return res.status(400).json({ error: `Batas transfer harian terlampaui (${fmtIDR(TRANSFER_DAILY_LIMIT_IDR_RP)} per hari).` });
+      }
+    } else {
+      const used = await one('SELECT COALESCE(SUM(amount),0) AS s FROM transfers WHERE sender_id = ? AND currency = ? AND day_key = ?', [c.id, currency, dayKey]);
+      if (Number(used?.s || 0) + amt > TRANSFER_DAILY_LIMIT_GOLD + 1e-9) {
+        return res.status(400).json({ error: `Batas transfer harian terlampaui (${TRANSFER_DAILY_LIMIT_GOLD} emas per hari).` });
+      }
     }
     const now = Date.now();
     const deliverAt = now + bank.delayMs;
     const instant = bank.delayMs === 0;
+    const amountRp = currency === 'idr' ? localToRupiah(amt, senderCur.rate) : null;
     const transferId = await tx(async (t) => {
       const upd = await t.run(`UPDATE citizens SET ${col} = ${col} - ? WHERE id = ? AND ${col} >= ?`, [total, c.id, total]);
       if (!upd.changes) throw Object.assign(new Error('Saldo tidak cukup (jumlah + biaya admin).'), { status: 400 });
-      const ins = await t.run(`INSERT INTO transfers (sender_id, receiver_id, currency, amount, fee, bank, status, day_key, created_at, deliver_at, delivered_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-        [c.id, receiver.id, currency, amt, fee, bank.id, instant ? 'done' : 'pending', dayKey, now, deliverAt, instant ? now : 0]);
+      const ins = await t.run(`INSERT INTO transfers (sender_id, receiver_id, currency, amount, amount_rp, fee, bank, status, day_key, created_at, deliver_at, delivered_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+        [c.id, receiver.id, currency, amt, amountRp, fee, bank.id, instant ? 'done' : 'pending', dayKey, now, deliverAt, instant ? now : 0]);
+      let receiverAmount = null, receiverCode = null;
       if (instant) {
-        await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [amt, receiver.id]);
+        // v7.0.46: penerima menerima nilai Rupiah yang sama, dalam mata
+        // uang daerahnya sendiri (via Rp: lokal_A × kurs_A ÷ kurs_B).
+        const receiverCur = await homeCurrencyFor(t, receiver);
+        receiverAmount = currency === 'idr' ? rupiahToLocal(amountRp, receiverCur.rate) : amt;
+        receiverCode = currency === 'idr' ? receiverCur.code : null;
+        await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [receiverAmount, receiver.id]);
       }
-      return ins.id;
+      return { id: ins.id, receiverAmount, receiverCode };
     });
     if (instant) {
       await notify(receiver.id, 'TRANSFER', 'Transfer masuk',
-        `${c.username || 'Seorang warga'} mengirimmu ${fmtAmount(currency, amt)} via ${bank.name} (biaya admin ditanggung pengirim).`);
+        `${c.username || 'Seorang warga'} mengirimmu ${fmtAmount(currency, transferId.receiverAmount, transferId.receiverCode)} via ${bank.name} (biaya admin ditanggung pengirim).`);
     }
-    res.json({ ok: true, id: transferId, status: instant ? 'done' : 'pending', fee, deliverAt });
+    res.json({ ok: true, id: transferId.id, status: instant ? 'done' : 'pending', fee, deliverAt, amountRp, receiverAmount: transferId.receiverAmount, receiverCode: transferId.receiverCode });
   }));
 
   // Riwayat: terkirim + diterima, terbaru dulu (maks 30).
@@ -151,6 +179,13 @@ export function registerTransfer(app) {
     ].sort((a, b) => b.created_at - a.created_at).slice(0, 30)
       .map((x) => ({
         id: x.id, direction: x.direction, currency: x.currency, amount: x.amount,
+        // v7.0.46: amount 'idr' = unit lokal PENGIRIM saat dibuat;
+        // amountRp = nilai Rupiah-nya (NULL = baris legacy pra-7.0.46,
+        // amount dihitung sebagai USD). Klien menampilkan: keluar →
+        // fmtMoney(amount, kode sendiri); masuk →
+        // fmtMoney(amountRp ÷ kurs sendiri, kode sendiri).
+        amountRp: x.amount_rp ?? (x.currency === 'idr' ? x.amount * 18300 : null),
+        unit: x.currency === 'gold' ? 'gold' : (x.amount_rp != null ? 'local' : 'usd'),
         fee: x.fee, bank: x.bank, status: x.status, created_at: x.created_at,
         deliver_at: x.deliver_at, delivered_at: x.delivered_at,
         other_name: x.other_name, other_plId: publicId(x.direction === 'out' ? x.receiver_id : x.sender_id),
@@ -162,16 +197,26 @@ export function registerTransfer(app) {
 // Cairkan transfer tertunda yang sudah jatuh tempo (dipanggil maybeTick
 // tiap request — pola grantChatDayRewards). Idempotent: hanya baris yang
 // masih 'pending' yang dikreditkan; balapan antar proses aman.
+// v7.0.46: penerima menerima nilai RUPIAH transfer (amount_rp; legacy:
+// amount × 18300) dalam mata uang daerahnya di kurs SAAT CAIR — bukan
+// jumlah lokal pengirim. Emas tidak berubah.
 export async function processDueTransfers() {
   const due = await sql("SELECT * FROM transfers WHERE status = 'pending' AND deliver_at <= ? ORDER BY deliver_at ASC LIMIT 50", [Date.now()]);
   for (const tr of due) {
     const col = tr.currency === 'idr' ? 'usd' : 'gold';
     let delivered = false;
+    let creditAmount = tr.amount, creditCode = null;
     try {
       delivered = await tx(async (t) => {
         const upd = await t.run("UPDATE transfers SET status = 'done', delivered_at = ? WHERE id = ? AND status = 'pending'", [Date.now(), tr.id]);
         if (!upd.changes) return false;
-        await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [tr.amount, tr.receiver_id]);
+        if (tr.currency === 'idr') {
+          const receiverCur = await homeCurrencyFor(t, { home_region_id: (await t.one('SELECT home_region_id FROM citizens WHERE id = ?', [tr.receiver_id]))?.home_region_id });
+          const amountRp = tr.amount_rp ?? tr.amount * 18300;
+          creditAmount = rupiahToLocal(amountRp, receiverCur.rate);
+          creditCode = receiverCur.code;
+        }
+        await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [creditAmount, tr.receiver_id]);
         return true;
       });
     } catch (e) {
@@ -183,7 +228,7 @@ export async function processDueTransfers() {
       const sender = await one('SELECT u.username FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [tr.sender_id]);
       const bank = TRANSFER_BANKS.find((b) => b.id === tr.bank);
       await notify(tr.receiver_id, 'TRANSFER', 'Transfer masuk',
-        `${sender?.username || 'Seorang warga'} mengirimmu ${fmtAmount(tr.currency, tr.amount)} via ${bank?.name || tr.bank} — dana sudah masuk.`);
+        `${sender?.username || 'Seorang warga'} mengirimmu ${fmtAmount(tr.currency, creditAmount, creditCode)} via ${bank?.name || tr.bank} — dana sudah masuk.`);
     } catch (e) {
       console.error('[transfer] notifikasi gagal:', tr.id, e.message);
     }

@@ -38,7 +38,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3533);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-bakar-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.45';
+const EXPECTED_VERSION = '7.0.46';
 const RP_PER_USD = 18300;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -114,11 +114,11 @@ async function main() {
     if (!up) { console.log('[bahan-bakar-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.40', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.46', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 59: db_meta schema_version = 57 (transfer bank)',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '59',
+    check('Skema 60: db_meta schema_version = 60',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '60',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
 
     // --- (2) ref_usd seed: harga Rupiah ÷ 18300, bukan angka Rupiah mentah ---
@@ -144,11 +144,13 @@ async function main() {
     r = await api(jar, '/api/announcements/read', { all: true });
     check('Tandai semua pengumuman dibaca (API)', r.status === 200 && r.data.ok);
     const meId = (await jar('/api/me').then((x) => x.json())).citizen.id;
-    // Saldo awal diketahui persis (1000 USD = Rp18.300.000) supaya delta
-    // saldo bisa ditegaskan sampai 9 desimal — bukan sekadar "berkurang".
-    // Cukup untuk 1000 Bensin Rp10.000.000 + 100 Pertamax Rp1.800.000 +
-    // 100 Avtur Rp2.331.500, plus perjalanan tes.
-    db.prepare('UPDATE citizens SET level = 10, gold = 3000, usd = 1000 WHERE id = ?').run(meId);
+    // Saldo awal diketahui persis (20.000.000 unit lokal @ kurs 1 =
+    // Rp20.000.000) supaya delta saldo bisa ditegaskan — bukan sekadar
+    // "berkurang". Cukup untuk 1000 Bensin Rp10.000.000 + 100 Pertamax
+    // Rp1.800.000 + 100 Avtur Rp2.331.500, plus perjalanan tes. v7.0.46:
+    // saldo tersimpan lokal — delta tagihan = harga Rp ÷ kurs (kurs 1 di
+    // sini, tanpa tick), BUKAN harga Rp ÷ 18300.
+    db.prepare('UPDATE citizens SET level = 10, gold = 3000, usd = 20000000 WHERE id = ?').run(meId);
 
     // --- (3) Beli Bensin: 10 unit = Rp100.000, 1000 unit = Rp10.000.000 (kasus Vincent) ---
     let before = usdOf(db, meId);
@@ -156,16 +158,16 @@ async function main() {
     check('Beli 10 Bensin = Rp100.000 (bukan 10 USD)',
       r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 100000) < 0.01,
       `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * RP_PER_USD)})`);
-    check('Saldo usd berkurang persis 100000/18300 setelah 10 Bensin',
-      Math.abs(usdOf(db, meId) - (before - 100000 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
+    check('Saldo usd berkurang persis Rp100.000 (lokal @ kurs 1) setelah 10 Bensin',
+      Math.abs(usdOf(db, meId) - (before - 100000)) < 0.01, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
     check('Stok Bensin = 10 setelah beli 10', stockOf(db, meId, 'Bensin') === 10, `stok=${stockOf(db, meId, 'Bensin')}`);
     before = usdOf(db, meId);
     r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 1000 });
     check('KASUS VINCENT: beli 1000 Bensin = Rp10.000.000 (bukan Rp54,9 jt)',
       r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 10000000) < 0.01,
       `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * RP_PER_USD)})`);
-    check('Saldo usd berkurang persis 10000000/18300 setelah 1000 Bensin',
-      Math.abs(usdOf(db, meId) - (before - 10000000 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
+    check('Saldo usd berkurang persis Rp10.000.000 (lokal @ kurs 1) setelah 1000 Bensin',
+      Math.abs(usdOf(db, meId) - (before - 10000000)) < 0.01, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
     check('Stok Bensin = 1010 setelah beli 1000 lagi', stockOf(db, meId, 'Bensin') === 1010, `stok=${stockOf(db, meId, 'Bensin')}`);
 
     // --- (4) Pertamax: 100 unit = Rp1.800.000 ---
@@ -174,8 +176,8 @@ async function main() {
     check('Beli 100 Pertamax = Rp1.800.000 (bukan 100 USD)',
       r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 1800000) < 0.01,
       `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * RP_PER_USD)})`);
-    check('Saldo usd berkurang persis 1800000/18300 setelah 100 Pertamax',
-      Math.abs(usdOf(db, meId) - (before - 1800000 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
+    check('Saldo usd berkurang persis Rp1.800.000 (lokal @ kurs 1) setelah 100 Pertamax',
+      Math.abs(usdOf(db, meId) - (before - 1800000)) < 0.01, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
     check('Stok Pertamax = 100 setelah beli 100', stockOf(db, meId, 'Pertamax') === 100, `stok=${stockOf(db, meId, 'Pertamax')}`);
     r = await api(jar, '/api/law/status', undefined);
     check('GET /api/law/status: stok pertamax = 100',
@@ -187,8 +189,8 @@ async function main() {
     check('Beli 100 Avtur = Rp2.331.500 (bukan 2331500 USD)',
       r.status === 200 && r.data.ok && Math.abs(r.data.cost * RP_PER_USD - 2331500) < 0.01,
       `cost=${r.data.cost} (≈Rp${Math.round(r.data.cost * RP_PER_USD)})`);
-    check('Saldo usd berkurang persis 2331500/18300 setelah 100 Avtur',
-      Math.abs(usdOf(db, meId) - (before - 2331500 / RP_PER_USD)) < 1e-9, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
+    check('Saldo usd berkurang persis Rp2.331.500 (lokal @ kurs 1) setelah 100 Avtur',
+      Math.abs(usdOf(db, meId) - (before - 2331500)) < 0.01, `sebelum=${before} sesudah=${usdOf(db, meId)}`);
     check('Stok Avtur = 100 setelah beli 100', stockOf(db, meId, 'Avtur') === 100, `stok=${stockOf(db, meId, 'Avtur')}`);
 
     // --- (6) Validasi + saldo tidak cukup (pesan error ber-Rupiah yang benar) ---
@@ -198,13 +200,16 @@ async function main() {
     check('Jumlah 0 DITOLAK (400)', r.status === 400, `status=${r.status}`);
     r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 1001 });
     check('Jumlah 1001 (di atas maks 1000) DITOLAK (400)', r.status === 400, `status=${r.status}`);
-    db.prepare('UPDATE citizens SET usd = 0.0001 WHERE id = ?').run(meId); // ≈Rp1,83
+    db.prepare('UPDATE citizens SET usd = 0.0001 WHERE id = ?').run(meId); // ≈Rp0,0001 (lokal)
     r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 1000 });
-    check('Saldo tidak cukup: beli 1000 Bensin DITOLAK (400) + pesan Rp10.000.000',
-      r.status === 400 && typeof r.data.error === 'string' && r.data.error.includes('Rp10.000.000'),
+    // v7.0.46: pesan kekurangan saldo menyebut kebutuhan dalam unit lokal
+    // (kode mata uang daerah wilayah domisili — acak di suite ini), bukan
+    // Rupiah: "Butuh 10.000.000 SBRp ..." di kurs 1.
+    check('Saldo tidak cukup: beli 1000 Bensin DITOLAK (400) + pesan butuh 10.000.000 (lokal)',
+      r.status === 400 && typeof r.data.error === 'string' && r.data.error.includes('10.000.000'),
       `status=${r.status} error=${r.data.error || ''}`);
     check('Saldo TIDAK berubah setelah pembelian gagal', Math.abs(usdOf(db, meId) - 0.0001) < 1e-9, `usd=${usdOf(db, meId)}`);
-    db.prepare('UPDATE citizens SET usd = 100 WHERE id = ?').run(meId);
+    db.prepare('UPDATE citizens SET usd = 1000000 WHERE id = ?').run(meId);
 
     // --- (7) Arbitrase sumbangan TERTUTUP (ref_usd ikut diperbaiki) ---
     r = await api(jar, '/api/countries', { ideology: 'Konservatisme', system: 'presidensial' });
@@ -239,7 +244,7 @@ async function main() {
     r = await api(jar, '/api/shop/car', {});
     check('Beli mobil (500 emas) berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
     // Isi Bensin lagi (stok tinggal 10 setelah disumbang; dua trip Bensin
-    // butuh sampai 12 unit) — saldo 100 USD cukup (20 × Rp10.000).
+    // butuh sampai 12 unit) — saldo 1.000.000 lokal cukup (20 × Rp10.000).
     r = await api(jar, '/api/shop/fuel', { kind: 'bensin', qty: 20 });
     check('Isi 20 Bensin untuk travel (Rp200.000)', r.status === 200 && r.data.ok, `status=${r.status}`);
     // Cari target satu pulau dengan waktu dasar ≥ 8 menit (supaya selisih
