@@ -122,11 +122,11 @@ async function main() {
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    // (1b) Skema 61: tabel transfers ada + db_meta = 61.
+    // (1b) Skema 62: tabel transfers ada + db_meta = 62.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 61: db_meta schema_version = 61', schemaRow?.value === '61', `schema=${schemaRow?.value}`);
+    check('Skema 62: db_meta schema_version = 62', schemaRow?.value === '62', `schema=${schemaRow?.value}`);
     const trTable = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'transfers'").get();
-    check('Skema 61: tabel transfers ada', !!trTable);
+    check('Skema 62: tabel transfers ada', !!trTable);
 
     // (2) Daftar bank + batas harian.
     const jarS = makeJar(BASE);

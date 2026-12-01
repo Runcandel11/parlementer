@@ -113,11 +113,11 @@ async function main() {
     check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 61: db_meta schema_version = 61',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '61',
+    check('Skema 62: db_meta schema_version = 62',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '62',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     const cols = db.prepare('PRAGMA table_info(citizens)').all().map((c) => c.name);
-    check('Skema 61: kolom pajak kendaraan ada',
+    check('Skema 62: kolom pajak kendaraan ada',
       ['car_tax_until', 'plane_tax_until', 'car_tax_notified_at', 'plane_tax_notified_at'].every((c) => cols.includes(c)), cols.join(','));
 
     // --- Warga P: beli kendaraan, pajak minggu pertama termasuk ---

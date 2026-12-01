@@ -115,10 +115,10 @@ async function main() {
     check('Tandai semua pengumuman dibaca (API)', r.status === 200 && r.data.ok);
     const meId = (await jar('/api/me').then((x) => x.json())).citizen.id;
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 61: tabel corruption_acts + law_requests ada',
+    check('Skema 62: tabel corruption_acts + law_requests ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('corruption_acts','law_requests')").get().n === 2);
-    check('Skema 61: db_meta schema_version = 61',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '61',
+    check('Skema 62: db_meta schema_version = 62',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '62',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     r = await api(jar, '/api/jobs');
     const lawJobs = (r.data.jobs || []).filter((j) => j.kind === 'polisi' || j.kind === 'kpk' || j.kind === 'pajak');

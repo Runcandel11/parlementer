@@ -25,6 +25,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3471;
 const DB_PATH = '/tmp/parlementer-party-dom.db';
+const MIGRATE_DB = '/tmp/parlementer-party-redistribution-migrate.db';
 const EXPECTED_VERSION = '7.0.50';
 const BASE = `http://127.0.0.1:${PORT}`;
 
@@ -88,6 +89,21 @@ async function bootDom(url, jarFetchFn, opts = {}) {
   return dom;
 }
 
+function runMigrationCheck() {
+  return new Promise((resolve) => {
+    for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(MIGRATE_DB + suffix); } catch {} }
+    const child = spawn('node', ['test/migrate-party-redistribution-check.mjs'], {
+      cwd: ROOT,
+      env: { ...process.env, DATABASE_PATH: MIGRATE_DB },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('close', (code) => resolve({ code, out }));
+  });
+}
+
 async function main() {
   for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB_PATH + suffix); } catch {} }
 
@@ -108,6 +124,12 @@ async function main() {
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
+
+    // --- (0) Migrasi sebar-partai di SQLite sungguhan (skrip terpisah) ---
+    const mig = await runMigrationCheck();
+    check('Migrasi sebar-partai (SQLite sungguhan): test/migrate-party-redistribution-check.mjs 27/27 lolos',
+      mig.code === 0 && mig.out.includes('27 lolos, 0 gagal'),
+      mig.code === 0 ? 'exit 0' : `exit ${mig.code}: ${mig.out.slice(-400)}`);
 
     const jarL = makeJar(); const jarM = makeJar(); const jarA = makeJar();
     let r = await api(jarL, '/api/auth/register', { email: 'ketua-dom@test.local', password: 'rahasia123', username: 'ketua_dom' });

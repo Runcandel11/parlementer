@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Deposito Bank + Pengawasan Rekening (v7.0.33, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 30 Nov 2026 10:25 WIB + tambahan bank pilihan 10:26 WIB):
 //   (1) /api/world melaporkan versi 7.0.48; skema 60 (tabel deposits +
-//       account_inspections ada; citizens.bank_code ada; db_meta = 61);
+//       account_inspections ada; citizens.bank_code ada; db_meta = 62);
 //   (2) GET /api/deposit/banks: 3 bank + suku bunga deposito per jangka
 //       (Kilat 0,5%/2%/11,5%; Parlementer 1%/2,5%/12%; Rakyat 1,5%/3%/12,5%)
 //       + bank pilihan pemain (default Parlementer) + batas;
@@ -132,12 +132,12 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 61: db_meta schema_version = 61', schemaRow?.value === '61', `schema=${schemaRow?.value}`);
-    check('Skema 61: tabel deposits ada',
+    check('Skema 62: db_meta schema_version = 62', schemaRow?.value === '62', `schema=${schemaRow?.value}`);
+    check('Skema 62: tabel deposits ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'deposits'").get());
-    check('Skema 61: tabel account_inspections ada',
+    check('Skema 62: tabel account_inspections ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'account_inspections'").get());
-    check('Skema 61: kolom citizens.bank_code ada',
+    check('Skema 62: kolom citizens.bank_code ada',
       db.prepare('PRAGMA table_info(citizens)').all().some((c) => c.name === 'bank_code'));
 
     // (2) Daftar pemain.

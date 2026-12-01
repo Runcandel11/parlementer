@@ -194,7 +194,7 @@ async function main() {
     const tCols = db.prepare('PRAGMA table_info(transfers)').all().map((c) => c.name);
     check('Skema: transfers punya amount_rp', tCols.includes('amount_rp'), tCols.join(','));
     const schemaVer = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value;
-    check('Skema: schema_version = 61', schemaVer === '61', `value=${schemaVer}`);
+    check('Skema: schema_version = 62', schemaVer === '62', `value=${schemaVer}`);
 
     // ---------- (4) Daftar A + B; A dirikan negara (syarat transfer) ----------
     const jarA = makeJar(BASE);
