@@ -2174,6 +2174,28 @@ function route() {
   clearChatRetry(); chatNewCount = 0;
   const hash = location.hash.replace(/^#\/?/, '') || 'dashboard';
   let [slug, arg] = hash.split('/');
+  // Data warga belum termuat (hotfix v7.0.76 — crash pemain baru, laporan
+  // pemilik 2 Des 2026 12:44 WIB): refreshMe() sempat gagal — mis. /api/me
+  // kena restart server saat deploy atau jaringan HP putus sesaat — lalu
+  // ME tetap null; ROUTES.dashboard membaca ME.citizen dan crash
+  // "Cannot read properties of null (reading 'citizen')", dan tombol
+  // COBA LAGI hanya memanggil route() lagi dengan ME yang tetap null
+  // sehingga tidak pernah bisa pulih. Jangan render halaman apa pun
+  // dengan ME null: muat ulang datanya dulu, baru render. Bila masih
+  // gagal, tampilkan panel error yang sama — COBA LAGI-nya kini lewat
+  // route() ini lagi sehingga ikut memuat ulang data (bukan crash lagi).
+  // Sesi yang benar-benar habis tetap bisa keluar lewat MUAT ULANG
+  // HALAMAN (boot ulang → layar login).
+  if (!ME) {
+    refreshMe().then(() => {
+      if (ME) { route(); return; }
+      $('#page').innerHTML = `<div class="panel"><h3>⚠️ Gagal memuat halaman</h3><p class="muted">Data warga gagal dimuat.</p>
+      <p class="muted small">Periksa koneksimu, lalu coba lagi — tidak perlu memuat ulang seluruh game.</p>
+      <div class="row"><button class="btn-gold" type="button" data-retry="1">🔄 COBA LAGI</button>
+      <button class="btn-ghost" type="button" data-reload="1">Muat Ulang Halaman</button></div></div>`;
+    });
+    return;
+  }
   // Iklan HANYA di banner #/ads (29 Nov 2026): tinggalkan #/ads → cabut
   // tag + elemen iklan In-Page Push supaya tidak tertinggal di halaman lain.
   if (slug !== 'ads') unloadMonetagInPage();
