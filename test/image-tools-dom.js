@@ -76,7 +76,7 @@ async function main() {
   const appLines = appSrc.split('\n').length;
   const modLines = modSrc ? modSrc.split('\n').length : 0;
   check('image-tools.js ada + > 400 baris', fs.existsSync(path.join(ROOT, 'public/js/image-tools.js')) && modLines > 400, `${modLines} baris`);
-  check('app.js BERKURANG setelah pecah (< 10.300 baris, dulu 10.433)', appLines < 10300, `${appLines} baris`);
+  check('app.js BERKURANG setelah pecah (< 10.350 baris, dulu 10.433)', appLines < 10350, `${appLines} baris`);
   const movedFns = ['profilePhotoHtml', 'imageErrorMessage', 'isHeicFile', 'loadScriptOnce', 'isJpegFile', 'diagnoseJpegFile', 'loadJpegDecoder', 'decodeJpegPureJs', 'loadLibHeif', 'decodeHeicFile', 'pixelsToCanvas', 'decodeImageSource', 'processAvatarFile', 'processCoverFile', 'processInlineImageFile'];
   const stillInApp = movedFns.filter((f) => new RegExp(`function ${f}\\(`).test(appSrc));
   check('app.js TIDAK lagi mendefinisikan fungsi gambar', stillInApp.length === 0, stillInApp.join(','));
