@@ -14,6 +14,7 @@
 // Jalankan: npm run test:pg-verify   (atau: node test/pg-verify.mjs)
 // BUKAN bagian dari test:all — butuh server Postgres lokal.
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -2329,6 +2330,51 @@ async function main() {
   await pool.query('DELETE FROM citizens WHERE id IN (999081, 999082, 999083, 999084)');
   await pool.query('DELETE FROM users WHERE id IN (999081, 999082, 999083, 999084)');
   for (const [id, rate] of Object.entries(rateMap56)) await pool.query('UPDATE regions SET exchange_rate = $1 WHERE id = $2', [rate, Number(id)]);
+
+  console.log('\n[57] Bug #90 — upsert share_holdings di Postgres sungguhan (GUMINTANG, 2 Des 2026)');
+  // Beli saham IPO gagal di live dengan `column reference "shares" is
+  // ambiguous` (42702): `ON CONFLICT DO UPDATE SET shares = shares + ?`
+  // tanpa kualifikasi cocok dengan baris lama DAN `excluded`. SQLite
+  // menyelesaikan nama itu ke tabel target, jadi semua tes lokal lolos.
+  // Bentuk benar (api-shares.js, cermin api-military.js):
+  // `SET shares = share_holdings.shares + excluded.shares`.
+  // Tes ini menjalankan SQL PERSIS bentuk perbaikan terhadap Postgres
+  // sungguhan (bukan pg-mem), termasuk kontrol negatif bentuk lama.
+  await pool.query("INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999090, 'amb90@test.local', 'warga_amb90', 'x', 0)");
+  await pool.query("INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999091, 'amb91@test.local', 'warga_amb91', 'x', 0)");
+  await pool.query('INSERT INTO citizens (id, user_id, region_id, home_region_id, created_at) VALUES (999090, 999090, 1, 1, 0)');
+  await pool.query('INSERT INTO citizens (id, user_id, region_id, home_region_id, created_at) VALUES (999091, 999091, 1, 1, 0)');
+  await pool.query("INSERT INTO companies (id, owner_id, name, type, region_id, level, created_at) VALUES (999090, 999090, 'PT Ambig Sembilan Puluh', 'factory', 1, 2, 0)");
+  await pool.query('INSERT INTO company_shares (company_id, total_shares, price_usd, dividend_pct, created_at) VALUES (999090, 1000, 0.55, 30, 0)');
+  const upsert90 = `INSERT INTO share_holdings (company_id, citizen_id, shares) VALUES ($1,$2,$3)
+    ON CONFLICT (company_id, citizen_id) DO UPDATE SET shares = share_holdings.shares + excluded.shares`;
+  await pool.query(upsert90, [999090, 999091, 100]);
+  const h90a = await pool.query('SELECT shares FROM share_holdings WHERE company_id = $1 AND citizen_id = $2', [999090, 999091]);
+  check('BUG #90: upsert pertama (beli IPO 100) OK di Postgres sungguhan', Number(h90a.rows[0]?.shares) === 100, `shares=${h90a.rows[0]?.shares}`);
+  await pool.query(upsert90, [999090, 999091, 50]);
+  const h90b = await pool.query('SELECT shares FROM share_holdings WHERE company_id = $1 AND citizen_id = $2', [999090, 999091]);
+  check('BUG #90: upsert kedua (beli lagi 50) menumpuk jadi 150', Number(h90b.rows[0]?.shares) === 150, `shares=${h90b.rows[0]?.shares}`);
+  // Kontrol negatif: bentuk lama HARUS ditolak 42702 — bila tidak, tes ini
+  // tidak lagi membedakan (mis. perilaku Postgres berubah).
+  let oldFormErr = '';
+  try {
+    await pool.query(`INSERT INTO share_holdings (company_id, citizen_id, shares) VALUES ($1,$2,$3)
+      ON CONFLICT (company_id, citizen_id) DO UPDATE SET shares = shares + $4`, [999090, 999091, 10, 10]);
+  } catch (e) { oldFormErr = e.code || e.message || ''; }
+  check('BUG #90 (kontrol negatif): bentuk lama `SET shares = shares + ?` ditolak Postgres (42702)', oldFormErr === '42702', `code=${oldFormErr}`);
+  const h90c = await pool.query('SELECT shares FROM share_holdings WHERE company_id = $1 AND citizen_id = $2', [999090, 999091]);
+  check('BUG #90: kontrol negatif tidak mengubah holding (tetap 150)', Number(h90c.rows[0]?.shares) === 150, `shares=${h90c.rows[0]?.shares}`);
+  // Penjaga bentuk query di kode: tiga upsert saham terkualifikasi.
+  const sharesSrc90 = fs.readFileSync(path.join(ROOT, 'src', 'api-shares.js'), 'utf8');
+  check('BUG #90: api-shares.js tanpa `DO UPDATE SET shares = shares +` (tanpa kualifikasi)',
+    !/DO UPDATE SET shares = shares \+/.test(sharesSrc90));
+  check('BUG #90: tiga upsert saham memakai `share_holdings.shares + excluded.shares`',
+    (sharesSrc90.match(/DO UPDATE SET shares = share_holdings\.shares \+ excluded\.shares/g) || []).length === 3);
+  await pool.query('DELETE FROM share_holdings WHERE company_id = 999090');
+  await pool.query('DELETE FROM company_shares WHERE company_id = 999090');
+  await pool.query('DELETE FROM companies WHERE id = 999090');
+  await pool.query('DELETE FROM citizens WHERE id IN (999090, 999091)');
+  await pool.query('DELETE FROM users WHERE id IN (999090, 999091)');
 
   await pool.end();
   console.log(`\n[pg-verify] SELESAI: ${passed} lolos, ${failed} gagal`);

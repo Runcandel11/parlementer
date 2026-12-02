@@ -11,6 +11,21 @@ Ditulis di Tahap 7 (v4.1.0, 28 Nov 2026). Perilaku game yang lengkap ada di
   + tes) dan Postgres (production, VPS). Satu adapter di `src/db.js` yang
   menormalkan perbedaan (placeholder `?` vs `$1`, `INSERT OR IGNORE` vs
   `ON CONFLICT DO NOTHING`, `strftime` vs `EXTRACT`).
+- **ATURAN UPSERT (bug #90, 2 Des 2026):** di `ON CONFLICT ... DO UPDATE SET`,
+  kolom di ruas kanan HARUS dikualifikasi (`tabel.kolom + excluded.kolom`) —
+  bentuk `SET shares = shares + ?` DITOLAK Postgres sungguhan dengan
+  `column reference "shares" is ambiguous` (42702: nama tanpa kualifikasi
+  cocok dengan baris lama DAN `excluded`), dan ditolak bahkan saat TIDAK
+  ada konflik (Postgres menganalisis klausa itu saat plan). SQLite lokal
+  menyelesaikan nama itu ke tabel target, jadi semua tes lokal lolos dan
+  bug ini hanya muncul di live — SEMUA pembelian saham IPO gagal sejak
+  v7.0.68 sampai perbaikan v7.0.73. Pola benar sudah dipakai
+  `api-military.js` (`military_units.qty + excluded.qty`) dan e2e.js
+  (`inventory.qty + excluded.qty`). Penjaga: `test/ipo-ambig-dom.js`
+  (asersi bentuk query + 3 jalur upsert saham) dan seksi [57]
+  `test/pg-verify.mjs` (upsert persis + kontrol negatif bentuk lama
+  terhadap Postgres sungguhan). Catatan: pg-mem JUGA menolak bentuk
+  lama — itu perilaku Postgres yang benar, bukan keterbatasan emulator.
 - **Deploy LIVE:** VPS Ubuntu (parlementer.my.id) — Node + Postgres lokal,
   systemd service `parlementer`, nginx reverse proxy, HTTPS Let's Encrypt.
   Setiap push ke `master` ditarik otomatis oleh cron auto-pull di VPS
