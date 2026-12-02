@@ -160,6 +160,15 @@ async function main() {
     db.prepare("UPDATE regions SET exchange_rate = 1.734 WHERE name = 'Jawa Barat'").run();
     db.prepare("UPDATE citizens SET home_region_id = (SELECT id FROM regions WHERE name = 'Jawa Barat'), usd = 100 WHERE id = ?").run(dId);
     check('(a) Pemain D domisili Jawa Barat kurs 1,734', rateOf(dId) === 1.734, `rate=${rateOf(dId)}`);
+    // Flake CI (cabang tentang-developer, run #46792488168): domisili
+    // acak O/B/C bisa jatuh di Jawa Barat — kursnya dipatok 1,734 di
+    // setup ini — sehingga asumsi hargaLokal kurs=1 di seksi (1)/(3)
+    // runtuh (C jual @ Rp15.000 → 1,42 USD > band 200% → 400, lalu 2
+    // cek batal order ikut 404). Patok O/B/C ke Jakarta (kurs 1) —
+    // preseden pin domisili admin-level (bank-pemain-dom). D tetap
+    // Jawa Barat (bagian (a)/(b)/(c) memang menguji kurs itu).
+    db.prepare("UPDATE citizens SET home_region_id = (SELECT id FROM regions WHERE name = 'Jakarta') WHERE id IN (?,?,?)").run(oId, bId, cId);
+    check('Pemilik/pembeli/ketiga dipatok domisili Jakarta kurs 1', rateOf(oId) === 1 && rateOf(bId) === 1 && rateOf(cId) === 1, `rates=${rateOf(oId)}/${rateOf(bId)}/${rateOf(cId)}`);
     const comId = (nm) => db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
     for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
       db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(oId, comId(nm));
