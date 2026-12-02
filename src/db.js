@@ -960,6 +960,61 @@ CREATE TABLE IF NOT EXISTS vote_ip_warnings (
   status TEXT NOT NULL DEFAULT 'warned',
   created_at BIGINT NOT NULL
 );
+-- Deteksi akun ganda (v7.0.69 provisional — 1 orang 1 akun, perintah pemilik
+-- 2 Des 2026 06:39 WIB; device prioritas, IP pendukung):
+-- account_ips: satu baris per (akun, IP) — IP dicatat saat registrasi +
+-- login (pola clientIp yang sama dengan deteksi IP pemilu). Hanya IP publik
+-- yang bisa dideteksi yang dicatat (isDetectableIp — loopback/privat/
+-- 'unknown' dilewati, seperti vote_ip_warnings).
+-- account_devices: satu baris per (akun, device_id) — device_id = UUID acak
+-- persisten di localStorage klien; device_fp = HASH sidik jari ringan
+-- (userAgent + ukuran layar + zona waktu + bahasa + platform) — detail
+-- mentah TIDAK PERNAH disimpan, hanya hash-nya.
+-- duplicate_flags: antrean tinjau admin — satu baris per (kind, key, akun)
+-- yang terdeteksi berbagi IP/device dengan akun aktif lain saat LOGIN
+-- (login TIDAK PERNAH diblokir — flag saja; akun lama tidak kena imbas).
+-- duplicate_allowlist: IP/device yang diizinkan admin untuk kasus sah
+-- (saudara serumah, satu HP keluarga) — registrasi dari nilai yang
+-- di-allowlist TIDAK ditolak + flag terkait ditandai 'allowlisted'.
+CREATE TABLE IF NOT EXISTS account_ips (
+  id ${id},
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  ip TEXT NOT NULL,
+  first_seen_at BIGINT NOT NULL,
+  last_seen_at BIGINT NOT NULL,
+  seen_count INTEGER NOT NULL DEFAULT 1,
+  UNIQUE(user_id, ip)
+);
+CREATE TABLE IF NOT EXISTS account_devices (
+  id ${id},
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  device_id TEXT NOT NULL,
+  device_fp TEXT NOT NULL DEFAULT '',
+  ip TEXT NOT NULL DEFAULT '',
+  first_seen_at BIGINT NOT NULL,
+  last_seen_at BIGINT NOT NULL,
+  UNIQUE(user_id, device_id)
+);
+CREATE TABLE IF NOT EXISTS duplicate_flags (
+  id ${id},
+  kind TEXT NOT NULL CHECK (kind IN ('ip', 'device')),
+  key TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  other_user_id INTEGER,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'cleared', 'allowlisted')),
+  created_at BIGINT NOT NULL,
+  resolved_at BIGINT NOT NULL DEFAULT 0,
+  resolved_by INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS duplicate_allowlist (
+  id ${id},
+  kind TEXT NOT NULL CHECK (kind IN ('ip', 'device')),
+  value TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_by INTEGER NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  UNIQUE(kind, value)
+);
 CREATE TABLE IF NOT EXISTS wars (
   id ${id},
   name TEXT NOT NULL,
@@ -1811,7 +1866,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'company_shares', 'share_holdings', 'share_orders', 'share_dividends', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'transfers', 'player_banks', 'bank_loans', 'deposits', 'account_inspections', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines', 'ktp'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'company_shares', 'share_holdings', 'share_orders', 'share_dividends', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'transfers', 'player_banks', 'bank_loans', 'deposits', 'account_inspections', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines', 'ktp', 'account_ips', 'account_devices', 'duplicate_flags', 'duplicate_allowlist'];
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
 
@@ -1827,7 +1882,11 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 64;
+// v7.0.69 PROVISIONAL (cabang anti-ganda): 65 = hotfix Bursa (live lebih
+// dulu) + tabel anti akun ganda. PARENT WAJIB MENOMORI ULANG SAAT MERGE —
+// jangan pernah klaim nomor skema final dari cabang (pelajaran bug Bursa
+// v7.0.68: dua cabang tidak boleh klaim nomor yang sama).
+const SCHEMA_VERSION = 65;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {

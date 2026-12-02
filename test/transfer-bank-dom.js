@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3524;
 const DB_PATH = '/tmp/parlementer-transfer-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.68';
+const EXPECTED_VERSION = '7.0.69';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -122,11 +122,11 @@ async function main() {
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    // (1b) Skema 64: tabel transfers ada + db_meta = 63.
+    // (1b) Skema 65: tabel transfers ada + db_meta = 63.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 64: db_meta schema_version = 64', schemaRow?.value === '64', `schema=${schemaRow?.value}`);
+    check('Skema 65: db_meta schema_version = 65', schemaRow?.value === '65', `schema=${schemaRow?.value}`);
     const trTable = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'transfers'").get();
-    check('Skema 64: tabel transfers ada', !!trTable);
+    check('Skema 65: tabel transfers ada', !!trTable);
 
     // (2) Daftar bank + batas harian.
     const jarS = makeJar(BASE);

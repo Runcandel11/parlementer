@@ -7,9 +7,10 @@ import {
   signToken, cookieOptions, COOKIE_NAME, authRequired, citizenRequired,
   loadCitizen, isValidEmail, isValidUsername, todayStr, publicId,
   getUserIdFromReq, bootstrapCodeMatches, fmtRp, fmtLocalMoney, homeCurrencyFor, parseImageDataUrl,
-  isHeicDataUrl, HEIC_ERROR_MESSAGE, RP_PER_USD,
+  isHeicDataUrl, HEIC_ERROR_MESSAGE, RP_PER_USD, clientIp,
   requireCredit, creditScoreSettled,
 } from './util.js';
+import { normalizeDevice, checkRegistrationSignals, recordLoginSignals, DUPLICATE_REJECT_MESSAGE } from './api-antiganda.js';
 import { dbRateLimit } from './rate-limit.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote, goldFxMidRate, ensureKtp } from './api-civic.js';
 import { requireNotJailed } from './api-law.js';
@@ -341,6 +342,14 @@ export function registerCore(app) {
       }
       isAdmin = 1;
     }
+    // Deteksi akun ganda (v7.0.69, 1 orang 1 akun): registrasi BARU dari
+    // IP/device yang sudah terikat akun AKTIF lain ditolak — kecuali
+    // registrasi admin via kode bootstrap yang valid (jalan darurat).
+    const regDevice = normalizeDevice(req.body || {});
+    if (!isAdmin) {
+      const dup = await checkRegistrationSignals(clientIp(req), regDevice.deviceId);
+      if (dup.blocked) return res.status(403).json({ error: DUPLICATE_REJECT_MESSAGE });
+    }
     // Referral berbasis KODE unik 8 karakter (bukan nama). Kode tidak valid
     // = diabaikan, registrasi tetap jalan normal tanpa bonus.
     let referredBy = null;
@@ -390,6 +399,9 @@ export function registerCore(app) {
         await t.run('INSERT INTO referral_pending (referrer_id, newcomer_id, status, created_at) VALUES (?,?,?,?) RETURNING id',
           [referredBy, user.id, 'pending', now]);
       }
+      // Deteksi akun ganda (v7.0.69): catat IP + device akun baru — ikatan
+      // ini yang dipakai menolak registrasi ganda berikutnya.
+      try { await recordLoginSignals(t, user.id, clientIp(req), regDevice.deviceId, regDevice.deviceFp); } catch (e) { console.error('[anti-ganda] catat registrasi gagal:', e.message); }
       return { userId: user.id, myCode };
     });
     res.cookie(COOKIE_NAME, signToken(result.userId, 0), cookieOptions());
@@ -411,6 +423,14 @@ export function registerCore(app) {
     if (!ok) return res.status(400).json({ error: 'Password salah.' });
     res.cookie(COOKIE_NAME, signToken(user.id, user.token_version || 0), cookieOptions());
     const citizen = await loadCitizen(user.id);
+    // Deteksi akun ganda (v7.0.69): catat IP + device; bila IP/device ini
+    // terikat akun aktif lain, buat flag untuk ditinjau admin — login
+    // TETAP berhasil (akun lama tidak pernah auto-blokir). Kegagalan
+    // pencatatan tidak boleh merusak login.
+    try {
+      const loginDevice = normalizeDevice(req.body || {});
+      await recordLoginSignals({ run, one, sql }, user.id, clientIp(req), loginDevice.deviceId, loginDevice.deviceFp);
+    } catch (e) { console.error('[anti-ganda] catat login gagal:', e.message); }
     res.json({
       ok: true,
       banned: !!user.is_banned,

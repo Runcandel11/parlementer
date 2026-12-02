@@ -1195,7 +1195,7 @@ function showAuth() {
     try {
       const loginEmail = String(fd.get('email') || '').trim();
       const loginPassword = String(fd.get('password') || '');
-      await post('/api/auth/login', { email: loginEmail, password: loginPassword });
+      await post('/api/auth/login', { email: loginEmail, password: loginPassword, ...(typeof getDeviceInfo === 'function' ? getDeviceInfo() : {}) });
       // Ingat Login (v5.7.17): simpan HANYA bila login berhasil — jangan
       // simpan kata sandi yang salah.
       saveRememberedLogin(loginEmail, loginPassword);
@@ -1214,6 +1214,7 @@ function showAuth() {
         email: regEmail, password: regPassword,
         username: String(fd.get('username') || '').trim(), ref: String(fd.get('ref') || '').trim() || undefined,
         admin_code: String(fd.get('admin_code') || '').trim() || undefined,
+        ...(typeof getDeviceInfo === 'function' ? getDeviceInfo() : {}),
       });
       // Ingat Login (v5.7.17): akun baru langsung tersimpan seperti login.
       saveRememberedLogin(regEmail, regPassword);
@@ -4017,6 +4018,7 @@ ROUTES.admin = async (q) => {
   if (q === 'fix-queue') return renderAdminFixQueue();
   if (q === 'flags') return renderAdminFlags();
   if (q === 'vote-warnings') return renderAdminVoteWarnings();
+  if (q === 'duplicates') return renderAdminDuplicates();
   if (q === 'share') return renderAdminShare();
   if (q === 'ad-revenue') return renderAdminAdRevenue();
   if (q === 'leaderboards') return renderAdminLeaderboards();
@@ -4076,6 +4078,7 @@ ROUTES.admin = async (q) => {
     <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
+    <button class="tab" data-goto="#/admin/duplicates">👥 Akun Ganda</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
     <button class="tab" data-goto="#/admin/ad-revenue">💰 Pendapatan Iklan</button>
     <button class="tab" data-goto="#/admin/leaderboards">🏆 Leaderboard</button>
@@ -4651,6 +4654,7 @@ async function renderAdminFixQueue() {
     <button class="tab active">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
+    <button class="tab" data-goto="#/admin/duplicates">👥 Akun Ganda</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
   </div>
   <div class="panel"><h3>🔧 TAMBAH ITEM PERBAIKAN</h3>
