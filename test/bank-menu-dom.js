@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3528;
 const DB_PATH = '/tmp/parlementer-bank-menu-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.71';
+const EXPECTED_VERSION = '7.0.72';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -119,13 +119,13 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.71', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 66: db_meta schema_version = 66', schemaRow?.value === '66', `schema=${schemaRow?.value}`);
+    check('Skema 68: db_meta schema_version = 68', schemaRow?.value === '68', `schema=${schemaRow?.value}`);
     const pbCols = db.prepare('PRAGMA table_info(player_banks)').all().map((c) => c.name);
-    check('Skema 66: player_banks.country_id ada', pbCols.includes('country_id'), `cols=${pbCols.join(',')}`);
+    check('Skema 68: player_banks.country_id ada', pbCols.includes('country_id'), `cols=${pbCols.join(',')}`);
     const idx = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'index' AND name = 'idx_player_banks_country'").get();
-    check('Skema 66: index idx_player_banks_country ada', !!idx);
+    check('Skema 68: index idx_player_banks_country ada', !!idx);
 
     // (2) Daftar 8 pemain: F1..F5 (negara A), F6 (negara B), L1 (level 1,
     // negara A), N1 (level 10 tanpa bank, negara A).
@@ -233,8 +233,8 @@ async function main() {
     check('Statis: index.html memuat bank-menu.min.js', indexHtml.includes('bank-menu.min.js'), 'index.html');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-27 ada (total 250)",
-      guideJs.includes("id: 'ekonomi-27'") && guideIds.length === 250, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-27 ada (total 251)",
+      guideJs.includes("id: 'ekonomi-27'") && guideIds.length === 251, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     for (const k of ['nav.bank', 'bank.lockedTitle', 'bank.lockedDesc', 'bank.countrySlots', 'bank.countryFull', 'bank.noCountry', 'bank.noCountryShort']) {
       check(`Statis: i18n ${k} ada (id+en)`, (i18nJs.match(new RegExp(`'${k.replace('.', '\\.')}'`, 'g')) || []).length >= 2, `n=${(i18nJs.match(new RegExp(`'${k.replace('.', '\\.')}'`, 'g')) || []).length}`);

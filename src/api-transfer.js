@@ -1,25 +1,30 @@
-// ---------- TRANSFER ANTAR PEMAIN LEWAT BANK (v7.0.32) ----------
+// ---------- TRANSFER ANTAR PEMAIN LEWAT BANK (v7.0.32; v7.0.72 paket bank v2) ----------
 // Kirim UNIT LOKAL mata uang daerah pengirim (kolom `usd` dipakai ulang
-// untuk unit lokal, v7.0.46) atau emas ke pemain lain lewat 3 bank fiktif
-// dalam game — tiap bank beda biaya admin + kecepatan:
-//   Bank Kilat Nusantara — instan, biaya 5%.
-//   Bank Parlementer      — 1 jam, biaya 2%.
-//   Bank Rakyat Bersatu   — 6 jam, biaya 0,5%.
-// BANK PILIHAN (v7.0.33): transfer memakai bank pilihan PENGIRIM
-// (citizens.bank_code, default 'parlementer') — ganti bank lewat
-// POST /api/transfer/bank di #/transfer; lihat src/api-deposit.js.
-// Biaya admin DITAMBAHKAN di atas jumlah: pengirim membayar jumlah + biaya,
-// penerima menerima jumlah PENUH (dalam mata uang daerahnya sendiri —
-// konversi lintas wilayah VIA RUPIAH: lokal_A × kurs_A ÷ kurs_B).
+// untuk unit lokal, v7.0.46) atau emas ke pemain lain lewat bank —
+// kecepatan transfer DIPILIH PENGIRIM per transfer (bukan lagi kecepatan
+// bank pilihannya): tiga tier mengikuti bank sistem:
+//   Instan (Kilat) — 1 jam (Parlementer) — 6 jam (Rakyat).
+// ALUR UANG v7.0.72 (perintah pemilik 2 Des 2026):
+//   - FEE TRANSFER ANTAR REKENING: flat 1% dari jumlah, DIBAYAR PENGIRIM
+//     di atas jumlah; masuk ke BANK sebagai pendapatan (bank pemain → saldo
+//     pemilik bank, kolom player_banks.fee_earned_*; bank sistem → kas
+//     negara pengirim / treasury, pola yang sama dengan bunga pinjaman).
+//   - BIAYA KECEPATAN: tier.feePct × jumlah (instan 5% / 1 jam 2% /
+//     6 jam 0,5%), DITANGGUNG BANK — dipotong dari saldo pemilik bank
+//     (bank pemain) atau hangus ke sistem (bank sistem). Bila saldo pemilik
+//     tidak cukup menanggung kecepatan yang dipilih, transfer DITOLAK
+//     (pilih kecepatan lebih lambat) — tidak ada utang.
+//   - Penerima tetap menerima jumlah PENUH (dalam mata uang daerahnya
+//     sendiri — konversi lintas wilayah VIA RUPIAH).
 // Dana pengirim dipotong saat transfer DIBUAT (bukan saat tiba) — saldo
 // tidak bisa dipakai dua kali selama transfer tertunda menunggu. Transfer
 // instan langsung commit dalam satu transaksi; transfer tertunda disimpan
-// di tabel `transfers` (skema 56) dan dicairkan processDueTransfers()
-// yang dipanggil maybeTick tiap request. Nilai Rupiah transfer disimpan
-// di transfers.amount_rp (v7.0.46, skema 60): pencairan + limit harian
-// dihitung dari nilai Rupiah itu — jadi bila kurs bergerak selama
-// penundaan, penerima tetap menerima nilai Rupiah yang sama (bukan
-// jumlah lokal yang sama).
+// di tabel `transfers` (skema 56; v7.0.72: + kolom speed_fee/speed_tier,
+// skema 68) dan dicairkan processDueTransfers() yang dipanggil maybeTick
+// tiap request. Nilai Rupiah transfer disimpan di transfers.amount_rp
+// (v7.0.46, skema 60): pencairan + limit harian dihitung dari nilai
+// Rupiah itu — jadi bila kurs bergerak selama penundaan, penerima tetap
+// menerima nilai Rupiah yang sama (bukan jumlah lokal yang sama).
 //
 // Aturan yang disengaja:
 //   - Pengirim HARUS berkewarganegaraan (punya negara). Sejalan dengan
@@ -44,13 +49,24 @@ import { sql, one, tx } from './db.js';
 import { authRequired, citizenRequired, RP_PER_USD, fmtRp, fmtIDR, fmtLocalMoney, homeCurrencyFor, publicId } from './util.js';
 import { getMyCountry, notify } from './api-civic.js';
 import { wibDateStr } from './chat-missions.js';
-import { localToRupiah, rupiahToLocal } from './game.js';
+import { localToRupiah, rupiahToLocal, localToUsd, usdToLocal } from './game.js';
+import { TRANSFER_BANKS, resolveBank } from './banks.js';
+export { TRANSFER_BANKS } from './banks.js';
 
-export const TRANSFER_BANKS = [
-  { id: 'kilat', name: 'Bank Kilat Nusantara', feePct: 0.05, delayMs: 0, delayLabel: 'Instan' },
-  { id: 'parlementer', name: 'Bank Parlementer', feePct: 0.02, delayMs: 3600_000, delayLabel: '1 jam' },
-  { id: 'rakyat', name: 'Bank Rakyat Bersatu', feePct: 0.005, delayMs: 6 * 3600_000, delayLabel: '6 jam' },
-];
+// v7.0.72: kecepatan transfer = TIER yang dipilih pengirim per transfer
+// (id tier = id bank sistem yang namanya dipakai: kilat/parlementer/
+// rakyat). feePct tier = BIAYA KECEPATAN yang ditanggung bank, BUKAN
+// pengirim. Fee yang dibayar pengirim = flat TRANSFER_ACCOUNT_FEE_PCT.
+export const TRANSFER_ACCOUNT_FEE_PCT = 0.01; // 1% flat per transfer antar rekening
+export function speedTierFor(id) {
+  return TRANSFER_BANKS.find((b) => b.id === id) || TRANSFER_BANKS[1];
+}
+export function transferAccountFee(amount) {
+  return round2(amount * TRANSFER_ACCOUNT_FEE_PCT);
+}
+export function transferSpeedFee(tier, amount) {
+  return round2(amount * tier.feePct);
+}
 // Batas harian (per pengirim, per mata uang, per hari WIB): Rp5.000.000
 // dan 500 emas. v7.0.46: limit 'idr' dihitung dalam RUPIAH dari
 // transfers.amount_rp (baris legacy: amount × 18300).
@@ -59,9 +75,6 @@ export const TRANSFER_DAILY_LIMIT_GOLD = 500;
 export const TRANSFER_DAILY_LIMIT_IDR = TRANSFER_DAILY_LIMIT_IDR_RP / RP_PER_USD;
 
 const round2 = (x) => Math.round(Number(x) * 100) / 100;
-export function transferFee(bank, amount) {
-  return round2(amount * bank.feePct);
-}
 // v7.0.46: amount 'idr' = unit lokal (code = kode mata uang daerah
 // pemilik jumlah itu); legacy (tanpa code) → tampil Rupiah.
 function fmtAmount(currency, amount, code) {
@@ -72,11 +85,23 @@ export function registerTransfer(app) {
   const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
   // Daftar bank + batas harian + bank pilihan pemain (dipakai halaman #/transfer).
+  // v7.0.72: `banks` = SEMUA bank (sistem + pemain) supaya radio BANK
+  // PILIHANMU menampilkan bank pemain yang sebenarnya dipilih (bukan
+  // fallback Parlementer); `speedTiers` = 3 tier kecepatan transfer;
+  // `accountFeePct` = fee transfer antar rekening (flat, dibayar pengirim).
   app.get('/api/transfer/banks', authRequired, citizenRequired, r(async (req, res) => {
-    const myBank = TRANSFER_BANKS.find((b) => b.id === (req.citizen.bank_code || 'parlementer')) || TRANSFER_BANKS[1];
+    const myBank = (await resolveBank(req.citizen.bank_code || 'parlementer')) || TRANSFER_BANKS[1];
+    const rows = await sql(`SELECT pb.*, u.username AS owner_name FROM player_banks pb
+      JOIN users u ON u.id = (SELECT user_id FROM citizens WHERE id = pb.owner_id) ORDER BY pb.created_at ASC`);
+    const banks = TRANSFER_BANKS.map((b) => ({ id: b.id, name: b.name, kind: 'system', owner_name: null, feePct: b.feePct, delayMs: b.delayMs, delayLabel: b.delayLabel }));
+    for (const row of rows) {
+      banks.push({ id: row.code, name: row.name, kind: 'player', owner_name: row.owner_name, feePct: null, delayMs: null, delayLabel: null });
+    }
     res.json({
-      banks: TRANSFER_BANKS.map((b) => ({ id: b.id, name: b.name, feePct: b.feePct, delayMs: b.delayMs, delayLabel: b.delayLabel })),
-      myBank: { id: myBank.id, name: myBank.name },
+      banks,
+      myBank: { id: myBank.code, name: myBank.name, kind: myBank.kind },
+      speedTiers: TRANSFER_BANKS.map((b) => ({ id: b.id, name: b.name, feePct: b.feePct, delayMs: b.delayMs, delayLabel: b.delayLabel })),
+      accountFeePct: TRANSFER_ACCOUNT_FEE_PCT,
       limits: { idrRp: TRANSFER_DAILY_LIMIT_IDR_RP, gold: TRANSFER_DAILY_LIMIT_GOLD },
     });
   }));
@@ -100,15 +125,18 @@ export function registerTransfer(app) {
 
   // Buat transfer: potong saldo pengirim sekarang; kredit penerima langsung
   // (instan) atau saat jatuh tempo (tertunda, lewat processDueTransfers).
-  // BANK PILIHAN (v7.0.33): transfer memakai bank pilihan PENGIRIM
-  // (citizens.bank_code) — biaya + kecepatan bank itu yang berlaku. Field
-  // `bank` di body diabaikan (dulu per-transfer; kini ganti bank lewat
-  // POST /api/transfer/bank di halaman #/transfer).
+  // v7.0.72: kecepatan DIPILIH PENGIRIM per transfer (body.speed =
+  // 'kilat' | 'parlementer' | 'rakyat'; default 'parlementer' bila tidak
+  // dikirim — klien lama tetap jalan). Bank pilihan pengirim (resolveBank,
+  // BUKAN fallback Parlementer untuk bank pemain) menentukan SIAPA yang
+  // menanggung biaya kecepatan + menerima fee transfer. Field `bank` di
+  // body tetap diabaikan.
   app.post('/api/transfer', authRequired, citizenRequired, r(async (req, res) => {
-    const { currency, receiver_id, amount } = req.body || {};
+    const { currency, receiver_id, amount, speed } = req.body || {};
     const c = req.citizen;
     if (!['idr', 'gold'].includes(currency)) return res.status(400).json({ error: 'Mata uang tidak dikenal.' });
-    const bank = TRANSFER_BANKS.find((b) => b.id === (c.bank_code || 'parlementer')) || TRANSFER_BANKS[1];
+    const bank = (await resolveBank(c.bank_code || 'parlementer')) || { code: 'parlementer', name: 'Bank Parlementer', kind: 'system', owner_id: null };
+    const tier = speedTierFor(speed);
     const amt = Number(amount);
     if (!Number.isFinite(amt) || amt <= 0) return res.status(400).json({ error: 'Jumlah harus lebih dari 0.' });
     const receiver = await one('SELECT c.*, u.username FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [Number(receiver_id)]);
@@ -120,10 +148,21 @@ export function registerTransfer(app) {
     // v7.0.46: jumlah + biaya dalam UNIT LOKAL pengirim; nilai Rupiah
     // transfer disimpan di amount_rp (dipakai pencairan + limit harian).
     const senderCur = await homeCurrencyFor({ one }, c);
-    const fee = transferFee(bank, amt);
+    // v7.0.72: fee antar rekening (flat 1%) dibayar PENGIRIM di atas
+    // jumlah; biaya kecepatan (tier) DITANGGUNG BANK.
+    const fee = transferAccountFee(amt);
+    const speedFee = transferSpeedFee(tier, amt);
     const total = round2(amt + fee);
     const col = currency === 'idr' ? 'usd' : 'gold';
     const dayKey = wibDateStr();
+    // Kurs pemilik bank (untuk konversi fee + biaya kecepatan, pola yang
+    // sama dengan bunga tabungan di processBankDaily).
+    let ownerCur = senderCur;
+    if (bank.kind === 'player') {
+      const ownerRow = await one('SELECT home_region_id FROM citizens WHERE id = ?', [bank.owner_id]);
+      if (!ownerRow) return res.status(400).json({ error: 'Pemilik bank tidak ditemukan.' });
+      ownerCur = await homeCurrencyFor({ one }, ownerRow);
+    }
     if (currency === 'idr') {
       const used = await one("SELECT COALESCE(SUM(COALESCE(amount_rp, amount * 18300)),0) AS s FROM transfers WHERE sender_id = ? AND currency = 'idr' AND day_key = ?", [c.id, dayKey]);
       const amtRp = localToRupiah(amt, senderCur.rate);
@@ -137,31 +176,63 @@ export function registerTransfer(app) {
       }
     }
     const now = Date.now();
-    const deliverAt = now + bank.delayMs;
-    const instant = bank.delayMs === 0;
+    const deliverAt = now + tier.delayMs;
+    const instant = tier.delayMs === 0;
     const amountRp = currency === 'idr' ? localToRupiah(amt, senderCur.rate) : null;
-    const transferId = await tx(async (t) => {
-      const upd = await t.run(`UPDATE citizens SET ${col} = ${col} - ? WHERE id = ? AND ${col} >= ?`, [total, c.id, total]);
-      if (!upd.changes) throw Object.assign(new Error('Saldo tidak cukup (jumlah + biaya admin).'), { status: 400 });
-      const ins = await t.run(`INSERT INTO transfers (sender_id, receiver_id, currency, amount, amount_rp, fee, bank, status, day_key, created_at, deliver_at, delivered_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-        [c.id, receiver.id, currency, amt, amountRp, fee, bank.id, instant ? 'done' : 'pending', dayKey, now, deliverAt, instant ? now : 0]);
-      let receiverAmount = null, receiverCode = null;
-      if (instant) {
-        // v7.0.46: penerima menerima nilai Rupiah yang sama, dalam mata
-        // uang daerahnya sendiri (via Rp: lokal_A × kurs_A ÷ kurs_B).
-        const receiverCur = await homeCurrencyFor(t, receiver);
-        receiverAmount = currency === 'idr' ? rupiahToLocal(amountRp, receiverCur.rate) : amt;
-        receiverCode = currency === 'idr' ? receiverCur.code : null;
-        await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [receiverAmount, receiver.id]);
-      }
-      return { id: ins.id, receiverAmount, receiverCode };
-    });
+    // v7.0.72 ALUR UANG (semua dalam SATU transaksi): pengirim membayar
+    // jumlah + fee antar rekening (1%); fee masuk ke BANK (pemilik bank /
+    // kas negara bila bank sistem); biaya kecepatan dipotong dari BANK
+    // (pemilik bank; bank sistem = hangus ke sistem). Bila pemilik bank
+    // tidak cukup saldo menanggung kecepatan yang dipilih → 400 (tidak
+    // ada utang; pengirim bisa pilih tier lebih lambat).
+    const feeUsd = currency === 'idr' ? localToUsd(fee, senderCur.rate) : fee;
+    const speedFeeUsd = currency === 'idr' ? localToUsd(speedFee, senderCur.rate) : speedFee;
+    const feeOwnerLocal = currency === 'idr' ? usdToLocal(feeUsd, ownerCur.rate) : fee;
+    const speedOwnerLocal = currency === 'idr' ? usdToLocal(speedFeeUsd, ownerCur.rate) : speedFee;
+    let transferId;
+    try {
+      transferId = await tx(async (t) => {
+        const upd = await t.run(`UPDATE citizens SET ${col} = ${col} - ? WHERE id = ? AND ${col} >= ?`, [total, c.id, total]);
+        if (!upd.changes) throw Object.assign(new Error('Saldo tidak cukup (jumlah + fee transfer).'), { status: 400 });
+        if (bank.kind === 'player') {
+          if (fee > 0) {
+            await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [feeOwnerLocal, bank.owner_id]);
+            await t.run(`UPDATE player_banks SET ${currency === 'idr' ? 'fee_earned_idr' : 'fee_earned_gold'} = ${currency === 'idr' ? 'fee_earned_idr' : 'fee_earned_gold'} + ? WHERE code = ?`, [feeUsd, bank.code]);
+          }
+          if (speedFee > 0) {
+            const paid = await t.run(`UPDATE citizens SET ${col} = ${col} - ? WHERE id = ? AND ${col} >= ?`, [speedOwnerLocal, bank.owner_id, speedOwnerLocal]);
+            if (!paid.changes) throw Object.assign(new Error(`Bank ${bank.name} tidak cukup dana menanggung biaya kecepatan ${tier.delayLabel} (${fmtAmount(currency, speedFee, senderCur.code)}) — pilih kecepatan lebih lambat.`), { status: 400 });
+          }
+        } else if (fee > 0 && myCountry) {
+          // Bank sistem: fee masuk kas negara pengirim (pola bunga pinjaman).
+          const tcol = currency === 'idr' ? 'treasury_usd' : 'treasury';
+          await t.run(`UPDATE country SET ${tcol} = ${tcol} + ? WHERE id = ?`, [feeUsd, myCountry.id]);
+          await t.run("INSERT INTO treasury_tx (kind, currency, amount, note, country_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id",
+            ['fee_transfer', currency === 'idr' ? 'usd' : 'gold', feeUsd, `Fee transfer ${c.username || ''} via ${bank.name}`, myCountry.id, now]);
+        }
+        const ins = await t.run(`INSERT INTO transfers (sender_id, receiver_id, currency, amount, amount_rp, fee, bank, status, day_key, created_at, deliver_at, delivered_at, speed_fee, speed_tier)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+          [c.id, receiver.id, currency, amt, amountRp, fee, bank.code, instant ? 'done' : 'pending', dayKey, now, deliverAt, instant ? now : 0, speedFee, tier.id]);
+        let receiverAmount = null, receiverCode = null;
+        if (instant) {
+          // v7.0.46: penerima menerima nilai Rupiah yang sama, dalam mata
+          // uang daerahnya sendiri (via Rp: lokal_A × kurs_A ÷ kurs_B).
+          const receiverCur = await homeCurrencyFor(t, receiver);
+          receiverAmount = currency === 'idr' ? rupiahToLocal(amountRp, receiverCur.rate) : amt;
+          receiverCode = currency === 'idr' ? receiverCur.code : null;
+          await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [receiverAmount, receiver.id]);
+        }
+        return { id: ins.id, receiverAmount, receiverCode };
+      });
+    } catch (e) {
+      if (e.status === 400) return res.status(400).json({ error: e.message });
+      throw e;
+    }
     if (instant) {
       await notify(receiver.id, 'TRANSFER', 'Transfer masuk',
-        `${c.username || 'Seorang warga'} mengirimmu ${fmtAmount(currency, transferId.receiverAmount, transferId.receiverCode)} via ${bank.name} (biaya admin ditanggung pengirim).`);
+        `${c.username || 'Seorang warga'} mengirimmu ${fmtAmount(currency, transferId.receiverAmount, transferId.receiverCode)} via ${bank.name} (${tier.delayLabel}).`);
     }
-    res.json({ ok: true, id: transferId.id, status: instant ? 'done' : 'pending', fee, deliverAt, amountRp, receiverAmount: transferId.receiverAmount, receiverCode: transferId.receiverCode });
+    res.json({ ok: true, id: transferId.id, status: instant ? 'done' : 'pending', fee, speedTier: tier.id, speedFee, speedBorneBy: bank.name, deliverAt, amountRp, receiverAmount: transferId.receiverAmount, receiverCode: transferId.receiverCode });
   }));
 
   // Riwayat: terkirim + diterima, terbaru dulu (maks 30).
@@ -186,7 +257,8 @@ export function registerTransfer(app) {
         // fmtMoney(amountRp ÷ kurs sendiri, kode sendiri).
         amountRp: x.amount_rp ?? (x.currency === 'idr' ? x.amount * 18300 : null),
         unit: x.currency === 'gold' ? 'gold' : (x.amount_rp != null ? 'local' : 'usd'),
-        fee: x.fee, bank: x.bank, status: x.status, created_at: x.created_at,
+        fee: x.fee, speedFee: x.speed_fee ?? null, speedTier: x.speed_tier ?? null,
+        bank: x.bank, status: x.status, created_at: x.created_at,
         deliver_at: x.deliver_at, delivered_at: x.delivered_at,
         other_name: x.other_name, other_plId: publicId(x.direction === 'out' ? x.receiver_id : x.sender_id),
       }));
@@ -226,7 +298,7 @@ export async function processDueTransfers() {
     if (!delivered) continue;
     try {
       const sender = await one('SELECT u.username FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [tr.sender_id]);
-      const bank = TRANSFER_BANKS.find((b) => b.id === tr.bank);
+      const bank = await resolveBank(tr.bank);
       await notify(tr.receiver_id, 'TRANSFER', 'Transfer masuk',
         `${sender?.username || 'Seorang warga'} mengirimmu ${fmtAmount(tr.currency, creditAmount, creditCode)} via ${bank?.name || tr.bank} — dana sudah masuk.`);
     } catch (e) {

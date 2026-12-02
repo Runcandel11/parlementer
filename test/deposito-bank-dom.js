@@ -41,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-deposito-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.71';
+const EXPECTED_VERSION = '7.0.72';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -130,14 +130,14 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.71', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 66: db_meta schema_version = 66', schemaRow?.value === '66', `schema=${schemaRow?.value}`);
-    check('Skema 66: tabel deposits ada',
+    check('Skema 68: db_meta schema_version = 68', schemaRow?.value === '68', `schema=${schemaRow?.value}`);
+    check('Skema 68: tabel deposits ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'deposits'").get());
-    check('Skema 66: tabel account_inspections ada',
+    check('Skema 68: tabel account_inspections ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'account_inspections'").get());
-    check('Skema 66: kolom citizens.bank_code ada',
+    check('Skema 68: kolom citizens.bank_code ada',
       db.prepare('PRAGMA table_info(citizens)').all().some((c) => c.name === 'bank_code'));
 
     // (2) Daftar pemain.
@@ -310,13 +310,14 @@ async function main() {
     check('Deposito lama TETAP di bank Rakyat walau pemain pindah ke Kilat',
       (myDeps5.data.deposits || []).some((x) => x.id === d5.data.id && x.bank === 'rakyat' && x.status === 'active'),
       JSON.stringify((myDeps5.data.deposits || []).map((x) => [x.id, x.bank, x.status])));
-    // Transfer kini memakai bank pilihan (Kilat, instan, biaya 5%).
-    const tK = await api(jarS, '/api/transfer', { currency: 'gold', receiver_id: receiver.id, amount: 10 });
-    check('Transfer memakai bank pilihan Kilat: instan, fee 0,5',
-      tK.status === 200 && tK.data.status === 'done' && approx(tK.data.fee, 0.5), `status=${tK.status} fee=${tK.data.fee}`);
+    // Transfer kini memakai bank pilihan (Kilat, kecepatan kilat, fee antar
+    // rekening 1% = 0,1; biaya kecepatan 5% ditanggung bank sistem).
+    const tK = await api(jarS, '/api/transfer', { currency: 'gold', receiver_id: receiver.id, amount: 10, speed: 'kilat' });
+    check('Transfer memakai bank pilihan Kilat: instan, fee 0,1',
+      tK.status === 200 && tK.data.status === 'done' && approx(tK.data.fee, 0.1), `status=${tK.status} fee=${tK.data.fee}`);
     const sAfterTK = await me(jarS);
     const rAfterTK = await me(jarR);
-    check('Transfer Kilat: pengirim emas berkurang 10,5', approx(sAfterTK.gold, 4890.2), `gold=${sAfterTK.gold}`);
+    check('Transfer Kilat: pengirim emas berkurang 10,1', approx(sAfterTK.gold, 4890.6), `gold=${sAfterTK.gold}`);
     check('Transfer Kilat: penerima emas 100 + 10 = 110', approx(rAfterTK.gold, 110), `gold=${rAfterTK.gold}`);
 
     // (9) Pengawasan rekening — inspect memakai NOMOR PL (users.id, v7.0.42).
@@ -366,8 +367,8 @@ async function main() {
       appText.includes("post('/api/deposit'") && appText.includes("api('/api/deposit')"), 'deposit');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-24 ada (total 250)",
-      guideJs.includes("id: 'ekonomi-24'") && guideIds.length === 250, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-24 ada (total 251)",
+      guideJs.includes("id: 'ekonomi-24'") && guideIds.length === 251, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("Statis: i18n deposit.title + law.inspect ada (id+en)",
       (i18nJs.match(/'deposit\.title'/g) || []).length >= 2 && (i18nJs.match(/'law\.inspect'/g) || []).length >= 2,

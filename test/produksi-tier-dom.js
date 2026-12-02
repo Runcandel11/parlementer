@@ -85,11 +85,11 @@ async function main() {
 
   // (1) Statis.
   const dbJs = fs.readFileSync(ROOT + 'src/db.js', 'utf8');
-  check('Statis: SCHEMA_VERSION = 66', dbJs.includes('SCHEMA_VERSION = 66'));
+  check('Statis: SCHEMA_VERSION = 68', dbJs.includes('SCHEMA_VERSION = 68'));
   check('Statis: migrateProductionTier ada', dbJs.includes('migrateProductionTier'));
   const guideJs = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
   const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-  check("Statis: panduan perusahaan-16 ada (total 250)", guideJs.includes("id: 'perusahaan-16'") && guideIds.length === 250, `total=${guideIds.length}`);
+  check("Statis: panduan perusahaan-16 ada (total 251)", guideJs.includes("id: 'perusahaan-16'") && guideIds.length === 251, `total=${guideIds.length}`);
   const gameJs = fs.readFileSync(ROOT + 'src/game.js', 'utf8');
   check('Statis: companyProductionTierOf ada di game.js', gameJs.includes('companyProductionTierOf'));
 

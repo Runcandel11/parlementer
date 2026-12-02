@@ -55,7 +55,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-saham-publik-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.71';
+const EXPECTED_VERSION = '7.0.72';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -175,7 +175,7 @@ async function main() {
 
     // --- (0) Versi + bursa kosong ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.71', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
     r = await api(jarB, '/api/shares');
     check('GET /api/shares: batas IPO (T2+, maks publik 49%, dividen default 30%, harga acuan Rp1.000–Rp10.000.000)',
       r.status === 200 && r.data.limits?.ipoMinLevel === 2 && r.data.limits?.maxPublicPct === 49 && r.data.limits?.defaultDividendPct === 30
@@ -445,8 +445,8 @@ async function main() {
     const pageTxtB = domB.window.document.querySelector('#page')?.textContent || '';
     check("(7) DOM #/companies: menyebut 'go public' + Bursa Saham", pageTxtB.includes('go public') && pageTxtB.includes('Bursa Saham'));
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
-    check("(7) Panduan ekonomi-26 'Saham publik + dividen' ada (total 250 entri)",
-      guideJs.includes("id: 'ekonomi-26'") && (guideJs.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
+    check("(7) Panduan ekonomi-26 'Saham publik + dividen' ada (total 251 entri)",
+      guideJs.includes("id: 'ekonomi-26'") && (guideJs.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
       `count=${(guideJs.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("(7) i18n: saham.title 'Bursa Saham' (id) + 'Stock Exchange' (en)",

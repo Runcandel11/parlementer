@@ -6,7 +6,7 @@
 import { sql, one, run, tx, forUpdate } from './db.js';
 import { authRequired, citizenRequired, fmtRp, fmtLocalMoney, homeCurrencyFor, RP_PER_USD, publicId } from './util.js';
 import { adminOnly, logAction } from './api-admin.js';
-import { TRANSFER_BANKS } from './api-transfer.js';
+import { TRANSFER_BANKS } from './banks.js';
 import { getMyCountry, getIncomeTaxRate, isMpCitizen, officialRole, lawJobKindOf, notify, countryDisplayName, goldFxMidRate } from './api-civic.js';
 import {
   CAR_PRICE_GOLD, PLANE_PRICE_GOLD, FUEL_BENSIN_PRICE_RP, FUEL_PERTAMAX_PRICE_RP, FUEL_AVTUR_PRICE_RP,

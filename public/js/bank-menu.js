@@ -46,10 +46,10 @@ async function renderBankPage() {
       <span class="v">${b.code === myBankCode ? '✅ ' + t('bank.myBank') : (locked ? '' : `<button class="btn-gold btn-sm" data-bank-pick="${esc(b.code)}">${t('bank.choose')}</button>`)}</span></div>`).join('')}
   </div>
   ${myPlayerBank ? `<div class="panel"><h3>🏦 ${t('bank.mine')} — ${esc(myPlayerBank.name)}</h3>
-    <div class="kv"><span class="k">${t('bank.savingsRate')}: <b>${fmt(myPlayerBank.savings_rate * 100, 2)}%</b> · ${t('bank.loanRate')}: <b>${fmt(myPlayerBank.loan_rate * 100, 2)}%</b><br><span class="muted small">${t('bank.interestEarned')}: ${fmtBankLocal('idr', myPlayerBank.interest_earned_idr_local ?? myPlayerBank.interest_earned_idr)} · ${fmt(myPlayerBank.interest_earned_gold, 2)} emas · ${t('bank.interestPaid')}: ${fmtBankLocal('idr', myPlayerBank.interest_paid_idr_local ?? myPlayerBank.interest_paid_idr)} · ${fmt(myPlayerBank.interest_paid_gold, 2)} emas · ${t('bank.totalDeposits')}: ${fmtBankLocal('idr', myBankRes.deposits_idr_local ?? myBankRes.deposits_idr)} · ${fmt(myBankRes.deposits_gold, 2)} emas</span></span></div>
+    <div class="kv"><span class="k">${t('bank.savingsRate')}: <b>${fmt(myPlayerBank.savings_rate * 100, 2)}%</b> · ${t('bank.loanRate')}: <b>${fmt(myPlayerBank.loan_rate * 100, 2)}%</b><br><span class="muted small">${t('bank.interestEarned')}: ${fmtBankLocal('idr', myPlayerBank.interest_earned_idr_local ?? myPlayerBank.interest_earned_idr)} · ${fmt(myPlayerBank.interest_earned_gold, 2)} emas · ${t('bank.interestPaid')}: ${fmtBankLocal('idr', myPlayerBank.interest_paid_idr_local ?? myPlayerBank.interest_paid_idr)} · ${fmt(myPlayerBank.interest_paid_gold, 2)} emas · ${t('bank.feeEarned')}: ${fmtBankLocal('idr', myPlayerBank.fee_earned_idr_local ?? myPlayerBank.fee_earned_idr)} · ${fmt(myPlayerBank.fee_earned_gold, 2)} emas · ${t('bank.totalDeposits')}: ${fmtBankLocal('idr', myBankRes.deposits_idr_local ?? myBankRes.deposits_idr)} · ${fmt(myBankRes.deposits_gold, 2)} emas</span></span></div>
     <div class="row">
-      <label>${t('bank.savingsRate')} (%)<input id="bk-sav" type="number" min="0" max="5" step="0.1" value="${fmt(myPlayerBank.savings_rate * 100, 2)}"></label>
-      <label>${t('bank.loanRate')} (%)<input id="bk-loan" type="number" min="0" max="30" step="0.1" value="${fmt(myPlayerBank.loan_rate * 100, 2)}"></label>
+      <label>${t('bank.savingsRate')} (%)<input id="bk-sav" type="number" min="0" step="0.1" value="${fmt(myPlayerBank.savings_rate * 100, 2)}"></label>
+      <label>${t('bank.loanRate')} (%)<input id="bk-loan" type="number" min="0" step="0.1" value="${fmt(myPlayerBank.loan_rate * 100, 2)}"></label>
       <button class="btn-gold" id="btn-bk-rates">SIMPAN BUNGA</button>
     </div>
     <p class="muted small">Perubahan bunga hanya berlaku untuk pinjaman/tabungan baru. Bunga tabungan penabung dibayar dari saldomu — jaga saldo cukup.</p>
@@ -60,13 +60,13 @@ async function renderBankPage() {
   </div>` : (locked ? '' : (myCountryId === null ? `<div class="panel"><h3>🏦 ${t('bank.found')}</h3>
     <p class="muted small">${t('bank.noCountry')}</p>
   </div>` : `<div class="panel"><h3>🏦 ${t('bank.found')}</h3>
-    <p class="muted small">Biaya pendirian <b>500 emas</b> — satu pemain max 1 bank. Kamu atur bunga tabungan (0–5% / 30 hari) + bunga pinjaman (0–30% / 30 hari) sendiri, dan untung dari selisihnya. Pemain lain bisa memilih bankmu sebagai bank pilihan + menabung di sana.</p>
+    <p class="muted small">Biaya pendirian <b>500 emas</b> — satu pemain max 1 bank. Kamu atur bunga tabungan + bunga pinjaman sendiri (tanpa batas atas; min 0% per 30 hari), dan untung dari selisihnya. Pemain lain bisa memilih bankmu sebagai bank pilihan + menabung di sana.</p>
     <p class="small">🏳️ ${t('bank.countrySlots')}: <b>${myCountryCount}/${myCountryLimit}</b>${myCountryName ? ` · ${esc(myCountryName)}` : ''}</p>
     ${countryFull ? `<p class="warn">⚠️ ${t('bank.countryFull')}</p>` : ''}
     <div class="row">
       <label>${t('bank.name')}<input id="bk-name" maxlength="30" placeholder="cth: Bank Nusantara Jaya"></label>
-      <label>${t('bank.savingsRate')} (%)<input id="bk-sav-new" type="number" min="0" max="5" step="0.1" value="1"></label>
-      <label>${t('bank.loanRate')} (%)<input id="bk-loan-new" type="number" min="0" max="30" step="0.1" value="8"></label>
+      <label>${t('bank.savingsRate')} (%)<input id="bk-sav-new" type="number" min="0" step="0.1" value="1"></label>
+      <label>${t('bank.loanRate')} (%)<input id="bk-loan-new" type="number" min="0" step="0.1" value="8"></label>
     </div>
     <button class="btn-gold" id="btn-bk-found" style="margin-top:10px" ${countryFull ? 'disabled' : ''}>${t('bank.found')} (500 emas)</button>
   </div>`))}

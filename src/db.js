@@ -1827,7 +1827,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 66;
+const SCHEMA_VERSION = 68;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3346,6 +3346,12 @@ export async function migrateTransfers(t) {
   -- harian; NULL = baris legacy pra-7.0.46, amount dihitung sebagai USD).
   amount_rp REAL,
   fee REAL NOT NULL CHECK (fee >= 0),
+  -- v7.0.72: speed_fee = biaya kecepatan yang DITANGGUNG BANK (bukan
+  -- pengirim); speed_tier = tier yang dipilih pengirim ('kilat' /
+  -- 'parlementer' / 'rakyat'). fee = fee transfer antar rekening (flat 1%,
+  -- dibayar pengirim, masuk ke bank).
+  speed_fee REAL NOT NULL DEFAULT 0,
+  speed_tier TEXT,
   bank TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending',
   day_key TEXT NOT NULL,
@@ -3357,6 +3363,18 @@ export async function migrateTransfers(t) {
   await t.exec('CREATE INDEX IF NOT EXISTS idx_transfers_sender_day ON transfers(sender_id, day_key)');
   await t.exec('CREATE INDEX IF NOT EXISTS idx_transfers_pending ON transfers(status, deliver_at)');
   await t.exec('CREATE INDEX IF NOT EXISTS idx_transfers_receiver ON transfers(receiver_id, created_at DESC)');
+  // v7.0.72: kolom biaya kecepatan + tier (transfer baru mencatatnya;
+  // baris lama = 0/NULL, artinya model lama sebelum kecepatan pilihan).
+  const addColT = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addColT('transfers', 'speed_fee', 'REAL NOT NULL DEFAULT 0');
+  await addColT('transfers', 'speed_tier', 'TEXT');
   // Tabel lama (v7.0.32, tanpa identity) diperbaiki di sini — lihat
   // ensurePgIdentity (idempotent, aman di SQLite/pg-mem/live).
   await ensurePgIdentity(t, 'transfers');
@@ -3729,6 +3747,10 @@ export async function migratePlayerBanks(t) {
   interest_earned_gold REAL NOT NULL DEFAULT 0,
   interest_paid_idr REAL NOT NULL DEFAULT 0,
   interest_paid_gold REAL NOT NULL DEFAULT 0,
+  -- v7.0.72: fee transfer antar rekening yang masuk ke bank (acuan USD /
+  -- emas; fee 1% per transfer via bank ini, dikredit saat transfer dibuat).
+  fee_earned_idr REAL NOT NULL DEFAULT 0,
+  fee_earned_gold REAL NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL
 )`);
   }
@@ -3755,6 +3777,9 @@ export async function migratePlayerBanks(t) {
   // pemilik saat ini (home_region_id → regions.country_id); bank yang
   // pemiliknya tak bernegara tetap NULL (tidak dihitung ke negara mana pun).
   await addCol('player_banks', 'country_id', 'INTEGER');
+  // v7.0.72: pendapatan fee transfer antar rekening per bank.
+  await addCol('player_banks', 'fee_earned_idr', 'REAL NOT NULL DEFAULT 0');
+  await addCol('player_banks', 'fee_earned_gold', 'REAL NOT NULL DEFAULT 0');
   const unfilled = await t.sql(`SELECT pb.id, r.country_id FROM player_banks pb
     JOIN citizens c ON c.id = pb.owner_id LEFT JOIN regions r ON r.id = c.home_region_id
     WHERE pb.country_id IS NULL AND r.country_id IS NOT NULL`);

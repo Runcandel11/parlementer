@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3522;
 const DB_PATH = '/tmp/parlementer-pemilu-wajib-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.71';
+const EXPECTED_VERSION = '7.0.72';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -132,13 +132,13 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.71', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Statis: panduan + i18n + guard klien.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan politik-18 'Pemilu wajib' ada (total 250 entri)",
-      guideText.includes("id: 'politik-18'") && guideCount === 250, `count=${guideCount}`);
+    check("Panduan politik-18 'Pemilu wajib' ada (total 251 entri)",
+      guideText.includes("id: 'politik-18'") && guideCount === 251, `count=${guideCount}`);
     const i18nText = await (await fetch(BASE + '/js/i18n.js')).text();
     const idBlock = i18nText.slice(i18nText.indexOf('id: {'), i18nText.indexOf('en: {'));
     const enBlock = i18nText.slice(i18nText.indexOf('en: {'));
