@@ -4114,6 +4114,13 @@ ROUTES.admin = async (q) => {
     ${query ? '<button class="btn-ghost" id="adm-reset">Reset</button>' : ''}</div>
     <p class="muted small">${list.players.length} pemain ditemukan.</p>
   </div>
+  <div class="panel" id="admin-bulk-ban"><h3>⛔ BAN MASSAL — POLA EMAIL</h3>
+    <p class="muted small">Ban semua akun yang emailnya cocok pola dalam satu aksi (cth: <b>@test.com</b> untuk bot). Akun admin + yang sudah banned dilewati. Klik pertama menghitung dulu, klik kedua mengeksekusi.</p>
+    <div class="row"><input id="adm-bulk-pattern" placeholder="Pola email (cth: @test.com)" style="flex:2">
+    <input id="adm-bulk-reason" placeholder="Alasan ban (wajib)" style="flex:2"></div>
+    <div class="row"><button class="btn-danger" id="adm-bulk-btn" type="button">⛔ Ban Massal</button></div>
+    <p class="muted small" id="adm-bulk-result"></p>
+  </div>
   ${list.players.map((p) => `
   <div class="panel" data-player="${p.id}">
     <div class="panel-head"><h3>${avatarHtml(p.avatar, p.username, 48)} 👤 ${esc(p.username)} ${p.isPremium ? '◆' : ''}${titleTag(p.title)}${p.is_moderator ? ' <span class="chip">🛡️ MOD</span>' : ''}${p.is_brand_ambassador ? ' <span class="chip">📣 AMBASSADOR</span>' : ''}</h3>
@@ -4174,13 +4181,14 @@ ROUTES.admin = async (q) => {
   $('#adm-search').onclick = () => { const v = $('#adm-q').value.trim(); location.hash = v ? '#/admin/' + encodeURIComponent(v) : '#/admin'; };
   const resetBtn = $('#adm-reset');
   if (resetBtn) resetBtn.onclick = () => { location.hash = '#/admin'; };
+  // Aksi admin generik (dipakai kartu pemain + ban massal di bawah).
+  const runAct = async (path, body) => {
+    try { await post(path, body); toast('Aksi admin berhasil.'); await refreshMe(); route(); }
+    catch (e) { toast(e.message); }
+  };
   $$('#page [data-player]').forEach((panel) => {
     const uid = Number(panel.dataset.player);
     const kind = () => panel.querySelector('.adm-kind').value;
-    const runAct = async (path, body) => {
-      try { await post(path, body); toast('Aksi admin berhasil.'); await refreshMe(); route(); }
-      catch (e) { toast(e.message); }
-    };
     // v7.0.70: atur level pemain — logika di public/js/admin-level.js
     // (app.js DIBEKUKAN); satu pemanggilan wiring saja di sini.
     if (window.AdminLevel) window.AdminLevel.wire(panel, uid, runAct);
@@ -4220,12 +4228,26 @@ ROUTES.admin = async (q) => {
         if (act === 'ban') {
           const reason = panel.querySelector('.adm-reason').value.trim();
           if (!reason) { toast('Alasan ban wajib diisi.'); return; }
-          if (!confirm(`Ban pemain ini? Alasan: ${reason}`)) return;
+          // Konfirmasi DUA LANGKAH tanpa dialog native (bug #91, 2 Des 2026):
+          // window.confirm() diam-diam mengembalikan false di browser
+          // otomatis (dan di jsdom) tanpa jejak apa pun — tombol BAN mati
+          // total karenanya (0 akun berhasil di-ban, tanpa error/toast).
+          // Klik pertama mempersenjatai tombol, klik kedua mengeksekusi.
+          if (!btn.dataset.armed) {
+            btn.dataset.armed = '1';
+            btn.dataset.origText = btn.textContent;
+            btn.textContent = '⚠️ Yakin BAN? Klik lagi';
+            setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = btn.dataset.origText || '⛔ Ban'; } }, 8000);
+            return;
+          }
           return runAct('/api/admin/ban', { user_id: uid, reason });
         }
       };
     });
   });
+  // v7.0.74: ban massal pola email — logika di public/js/admin-bulk-ban.js
+  // (app.js DIBEKUKAN); satu pemanggilan wiring saja di sini.
+  if (window.AdminBulkBan) window.AdminBulkBan.wire($('#admin-bulk-ban'), runAct);
 };
 
 // ---------- PANEL ADMIN: STATISTIK SHARE LINK (v4.6.0) ----------
