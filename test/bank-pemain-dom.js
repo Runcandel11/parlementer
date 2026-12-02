@@ -200,6 +200,13 @@ async function main() {
     db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(owned.id, zeroW.id);
     db.prepare('UPDATE citizens SET level = 10, gold = 0, usd = 0 WHERE id = ?').run(zeroW.id);
     db.prepare('UPDATE citizens SET gold = 1000, usd = 100000000 WHERE id = ?').run(depos.id);
+    // v7.0.70: tanpa-negara HARUS benar-benar tanpa negara — domisili awal
+    // acak (ORDER BY RANDOM saat registrasi) bisa kebetulan SAMA dengan
+    // wilayah pendiri (1/17) sehingga diam-diam bernegara → pilih bank +
+    // pinjam lolos (200) dan 7 cek runtuh (flake CI vehicle v7.0.70).
+    // Patok ke wilayah merdeka mana pun (country_id NULL).
+    const freeReg = db.prepare('SELECT id FROM regions WHERE country_id IS NULL LIMIT 1').get();
+    db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(freeReg.id, noCt.id);
     // Pemilik: emas 2000 − 100 (negara) = 1900.
     const oAfter = await me(jarO);
     check('Setelah dirikan negara: pemilik emas 1900', approx(oAfter.gold, 1900), `gold=${oAfter.gold}`);
