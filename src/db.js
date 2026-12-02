@@ -1827,7 +1827,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 65;
+const SCHEMA_VERSION = 66;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3750,6 +3750,18 @@ export async function migratePlayerBanks(t) {
   }
   await t.exec('CREATE INDEX IF NOT EXISTS idx_player_banks_owner ON player_banks(owner_id)');
   await t.exec('CREATE INDEX IF NOT EXISTS idx_player_banks_code ON player_banks(code)');
+  // v7.0.69: country_id = negara pendiri SAAT pendirian (batas 4 bank per
+  // negara, perintah pemilik 2 Des 2026). Backfill bank lama dari negara
+  // pemilik saat ini (home_region_id → regions.country_id); bank yang
+  // pemiliknya tak bernegara tetap NULL (tidak dihitung ke negara mana pun).
+  await addCol('player_banks', 'country_id', 'INTEGER');
+  const unfilled = await t.sql(`SELECT pb.id, r.country_id FROM player_banks pb
+    JOIN citizens c ON c.id = pb.owner_id LEFT JOIN regions r ON r.id = c.home_region_id
+    WHERE pb.country_id IS NULL AND r.country_id IS NOT NULL`);
+  for (const row of unfilled) {
+    await t.run('UPDATE player_banks SET country_id = ? WHERE id = ?', [row.country_id, row.id]);
+  }
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_player_banks_country ON player_banks(country_id)');
   await t.exec('CREATE INDEX IF NOT EXISTS idx_bank_loans_borrower ON bank_loans(borrower_id, created_at DESC)');
   await t.exec("CREATE INDEX IF NOT EXISTS idx_bank_loans_bank_status ON bank_loans(bank_code, status)");
   await t.exec("CREATE INDEX IF NOT EXISTS idx_bank_loans_due ON bank_loans(status, due_at)");

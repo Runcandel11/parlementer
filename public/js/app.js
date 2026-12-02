@@ -1434,7 +1434,7 @@ const NAV = [
   ]},
   { group: 'nav.group.economy', items: [
     ['market', 'nav.market', 'store'], ['global', 'nav.global', 'globe'], ['fx', 'nav.fx', 'swap'],
-    ['transfer', 'nav.transfer', 'coins'], ['jobs', 'nav.jobs', 'briefcase'], ['companies', 'nav.companies', 'factory'], ['shares', 'nav.shares', 'chart'], ['contracts', 'nav.contracts', 'receipt'],
+    ['transfer', 'nav.transfer', 'coins'], ['bank', 'nav.bank', 'coins'], ['jobs', 'nav.jobs', 'briefcase'], ['companies', 'nav.companies', 'factory'], ['shares', 'nav.shares', 'chart'], ['contracts', 'nav.contracts', 'receipt'],
     ['ads', 'nav.ads', 'clapper'], ['share', 'nav.share', 'link'],
     ['freelance', 'nav.freelance', 'coins'],
   ]},
@@ -1989,7 +1989,7 @@ const PAGE_BG = {
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
   law: 'parliament',
   freelance: 'market',
-  transfer: 'market', shares: 'market',
+  transfer: 'market', bank: 'market', shares: 'market',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
@@ -5662,12 +5662,11 @@ ROUTES.transfer = async () => {
   // Bank pemain + pinjaman (v7.0.25): daftar bank, pinjamanku, panel pemilik.
   const bankListRes = await api('/api/bank/list').catch(() => ({ banks: [], myBank: 'parlementer' }));
   const myLoansRes = await api('/api/bank/loans').catch(() => ({ loans: [], blocked: false }));
-  const myBankRes = await api('/api/bank/mine').catch(() => null);
   const allBanks = bankListRes.banks || [];
   const myBankCode = bankListRes.myBank || 'parlementer';
   const myBankName = (allBanks.find((b) => b.code === myBankCode) || {}).name || myBankCode;
   const myLoans = myLoansRes.loans || [];
-  const myPlayerBank = myBankRes?.bank || null;
+  // v7.0.69: panel pemilik bank + form pendirian pindah ke #/bank (public/js/bank-menu.js) — /api/bank/mine tidak lagi dipanggil di sini.
   const banks = banksRes.banks || [];
   const limits = banksRes.limits || { idrRp: 5000000, gold: 500 };
   const bankById = Object.fromEntries(banks.map((b) => [b.id, b]));
@@ -5718,27 +5717,6 @@ ROUTES.transfer = async () => {
     ${allBanks.map((b) => `<div class="kv"><span class="k"><b>${esc(b.name)}</b> ${b.kind === 'player' ? `· 👤 ${esc(b.owner_name || '')}` : '· 🏛️ SISTEM'}<br><span class="muted small">${b.savings_rate === null || b.savings_rate === undefined ? 'Tabungan: — (pakai deposito berjangka)' : `Tabungan ${fmt(b.savings_rate * 100, 2)}%/30 hari`} · Pinjaman 7h ${fmt(b.loan_rates[7] * 100, 2)}% / 14h ${fmt(b.loan_rates[14] * 100, 2)}% / 30h ${fmt(b.loan_rates[30] * 100, 2)}%<br>${t('bank.depositors')}: ${b.depositors} · ${t('bank.totalDeposits')}: ${fmtBankLocal('idr', b.deposits_idr_local ?? b.deposits_idr)} · ${fmt(b.deposits_gold, 2)} emas</span></span>
       <span class="v">${b.code === myBankCode ? '✅ ' + t('bank.myBank') : `<button class="btn-gold btn-sm" data-bank-pick="${esc(b.code)}">${t('bank.choose')}</button>`}</span></div>`).join('')}
   </div>
-  ${myPlayerBank ? `<div class="panel"><h3>🏦 ${t('bank.mine')} — ${esc(myPlayerBank.name)}</h3>
-    <div class="kv"><span class="k">${t('bank.savingsRate')}: <b>${fmt(myPlayerBank.savings_rate * 100, 2)}%</b> · ${t('bank.loanRate')}: <b>${fmt(myPlayerBank.loan_rate * 100, 2)}%</b><br><span class="muted small">${t('bank.interestEarned')}: ${fmtBankLocal('idr', myPlayerBank.interest_earned_idr_local ?? myPlayerBank.interest_earned_idr)} · ${fmt(myPlayerBank.interest_earned_gold, 2)} emas · ${t('bank.interestPaid')}: ${fmtBankLocal('idr', myPlayerBank.interest_paid_idr_local ?? myPlayerBank.interest_paid_idr)} · ${fmt(myPlayerBank.interest_paid_gold, 2)} emas · ${t('bank.totalDeposits')}: ${fmtBankLocal('idr', myBankRes.deposits_idr_local ?? myBankRes.deposits_idr)} · ${fmt(myBankRes.deposits_gold, 2)} emas</span></span></div>
-    <div class="row">
-      <label>${t('bank.savingsRate')} (%)<input id="bk-sav" type="number" min="0" max="5" step="0.1" value="${fmt(myPlayerBank.savings_rate * 100, 2)}"></label>
-      <label>${t('bank.loanRate')} (%)<input id="bk-loan" type="number" min="0" max="30" step="0.1" value="${fmt(myPlayerBank.loan_rate * 100, 2)}"></label>
-      <button class="btn-gold" id="btn-bk-rates">SIMPAN BUNGA</button>
-    </div>
-    <p class="muted small">Perubahan bunga hanya berlaku untuk pinjaman/tabungan baru. Bunga tabungan penabung dibayar dari saldomu — jaga saldo cukup.</p>
-    <h4 style="margin:10px 0 6px">${t('bank.depositors')} (${(myBankRes.depositors || []).length})</h4>
-    ${(myBankRes.depositors || []).length ? myBankRes.depositors.map((d) => `<div class="kv"><span class="k">${esc(d.username)} (${d.plId})</span><span class="v">${fmtBankLocal('idr', d.usd, d.curCode)} · ${fmt(d.gold, 2)} emas</span></div>`).join('') : '<p class="muted">Belum ada penabung.</p>'}
-    <h4 style="margin:10px 0 6px">Pinjaman di bankku (${(myBankRes.loans || []).length})</h4>
-    ${(myBankRes.loans || []).length ? myBankRes.loans.map((x) => `<div class="kv"><span class="k">${esc(x.borrower_name)} (${x.borrower_plId}) · ${fmtBankLocal(x.currency, x.principalLocal ?? x.principal)} · ${x.term_days} hari · bunga ${fmt(x.rate * 100, 2)}%</span><span class="v">${x.status === 'repaid' ? '✅ ' + t('bank.repaid') : x.status === 'overdue' ? '⚠️ ' + t('bank.overdue') : '⏳ ' + t('bank.active')}<br><span class="muted small">${t('bank.due')} ${fmtDate(x.due_at)}</span></span></div>`).join('') : '<p class="muted">Belum ada pinjaman.</p>'}
-  </div>` : ((me.level || 0) >= 10 ? `<div class="panel"><h3>🏦 ${t('bank.found')}</h3>
-    <p class="muted small">Biaya pendirian <b>500 emas</b> — satu pemain max 1 bank. Kamu atur bunga tabungan (0–5% / 30 hari) + bunga pinjaman (0–30% / 30 hari) sendiri, dan untung dari selisihnya. Pemain lain bisa memilih bankmu sebagai bank pilihan + menabung di sana.</p>
-    <div class="row">
-      <label>${t('bank.name')}<input id="bk-name" maxlength="30" placeholder="cth: Bank Nusantara Jaya"></label>
-      <label>${t('bank.savingsRate')} (%)<input id="bk-sav-new" type="number" min="0" max="5" step="0.1" value="1"></label>
-      <label>${t('bank.loanRate')} (%)<input id="bk-loan-new" type="number" min="0" max="30" step="0.1" value="8"></label>
-    </div>
-    <button class="btn-gold" id="btn-bk-found" style="margin-top:10px">${t('bank.found')} (500 emas)</button>
-  </div>` : '')}
   <div class="panel"><h3>💸 ${t('transfer.send')} — TRANSFER BARU</h3>
     <p class="muted small">Biaya admin ditambah di atas jumlah — penerima menerima jumlah penuh (dalam mata uang daerahnya, dikonversi via Rupiah). Transfer bank butuh kewarganegaraan (punya negara). Transfer masuk tidak kena pajak. Transfer memakai bank pilihanmu: <b>${esc(myBank?.name || '')}</b> (${myBank ? myBank.delayLabel : ''} · biaya ${myBank ? Math.round(myBank.feePct * 1000) / 10 : ''}%).</p>
     <div class="row">
@@ -5892,25 +5870,8 @@ ROUTES.transfer = async () => {
       await refreshMe(); route();
     } catch (e) { toast(e.message); }
   });
-  const btnFound = $('#btn-bk-found');
-  if (btnFound) btnFound.onclick = async () => {
-    const name = $('#bk-name').value.trim();
-    if (!name) { toast('Tulis nama bank dulu.'); return; }
-    if (!confirm(`Dirikan bank "${name}"? Biaya 500 emas.`)) return;
-    try {
-      const r = await post('/api/bank/found', { name, savings_rate: Number($('#bk-sav-new').value) / 100, loan_rate: Number($('#bk-loan-new').value) / 100 });
-      toast(`Bank ${r.name} resmi berdiri!`);
-      await refreshMe(); route();
-    } catch (e) { toast(e.message); }
-  };
-  const btnRates = $('#btn-bk-rates');
-  if (btnRates) btnRates.onclick = async () => {
-    try {
-      await post('/api/bank/rates', { savings_rate: Number($('#bk-sav').value) / 100, loan_rate: Number($('#bk-loan').value) / 100 });
-      toast('Bunga bank diperbarui (berlaku untuk pinjaman/tabungan baru).');
-      await refreshMe(); route();
-    } catch (e) { toast(e.message); }
-  };
+  // v7.0.69: handler #btn-bk-found pindah ke #/bank (public/js/bank-menu.js).
+  // v7.0.69: handler #btn-bk-rates pindah ke #/bank (public/js/bank-menu.js).
   const updLoanPreview = () => {
     const bank = bankByCode[$('#ln-bank').value] || allBanks[0];
     const cur = $('#ln-cur').value;
@@ -9837,6 +9798,9 @@ ROUTES.freelance = async () => {
 
 // ---------- BURSA SAHAM (v7.0.68) — render di public/js/shares-ui.js ----------
 ROUTES.shares = () => renderSharesPage();
+// v7.0.69: halaman Bank Pemain tinggal di public/js/bank-menu.js
+// (renderBankPage) — panel pemilik + form pendirian pindah dari #/transfer.
+ROUTES.bank = () => renderBankPage();
 
 // ---------- MEJA BANTUAN / KONTAK / BUKU ----------
 ROUTES.help = async () => {

@@ -11,7 +11,7 @@
 //       karyawan dilepas bersih (job_id NULL) + dapat notifikasi SISTEM;
 //       stok bahan kembali ke inventaris pemilik (80 -> 90);
 //       pemilik bisa mendirikan perusahaan baru lagi.
-//   (6) Statis: entri panduan perusahaan-15 ada (total panduan 249);
+//   (6) Statis: entri panduan perusahaan-15 ada (total panduan 250);
 //       app.js memuat data-delco + endpoint /api/companies/:id/delete.
 // Jalankan: node test/company-delete-dom.js  (atau: npm run test:company-delete-dom)
 import { spawn } from 'node:child_process';
@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3517);
 const DB_PATH = testDbPath('/tmp/parlementer-company-delete-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.70';
+const EXPECTED_VERSION = '7.0.71';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -94,7 +94,7 @@ async function main() {
     if (!up) { console.log('[company-delete-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.4', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.71', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Daftarkan pemilik + karyawan; siapkan emas + bahan konstruksi ---
     const jarA = makeJar(BASE);
@@ -188,7 +188,7 @@ async function main() {
     // --- (6) Statis ---
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/id: '[a-z]+-\d+'/g) || [];
-    check("Panduan: entri perusahaan-15 'Hapus perusahaanmu sendiri' ada (total 249)", guideJs.includes("id: 'perusahaan-15'") && guideIds.length === 249, `total=${guideIds.length}`);
+    check("Panduan: entri perusahaan-15 'Hapus perusahaanmu sendiri' ada (total 250)", guideJs.includes("id: 'perusahaan-15'") && guideIds.length === 250, `total=${guideIds.length}`);
     const appJs = await (await fetch(BASE + '/js/app.js')).text();
     check('app.js: tombol data-delco + endpoint delete ada', appJs.includes('data-delco') && appJs.includes('/api/companies/${id}/delete'));
     check('app.js: konfirmasi hapus menyebut biaya tidak kembali', appJs.includes('TIDAK dikembalikan') || appJs.includes('tidak dikembalikan'));

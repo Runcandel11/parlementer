@@ -23,7 +23,7 @@ try {
   const tCols = (await sql('PRAGMA table_info(transfers)')).map((c) => c.name);
   check('Skema: transfers punya kolom amount_rp', tCols.includes('amount_rp'), tCols.join(','));
   const ver = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Skema: schema_version = 65', ver?.value === '65', `value=${ver?.value}`);
+  check('Skema: schema_version = 66', ver?.value === '66', `value=${ver?.value}`);
   const flag0 = await one("SELECT value FROM db_meta WHERE key = 'local_currency_migrated'");
   check('Flag migrasi sudah ditulis initDb (DB segar)', !!flag0, `flag=${flag0?.value}`);
 

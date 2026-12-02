@@ -91,12 +91,13 @@
 //     berkewarganegaraan — sejalan dengan transfer + desain KTP.
 import { sql, one, run, tx } from './db.js';
 import { authRequired, citizenRequired, RP_PER_USD, fmtRp, fmtIDR, fmtLocalMoney, homeCurrencyFor, publicId } from './util.js';
-import { getMyCountry, notify, goldFxMidRate } from './api-civic.js';
+import { getMyCountry, countryDisplayName, notify, goldFxMidRate } from './api-civic.js';
 import { TRANSFER_BANKS } from './api-transfer.js';
 import { DAY_MS, MINT_RATE, usdToLocal, localToUsd, localToRupiah } from './game.js';
 
 export const BANK_FOUND_FEE_GOLD = 500; // biaya pendirian bank pemain (emas) — perusahaan biasa 100 emas, bank lebih mahal
 export const BANK_MIN_LEVEL = 10;
+export const BANK_MAX_PER_COUNTRY = 4; // v7.0.69 (perintah pemilik 2 Des 2026): tiap negara max 4 bank pemain
 export const BANK_SAVINGS_RATE_MIN = 0;
 export const BANK_SAVINGS_RATE_MAX = 0.05; // 5% per 30 hari dunia
 export const BANK_LOAN_RATE_MIN = 0;
@@ -244,7 +245,8 @@ export function registerBank(app) {
     for (const row of rows) {
       const bank = {
         code: row.code, name: row.name, kind: 'player', owner_name: row.owner_name,
-        owner_id: row.owner_id, savings_rate: Number(row.savings_rate), loan_rate: Number(row.loan_rate),
+        owner_id: row.owner_id, country_id: row.country_id ?? null,
+        savings_rate: Number(row.savings_rate), loan_rate: Number(row.loan_rate),
         interest_earned_idr: Number(row.interest_earned_idr || 0), interest_earned_gold: Number(row.interest_earned_gold || 0),
         interest_paid_idr: Number(row.interest_paid_idr || 0), interest_paid_gold: Number(row.interest_paid_gold || 0),
       };
@@ -255,7 +257,13 @@ export function registerBank(app) {
       bank.deposits_gold = round2(await bankDeposits(row.code, 'gold'));
       banks.push(bank);
     }
-    res.json({ myBank: me.bank_code || 'parlementer', banks, curCode: myCur.code });
+    // v7.0.69: negara pemanggil + jumlah bank pemain di negaranya (untuk
+    // form pendirian di #/bank: "Bank di negaramu: X/4").
+    const myCountry = await getMyCountry({ one }, me);
+    const myCountryBankCount = myCountry ? rows.filter((x) => Number(x.country_id) === Number(myCountry.id)).length : 0;
+    res.json({ myBank: me.bank_code || 'parlementer', banks, curCode: myCur.code,
+      myCountryId: myCountry?.id ?? null, myCountryName: myCountry ? countryDisplayName(myCountry) : null,
+      myCountryBankCount, myCountryBankLimit: BANK_MAX_PER_COUNTRY });
   }));
 
   // Pilih bank (bank pilihan — saldo ikut pindah atribusi, gratis instan).
@@ -293,14 +301,23 @@ export function registerBank(app) {
     if (dup) return res.status(400).json({ error: 'Nama bank sudah dipakai pemain lain.' });
     const owned = await one('SELECT 1 AS x FROM player_banks WHERE owner_id = ? LIMIT 1', [c.id]);
     if (owned) return res.status(400).json({ error: 'Kamu sudah punya bank — satu pemain max 1 bank.' });
+    // v7.0.69: tiap negara max 4 bank pemain (perintah pemilik 2 Des 2026).
+    // country_id bank = negara pendiri SAAT pendirian (disimpan di baris —
+    // pindah kewarganegaraan pemilik sesudahnya tidak memindahkan bank).
+    const countryCount = await one('SELECT COUNT(*) AS n FROM player_banks WHERE country_id = ?', [myCountry.id]);
+    if (Number(countryCount?.n || 0) >= BANK_MAX_PER_COUNTRY) return res.status(400).json({ error: `Negaramu sudah punya ${BANK_MAX_PER_COUNTRY} bank pemain (maksimal).` });
     const now = Date.now();
     let code;
     try {
       code = await tx(async (t) => {
         const upd = await t.run('UPDATE citizens SET gold = gold - ? WHERE id = ? AND gold >= ?', [BANK_FOUND_FEE_GOLD, c.id, BANK_FOUND_FEE_GOLD]);
         if (!upd.changes) throw Object.assign(new Error(`Saldo emas tidak cukup — biaya pendirian ${BANK_FOUND_FEE_GOLD} emas.`), { status: 400 });
-        const ins = await t.run(`INSERT INTO player_banks (owner_id, code, name, savings_rate, loan_rate, created_at)
-          VALUES (?,?,?,?,?,?) RETURNING id`, [c.id, 'tmp', cleanName, sRate, lRate, now]);
+        // Cek ulang di DALAM transaksi (dua pendirian bersamaan tidak boleh
+        // sama-sama lolos batas 4).
+        const inTx = await t.one('SELECT COUNT(*) AS n FROM player_banks WHERE country_id = ?', [myCountry.id]);
+        if (Number(inTx?.n || 0) >= BANK_MAX_PER_COUNTRY) throw Object.assign(new Error(`Negaramu sudah punya ${BANK_MAX_PER_COUNTRY} bank pemain (maksimal).`), { status: 400 });
+        const ins = await t.run(`INSERT INTO player_banks (owner_id, code, name, savings_rate, loan_rate, country_id, created_at)
+          VALUES (?,?,?,?,?,?,?) RETURNING id`, [c.id, 'tmp', cleanName, sRate, lRate, myCountry.id, now]);
         const newCode = playerBankCode(ins.id);
         await t.run('UPDATE player_banks SET code = ? WHERE id = ?', [newCode, ins.id]);
         await t.run('UPDATE citizens SET bank_code = ? WHERE id = ?', [newCode, c.id]);
@@ -310,8 +327,8 @@ export function registerBank(app) {
       if (e.status === 400) return res.status(400).json({ error: e.message });
       throw e;
     }
-    await notify(c.id, 'BANK', 'Bankmu didirikan', `Bank ${cleanName} resmi berdiri! Biaya ${BANK_FOUND_FEE_GOLD} emas. Atur bunga dan sambut penabung di #/transfer.`);
-    res.json({ ok: true, code, name: cleanName, savings_rate: sRate, loan_rate: lRate, fee_gold: BANK_FOUND_FEE_GOLD });
+    await notify(c.id, 'BANK', 'Bankmu didirikan', `Bank ${cleanName} resmi berdiri! Biaya ${BANK_FOUND_FEE_GOLD} emas. Atur bunga dan sambut penabung di #/bank.`);
+    res.json({ ok: true, code, name: cleanName, savings_rate: sRate, loan_rate: lRate, fee_gold: BANK_FOUND_FEE_GOLD, country_id: myCountry.id });
   }));
 
   // Ubah bunga bank sendiri (berlaku untuk pinjaman/tabungan baru saja).
@@ -347,7 +364,8 @@ export function registerBank(app) {
     for (const d of depositors) depositsUsd += localToUsd(d.usd, Number(d.rate) || 1);
     depositsUsd = round2(depositsUsd);
     const bankOut = {
-      code: bank.code, name: bank.name, savings_rate: Number(bank.savings_rate), loan_rate: Number(bank.loan_rate),
+      code: bank.code, name: bank.name, country_id: bank.country_id ?? null,
+      savings_rate: Number(bank.savings_rate), loan_rate: Number(bank.loan_rate),
       interest_earned_idr: Number(bank.interest_earned_idr || 0), interest_earned_gold: Number(bank.interest_earned_gold || 0),
       interest_paid_idr: Number(bank.interest_paid_idr || 0), interest_paid_gold: Number(bank.interest_paid_gold || 0),
       interest_earned_idr_local: usdToLocal(Number(bank.interest_earned_idr || 0), ownerCur.rate),

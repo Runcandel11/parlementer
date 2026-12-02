@@ -6,7 +6,7 @@
 // initDb saat boot: 10% anggota partai terbesar → masing-masing partai open lain
 // (floor 10%, min 1, round-robin bila anggota tak cukup), ketua tidak pernah
 // pindah, closed/application tidak menerima, notifikasi ke yang dipindah,
-// sekali jalan (flag db_meta + penanda skema 65).
+// sekali jalan (flag db_meta + penanda skema 66).
 // Keluar 0 bila semua cek lolos, 1 bila ada yang gagal.
 import { initDb, tx, one, run, sql, migratePartyRedistribution, closeDb } from '../src/db.js';
 
@@ -50,7 +50,7 @@ async function resetParties() {
 try {
   await initDb();
   const ver = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Skema: schema_version = 65', ver?.value === '65', `value=${ver?.value}`);
+  check('Skema: schema_version = 66', ver?.value === '66', `value=${ver?.value}`);
   const flag0 = await one("SELECT value FROM db_meta WHERE key = 'party_redistribution_done'");
   check('Flag migrasi sudah ditulis initDb (DB segar, tanpa partai → no-op)', !!flag0, `flag=${flag0?.value}`);
 
@@ -149,7 +149,7 @@ try {
   await run("UPDATE db_meta SET value = '62' WHERE key = 'schema_version'");
   await initDb();
   const verD = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Migrasi D: initDb ulang menulis kembali skema 65', verD?.value === '65', `value=${verD?.value}`);
+  check('Migrasi D: initDb ulang menulis kembali skema 66', verD?.value === '66', `value=${verD?.value}`);
   const afterD2 = await sql("SELECT party_id, COUNT(*) AS n FROM party_members WHERE role IN ('leader','secretary','member') GROUP BY party_id ORDER BY party_id");
   check('Migrasi D: initDb ulang tidak memindah siapa pun (flag menahan)', JSON.stringify(beforeD) === JSON.stringify(afterD2));
 } catch (e) {
