@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.70';
+export const VERSION = '7.0.72';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -1211,6 +1211,25 @@ export const SHARE_DEFAULT_DIVIDEND_PCT = 30;
 export const SHARE_DIVIDEND_PCT_MAX = 50;
 export const SHARE_SELL_PRICE_MIN_PCT = 50;
 export const SHARE_SELL_PRICE_MAX_PCT = 200;
+// Harga berjalan saham (v7.0.72, perintah pemilik 2 Des 2026): harga/lembar
+// NAIK-TURUN tiap hari dunia — bukan lagi harga IPO yang tetap. Rumus gerak
+// harian (dihitung recalcSharePrices di api-shares.js, dipanggil tick):
+//   gerak% = produksi (+2% bila berproduksi, −1,5% bila tidak)
+//          + tekanan beli/jual (imbalance × 4%, imbalance =
+//            (beli hari ini − jual terbuka) ÷ jatah publik, dijepit ±1)
+//          + tren Bursa (imbalance pasar keseluruhan × 1,5%)
+//   lalu dijepit circuit breaker ±10% per hari dunia vs harga buka hari itu.
+// Nudge langsung saat pembelian laku: min(1%, lembar ÷ jatah publik × 5%),
+// juga dijepit cap harian. IPO tetap harga awal + referensi (band jual +
+// buyback tetap mengacu IPO sebagai lantai, band jual di-rebase ke harga
+// berjalan). Dividen TIDAK berubah (tetap dari produksi harian).
+export const SHARE_PRICE_MAX_DAILY_MOVE_PCT = 10;
+export const SHARE_PRICE_PROD_UP_PCT = 2;
+export const SHARE_PRICE_PROD_DOWN_PCT = 1.5;
+export const SHARE_PRICE_PRESSURE_MAX_PCT = 4;
+export const SHARE_PRICE_TREND_MAX_PCT = 1.5;
+export const SHARE_PRICE_FILL_NUDGE_MAX_PCT = 1;
+export const SHARE_PRICE_FILL_NUDGE_SCALE_PCT = 5;
 
 // --- Toko (harga rupiah, top-up manual via WhatsApp) ---
 export const SHOP_PACKAGES = [

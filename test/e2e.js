@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = 3456;
 const DB_PATH = '/tmp/parlementer-e2e.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.70';
+const EXPECTED_VERSION = '7.0.72';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
@@ -6891,7 +6891,7 @@ async function main() {
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 65 setelah migrasi', Number(ver64?.value) === 65, `schema=${ver64?.value}`);
+  check('Skema 67 setelah migrasi', Number(ver64?.value) === 67, `schema=${ver64?.value}`);
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
   // di donasi-transparansi-dom), pendapatan iklan (admin set angka, 30%
@@ -7160,8 +7160,8 @@ async function main() {
   check('i18n: app.js punya rerenderForLang + pemilih bahasa Pengaturan (settings.lang.title)',
     appJsText.includes('function rerenderForLang') && appJsText.includes("t('settings.lang.title')") && appJsText.includes("$$('#lang-switch [data-lang]')"));
   const guideJsText = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 249 entri)",
-    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("i18n: panduan mulai-11 'Ganti bahasa game' ada (total 250 entri)",
+    guideJsText.includes("id: 'mulai-11'") && (guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `count=${(guideJsText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
@@ -7229,7 +7229,7 @@ async function main() {
   check('[70] i18n: kunci overlay ada di id + en',
     i18n70.includes("'dash.election.title'") && i18n70.includes("'dash.election.cta'") && i18n70.includes("'dash.election.closes'"),
     'kunci dash.election.*');
-  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 249 entri)",
+  check("[70] panduan politik-17 'Overlay pemilu di dashboard' ada (total 250 entri)",
     guideJsText.includes("id: 'politik-17'") && guideJsText.includes('Overlay pemilu di dashboard'),
     'politik-17');
   db70.close();
@@ -7519,7 +7519,7 @@ async function main() {
   // (h) Statis: panduan + i18n + route.
   const guide72 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds72 = guide72.match(/id: '[a-z]+-\d+'/g) || [];
-  check('[72] Panduan: 10 entri hukum-* (total 249)', guideIds72.filter((x) => x.includes("'hukum-")).length === 10 && guideIds72.length === 249, `total=${guideIds72.length}`);
+  check('[72] Panduan: 10 entri hukum-* (total 250)', guideIds72.filter((x) => x.includes("'hukum-")).length === 10 && guideIds72.length === 250, `total=${guideIds72.length}`);
   const i18n72 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[72] i18n: 'nav.law' + 'law.title' ada di id + en",
     (i18n72.match(/'nav\.law'/g) || []).length >= 2 && (i18n72.match(/'law\.title'/g) || []).length >= 2);
@@ -7576,7 +7576,7 @@ async function main() {
   // Statis: panduan + klien.
   const guide73 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds73 = guide73.match(/id: '[a-z]+-\d+'/g) || [];
-  check("[73] Panduan: entri perusahaan-15 ada (total 249)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 249, `total=${guideIds73.length}`);
+  check("[73] Panduan: entri perusahaan-15 ada (total 250)", guide73.includes("id: 'perusahaan-15'") && guideIds73.length === 250, `total=${guideIds73.length}`);
   const app73 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
   check('[73] app.js: data-delco + endpoint delete ada', app73.includes('data-delco') && app73.includes('/api/companies/${id}/delete'));
   console.log('\n[74] v7.0.6 — Menu Freelance Brand Ambassador: apply + approve/reject + penjaga diri-sendiri');
@@ -7641,7 +7641,7 @@ async function main() {
   // (e) Statis: panduan + i18n + route.
   const guide74 = fs.readFileSync(path.join(ROOT, 'public/js/guide-data.js'), 'utf8');
   const guideIds74 = guide74.match(/id: '[a-z]+-\d+'/g) || [];
-  check("[74] Panduan: entri sosial-16 'Freelance' ada (total 249)", guide74.includes("id: 'sosial-16'") && guideIds74.length === 249, `total=${guideIds74.length}`);
+  check("[74] Panduan: entri sosial-16 'Freelance' ada (total 250)", guide74.includes("id: 'sosial-16'") && guideIds74.length === 250, `total=${guideIds74.length}`);
   const i18n74 = fs.readFileSync(path.join(ROOT, 'public/js/i18n.js'), 'utf8');
   check("[74] i18n: 'nav.freelance' ada di id + en", (i18n74.match(/'nav\.freelance'/g) || []).length >= 2);
   const app74 = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
@@ -7888,8 +7888,8 @@ async function main() {
     const cssKoText = await (await fetch(BASE + '/css/style.css')).text();
     check('[76] CSS .kronik-overlay ada', cssKoText.includes('.kronik-overlay'), '.kronik-overlay ada');
     const guideKoText = await (await fetch(BASE + '/js/guide-data.js')).text();
-    check("[76] Panduan harian-14 'Overlay Kronik: wajib diselesaikan' ada (total 249 entri)",
-      guideKoText.includes("id: 'harian-14'") && (guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+    check("[76] Panduan harian-14 'Overlay Kronik: wajib diselesaikan' ada (total 250 entri)",
+      guideKoText.includes("id: 'harian-14'") && (guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
       `count=${(guideKoText.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   }
 
@@ -8208,8 +8208,8 @@ async function main() {
     && appJs79.includes("kronikGuideWaitFor('#/war', '[data-goto^=\"#/war/\"]'"),
     'pemetaan kunci ada');
   const guideJs79 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[80] (c) Panduan harian-15 'Panduan Panah Kronik' ada (total 249 entri)",
-    guideJs79.includes("id: 'harian-15'") && (guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[80] (c) Panduan harian-15 'Panduan Panah Kronik' ada (total 250 entri)",
+    guideJs79.includes("id: 'harian-15'") && (guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `count=${(guideJs79.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18n79 = await (await fetch(BASE + '/js/i18n.js')).text();
   check("[80] (c) i18n: dash.kronikGuide.cta '🧭 Selesaikan Kronikmu' (id) + '🧭 Finish Your Chronicle' (en)",
@@ -8348,14 +8348,14 @@ async function main() {
   r = await TD.post(`/api/companies/${pabrik80}/upgrade`, {});
   check('[81] (e) Naik tingkat dengan bahan T2 saja → 400 (tetap butuh T1)',
     r.status === 400 && String(r.data.error || '').includes('Bahan kurang'), `status=${r.status} ${r.data.error || ''}`);
-  // (f) Teks + panduan: input_text menyebut substitusi; ekonomi-21 ada (total 249).
+  // (f) Teks + panduan: input_text menyebut substitusi; ekonomi-21 ada (total 250).
   const cos80 = await TD.get('/api/companies');
   const pabrikApi80 = (cos80.data.companies || []).find((x) => x.id === pabrik80);
   check('[81] (f) GET /api/companies: input_text menyebut substitusi',
     String(pabrikApi80?.input_text || '').includes('1× Besi Mentah T2 = 2× Besi Mentah'), String(pabrikApi80?.input_text || ''));
   const guide80 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[81] (f) Panduan ekonomi-21 'Bahan tingkat atas' ada (total 249)",
-    guide80.includes("id: 'ekonomi-21'") && (guide80.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[81] (f) Panduan ekonomi-21 'Bahan tingkat atas' ada (total 250)",
+    guide80.includes("id: 'ekonomi-21'") && (guide80.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide80.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   console.log('\n[82] v7.0.25 — Mata uang daerah (RRp/JRp/JWRp, kurs dari keadaan kota)');
   // (a) Kode mata uang: seed 17 wilayah.
@@ -8436,10 +8436,10 @@ async function main() {
   check('[82] (d) GET /api/market: penawaran membawa seller_currency_code + rate penjual',
     offer82?.seller_currency_code === mine82.code && Number(offer82?.seller_exchange_rate) === Number(mine82.rate),
     `code=${offer82?.seller_currency_code} rate=${offer82?.seller_exchange_rate}`);
-  // (e) Panduan ekonomi-22 (total 249) + /api/world 7.0.63.
+  // (e) Panduan ekonomi-22 (total 250) + /api/world 7.0.63.
   const guide82 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[82] (e) Panduan ekonomi-22 'Mata uang daerah' ada (total 249)",
-    guide82.includes("id: 'ekonomi-22'") && (guide82.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[82] (e) Panduan ekonomi-22 'Mata uang daerah' ada (total 250)",
+    guide82.includes("id: 'ekonomi-22'") && (guide82.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide82.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const world82 = await (await fetch(BASE + '/api/world')).json();
   check('[82] (e) /api/world: versi 7.0.48', world82.version === EXPECTED_VERSION, `version=${world82.version}`);
@@ -8588,10 +8588,10 @@ async function main() {
   r = await YW.post('/api/claim');
   check('[83] (h) POST /api/claim saat pemilu tanpa pilihan TIDAK 403 wajib-memilih',
     r.status !== 403, `status=${r.status} ${r.data.error || ''}`);
-  // (i) Statis: panduan politik-18 (total 249), kunci i18n, guard klien.
+  // (i) Statis: panduan politik-18 (total 250), kunci i18n, guard klien.
   const guideJs80 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[83] (i) Panduan politik-18 'Pemilu wajib' ada (total 249 entri)",
-    guideJs80.includes("id: 'politik-18'") && (guideJs80.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[83] (i) Panduan politik-18 'Pemilu wajib' ada (total 250 entri)",
+    guideJs80.includes("id: 'politik-18'") && (guideJs80.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `count=${(guideJs80.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const i18n80 = await (await fetch(BASE + '/js/i18n.js')).text();
   check("[83] (i) i18n: kunci mustVote.toast + mustVote.bannerTitle ada (id + en)",
@@ -8722,8 +8722,8 @@ async function main() {
   check('[84] (g) Batas harian: 300 emas lagi DITOLAK 400 (330 + 300 > 500)', r.status === 400, `status=${r.status}`);
   // (h) Panduan + versi.
   const guide84 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[84] (h) Panduan ekonomi-23 'Transfer Rupiah & Emas' ada (total 249)",
-    guide84.includes("id: 'ekonomi-23'") && (guide84.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[84] (h) Panduan ekonomi-23 'Transfer Rupiah & Emas' ada (total 250)",
+    guide84.includes("id: 'ekonomi-23'") && (guide84.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide84.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w84 = await (await fetch(BASE + '/api/world')).json();
   check('[84] (h) /api/world: versi 7.0.48', w84.version === EXPECTED_VERSION, `version=${w84.version}`);
@@ -8910,8 +8910,8 @@ async function main() {
   check('[86] (i) Audit log: warga biasa DITOLAK 403', r.status === 403, `status=${r.status}`);
   // (j) Panduan + versi.
   const guide86 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[86] (j) Panduan ekonomi-24 'Deposito Bank & Bank Pilihan' ada (total 249)",
-    guide86.includes("id: 'ekonomi-24'") && (guide86.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[86] (j) Panduan ekonomi-24 'Deposito Bank & Bank Pilihan' ada (total 250)",
+    guide86.includes("id: 'ekonomi-24'") && (guide86.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide86.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w86 = await (await fetch(BASE + '/api/world')).json();
   check('[86] (j) /api/world: versi 7.0.48', w86.version === EXPECTED_VERSION, `version=${w86.version}`);
@@ -9034,10 +9034,10 @@ async function main() {
   check('[87] (e) Beli 10 Bensin = Rp100.000', r.status === 200 && Math.abs(r.data.cost * 18300 - 100000) < 0.01, `cost=${r.data.cost}`);
   r = await V87.C.post('/api/regions/travel', { region_id: same87.id, mode: 'mobil' });
   check('[87] (e) Setelah bayar: travel mobil BERHASIL', r.status === 200 && r.data.mode === 'mobil', `status=${r.status} ${r.data.error || ''}`);
-  // (f) Panduan hukum-10 ada (total 249).
+  // (f) Panduan hukum-10 ada (total 250).
   const guide87 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[87] (f) Panduan hukum-10 'Pajak kendaraan' ada (total 249)",
-    guide87.includes("id: 'hukum-10'") && (guide87.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[87] (f) Panduan hukum-10 'Pajak kendaraan' ada (total 250)",
+    guide87.includes("id: 'hukum-10'") && (guide87.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide87.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   db87.close();
 
@@ -9392,8 +9392,8 @@ async function main() {
     `n=${(elC90.data.elections || []).length}`);
   // (h) Panduan + versi.
   const guide90 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[90] (h) Panduan politik-19 'Pemilu parlemen kosong bisa diisi partai negara lain' ada (total 249)",
-    guide90.includes("id: 'politik-19'") && (guide90.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[90] (h) Panduan politik-19 'Pemilu parlemen kosong bisa diisi partai negara lain' ada (total 250)",
+    guide90.includes("id: 'politik-19'") && (guide90.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide90.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w90 = await (await fetch(BASE + '/api/world')).json();
   check('[90] (h) /api/world: versi 7.0.48', w90.version === EXPECTED_VERSION, `version=${w90.version}`);
@@ -9548,8 +9548,8 @@ async function main() {
   check('[92] (e) KTP baru: negara + wilayah kembali benar', r.data.ktp?.country === 'Belum Dinamai' && r.data.ktp?.region === homeName92, JSON.stringify(r.data.ktp));
   // (f) Panduan + auth.
   const guide92 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[92] (f) Panduan negara-21 'KTP' ada (total 249)",
-    guide92.includes("id: 'negara-21'") && (guide92.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[92] (f) Panduan negara-21 'KTP' ada (total 250)",
+    guide92.includes("id: 'negara-21'") && (guide92.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide92.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const anon92 = new Client();
   r = await anon92.get('/api/ktp');
@@ -9805,11 +9805,11 @@ async function main() {
   check('[96] (f) Default ikut naik: Pabrik T4 produksi T4', p96f?.level === 4 && p96f?.production_tier === null && p96f?.production_tier_effective === 4, JSON.stringify({ level: p96f?.level, pt: p96f?.production_tier, eff: p96f?.production_tier_effective }));
   // (g) Panduan + skema.
   const guide96 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[96] (g) Panduan perusahaan-16 'Pilih tingkat produksi' ada (total 249)",
-    guide96.includes("id: 'perusahaan-16'") && (guide96.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[96] (g) Panduan perusahaan-16 'Pilih tingkat produksi' ada (total 250)",
+    guide96.includes("id: 'perusahaan-16'") && (guide96.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide96.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const ver96 = db96.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('[96] (g) Skema 65 setelah migrasi', Number(ver96?.value) === 65, `schema=${ver96?.value}`);
+  check('[96] (g) Skema 67 setelah migrasi', Number(ver96?.value) === 67, `schema=${ver96?.value}`);
   db96.close();
 
   console.log('\n[97] v7.0.67 — Bank Pemain + Pinjaman (Hutang)');
@@ -9940,11 +9940,11 @@ async function main() {
     `n=${(mine97.data.loans || []).length} earned=${mine97.data.bank?.interest_earned_gold}`);
   // (f) Panduan + versi.
   const guide97 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[97] (f) Panduan ekonomi-25 'Bank pemain & pinjaman' ada (total 249)",
-    guide97.includes("id: 'ekonomi-25'") && (guide97.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[97] (f) Panduan ekonomi-25 'Bank pemain & pinjaman' ada (total 250)",
+    guide97.includes("id: 'ekonomi-25'") && (guide97.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide97.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w97 = await (await fetch(BASE + '/api/world')).json();
-  check('[97] (f) /api/world: versi 7.0.70', w97.version === '7.0.70', `version=${w97.version}`);
+  check('[97] (f) /api/world: versi 7.0.72', w97.version === '7.0.72', `version=${w97.version}`);
   // (g) Limit 10× kekayaan: pemain kaya bisa pinjam besar — 50.000.000 lokal
   // (= 5000 USD) jauh di atas batas LAMA (level 10 × Rp500.000 ≈ 273 USD),
   // masih dalam batas baru (kekayaan BB ≈ 1997 USD → limit ≈ 19867 USD).
@@ -10088,11 +10088,13 @@ async function main() {
   check('[98] (c) Pemilik beli saham sendiri DITOLAK (403)', r.status === 403, `status=${r.status}`);
   // (d) Order jual: harga dihitung dari priceUsd IPO + kurs penjual saat ini
   // (kurs e2e bukan 1 — harga lokal mentah Rp20.000 bisa di luar band).
-  // Band 50–200% harga IPO; pakai 190% untuk terima (aman dari pembulatan).
+  // Band 50–200% harga BERJALAN (v7.0.72; dulu harga IPO); pakai 190% dari
+  // IPO untuk terima (aman dari pembulatan — harga berjalan baru naik ~1%
+  // dari IPO sesudah beli 100 lembar di (c)).
   r = await SB.post(`/api/shares/${pabrik98}/sell`, { shares: 40, priceLocal: usdToLocal98(2.5 * ipoPriceUsd98, rateOf98(sbId)) });
-  check('[98] (d) Order jual 250% harga IPO DITOLAK (> 200%)', r.status === 400, `status=${r.status}`);
+  check('[98] (d) Order jual 250% harga IPO DITOLAK (> 200% harga berjalan)', r.status === 400, `status=${r.status}`);
   r = await SB.post(`/api/shares/${pabrik98}/sell`, { shares: 40, priceLocal: usdToLocal98(0.4 * ipoPriceUsd98, rateOf98(sbId)) });
-  check('[98] (d) Order jual 40% harga IPO DITOLAK (< 50%)', r.status === 400, `status=${r.status}`);
+  check('[98] (d) Order jual 40% harga IPO DITOLAK (< 50% harga berjalan)', r.status === 400, `status=${r.status}`);
   r = await SB.post(`/api/shares/${pabrik98}/sell`, { shares: 40, priceLocal: usdToLocal98(1.9 * ipoPriceUsd98, rateOf98(sbId)) });
   check('[98] (d) Order jual 40 @ 190% harga IPO sukses', r.status === 200 && !!r.data.orderId, `status=${r.status} priceUsd=${r.data.priceUsd}`);
   const order98 = r.data.orderId;
@@ -10160,21 +10162,31 @@ async function main() {
     `amountLocal=${divRowSO?.amountLocal} harap=${usdToLocal98(96.40, soRate1)} rate=${soRate1}`);
   check('[98] (f) Saldo pemilik bertambah sebesar dividen lokalnya',
     eq(await usdOf98(SO), soPre1 + usdToLocal98(96.40, soRate1), 0.05), `delta=${((await usdOf98(SO)) - soPre1).toFixed(2)}`);
-  // (g) (a) Jawa Barat: JWRp 100 tidak bisa beli saham Rp10.000/lembar.
+  // (g) (a) Jawa Barat: JWRp 100 tidak bisa beli 1 lembar @ harga berjalan.
+  // (v7.0.72: beli IPO membayar HARGA BERJALAN — sudah naik pasca-tick
+  // karena Pabrik berproduksi + ada pembelian.)
   db98.prepare("UPDATE regions SET exchange_rate = 1.734 WHERE name = 'Jawa Barat'").run();
+  const list98g = (await SJ.get('/api/shares')).data?.listings?.find((x) => x.companyId === pabrik98);
+  const curUsd98g = list98g?.currentPriceUsd ?? ipoPriceUsd98;
+  check('[98] (g) Harga berjalan pasca-tick NAIK dari IPO (produksi + beli)',
+    curUsd98g > ipoPriceUsd98 && list98g?.changeVsIpoPct > 0 && list98g?.dayChangePct > 0,
+    `current=${curUsd98g} ipo=${ipoPriceUsd98} vsIPO=${list98g?.changeVsIpoPct}% hari=${list98g?.dayChangePct}%`);
   const sjBefore = await usdOf98(SJ);
   r = await SJ.post(`/api/shares/${pabrik98}/buy`, { shares: 1 });
-  check('[98] (g) JWRp 100 TIDAK bisa beli 1 lembar @ Rp10.000 (butuh ~5.767 JWRp)',
+  check('[98] (g) JWRp 100 TIDAK bisa beli 1 lembar @ harga berjalan (butuh ribuan JWRp)',
     r.status === 400 && eq(await usdOf98(SJ), sjBefore, 0.01),
-    `status=${r.status} butuh=${usdToLocal98(ipoPriceUsd98, 1.734)} saldo=${sjBefore}`);
+    `status=${r.status} butuh=${usdToLocal98(curUsd98g, 1.734)} saldo=${sjBefore}`);
   db98.prepare('UPDATE citizens SET usd = 100000 WHERE id = ?').run(sjId);
   const sjTopup = await usdOf98(SJ);
   r = await SJ.post(`/api/shares/${pabrik98}/buy`, { shares: 10 });
-  check('[98] (g) Setelah top-up, beli 10 lembar sukses — bayar usdToLocal(10 × priceUsd, 1,734)',
-    r.status === 200 && r.data.ok && r.data.holding === 10 && eq(r.data.costLocal, usdToLocal98(10 * ipoPriceUsd98, 1.734), 0.05),
-    `status=${r.status} costLocal=${r.data.costLocal}`);
+  // Server membulatkan costUsd = round2(10 × harga) DULU baru konversi
+  // ke lokal (api-shares.js) — cerminkan pembulatan itu di harapan.
+  const costUsd10_98 = Math.round(10 * curUsd98g * 100) / 100;
+  check('[98] (g) Setelah top-up, beli 10 lembar sukses — bayar usdToLocal(10 × harga berjalan, 1,734)',
+    r.status === 200 && r.data.ok && r.data.holding === 10 && eq(r.data.costLocal, usdToLocal98(costUsd10_98, 1.734), 0.05),
+    `status=${r.status} costLocal=${r.data.costLocal} harap=${usdToLocal98(costUsd10_98, 1.734)}`);
   check('[98] (g) Saldo SJ berkurang sebesar biaya lokalnya',
-    eq(await usdOf98(SJ), sjTopup - usdToLocal98(10 * ipoPriceUsd98, 1.734), 0.05), `delta=${((await usdOf98(SJ)) - sjTopup).toFixed(2)}`);
+    eq(await usdOf98(SJ), sjTopup - usdToLocal98(costUsd10_98, 1.734), 0.05), `delta=${((await usdOf98(SJ)) - sjTopup).toFixed(2)}`);
   // (h) (b) Dividen per penerima tick#2: SJ 10 lembar → 1,07 USD → lokal, bukan 1,07.
   r = await SO.post(`/api/companies/${pabrik98}/stock`, { commodity: 'Besi Mentah', qty: 40, tier: 2 });
   check('[98] (h) Stok 40× Besi T2 masuk lagi', r.status === 200, `status=${r.status}`);
@@ -10237,11 +10249,11 @@ async function main() {
     (r.data.holdings || []).length === 0 && (r.data.listings || []).length === 0, `holdings=${r.data.holdings?.length} listings=${r.data.listings?.length}`);
   // (j) Panduan + skema.
   const guide98 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check("[98] (j) Panduan ekonomi-26 'Saham publik + dividen' ada (total 249)",
-    guide98.includes("id: 'ekonomi-26'") && (guide98.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check("[98] (j) Panduan ekonomi-26 'Saham publik + dividen' ada + ekonomi-27 'Harga saham naik-turun' (total 250)",
+    guide98.includes("id: 'ekonomi-26'") && guide98.includes("id: 'ekonomi-27'") && (guide98.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide98.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const ver98 = db98.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('[98] (j) Skema 65 setelah migrasi', Number(ver98?.value) === 65, `schema=${ver98?.value}`);
+  check('[98] (j) Skema 67 setelah migrasi', Number(ver98?.value) === 67, `schema=${ver98?.value}`);
   console.log('\n[99] v7.0.70 — Admin Atur Level Pemain');
   // Admin SEGAR (ADM99, bukan ADM): rate limit admin 120 POST/jam per admin —
   // ADM sudah dipakai ratusan kali sepanjang run dan nyaris habis kuotanya.
@@ -10260,9 +10272,9 @@ async function main() {
   const alId = meAL0.user.id;
   db99.prepare('UPDATE citizens SET level = 3, xp = 150, gold = 777 WHERE id = ?').run(meAL0.citizen.id);
   const w99 = (await AL99.get('/api/world')).data;
-  check('[99] (a) /api/world: versi 7.0.70', w99.version === '7.0.70', `version=${w99.version}`);
+  check('[99] (a) /api/world: versi 7.0.72', w99.version === '7.0.72', `version=${w99.version}`);
   const ver99 = db99.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('[99] (a) Skema tetap 65', Number(ver99?.value) === 65, `schema=${ver99?.value}`);
+  check('[99] (a) Skema tetap 67', Number(ver99?.value) === 67, `schema=${ver99?.value}`);
   // (b) Admin naikkan 3 → 25 (tanpa emas level-up; jejak audit + notifikasi).
   r = await ADM99.post(`/api/admin/users/${alId}/level`, { level: 25 });
   check('[99] (b) Admin set level 3 → 25: ok, xp 0', r.status === 200 && r.data.ok && r.data.level === 25 && r.data.xp === 0, `status=${r.status} ${JSON.stringify(r.data)}`);
@@ -10298,15 +10310,130 @@ async function main() {
   const anon99 = new Client();
   r = await anon99.post(`/api/admin/users/${alId}/level`, { level: 10 });
   check('[99] (g) Tanpa login → 401', r.status === 401, `status=${r.status}`);
-  // (h) Statis: tanpa entri panduan baru (total tetap 249) + wiring UI.
+  // (h) Statis: entri panduan baru ekonomi-27 (total 250) + wiring UI.
   const guide99 = await (await fetch(BASE + '/js/guide-data.js')).text();
-  check('[99] (h) Panduan total tetap 249 (tanpa entri baru)',
-    (guide99.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+  check('[99] (h) Panduan total 250 (entri baru ekonomi-27)',
+    (guide99.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
     `total=${(guide99.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const appMin99 = await (await fetch(BASE + '/js/app.min.js')).text();
   check('[99] (h) app.min.js memanggil AdminLevel.wire', appMin99.includes('AdminLevel.wire'), 'wire ada di .min');
   const alJs99 = await fetch(BASE + '/js/admin-level.min.js');
   check('[99] (h) /js/admin-level.min.js tersaji (200)', alJs99.status === 200, `status=${alJs99.status}`);
+
+  console.log('\n[100] v7.0.72 — Harga saham dinamis (naik-turun dari produksi + beli/jual + tren Bursa)');
+  // (a) Setup: pemilik + pembeli + pemain ketiga, domisili dipatok Jakarta
+  // kurs 1 (IPO deterministik 0,55 — pola [98]); vote-dulu sebelum mutasi.
+  const SO100 = new Client();
+  SO100.extraHeaders = { 'X-Forwarded-For': '127.0.113.220' };
+  const SB100 = new Client();
+  SB100.extraHeaders = { 'X-Forwarded-For': '127.0.113.221' };
+  r = await SO100.post('/api/auth/register', { email: 'sahamowner100@test.local', password: 'rahasia123', username: 'saham_owner100' });
+  check('[100] (a) Daftar pemilik saham', r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await SB100.post('/api/auth/register', { email: 'sahambuyer100@test.local', password: 'rahasia123', username: 'saham_buyer100' });
+  check('[100] (a) Daftar pembeli saham', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const db100 = new DatabaseSync(DB_PATH);
+  const cid100 = (u) => db100.prepare('SELECT c.id FROM citizens c JOIN users us ON us.id = c.user_id WHERE us.username = ?').get(u)?.id;
+  const so100Id = cid100('saham_owner100');
+  const sb100Id = cid100('saham_buyer100');
+  const rateOf100 = (id) => Number(db100.prepare('SELECT r.exchange_rate AS rate FROM citizens c JOIN regions r ON r.id = c.home_region_id WHERE c.id = ?').get(id)?.rate || 1);
+  const usdToLocal100 = (usd, rate) => Math.round(((Number(usd) || 0) * 18300 / (rate || 1)) * 100) / 100;
+  const usdOf100 = async (client) => (await client.get('/api/me')).data?.citizen?.usd;
+  const voteIfNeeded100 = async (client) => {
+    const me = (await client.get('/api/me')).data;
+    const pending = me?.mustVote?.elections || [];
+    for (const e of pending) {
+      if (e.type === 'parliament') {
+        const cand = db100.prepare('SELECT party_id FROM election_candidates WHERE election_id = ? AND party_id IS NOT NULL LIMIT 1').get(e.id);
+        if (cand?.party_id) await client.post(`/api/elections/${e.id}/vote`, { party_id: cand.party_id });
+      } else {
+        const cand = db100.prepare('SELECT citizen_id FROM election_candidates WHERE election_id = ? LIMIT 1').get(e.id);
+        if (cand?.citizen_id) await client.post(`/api/elections/${e.id}/vote`, { candidate_id: cand.citizen_id });
+      }
+    }
+  };
+  db100.prepare('UPDATE citizens SET gold = 100000, usd = 100000000 WHERE id = ?').run(so100Id);
+  db100.prepare('UPDATE citizens SET usd = 100000000 WHERE id = ?').run(sb100Id);
+  db100.prepare("UPDATE regions SET exchange_rate = 1 WHERE name = 'Jakarta'").run();
+  db100.prepare("UPDATE citizens SET home_region_id = (SELECT id FROM regions WHERE name = 'Jakarta') WHERE id = ?").run(so100Id);
+  db100.prepare("UPDATE citizens SET home_region_id = (SELECT id FROM regions WHERE name = 'Jakarta') WHERE id = ?").run(sb100Id);
+  check('[100] (a) Pemilik + pembeli domisili Jakarta kurs 1 (IPO deterministik)', rateOf100(so100Id) === 1 && rateOf100(sb100Id) === 1, `rateO=${rateOf100(so100Id)} rateB=${rateOf100(sb100Id)}`);
+  await voteIfNeeded100(SO100);
+  await voteIfNeeded100(SB100);
+  check('[100] (a) Tidak ada kewajiban memilih yang tertunda',
+    (await SO100.get('/api/me')).data?.mustVote == null && (await SB100.get('/api/me')).data?.mustVote == null, 'mustVote dicek');
+  seedBuildMaterials(db100, so100Id, 200);
+  const besi100 = db100.prepare("SELECT id FROM commodities WHERE name = 'Besi Mentah'").get();
+  db100.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(so100Id, besi100.id);
+  r = await SO100.post('/api/companies', { type: 'factory', name: 'Pabrik Dinamis100', level: 2 });
+  check('[100] (a) Pemilik mendirikan Pabrik T2', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
+  const pabrik100 = r.data.companyId;
+  r = await SO100.post(`/api/shares/${pabrik100}/ipo`, { totalShares: 1000, priceLocal: 10000, dividendPct: 30 });
+  check('[100] (a) IPO sukses: 1000 lembar @ setara Rp10.000', r.status === 200 && r.data.ok, `status=${r.status} priceUsd=${r.data.priceUsd}`);
+  const ipoPriceUsd100 = r.data.priceUsd; // 0,55
+  // (b) Nudge beli IPO.
+  const sbUsdPre = await usdOf100(SB100);
+  r = await SB100.post(`/api/shares/${pabrik100}/buy`, { shares: 100 });
+  check('[100] (b) Beli 100 lembar sukses; bayar 100 × IPO, harga naik ke 0,5555',
+    r.status === 200 && r.data.ok && r.data.holding === 100 && eq(r.data.costLocal, usdToLocal100(100 * ipoPriceUsd100, 1), 0.05)
+    && eq(r.data.priceUsd, 0.55, 0.0001) && eq(r.data.currentPriceUsd, 0.5555, 0.0001),
+    `status=${r.status} costLocal=${r.data.costLocal} current=${r.data.currentPriceUsd}`);
+  check('[100] (b) Saldo pembeli berkurang sebesar biaya IPO',
+    eq(await usdOf100(SB100), sbUsdPre - usdToLocal100(100 * ipoPriceUsd100, 1), 0.05), `delta=${((await usdOf100(SB100)) - sbUsdPre).toFixed(2)}`);
+  let list100 = (await SB100.get('/api/shares')).data?.listings?.find((x) => x.companyId === pabrik100);
+  check('[100] (b) Listing: current 0,5555 (+1% vs IPO, hari +1%)',
+    eq(list100?.currentPriceUsd, 0.5555, 0.0001) && eq(list100?.changeVsIpoPct, 1, 0.01) && eq(list100?.dayChangePct, 1, 0.01),
+    `current=${list100?.currentPriceUsd} vsIPO=${list100?.changeVsIpoPct}% hari=${list100?.dayChangePct}%`);
+  const hold100 = (await SB100.get('/api/shares')).data?.holdings?.find((x) => x.companyId === pabrik100);
+  check('[100] (b) Holdings: nilai = 100 × harga berjalan (55,55 USD)',
+    hold100?.shares === 100 && eq(hold100?.valueUsd, 55.55, 0.01) && eq(hold100?.currentPriceUsd, 0.5555, 0.0001),
+    `valueUsd=${hold100?.valueUsd}`);
+  // (c) Band jual di-rebase + order laku menaikkan harga.
+  r = await SB100.post(`/api/shares/${pabrik100}/sell`, { shares: 10, priceLocal: usdToLocal100(2.5 * ipoPriceUsd100, 1) });
+  check('[100] (c) Order jual 250% IPO DITOLAK (> 200% harga berjalan)', r.status === 400, `status=${r.status}`);
+  r = await SB100.post(`/api/shares/${pabrik100}/sell`, { shares: 10, priceLocal: usdToLocal100(2.01 * ipoPriceUsd100, 1) });
+  check('[100] (c) Order jual 201% IPO DITERIMA (bukti band vs harga berjalan)', r.status === 200 && !!r.data.orderId, `status=${r.status} priceUsd=${r.data.priceUsd}`);
+  const order100 = r.data.orderId;
+  const SC100 = new Client();
+  SC100.extraHeaders = { 'X-Forwarded-For': '127.0.113.222' };
+  r = await SC100.post('/api/auth/register', { email: 'sahamketiga100@test.local', password: 'rahasia123', username: 'saham_ketiga100' });
+  check('[100] (c) Daftar pemain ketiga', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const sc100Id = cid100('saham_ketiga100');
+  db100.prepare('UPDATE citizens SET usd = 100000000 WHERE id = ?').run(sc100Id);
+  await voteIfNeeded100(SC100);
+  r = await SC100.post(`/api/shares/orders/${order100}/buy`, {});
+  check('[100] (c) Pemain ketiga membeli order utuh sukses', r.status === 200 && r.data.ok && r.data.shares === 10, `status=${r.status}`);
+  list100 = (await SB100.get('/api/shares')).data?.listings?.find((x) => x.companyId === pabrik100);
+  check('[100] (c) Order laku menaikkan harga sedikit (0,5555 → 0,5561)',
+    eq(list100?.currentPriceUsd, 0.5561, 0.0001),
+    `current=${list100?.currentPriceUsd}`);
+  // (d) Tick: produksi + beli → harga naik; cap dipatuhi; dividen jalan.
+  r = await SO100.post(`/api/companies/${pabrik100}/stock`, { commodity: 'Besi Mentah', qty: 40, tier: 2 });
+  check('[100] (d) Stok 40× Besi T2 masuk', r.status === 200, `status=${r.status}`);
+  await forceTick(SO100);
+  await sleep(1000);
+  await voteIfNeeded100(SO100);
+  await voteIfNeeded100(SB100);
+  await voteIfNeeded100(SC100);
+  list100 = (await SB100.get('/api/shares')).data?.listings?.find((x) => x.companyId === pabrik100);
+  // Rumus: produksi +2% + tekanan (110−0)/490×4% = +0,90% + tren ×1,5% = +0,34% → +3,24% dari 0,5561 → 0,5741.
+  check('[100] (d) Tick: harga naik +3,24% hari itu (0,5561 → 0,5741)',
+    eq(list100?.currentPriceUsd, 0.5741, 0.0002) && eq(list100?.dayChangePct, 3.24, 0.05),
+    `current=${list100?.currentPriceUsd} hari=${list100?.dayChangePct}% vsIPO=${list100?.changeVsIpoPct}%`);
+  check('[100] (d) |dayChange| ≤ 10% (circuit breaker)', Math.abs(list100?.dayChangePct || 0) <= 10, `hari=${list100?.dayChangePct}%`);
+  const row100 = db100.prepare('SELECT * FROM company_shares WHERE company_id = ?').get(pabrik100);
+  check('[100] (d) DB: buys_today direset 0 sesudah tick', row100?.buys_today === 0, `buys=${row100?.buys_today}`);
+  const div100 = await SB100.get('/api/shares/dividends');
+  check('[100] (d) Dividen tetap dibayar di tick yang sama',
+    (div100.data?.dividends || []).some((x) => x.companyId === pabrik100 && x.amount > 0), `dividen=${JSON.stringify((div100.data?.dividends || []).slice(0, 1))}`);
+  // (e) Panduan + skema.
+  const guide100 = await (await fetch(BASE + '/js/guide-data.js')).text();
+  check("[100] (e) Panduan ekonomi-27 'Harga saham naik-turun' ada (total 250)",
+    guide100.includes("id: 'ekonomi-27'") && (guide100.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
+    `total=${(guide100.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
+  const ver100 = db100.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
+  check('[100] (e) Skema 67 setelah migrasi', Number(ver100?.value) === 67, `schema=${ver100?.value}`);
+
+  db100.close();
   db99.close();
   db98.close();
 

@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Admin Atur Level Pemain (v7.0.70, jsdom + server sungguhan).
 // Membuktikan fitur BARU (perintah pemilik 2 Des 2026 06:03 WIB, "prioritas sekarang"):
-//   (1) /api/world melaporkan versi 7.0.70; skema tetap 65 (tanpa migrasi);
+//   (1) /api/world melaporkan versi 7.0.72; skema tetap 67 (tanpa migrasi);
 //   (2) POST /api/admin/users/:id/level (admin): level 3 → 25 ok, xp direset
 //       ke 0, emas TIDAK berubah (tanpa emas level-up), jejak di admin_actions
 //       + notifikasi ADMIN ke pemain; turun level 25 → 5 juga ok;
@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3546;
 const DB_PATH = '/tmp/parlementer-admin-level-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.70';
+const EXPECTED_VERSION = '7.0.72';
 const BOOTSTRAP_CODE = 'admin-level-test-code';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -123,9 +123,9 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.70', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema tetap 65: db_meta schema_version = 65', schemaRow?.value === '65', `schema=${schemaRow?.value}`);
+    check('Skema tetap 67: db_meta schema_version = 67', schemaRow?.value === '67', `schema=${schemaRow?.value}`);
 
     // (2) Daftar admin + pemain biasa.
     const jarA = makeJar(BASE);

@@ -13,7 +13,7 @@
 //   - BELI (IPO / order): pembeli membayar usdToLocal(costUsd, kurs pembeli)
 //     dari saldo lokalnya; penjual/pemilik menerima usdToLocal(costUsd, kursnya).
 //   - ORDER JUAL: penjual mengetik harga lokal → price_usd = localToUsd(...);
-//     band 50–200% harga IPO dicek dalam acuan USD.
+//     band 50–200% harga BERJALAN (v7.0.72; dulu harga IPO) dicek dalam acuan USD.
 //   - DIVIDEN: pool + per lembar dalam acuan USD; tiap penerima dikredit
 //     usdToLocal(jumlahUsd, kurs domisili penerima). Riwayat menyimpan jumlah
 //     acuan USD; API mengonversi ke lokal pemanggil saat dibaca.
@@ -21,24 +21,75 @@
 //     pemilik dalam LOKAL pemilik (usdToLocal(totalUsd, kurs pemilik)); tiap
 //     pemegang dibayar usdToLocal(refundUsd, kurs pemegang).
 // Tampil ke pemain SELALU dalam mata uang daerah (field *Local + fmtLocalMoney),
-// bukan fmtRp. Harga IPO TIDAK PERNAH berubah — satu sumber kebenaran untuk
-// band harga jual + refund hapus perusahaan.
+// bukan fmtRp. Harga IPO (price_usd) TIDAK PERNAH berubah — satu sumber
+// kebenaran untuk refund hapus perusahaan (buyback seharga IPO); HARGA
+// BERJALAN (current_price_usd, v7.0.72) naik-turun tiap hari dunia dari
+// produksi + tekanan beli/jual + tren Bursa (maks ±10%/hari), dan band harga
+// jual 50–200% kini mengacu harga BERJALAN, bukan IPO.
 //   IPO_MIN_LEVEL = 2 — perusahaan harus sudah "jalan" (naik tingkat butuh
 //     50 emas + bahan), bukan perusahaan T1 yang baru didirikan.
 //   MAX_PUBLIC_PCT = 49 — pemilik tetap pegang kendali (mayoritas 51%+).
 //   TOTAL_MIN/MAX = 100–10.000 lembar; harga Rp1.000–Rp10.000.000/lembar (acuan).
 //   DEFAULT_DIVIDEND_PCT = 30 — pemilik boleh ubah 0–50% (PATCH).
-//   SELL_PRICE_MIN/MAX_PCT = 50–200% dari harga IPO — order jual di luar
-//     band ini ditolak (anti harga absurd).
+//   SELL_PRICE_MIN/MAX_PCT = 50–200% dari harga BERJALAN (v7.0.72; dulu
+//     harga IPO) — order jual di luar band ini ditolak (anti harga absurd).
 //   Dividen dibayar tiap tick harian dunia dari NILAI PRODUKSI hari itu
 //     (unit yang benar-benar diproduksi × harga acuan bertingkat); bila
 //     perusahaan tidak berproduksi (stok habis) tidak ada dividen.
 import { authRequired, citizenRequired, fmtLocalMoney, homeCurrencyFor, RP_PER_USD } from './util.js';
-import { SHARE_IPO_MIN_LEVEL, SHARE_MAX_PUBLIC_PCT, SHARE_TOTAL_MIN, SHARE_TOTAL_MAX, SHARE_PRICE_RP_MIN, SHARE_PRICE_RP_MAX, SHARE_DEFAULT_DIVIDEND_PCT, SHARE_DIVIDEND_PCT_MAX, SHARE_SELL_PRICE_MIN_PCT, SHARE_SELL_PRICE_MAX_PCT, tieredRef, usdToLocal, localToUsd } from './game.js';
+import { SHARE_IPO_MIN_LEVEL, SHARE_MAX_PUBLIC_PCT, SHARE_TOTAL_MIN, SHARE_TOTAL_MAX, SHARE_PRICE_RP_MIN, SHARE_PRICE_RP_MAX, SHARE_DEFAULT_DIVIDEND_PCT, SHARE_DIVIDEND_PCT_MAX, SHARE_SELL_PRICE_MIN_PCT, SHARE_SELL_PRICE_MAX_PCT, SHARE_PRICE_MAX_DAILY_MOVE_PCT, SHARE_PRICE_PROD_UP_PCT, SHARE_PRICE_PROD_DOWN_PCT, SHARE_PRICE_PRESSURE_MAX_PCT, SHARE_PRICE_TREND_MAX_PCT, SHARE_PRICE_FILL_NUDGE_MAX_PCT, SHARE_PRICE_FILL_NUDGE_SCALE_PCT, tieredRef, usdToLocal, localToUsd } from './game.js';
 import { sql, one, tx, forUpdate, getWorldDay } from './db.js';
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const round4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
 const floor2 = (n) => Math.floor((Number(n) || 0) * 100) / 100;
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+// Harga BERJALAN (v7.0.72): price_usd = harga IPO (TETAP — referensi +
+// buyback hapus perusahaan); current_price_usd = harga pasar saat ini
+// (awal = IPO, bergerak tiap hari dunia + sedikit saat pembelian laku).
+//   - day_open_usd + price_day = harga buka hari dunia ini (penjaga
+//     circuit breaker ±10%/hari).
+//   - buys_today = lembar yang dibeli hari dunia ini (IPO + order laku),
+//     direset tiap tick; sinyal tekanan beli.
+//   - Rumus gerak harian (recalcSharePrices): produksi (+2% / −1,5%) +
+//     tekanan beli/jual (imbalance × 4%) + tren Bursa (× 1,5%), dijepit ±10%.
+//   - Nudge saat pembelian laku: min(1%, lembar ÷ jatah publik × 5%),
+//     dijepit cap harian — di DALAM transaksi beli yang sama (baris
+//     company_shares sudah terkunci forUpdate, aman dari race).
+async function ensurePriceDay(t, listing, day) {
+  if (Number(listing.price_day || 0) !== day || !(Number(listing.day_open_usd) > 0)) {
+    const open = Number(listing.current_price_usd) || Number(listing.price_usd);
+    await t.run('UPDATE company_shares SET day_open_usd = ?, price_day = ? WHERE company_id = ?', [open, day, listing.company_id]);
+    listing.day_open_usd = open;
+    listing.price_day = day;
+  }
+  return listing;
+}
+async function nudgePriceOnFill(t, listing, shares) {
+  const day = await getWorldDay(t);
+  await ensurePriceDay(t, listing, day);
+  const float = Math.max(1, maxPublicShares(listing.total_shares));
+  const pct = Math.min(SHARE_PRICE_FILL_NUDGE_MAX_PCT, (Number(shares) / float) * SHARE_PRICE_FILL_NUDGE_SCALE_PCT) / 100;
+  if (!(pct > 0)) return Number(listing.current_price_usd) || Number(listing.price_usd);
+  const open = Number(listing.day_open_usd) || Number(listing.price_usd);
+  const cur = Number(listing.current_price_usd) || Number(listing.price_usd);
+  const cap = SHARE_PRICE_MAX_DAILY_MOVE_PCT / 100;
+  const next = round4(clamp(cur * (1 + pct), open * (1 - cap), open * (1 + cap)));
+  const safe = Math.max(0.0001, next);
+  if (safe !== cur) await t.run('UPDATE company_shares SET current_price_usd = ? WHERE company_id = ?', [safe, listing.company_id]);
+  return safe;
+}
+// Harga berjalan vs IPO / vs buka hari (persen, 2 desimal) — untuk tampil.
+function priceMoves(ipoUsd, currentUsd, openUsd) {
+  const ipo = Number(ipoUsd) || 0;
+  const cur = Number(currentUsd) || ipo;
+  const open = Number(openUsd) || cur;
+  return {
+    changeVsIpoPct: ipo > 0 ? round2(((cur - ipo) / ipo) * 100) : 0,
+    dayChangePct: open > 0 ? round2(((cur - open) / open) * 100) : 0,
+  };
+}
 
 // Batas publik: 49% dari total lembar (dibulatkan ke bawah).
 function maxPublicShares(totalShares) {
@@ -87,6 +138,10 @@ export function registerShares(app) {
         JOIN citizens sc ON sc.id = o.seller_id JOIN users u ON u.id = sc.user_id
         WHERE o.company_id = ? AND o.status = 'open' ORDER BY o.price_usd ASC, o.created_at ASC`, [l.company_id]);
       const holders = await one('SELECT COUNT(*) AS n FROM share_holdings WHERE company_id = ? AND shares > 0', [l.company_id]);
+      const curUsd = Number(l.current_price_usd) || Number(l.price_usd);
+      const moves = priceMoves(l.price_usd, curUsd, l.day_open_usd);
+      const bandMinUsd = (curUsd * SHARE_SELL_PRICE_MIN_PCT) / 100;
+      const bandMaxUsd = (curUsd * SHARE_SELL_PRICE_MAX_PCT) / 100;
       out.push({
         companyId: l.company_id,
         companyName: l.company_name,
@@ -97,6 +152,15 @@ export function registerShares(app) {
         totalShares: l.total_shares,
         priceUsd: l.price_usd,
         priceLocal: usdToLocal(l.price_usd, myCur.rate),
+        // Harga BERJALAN (v7.0.72): priceUsd/priceLocal di atas tetap IPO.
+        currentPriceUsd: curUsd,
+        currentPriceLocal: usdToLocal(curUsd, myCur.rate),
+        changeVsIpoPct: moves.changeVsIpoPct,
+        dayChangePct: moves.dayChangePct,
+        sellBandMinUsd: round4(bandMinUsd),
+        sellBandMaxUsd: round4(bandMaxUsd),
+        sellBandMinLocal: usdToLocal(bandMinUsd, myCur.rate),
+        sellBandMaxLocal: usdToLocal(bandMaxUsd, myCur.rate),
         dividendPct: l.dividend_pct,
         maxPublic: maxPublicShares(l.total_shares),
         soldPublic,
@@ -105,13 +169,13 @@ export function registerShares(app) {
         orders: orders.map((o) => ({ id: o.id, sellerId: o.seller_id, sellerName: o.seller_name, shares: o.shares, priceUsd: o.price_usd, priceLocal: usdToLocal(o.price_usd, myCur.rate), createdAt: o.created_at })),
       });
     }
-    const holdings = await sql(`SELECT h.*, c.name AS company_name, cs.price_usd, cs.dividend_pct
+    const holdings = await sql(`SELECT h.*, c.name AS company_name, cs.price_usd, cs.current_price_usd, cs.day_open_usd, cs.dividend_pct
       FROM share_holdings h JOIN companies c ON c.id = h.company_id
       JOIN company_shares cs ON cs.company_id = h.company_id
       WHERE h.citizen_id = ? AND h.shares > 0 ORDER BY h.company_id`, [me.id]);
     const myOrders = await sql(`SELECT o.*, c.name AS company_name FROM share_orders o
       JOIN companies c ON c.id = o.company_id WHERE o.seller_id = ? AND o.status = 'open' ORDER BY o.created_at DESC`, [me.id]);
-    const myCompanies = await sql(`SELECT c.id, c.name, c.type, c.level, cs.total_shares, cs.price_usd, cs.dividend_pct,
+    const myCompanies = await sql(`SELECT c.id, c.name, c.type, c.level, cs.total_shares, cs.price_usd, cs.current_price_usd, cs.day_open_usd, cs.dividend_pct,
         (SELECT COALESCE(SUM(shares),0) FROM share_holdings WHERE company_id = c.id)
         + (SELECT COALESCE(SUM(shares),0) FROM share_orders WHERE company_id = c.id AND status = 'open') AS sold_public
       FROM companies c LEFT JOIN company_shares cs ON cs.company_id = c.id
@@ -121,14 +185,26 @@ export function registerShares(app) {
       ok: true,
       currencyCode: myCur.code,
       listings: out,
-      holdings: holdings.map((h) => ({ companyId: h.company_id, companyName: h.company_name, shares: h.shares, priceUsd: h.price_usd, priceLocal: usdToLocal(h.price_usd, myCur.rate), valueUsd: round2(h.shares * h.price_usd), valueLocal: usdToLocal(h.shares * h.price_usd, myCur.rate), dividendPct: h.dividend_pct })),
+      holdings: holdings.map((h) => {
+        const curUsd = Number(h.current_price_usd) || Number(h.price_usd);
+        const moves = priceMoves(h.price_usd, curUsd, h.day_open_usd);
+        return { companyId: h.company_id, companyName: h.company_name, shares: h.shares, priceUsd: h.price_usd, priceLocal: usdToLocal(h.price_usd, myCur.rate), currentPriceUsd: curUsd, currentPriceLocal: usdToLocal(curUsd, myCur.rate), changeVsIpoPct: moves.changeVsIpoPct, dayChangePct: moves.dayChangePct, valueUsd: round2(h.shares * curUsd), valueLocal: usdToLocal(h.shares * curUsd, myCur.rate), dividendPct: h.dividend_pct };
+      }),
       myOrders: myOrders.map((o) => ({ id: o.id, companyId: o.company_id, companyName: o.company_name, shares: o.shares, priceUsd: o.price_usd, priceLocal: usdToLocal(o.price_usd, myCur.rate), createdAt: o.created_at })),
-      myCompanies: myCompanies.map((c) => ({
-        id: c.id, name: c.name, type: c.type, level: c.level,
-        isPublic: !!c.total_shares, totalShares: c.total_shares, priceUsd: c.price_usd,
-        priceLocal: c.price_usd ? usdToLocal(c.price_usd, myCur.rate) : null,
-        dividendPct: c.dividend_pct, soldPublic: Number(c.sold_public || 0),
-      })),
+      myCompanies: myCompanies.map((c) => {
+        const curUsd = c.price_usd ? (Number(c.current_price_usd) || Number(c.price_usd)) : null;
+        const moves = c.price_usd ? priceMoves(c.price_usd, curUsd, c.day_open_usd) : { changeVsIpoPct: 0, dayChangePct: 0 };
+        return {
+          id: c.id, name: c.name, type: c.type, level: c.level,
+          isPublic: !!c.total_shares, totalShares: c.total_shares, priceUsd: c.price_usd,
+          priceLocal: c.price_usd ? usdToLocal(c.price_usd, myCur.rate) : null,
+          currentPriceUsd: curUsd,
+          currentPriceLocal: curUsd ? usdToLocal(curUsd, myCur.rate) : null,
+          changeVsIpoPct: moves.changeVsIpoPct,
+          dayChangePct: moves.dayChangePct,
+          dividendPct: c.dividend_pct, soldPublic: Number(c.sold_public || 0),
+        };
+      }),
       myDividendTotal: Number(divTotal?.s || 0),
       myDividendTotalLocal: usdToLocal(Number(divTotal?.s || 0), myCur.rate),
       limits: {
@@ -141,6 +217,9 @@ export function registerShares(app) {
         priceLocalMax: usdToLocal(SHARE_PRICE_RP_MAX / RP_PER_USD, myCur.rate),
         defaultDividendPct: SHARE_DEFAULT_DIVIDEND_PCT, dividendPctMax: SHARE_DIVIDEND_PCT_MAX,
         sellPriceMinPct: SHARE_SELL_PRICE_MIN_PCT, sellPriceMaxPct: SHARE_SELL_PRICE_MAX_PCT,
+        // Harga berjalan (v7.0.72): band jual mengacu harga berjalan; gerak
+        // harian maks ±10% (circuit breaker).
+        maxDailyMovePct: SHARE_PRICE_MAX_DAILY_MOVE_PCT,
       },
     });
     } catch (e) {
@@ -210,8 +289,9 @@ export function registerShares(app) {
         if (Number(co.level) < SHARE_IPO_MIN_LEVEL) throw Object.assign(new Error(`Perusahaan harus tingkat ${SHARE_IPO_MIN_LEVEL}+ untuk go public.`), { status: 400 });
         const existing = await t.one('SELECT id FROM company_shares WHERE company_id = ?', [companyId]);
         if (existing) throw Object.assign(new Error('Perusahaan ini sudah go public.'), { status: 400 });
-        await t.run('INSERT INTO company_shares (company_id, total_shares, price_usd, dividend_pct, created_at) VALUES (?,?,?,?,?)',
-          [companyId, total, priceUsd, pct, Date.now()]);
+        const dayNow = await getWorldDay(t);
+        await t.run('INSERT INTO company_shares (company_id, total_shares, price_usd, dividend_pct, current_price_usd, day_open_usd, price_day, buys_today, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+          [companyId, total, priceUsd, pct, priceUsd, priceUsd, dayNow, 0, Date.now()]);
         return { maxPublic: Math.floor((total * SHARE_MAX_PUBLIC_PCT) / 100) };
       });
       res.json({ ok: true, companyId, totalShares: total, maxPublic: result.maxPublic, priceUsd, priceLocal: priceL, currencyCode: myCur.code });
@@ -222,6 +302,9 @@ export function registerShares(app) {
 
   // POST /api/shares/:companyId/buy — beli saham dari jatah publik (IPO).
   // Pembeli membayar dalam lokalnya; pemilik menerima dalam lokalnya.
+  // Harga beli = harga BERJALAN saat ini (v7.0.72; dulu harga IPO) — harga
+  // IPO hanya referensi awal. Pembelian menaikkan harga sedikit (nudge,
+  // maks +1%) + dicatat di buys_today untuk gerak harian di tick.
   app.post('/api/shares/:companyId/buy', authRequired, citizenRequired, async (req, res) => {
     const me = req.citizen;
     const companyId = Number(req.params.companyId);
@@ -235,7 +318,8 @@ export function registerShares(app) {
         const soldPublic = await publicShares(t, companyId, listing.owner_id);
         const maxPublic = maxPublicShares(listing.total_shares);
         if (soldPublic + shares > maxPublic) throw Object.assign(new Error(`Jatah publik tersisa ${maxPublic - soldPublic} lembar.`), { status: 400 });
-        const costUsd = round2(shares * listing.price_usd);
+        const tradeUsd = Number(listing.current_price_usd) || Number(listing.price_usd);
+        const costUsd = round2(shares * tradeUsd);
         const buyerCur = await homeCurrencyFor(t, me);
         const costLocal = usdToLocal(costUsd, buyerCur.rate);
         const buyer = await t.one(forUpdate('SELECT usd FROM citizens WHERE id = ?'), [me.id]);
@@ -247,11 +331,13 @@ export function registerShares(app) {
         await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [ownerGainLocal, listing.owner_id]);
         await t.run(`INSERT INTO share_holdings (company_id, citizen_id, shares) VALUES (?,?,?)
           ON CONFLICT (company_id, citizen_id) DO UPDATE SET shares = shares + ?`, [companyId, me.id, shares, shares]);
+        await t.run('UPDATE company_shares SET buys_today = buys_today + ? WHERE company_id = ?', [shares, companyId]);
+        const newPriceUsd = await nudgePriceOnFill(t, listing, shares);
         const buyerName = (await t.one('SELECT u.username AS n FROM users u JOIN citizens c ON c.user_id = u.id WHERE c.id = ?', [me.id]))?.n || 'Seorang pemain';
         await notifyTx(t, listing.owner_id, 'EKONOMI', 'Saham perusahaanmu dibeli',
           `${buyerName} membeli ${shares} lembar saham ${listing.company_name} seharga ${fmtLocalMoney(ownerGainLocal, ownerCur.code)} (dana IPO masuk ke saldomu).`);
         const holding = await t.one('SELECT shares FROM share_holdings WHERE company_id = ? AND citizen_id = ?', [companyId, me.id]);
-        return { holding: Number(holding?.shares || 0), costUsd, costLocal, currencyCode: buyerCur.code };
+        return { holding: Number(holding?.shares || 0), costUsd, costLocal, currencyCode: buyerCur.code, priceUsd: tradeUsd, currentPriceUsd: newPriceUsd };
       });
       res.json({ ok: true, companyId, shares, ...result });
     } catch (e) {
@@ -260,7 +346,8 @@ export function registerShares(app) {
   });
 
   // POST /api/shares/:companyId/sell — pasang order jual. Harga diinput dalam
-  // mata uang daerah penjual → band 50–200% harga IPO dicek dalam acuan USD.
+  // mata uang daerah penjual → band 50–200% harga BERJALAN (v7.0.72; dulu
+  // harga IPO) dicek dalam acuan USD.
   app.post('/api/shares/:companyId/sell', authRequired, citizenRequired, async (req, res) => {
     const me = req.citizen;
     const companyId = Number(req.params.companyId);
@@ -274,10 +361,11 @@ export function registerShares(app) {
         if (!listing) throw Object.assign(new Error('Perusahaan ini belum go public.'), { status: 404 });
         const myCur = await homeCurrencyFor(t, me);
         const priceUsd = localToUsd(priceL, myCur.rate);
-        const minUsd = (listing.price_usd * SHARE_SELL_PRICE_MIN_PCT) / 100;
-        const maxUsd = (listing.price_usd * SHARE_SELL_PRICE_MAX_PCT) / 100;
+        const baseUsd = Number(listing.current_price_usd) || Number(listing.price_usd);
+        const minUsd = (baseUsd * SHARE_SELL_PRICE_MIN_PCT) / 100;
+        const maxUsd = (baseUsd * SHARE_SELL_PRICE_MAX_PCT) / 100;
         if (priceUsd < minUsd - 1e-9 || priceUsd > maxUsd + 1e-9) {
-          throw Object.assign(new Error(`Harga jual harus ${SHARE_SELL_PRICE_MIN_PCT}–${SHARE_SELL_PRICE_MAX_PCT}% harga IPO (${fmtLocalMoney(usdToLocal(minUsd, myCur.rate), myCur.code)}–${fmtLocalMoney(usdToLocal(maxUsd, myCur.rate), myCur.code)} per lembar).`), { status: 400 });
+          throw Object.assign(new Error(`Harga jual harus ${SHARE_SELL_PRICE_MIN_PCT}–${SHARE_SELL_PRICE_MAX_PCT}% harga berjalan (${fmtLocalMoney(usdToLocal(minUsd, myCur.rate), myCur.code)}–${fmtLocalMoney(usdToLocal(maxUsd, myCur.rate), myCur.code)} per lembar; harga IPO ${fmtLocalMoney(usdToLocal(Number(listing.price_usd), myCur.rate), myCur.code)}).`), { status: 400 });
         }
         const holding = await t.one(forUpdate('SELECT shares FROM share_holdings WHERE company_id = ? AND citizen_id = ?'), [companyId, me.id]);
         if ((Number(holding?.shares) || 0) < shares) throw Object.assign(new Error('Lembar yang kamu pegang tidak cukup.'), { status: 400 });
@@ -316,6 +404,13 @@ export function registerShares(app) {
         await t.run("UPDATE share_orders SET status = 'filled', filled_at = ? WHERE id = ? AND status = 'open'", [Date.now(), orderId]);
         await t.run(`INSERT INTO share_holdings (company_id, citizen_id, shares) VALUES (?,?,?)
           ON CONFLICT (company_id, citizen_id) DO UPDATE SET shares = shares + ?`, [order.company_id, me.id, order.shares, order.shares]);
+        // Harga berjalan (v7.0.72): order laku = pembelian — catat di
+        // buys_today + dorong harga sedikit (dalam transaksi yang sama).
+        const fillListing = await t.one(forUpdate('SELECT * FROM company_shares WHERE company_id = ?'), [order.company_id]);
+        if (fillListing) {
+          await t.run('UPDATE company_shares SET buys_today = buys_today + ? WHERE company_id = ?', [order.shares, order.company_id]);
+          await nudgePriceOnFill(t, fillListing, order.shares);
+        }
         const buyerName = (await t.one('SELECT u.username AS n FROM users u JOIN citizens c ON c.user_id = u.id WHERE c.id = ?', [me.id]))?.n || 'Seorang pemain';
         const coName = (await t.one('SELECT name FROM companies WHERE id = ?', [order.company_id]))?.name || '';
         await notifyTx(t, order.seller_id, 'EKONOMI', 'Order jual sahammu laku',
@@ -368,6 +463,61 @@ export function registerShares(app) {
       res.status(e.status || 400).json({ error: e.message });
     }
   });
+}
+
+// Harga berjalan harian (v7.0.72, dipanggil runDailyTick SEKALI per hari
+// dunia, try/catch di pemanggil). WAJIB dipanggil SESUDAH day+1 di tick
+// (bukan di seksi 2) — memakai getWorldDay() untuk menggulirkan day_open;
+// bila dipanggil sebelum increment, day masih hari lama dan day_open tidak
+// pernah bergulir. produced = Map companyId → { units, ... }
+// yang sama dengan settleShareDividends (hanya perusahaan yang benar-benar
+// berproduksi hari itu ada di map).
+//   gerak% per perusahaan = produksi (+2% bila berproduksi, −1,5% bila tidak)
+//     + tekanan beli/jual (imbalance × 4%; imbalance = (beli hari ini −
+//       jual terbuka) ÷ jatah publik, dijepit ±1)
+//     + tren Bursa (imbalance pasar keseluruhan × 1,5%)
+//   lalu dijepit circuit breaker ±10% per hari dunia vs harga buka hari itu.
+//   buys_today direset ke 0 sesudah dihitung. Per perusahaan dalam tx
+//   sendiri (gagal satu ≠ gagal semua, pola settleShareDividends).
+export async function recalcSharePrices(produced) {
+  const day = await getWorldDay();
+  const listings = await sql('SELECT cs.*, c.owner_id FROM company_shares cs JOIN companies c ON c.id = cs.company_id');
+  if (!listings.length) return;
+  const stats = new Map();
+  let totalBuys = 0;
+  let totalOpenSell = 0;
+  let totalFloat = 0;
+  for (const l of listings) {
+    const openSell = Number((await one("SELECT COALESCE(SUM(shares),0) AS n FROM share_orders WHERE company_id = ? AND status = 'open'", [l.company_id]))?.n || 0);
+    const float = Math.max(1, maxPublicShares(l.total_shares));
+    stats.set(l.company_id, { openSell, float });
+    totalBuys += Number(l.buys_today || 0);
+    totalOpenSell += openSell;
+    totalFloat += float;
+  }
+  const marketImbalance = clamp((totalBuys - totalOpenSell) / Math.max(1, totalFloat), -1, 1);
+  const trendPct = marketImbalance * SHARE_PRICE_TREND_MAX_PCT;
+  const cap = SHARE_PRICE_MAX_DAILY_MOVE_PCT / 100;
+  for (const l of listings) {
+    try {
+      await tx(async (t) => {
+        const row = await t.one(forUpdate('SELECT * FROM company_shares WHERE company_id = ?'), [l.company_id]);
+        if (!row) return;
+        await ensurePriceDay(t, row, day);
+        const open = Number(row.day_open_usd) || Number(row.price_usd);
+        const cur = Number(row.current_price_usd) || Number(row.price_usd);
+        const prodPct = (produced.get(l.company_id)?.units || 0) > 0 ? SHARE_PRICE_PROD_UP_PCT : -SHARE_PRICE_PROD_DOWN_PCT;
+        const st = stats.get(l.company_id);
+        const imbalance = clamp((Number(row.buys_today || 0) - st.openSell) / st.float, -1, 1);
+        const pressurePct = imbalance * SHARE_PRICE_PRESSURE_MAX_PCT;
+        const movePct = clamp(prodPct + pressurePct + trendPct, -SHARE_PRICE_MAX_DAILY_MOVE_PCT, SHARE_PRICE_MAX_DAILY_MOVE_PCT);
+        const next = Math.max(0.0001, round4(clamp(cur * (1 + movePct / 100), open * (1 - cap), open * (1 + cap))));
+        await t.run('UPDATE company_shares SET current_price_usd = ?, buys_today = 0 WHERE company_id = ?', [next, l.company_id]);
+      });
+    } catch (e) {
+      console.error(`[saham] harga berjalan perusahaan ${l.company_id} gagal:`, e.message);
+    }
+  }
 }
 
 // Dividen harian (dipanggil runDailyTick SEKALI per hari dunia, try/catch di

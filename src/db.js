@@ -726,6 +726,15 @@ CREATE TABLE IF NOT EXISTS company_shares (
   total_shares INTEGER NOT NULL CHECK (total_shares >= 100 AND total_shares <= 10000),
   price_usd REAL NOT NULL CHECK (price_usd > 0),
   dividend_pct INTEGER NOT NULL DEFAULT 30 CHECK (dividend_pct >= 0 AND dividend_pct <= 50),
+  -- Harga berjalan (v7.0.72, skema 67): harga/lembar NAIK-TURUN tiap hari
+  -- dunia. price_usd = harga IPO (tetap, referensi + buyback); current_price_usd
+  -- = harga pasar saat ini (awal = IPO); day_open_usd = harga buka hari dunia
+  -- price_day (penjaga circuit breaker ±10%/hari); buys_today = lembar yang
+  -- dibeli hari dunia ini (direset tiap tick, sinyal tekanan beli).
+  current_price_usd REAL NOT NULL DEFAULT 0,
+  day_open_usd REAL NOT NULL DEFAULT 0,
+  price_day INTEGER NOT NULL DEFAULT 0,
+  buys_today INTEGER NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL
 );
 -- Kepemilikan saham: satu baris per (perusahaan, warga). Pemilik perusahaan
@@ -1706,6 +1715,7 @@ export async function initDb() {
     await migrateProductionTier(t);
     await migratePartyRedistribution(t);
     await migratePlayerBanks(t);
+    await migrateSharePriceColumns(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1827,7 +1837,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // (sekali per deploy). Bila menambah migrasi baru, NAIKKAN angka ini.
 // Database lama (tanpa tabel db_meta) dianggap versi < angka ini dan
 // dimigrasi penuh sekali — aman, karena semua migrasi idempotent.
-const SCHEMA_VERSION = 65;
+const SCHEMA_VERSION = 67;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -2489,6 +2499,29 @@ async function migrateShareColumns(t) {
   };
   await addCol('citizens', 'share_code', 'TEXT');
   await t.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_share_code ON citizens(share_code) WHERE share_code IS NOT NULL');
+}
+
+// Harga berjalan saham (v7.0.72, skema 67): kolom harga dinamis di
+// company_shares. PELAJARAN insiden Bursa v7.0.68/69: kolom baru WAJIB lewat
+// MIGRASI di jalur lambat (bukan hanya di schema()) — kalau tidak, DB live
+// yang sudah menyimpan versi lama tidak pernah mendapat kolomnya (jalur cepat
+// initDb return tanpa schema()). Backfill: perusahaan yang sudah go public
+// sebelum v7.0.72 mulai dari harga IPO (current = day_open = price_usd).
+// Idempotent: baris yang harganya sudah > 0 tidak disentuh lagi.
+async function migrateSharePriceColumns(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('company_shares', 'current_price_usd', 'REAL NOT NULL DEFAULT 0');
+  await addCol('company_shares', 'day_open_usd', 'REAL NOT NULL DEFAULT 0');
+  await addCol('company_shares', 'price_day', 'INTEGER NOT NULL DEFAULT 0');
+  await addCol('company_shares', 'buys_today', 'INTEGER NOT NULL DEFAULT 0');
+  await t.run('UPDATE company_shares SET current_price_usd = price_usd, day_open_usd = price_usd WHERE current_price_usd = 0 OR day_open_usd = 0');
 }
 
 // Tutorial overlay (v5.2.0): kolom penanda tutorial awal di citizens.

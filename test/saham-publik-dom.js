@@ -12,8 +12,8 @@
 //       saldo pembeli berkurang sebesar usdToLocal(100 × priceUsd, kurs pembeli),
 //       saldo pemilik bertambah sebesar usdToLocal(..., kurs pemilik);
 //       pemilik beli saham sendiri DITOLAK.
-//   (3) ORDER JUAL: harga di luar band 50–200% IPO DITOLAK; order sukses
-//       (lembar dikunci dari holding); order dibeli pemain lain (utuh) —
+//   (3) ORDER JUAL: harga di luar band 50–200% harga BERJALAN (v7.0.72;
+//       dulu harga IPO) DITOLAK; order sukses (lembar dikunci dari holding);
 //       penjual dibayar, pembeli memegang lembar; beli order yang sama
 //       DITOLAK; batal order mengembalikan lembar; batal order orang
 //       DITOLAK (403).
@@ -42,7 +42,7 @@
 //       saldo cukup → hapus sukses, pemegang dibayar kembali seharga IPO.
 //   (7) DOM: #/saham menampilkan bursa (listing + tombol beli + form IPO /
 //       % dividen), drawer berisi 'Bursa Saham', #/companies menyebut
-//       'go public'; panduan ekonomi-26 ada (total 249); i18n saham.* id+en.
+//       'go public'; panduan ekonomi-26 ada (total 250); i18n saham.* id+en.
 // Jalankan: node test/saham-publik-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -55,7 +55,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-saham-publik-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.70';
+const EXPECTED_VERSION = '7.0.72';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -175,7 +175,7 @@ async function main() {
 
     // --- (0) Versi + bursa kosong ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.70', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
     r = await api(jarB, '/api/shares');
     check('GET /api/shares: batas IPO (T2+, maks publik 49%, dividen default 30%, harga acuan Rp1.000–Rp10.000.000)',
       r.status === 200 && r.data.limits?.ipoMinLevel === 2 && r.data.limits?.maxPublicPct === 49 && r.data.limits?.defaultDividendPct === 30
@@ -230,11 +230,11 @@ async function main() {
       && close(r.data.listings?.[0]?.priceLocal, usdToLocal(ipoPriceUsd, rateOf(bId)), 0.05),
       `sold=${r.data.listings?.[0]?.soldPublic} avail=${r.data.listings?.[0]?.available} priceLocal=${r.data.listings?.[0]?.priceLocal}`);
 
-    // --- (3) Order jual (band 50–200% harga IPO = 0,275–1,10 USD; kurs penjual = 1 pra-tick) ---
+    // --- (3) Order jual (band 50–200% harga BERJALAN = 0,275–1,10 USD pasca-beli; kurs penjual = 1 pra-tick) ---
     r = await api(jarB, `/api/shares/${pabrikId}/sell`, { shares: 40, priceLocal: 25000 });
-    check('(3) Order jual setara Rp25.000 DITOLAK (> 200% harga IPO)', r.status === 400, `status=${r.status}`);
+    check('(3) Order jual setara Rp25.000 DITOLAK (> 200% harga berjalan)', r.status === 400, `status=${r.status}`);
     r = await api(jarB, `/api/shares/${pabrikId}/sell`, { shares: 40, priceLocal: 4000 });
-    check('(3) Order jual setara Rp4.000 DITOLAK (< 50% harga IPO)', r.status === 400, `status=${r.status}`);
+    check('(3) Order jual setara Rp4.000 DITOLAK (< 50% harga berjalan)', r.status === 400, `status=${r.status}`);
     r = await api(jarB, `/api/shares/${pabrikId}/sell`, { shares: 40, priceLocal: 20000 });
     check('(3) Order jual 40 lembar @ setara Rp20.000 sukses (batas 200%)', r.status === 200 && r.data.ok && !!r.data.orderId, `status=${r.status} priceUsd=${r.data.priceUsd}`);
     const orderId = r.data.orderId;
@@ -314,28 +314,38 @@ async function main() {
     check('(5) Saldo pemilik bertambah sebesar dividen pemilik (lokal)',
       close(await usdOf(jarO), oUsdPreTick + usdToLocal(96.40, oRate1), 0.05), `delta=${((await usdOf(jarO)) - oUsdPreTick).toFixed(2)}`);
 
-    // --- (a) Jawa Barat: saldo JWRp 100 TIDAK bisa beli saham Rp10.000/lembar ---
+    // --- (a) Jawa Barat: saldo JWRp 100 TIDAK bisa beli 1 lembar @ harga berjalan ---
+    // (v7.0.72: beli IPO membayar HARGA BERJALAN, bukan harga IPO — harga
+    // sudah naik pasca-tick#1 karena Pabrik berproduksi + ada pembelian.)
     db.prepare("UPDATE regions SET exchange_rate = 1.734 WHERE name = 'Jawa Barat'").run();
     check('(a) Kurs Jawa Barat dipatok lagi 1,734 pasca-tick', rateOf(dId) === 1.734, `rate=${rateOf(dId)}`);
+    const listA = (await api(jarD, '/api/shares')).data?.listings?.find((x) => x.companyId === pabrikId);
+    const curUsdA = listA?.currentPriceUsd ?? ipoPriceUsd;
+    check('(a) Harga berjalan pasca-tick#1 NAIK dari IPO (produksi + beli)',
+      curUsdA > ipoPriceUsd && listA?.changeVsIpoPct > 0 && listA?.dayChangePct > 0,
+      `current=${curUsdA} ipo=${ipoPriceUsd} vsIPO=${listA?.changeVsIpoPct}% hari=${listA?.dayChangePct}%`);
     const dUsdBefore = await usdOf(jarD);
     r = await api(jarD, `/api/shares/${pabrikId}/buy`, { shares: 1 });
-    const needLocal1 = usdToLocal(ipoPriceUsd, 1.734);
-    check('(a) JWRp 100 TIDAK bisa beli 1 lembar @ Rp10.000 (butuh ~5.767 JWRp)',
+    const needLocal1 = usdToLocal(curUsdA, 1.734);
+    check('(a) JWRp 100 TIDAK bisa beli 1 lembar @ harga berjalan (butuh ribuan JWRp)',
       r.status === 400 && close(await usdOf(jarD), dUsdBefore, 0.01),
       `status=${r.status} butuh=${needLocal1} saldo=${dUsdBefore} err=${r.data.error || ''}`);
     db.prepare('UPDATE citizens SET usd = 100000 WHERE id = ?').run(dId);
     const dUsdTopup = await usdOf(jarD);
     const oUsdPreD = await usdOf(jarO);
     r = await api(jarD, `/api/shares/${pabrikId}/buy`, { shares: 10 });
-    const cost10LocalD = usdToLocal(10 * ipoPriceUsd, 1.734);
-    check('(a) Setelah top-up JWRp 100.000, beli 10 lembar sukses — bayar usdToLocal(10 × priceUsd, 1,734)',
+    // Server membulatkan costUsd = round2(10 × harga) DULU baru konversi
+    // ke lokal (api-shares.js) — cerminkan pembulatan itu di harapan.
+    const costUsd10 = Math.round(10 * curUsdA * 100) / 100;
+    const cost10LocalD = usdToLocal(costUsd10, 1.734);
+    check('(a) Setelah top-up JWRp 100.000, beli 10 lembar sukses — bayar usdToLocal(10 × harga berjalan, 1,734)',
       r.status === 200 && r.data.ok && r.data.holding === 10 && close(r.data.costLocal, cost10LocalD, 0.05),
       `status=${r.status} costLocal=${r.data.costLocal} harap=${cost10LocalD}`);
     check('(a) Saldo D berkurang sebesar biaya lokalnya',
       close(await usdOf(jarD), dUsdTopup - cost10LocalD, 0.05), `delta=${((await usdOf(jarD)) - dUsdTopup).toFixed(2)}`);
-    check('(a) Pemilik menerima usdToLocal(10 × priceUsd, kurs pemilik) — konversi per pihak',
-      close(await usdOf(jarO), oUsdPreD + usdToLocal(10 * ipoPriceUsd, oRate1), 0.05),
-      `delta=${((await usdOf(jarO)) - oUsdPreD).toFixed(2)} harap=${usdToLocal(10 * ipoPriceUsd, oRate1)} (pembeli bayar ${cost10LocalD} JWRp)`);
+    check('(a) Pemilik menerima usdToLocal(10 × harga berjalan, kurs pemilik) — konversi per pihak',
+      close(await usdOf(jarO), oUsdPreD + usdToLocal(costUsd10, oRate1), 0.05),
+      `delta=${((await usdOf(jarO)) - oUsdPreD).toFixed(2)} harap=${usdToLocal(costUsd10, oRate1)} (pembeli bayar ${cost10LocalD} JWRp)`);
 
     // --- (b) Dividen per penerima via tick#2 ---
     r = await api(jarO, `/api/companies/${pabrikId}/stock`, { commodity: 'Besi Mentah', qty: 40, tier: 2 });
@@ -439,14 +449,15 @@ async function main() {
     check('(7) DOM #/saham: panel Saham Saya tampil', pageTxt.includes('Saham Saya'));
     check('(7) DOM #/saham: panel Riwayat Dividen tampil', pageTxt.includes('Riwayat Dividen'));
     check('(7) DOM #/saham: bursa kosong jujur (belum ada yang go public)', pageTxt.includes('Belum ada perusahaan yang go public'));
+    check('(7) DOM #/saham: menyebut harga berjalan (v7.0.72)', pageTxt.includes('Harga berjalan'));
     const drawerTxt = document.body.textContent || '';
     check("(7) DOM: drawer berisi 'Bursa Saham'", drawerTxt.includes('Bursa Saham'));
     domB = await bootDom(BASE + '/#/companies', jarO);
     const pageTxtB = domB.window.document.querySelector('#page')?.textContent || '';
     check("(7) DOM #/companies: menyebut 'go public' + Bursa Saham", pageTxtB.includes('go public') && pageTxtB.includes('Bursa Saham'));
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
-    check("(7) Panduan ekonomi-26 'Saham publik + dividen' ada (total 249 entri)",
-      guideJs.includes("id: 'ekonomi-26'") && (guideJs.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+    check("(7) Panduan ekonomi-26 'Saham publik + dividen' ada + ekonomi-27 'Harga saham naik-turun' (total 250 entri)",
+      guideJs.includes("id: 'ekonomi-26'") && guideJs.includes("id: 'ekonomi-27'") && (guideJs.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
       `count=${(guideJs.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("(7) i18n: saham.title 'Bursa Saham' (id) + 'Stock Exchange' (en)",

@@ -8,7 +8,7 @@
 //       terbit terisi; baca kedua idempotent (tanggal sama);
 //   (4) Kartu KTP tampil di #/profile (#ktp-card, #ktp-number) setelah
 //       bernegara; profil publik /api/profile/:username memuat ktp yang sama;
-//   (5) Statis: entri panduan negara-21 ada (total 249); kunci i18n ktp.*
+//   (5) Statis: entri panduan negara-21 ada (total 250); kunci i18n ktp.*
 //       ada di kamus id + en; ROUTES.profile merender #ktp-card.
 // Jalankan: node test/ktp-dom.js
 import { spawn } from 'node:child_process';
@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3523;
 const DB_PATH = '/tmp/parlementer-ktp-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.70';
+const EXPECTED_VERSION = '7.0.72';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -156,7 +156,7 @@ async function main() {
     // (5) Statis: panduan + i18n + render profil.
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Panduan negara-21 'KTP' ada (total 249)", guideJs.includes("id: 'negara-21'") && guideIds.length === 249, `total=${guideIds.length}`);
+    check("Panduan negara-21 'KTP' ada (total 250)", guideJs.includes("id: 'negara-21'") && guideIds.length === 250, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     const idBlock = i18nJs.slice(i18nJs.indexOf('id: {'), i18nJs.indexOf('en: {'));
     const enBlock = i18nJs.slice(i18nJs.indexOf('en: {'));

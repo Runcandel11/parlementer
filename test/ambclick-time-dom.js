@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3503;
 const DB_PATH = '/tmp/parlementer-ambclick-time-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.70';
+const EXPECTED_VERSION = '7.0.72';
 
 // Klik pada waktu TETAP (bukan Date.now) supaya string yang diharapkan
 // bisa ditulis eksplisit: 29 Nov 2026 · 13:42:07 dan 29 Nov 2026 · 09:05:33.

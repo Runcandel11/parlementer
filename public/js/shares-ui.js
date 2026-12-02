@@ -14,13 +14,17 @@ async function renderSharesPage() {
   const code = d.currencyCode || ME.regionCurrency?.code || 'Rp';
   const money = (v) => fmtMoney(v, code);
   const totalById = Object.fromEntries((d.listings || []).map((c) => [c.companyId, c.totalShares]));
+  const listingById = Object.fromEntries((d.listings || []).map((c) => [c.companyId, c]));
+  // Perubahan harga: +3,57% / −1,20% (tanda selalu tampil).
+  const pct = (v) => `${(Number(v) || 0) >= 0 ? '+' : ''}${fmt(Number(v) || 0, 2)}%`;
   // Harga IPO default = setara Rp10.000 dalam mata uang daerah pemain.
   const defaultPriceLocal = Math.round((10000 / (ME.regionCurrency?.rate || 1)) * 100) / 100;
   $('#page').innerHTML = page(t('saham.title'), t('saham.subtitle'), `
   <div class="panel"><h3>📖 CARA KERJA BURSA</h3>
     <p class="small">• <b>IPO:</b> perusahaan tingkat ${L.ipoMinLevel}+ bisa go public — pemilik menetapkan total saham (${fmt(L.totalMin)}–${fmt(L.totalMax)} lembar) + harga per lembar (setara Rp${fmt(L.priceRpMin)}–Rp${fmt(L.priceRpMax)}). Maksimal <b>${L.maxPublicPct}%</b> lembar dijual ke publik; pemilik tetap pegang kendali.</p>
-    <p class="small">• <b>Beli saham:</b> siapa saja bisa membeli saham perusahaan publik seharga IPO — uangnya langsung masuk ke pemilik perusahaan (dana IPO).</p>
-    <p class="small">• <b>Jual kembali:</b> pasang order jual di bursa — harga ${L.sellPriceMinPct}–${L.sellPriceMaxPct}% harga IPO; order dibeli utuh oleh pemain lain. Batalkan kapan saja sebelum laku.</p>
+    <p class="small">• <b>Harga berjalan (v7.0.72):</b> harga/lembar NAIK-TURUN tiap pergantian hari dunia (maks ±${L.maxDailyMovePct || 10}%): perusahaan yang berproduksi naik, yang sepi pembeli / banyak order jual turun, dan Bursa yang ramai ikut mengangkat semua harga. Pembelian yang laku juga menaikkan harga sedikit. Harga IPO tetap jadi referensi + harga buyback bila perusahaan dihapus.</p>
+    <p class="small">• <b>Beli saham:</b> siapa saja bisa membeli saham perusahaan publik seharga PASAR saat ini — uangnya langsung masuk ke pemilik perusahaan (dana IPO).</p>
+    <p class="small">• <b>Jual kembali:</b> pasang order jual di bursa — harga ${L.sellPriceMinPct}–${L.sellPriceMaxPct}% harga BERJALAN (bukan IPO lagi); order dibeli utuh oleh pemain lain. Batalkan kapan saja sebelum laku.</p>
     <p class="small">• <b>Dividen:</b> tiap pergantian hari dunia, perusahaan publik yang berproduksi membagikan <b>dividen</b> — porsi keuntungan (default ${L.defaultDividendPct}%, diatur pemilik, maks ${L.dividendPctMax}%) dari nilai produksi hari itu dibagi rata per lembar. Perusahaan yang tidak berproduksi (stok bahan habis) tidak membagikan dividen.</p>
     <p class="small">• <b>Hapus perusahaan:</b> perusahaan publik yang dihapus wajib membeli kembali semua saham publik seharga IPO — saldo pemilik harus cukup, kalau tidak hapus ditolak.</p>
     <p class="muted small">Saldomu: <b>${money(ME.citizen?.usd || 0)}</b> · Total dividen yang pernah kamu terima: <b>${money(d.myDividendTotalLocal || 0)}</b></p>
@@ -30,7 +34,7 @@ async function renderSharesPage() {
       <div class="card">
         <h4>${esc(c.companyName)}</h4>
         <p class="muted small">${esc(c.ownerName)} · ${esc(c.companyType)} · TINGKAT ${c.companyLevel} · Dividen ${c.dividendPct}% dari nilai produksi</p>
-        <p class="small">Harga: <b>${money(c.priceLocal)}</b>/lembar · Tersedia IPO: <b>${fmt(c.available)}</b> dari maks ${fmt(c.maxPublic)} lembar publik · Terjual: ${fmt(c.soldPublic)} · Pemegang: ${fmt(c.holders)}</p>
+        <p class="small">Harga berjalan: <b>${money(c.currentPriceLocal)}</b>/lembar · IPO ${money(c.priceLocal)} · <b>${pct(c.changeVsIpoPct)}</b> vs IPO · hari ini <b>${pct(c.dayChangePct)}</b> · Tersedia IPO: <b>${fmt(c.available)}</b> dari maks ${fmt(c.maxPublic)} lembar publik · Terjual: ${fmt(c.soldPublic)} · Pemegang: ${fmt(c.holders)}</p>
         <div class="row"><input placeholder="Jumlah lembar" type="number" min="1" max="${c.available}" id="buy-qty-${c.companyId}" style="max-width:130px">
         <button class="btn-gold btn-sm" data-buyshare="${c.companyId}" ${c.available <= 0 ? 'disabled' : ''}>${t('saham.buy')} IPO</button></div>
         ${c.orders.length ? `<p class="muted small" style="margin-top:8px">🛒 Order jual pemain lain:</p>` + c.orders.map((o) => `
@@ -43,7 +47,8 @@ async function renderSharesPage() {
     ${d.holdings.length ? d.holdings.map((h) => `
       <div class="card">
         <h4>${esc(h.companyName)}</h4>
-        <p class="small">Memegang <b>${fmt(h.shares)} lembar</b>${totalById[h.companyId] ? ` (${fmt(h.shares / totalById[h.companyId] * 100, 2)}% perusahaan)` : ''} · Nilai sekarang: <b>${money(h.valueLocal)}</b> (@ ${money(h.priceLocal)}/lembar) · Dividen ${h.dividendPct}%</p>
+        <p class="small">Memegang <b>${fmt(h.shares)} lembar</b>${totalById[h.companyId] ? ` (${fmt(h.shares / totalById[h.companyId] * 100, 2)}% perusahaan)` : ''} · Nilai sekarang: <b>${money(h.valueLocal)}</b> (@ ${money(h.currentPriceLocal)}/lembar · IPO ${money(h.priceLocal)} · <b>${pct(h.changeVsIpoPct)}</b> vs IPO · hari ini <b>${pct(h.dayChangePct)}</b>) · Dividen ${h.dividendPct}%</p>
+        <p class="muted small">Harga jual ${L.sellPriceMinPct}–${L.sellPriceMaxPct}% harga berjalan${listingById[h.companyId] ? ` (${money(listingById[h.companyId].sellBandMinLocal)}–${money(listingById[h.companyId].sellBandMaxLocal)} per lembar)` : ''}.</p>
         <div class="row"><input placeholder="Lembar dijual" type="number" min="1" max="${h.shares}" id="sell-qty-${h.companyId}" style="max-width:120px">
         <input placeholder="Harga/lembar (${esc(code)})" type="number" min="1" step="any" id="sell-price-${h.companyId}" style="max-width:150px">
         <button class="btn-gold btn-sm" data-sellshare="${h.companyId}">${t('saham.sell')}</button></div>
@@ -61,7 +66,7 @@ async function renderSharesPage() {
       <div class="card"><h4>${esc(c.name)}</h4>
         <p class="muted small">${esc(c.type)} · TINGKAT ${c.level}</p>
         ${c.isPublic
-          ? `<p class="small">✅ Sudah go public — ${fmt(c.totalShares)} lembar @ ${money(c.priceLocal)} · Terjual ke publik: ${fmt(c.soldPublic)} · Dividen ${c.dividendPct}%</p>
+          ? `<p class="small">✅ Sudah go public — ${fmt(c.totalShares)} lembar @ ${money(c.currentPriceLocal)} (IPO ${money(c.priceLocal)} · <b>${pct(c.changeVsIpoPct)}</b> vs IPO · hari ini <b>${pct(c.dayChangePct)}</b>) · Terjual ke publik: ${fmt(c.soldPublic)} · Dividen ${c.dividendPct}%</p>
              <div class="row"><input placeholder="Porsi dividen baru (0–${L.dividendPctMax}%)" type="number" min="0" max="${L.dividendPctMax}" id="div-pct-${c.id}" style="max-width:170px">
              <button class="btn-gold btn-sm" data-divpct="${c.id}">SIMPAN % DIVIDEN</button></div>`
           : c.level >= L.ipoMinLevel

@@ -7,7 +7,7 @@ import { grantChatDayRewards } from './chat-leaderboard.js';
 import { settleChatMissionFines } from './chat-missions.js';
 import { processDueTransfers } from './api-transfer.js';
 import { processDueDeposits } from './api-deposit.js';
-import { settleShareDividends } from './api-shares.js';
+import { settleShareDividends, recalcSharePrices } from './api-shares.js';
 import { fmtRp, fmtLocalMoney, homeCurrencyFor } from './util.js';
 import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyProductionTierOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE, usdToLocal } from './game.js';
 import { processBankDaily } from './api-bank.js';
@@ -581,6 +581,18 @@ export async function runDailyTick() {
   await run('UPDATE world SET day = day + 1, last_tick_date = ? WHERE id = 1', [today]);
   const after = await one('SELECT * FROM world WHERE id = 1');
   console.log(`[tick] Hari ${after.day} — ${today}`);
+
+  // 2c) Harga berjalan saham (v7.0.72): harga/lembar naik-turun dari
+  // produksi + tekanan beli/jual + tren Bursa (maks ±10%/hari dunia).
+  // WAJIB DI SINI (sesudah day+1 di atas, BUKAN di seksi 2): recalc memakai
+  // getWorldDay() untuk menggulirkan day_open ke hari baru — bila dipanggil
+  // sebelum increment, day masih hari lama sehingga day_open tidak pernah
+  // bergulir (bug ketahuan tes shares-dynamic-dom 2 Des: dayChange 4,04%
+  // bukan 3,01%). Dibungkus try/catch seperti dividen — kegagalan harga
+  // tidak boleh menggagalkan tick.
+  try {
+    await recalcSharePrices(produced);
+  } catch (e) { console.error('[tick] harga saham gagal:', e.message); }
 
   // 9) Perawatan militer (Tahap 6): tiap unit menelan USD harian. Bila
   // saldo pemilik kurang, unit termahal desersi dulu (dihapus) sampai

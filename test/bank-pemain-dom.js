@@ -22,7 +22,7 @@
 //       per hari, dibayar dari saldo pemilik; pemilik tidak dibungai;
 //   (9) Panel pemilik: penabung + pinjaman + bunga diterima/dibayar;
 //  (10) Statis: ROUTES.transfer memanggil /api/bank/* + panduan ekonomi-25
-//       (total 249) + i18n bank.* id+en; halaman #/transfer ter-render
+//       (total 250) + i18n bank.* id+en; halaman #/transfer ter-render
 //       (DAFTAR BANK + Bank Nusantara Jaya + PINJAMAN (HUTANG)).
 //  (12) MATA UANG DAERAH (v7.0.67 — adaptasi dari semantik lama):
 //       pemain JWRp 10.554.000 kurs 1,734 (≈ USD 1.000) limitnya ≈ 10.000
@@ -57,7 +57,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-bank-pemain-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.70';
+const EXPECTED_VERSION = '7.0.72';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -149,16 +149,16 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.67', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 65: db_meta schema_version = 65', schemaRow?.value === '65', `schema=${schemaRow?.value}`);
+    check('Skema 67: db_meta schema_version = 67', schemaRow?.value === '67', `schema=${schemaRow?.value}`);
     for (const tbl of ['player_banks', 'bank_loans']) {
       const t = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(tbl);
-      check(`Skema 65: tabel ${tbl} ada`, !!t);
+      check(`Skema 67: tabel ${tbl} ada`, !!t);
     }
     const cols = db.prepare('PRAGMA table_info(citizens)').all().map((c) => c.name);
-    check('Skema 65: citizens.bank_code ada', cols.includes('bank_code'));
-    check('Skema 65: citizens.savings_accrued_at ada', cols.includes('savings_accrued_at'));
+    check('Skema 67: citizens.bank_code ada', cols.includes('bank_code'));
+    check('Skema 67: citizens.savings_accrued_at ada', cols.includes('savings_accrued_at'));
     const regionCols = db.prepare('PRAGMA table_info(regions)').all().map((c) => c.name);
-    check('Skema 65: regions.currency_code + exchange_rate ada (backfill v7.0.46)', regionCols.includes('currency_code') && regionCols.includes('exchange_rate'));
+    check('Skema 67: regions.currency_code + exchange_rate ada (backfill v7.0.46)', regionCols.includes('currency_code') && regionCols.includes('exchange_rate'));
 
     // (2) Daftar 4 pemain: pemilik, penabung, peminjam, tanpa-negara.
     const jarO = makeJar(BASE);
@@ -416,8 +416,8 @@ async function main() {
       'choose/rates/repay');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-25 ada (total 249)",
-      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 249, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-25 ada (total 250)",
+      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 250, `total=${guideIds.length}`);
     check("Statis: form pinjam kirim jumlah LOKAL (amount: amtLocal, bukan rpToUsd)",
       appText.includes('amount: amtLocal') && !/ln-amount[\s\S]{0,400}rpToUsd/.test(appText),
       'loan form lokal');
