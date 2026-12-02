@@ -21,7 +21,7 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "esbuild public/js/app.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/app.min.js && esbuild public/js/image-tools.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/image-tools.min.js && esbuild public/js/i18n.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/i18n.min.js && esbuild public/js/guide-data.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/guide-data.min.js && esbuild public/js/inventory-ui.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/inventory-ui.min.js && esbuild public/js/admin-level.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/admin-level.min.js && esbuild public/js/shares-ui.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/shares-ui.min.js && esbuild public/css/style.css --minify --sourcemap --outfile=public/css/style.min.css",
+    "build": "esbuild public/js/app.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/app.min.js && esbuild public/js/image-tools.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/image-tools.min.js && esbuild public/js/i18n.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/i18n.min.js && esbuild public/js/guide-data.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/guide-data.min.js && esbuild public/js/inventory-ui.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/inventory-ui.min.js && esbuild public/js/admin-level.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/admin-level.min.js && esbuild public/js/shares-ui.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/shares-ui.min.js && esbuild public/css/style.css --minify --sourcemap --outfile=public/css/style.min.css && esbuild public/js/about-developer.js --minify-whitespace --minify-syntax --sourcemap --outfile=public/js/about-developer.min.js",
     "test": "node test/e2e.js",
     "test:pg": "node test/pg-test.js",
     "test:conc": "node test/pg-concurrency.mjs",
@@ -105,7 +105,8 @@
     "test:kronik-panduan": "node test/kronik-panduan-dom.js",
     "test:bahan-tier-diskon": "node test/bahan-tier-diskon-dom.js",
     "test:pemilu-wajib": "node test/pemilu-wajib-dom.js",
-    "test:seo": "node test/seo-dom.js"
+    "test:seo": "node test/seo-dom.js",
+    "test:tentang-developer": "node test/tentang-developer-dom.js"
   },
   "type": "module",
   "version": "1.0.0"
