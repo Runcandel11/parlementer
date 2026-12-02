@@ -41,8 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-deposito-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.74';
-
+const EXPECTED_VERSION = '7.0.75';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -130,15 +129,14 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 66: db_meta schema_version = 66', schemaRow?.value === '66', `schema=${schemaRow?.value}`);
-    check('Skema 66: tabel deposits ada',
+    check('Skema 67: db_meta schema_version = 67', schemaRow?.value === '67', `schema=${schemaRow?.value}`);
+    check('Skema 67: tabel deposits ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'deposits'").get());
-    check('Skema 66: tabel account_inspections ada',
+    check('Skema 67: tabel account_inspections ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'account_inspections'").get());
-    check('Skema 66: kolom citizens.bank_code ada',
-      db.prepare('PRAGMA table_info(citizens)').all().some((c) => c.name === 'bank_code'));
+    check('Skema 67: kolom citizens.bank_code ada',      db.prepare('PRAGMA table_info(citizens)').all().some((c) => c.name === 'bank_code'));
 
     // (2) Daftar pemain.
     const jarS = makeJar(BASE); // pengirim + pemilik deposito

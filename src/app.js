@@ -26,6 +26,7 @@ import { registerPush } from './api-push.js';
 import { registerTransfer } from './api-transfer.js';
 import { registerDeposit } from './api-deposit.js';
 import { registerBank } from './api-bank.js';
+import { registerAntiGanda } from './api-antiganda.js';
 import { getUserIdFromReq } from './util.js';
 import { getMandatoryVoteForUser } from './api-civic.js';
 import { maybeTick, ensureElections } from './tick.js';
@@ -209,6 +210,7 @@ export function createApp() {
   registerTransfer(app);
   registerDeposit(app);
   registerBank(app);
+  registerAntiGanda(app);
 
   // Mode SQLite (tes + lokal): jangan sajikan skrip iklan eksternal ke jsdom.
   // Suite DOM memuat index.html lewat jsdom (resources: 'usable',

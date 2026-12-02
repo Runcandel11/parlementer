@@ -59,7 +59,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-bank-pemain-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.74';
+const EXPECTED_VERSION = '7.0.75';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -149,19 +149,18 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 66: db_meta schema_version = 66', schemaRow?.value === '66', `schema=${schemaRow?.value}`);
+    check('Skema 67: db_meta schema_version = 67', schemaRow?.value === '67', `schema=${schemaRow?.value}`);
     for (const tbl of ['player_banks', 'bank_loans']) {
       const t = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(tbl);
-      check(`Skema 66: tabel ${tbl} ada`, !!t);
+      check(`Skema 67: tabel ${tbl} ada`, !!t);
     }
     const cols = db.prepare('PRAGMA table_info(citizens)').all().map((c) => c.name);
-    check('Skema 66: citizens.bank_code ada', cols.includes('bank_code'));
-    check('Skema 66: citizens.savings_accrued_at ada', cols.includes('savings_accrued_at'));
+    check('Skema 67: citizens.bank_code ada', cols.includes('bank_code'));
+    check('Skema 67: citizens.savings_accrued_at ada', cols.includes('savings_accrued_at'));
     const regionCols = db.prepare('PRAGMA table_info(regions)').all().map((c) => c.name);
-    check('Skema 66: regions.currency_code + exchange_rate ada (backfill v7.0.46)', regionCols.includes('currency_code') && regionCols.includes('exchange_rate'));
-
+    check('Skema 67: regions.currency_code + exchange_rate ada (backfill v7.0.46)', regionCols.includes('currency_code') && regionCols.includes('exchange_rate'));
     // (2) Daftar 4 pemain: pemilik, penabung, peminjam, tanpa-negara.
     const jarO = makeJar(BASE);
     const jarD = makeJar(BASE);

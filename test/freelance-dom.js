@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Menu Freelance Brand Ambassador (v7.0.6, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) Skema 66: tabel ambassador_applications ada + db_meta = 63.
+//   (1) Skema 67: tabel ambassador_applications ada + db_meta = 63.
 //   (2) Apply: alasan <10 karakter ditolak; alasan valid → pending;
 //       apply kedua saat pending ditolak; sosmed >120 karakter ditolak;
 //       admin tidak bisa apply; yang sudah ambassador tidak bisa apply.
@@ -28,8 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3519);
 const DB_PATH = testDbPath('/tmp/parlementer-freelance-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.74';
-
+const EXPECTED_VERSION = '7.0.75';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -104,7 +103,7 @@ async function main() {
     if (!up) { console.log('[freelance-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarADM = makeJar();
     const jarA = makeJar();
@@ -126,13 +125,12 @@ async function main() {
     const meA = (await api(jarA, '/api/me', undefined, 'GET')).data;
     const meB = (await api(jarB, '/api/me', undefined, 'GET')).data;
 
-    // --- (1) Skema 66 ---
+    // --- (1) Skema 67 ---
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 66: tabel ambassador_applications ada',
+    check('Skema 67: tabel ambassador_applications ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='ambassador_applications'").get().n === 1);
-    check('Skema 66: db_meta schema_version = 66',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '66',
-      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
+    check('Skema 67: db_meta schema_version = 67',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '67',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
 
     // --- (2) Apply: validasi + pending ---
     r = await api(jarA, '/api/freelance', undefined, 'GET');

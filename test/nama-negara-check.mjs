@@ -35,8 +35,7 @@ function check(name, cond, detail = '') {
 try {
   await initDb();
   const ver0 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Skema awal: schema_version = 66 setelah initDb pertama', ver0?.value === '66', `value=${ver0?.value}`);
-
+  check('Skema awal: schema_version = 67 setelah initDb pertama', ver0?.value === '67', `value=${ver0?.value}`);
   // Dua negara bernama (tiruan keadaan live: satu dinamai langsung oleh
   // presiden/pendiri, satu lewat mosi parlemen — keduanya tersimpan di
   // country.name yang sama).
@@ -69,7 +68,7 @@ try {
   await run("UPDATE db_meta SET value = '60' WHERE key = 'schema_version'");
   await initDb();
   const ver1 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Skema kembali 66 setelah migrasi ulang', ver1?.value === '66', `value=${ver1?.value}`);
+  check('Skema kembali 67 setelah migrasi ulang', ver1?.value === '67', `value=${ver1?.value}`);
   const after = await sql('SELECT id, name FROM country WHERE id IN (?,?) ORDER BY id', [c1.id, c2.id]);
   check('Nama selamat dari migrasi ulang: KERAJAAN MALAKA masih ada', after[0]?.name === 'KERAJAAN MALAKA', `name=${after[0]?.name ?? 'NULL'}`);
   check('Nama selamat dari migrasi ulang: REPUBLIK NUSANTARA masih ada', after[1]?.name === 'REPUBLIK NUSANTARA', `name=${after[1]?.name ?? 'NULL'}`);

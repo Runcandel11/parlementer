@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-pajak-kendaraan-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.74';
+const EXPECTED_VERSION = '7.0.75';
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -110,15 +110,14 @@ async function main() {
     if (!up) { console.log('[pajak-kendaraan-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 66: db_meta schema_version = 66',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '66',
+    check('Skema 67: db_meta schema_version = 67',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '67',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     const cols = db.prepare('PRAGMA table_info(citizens)').all().map((c) => c.name);
-    check('Skema 66: kolom pajak kendaraan ada',
-      ['car_tax_until', 'plane_tax_until', 'car_tax_notified_at', 'plane_tax_notified_at'].every((c) => cols.includes(c)), cols.join(','));
+    check('Skema 67: kolom pajak kendaraan ada',      ['car_tax_until', 'plane_tax_until', 'car_tax_notified_at', 'plane_tax_notified_at'].every((c) => cols.includes(c)), cols.join(','));
 
     // --- Warga P: beli kendaraan, pajak minggu pertama termasuk ---
     const jar = makeJar(BASE);

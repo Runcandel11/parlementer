@@ -1,0 +1,236 @@
+// API Deteksi Akun Ganda — 1 orang 1 akun (v7.0.75, perintah
+// pemilik 2 Des 2026 06:39 WIB; device prioritas, IP pendukung).
+//
+// ATURAN:
+// - Device: klien membuat UUID persisten (localStorage, public/js/device-id.js)
+//   + hash sidik jari ringan (userAgent + ukuran layar + zona waktu + bahasa
+//   + platform). Server menyimpan device_id + HASH sidik jari saja — detail
+//   mentah TIDAK PERNAH disimpan/dikirim mentah.
+// - Kunci blokir = device_id (UUID, unik per perangkat) dan IP publik.
+//   device_fp TIDAK PERNAH dipakai sebagai kunci blokir: sidik jari yang
+//   sama bisa dimiliki banyak orang (model HP + layar + bahasa yang sama) —
+//   fp hanya bukti pendukung di panel admin.
+// - Registrasi BARU dari IP/device yang sudah terikat akun AKTIF lain
+//   (is_banned = 0) → DITOLAK 403, kecuali nilai itu di-allowlist admin.
+//   IP loopback/privat/'unknown' dilewati (isDetectableIp — pola yang sama
+//   dengan deteksi IP pemilu v5.7.8): tes lokal + WiFi bersama tidak bisa
+//   dibedakan di balik alamat itu.
+// - Akun LAMA tidak pernah auto-blokir/ban: login dari IP/device akun lain
+//   hanya dicatat sebagai flag (duplicate_flags) untuk ditinjau admin —
+//   login tetap berhasil. Alasan: WiFi bersama, CGNAT operator seluler,
+//   dan HP keluarga berbagi IP/device adalah false positive nyata.
+// - Registrasi dengan kode bootstrap admin yang VALID dikecualikan dari
+//   penolakan (jalan darurat membuat admin — lihat api-core.js).
+// - Akun banned TIDAK mengikat: akun yang sudah dibanned tidak memblokir
+//   registrasi baru dari IP/device yang sama (akun tidak aktif).
+// - Kegagalan pencatatan/deteksi TIDAK PERNAH merusak login/registrasi —
+//   pemanggil membungkus dengan try/catch (pola checkVoteIpFraud).
+import { sql, one, run, tx } from './db.js';
+import { authRequired, isDetectableIp } from './util.js';
+import { adminOnly, logAction } from './api-admin.js';
+
+export const DUPLICATE_REJECT_MESSAGE =
+  '1 orang 1 akun — IP/perangkat ini sudah terdaftar. Hubungi admin/CS bila ini perangkat bersama (mis. keluarga serumah).';
+
+// Validasi device dari body: deviceId UUID/acak 8–64 karakter
+// (huruf/angka/dash saja), deviceFp hash hex 8–64 karakter. Nilai yang
+// tidak lolos = "tidak ada info perangkat" (cek device dilewati —
+// klien lama / API langsung tanpa device tidak kena imbas).
+export function normalizeDevice(body) {
+  const rawId = typeof body?.deviceId === 'string' ? body.deviceId.trim() : '';
+  const rawFp = typeof body?.deviceFp === 'string' ? body.deviceFp.trim() : '';
+  const deviceId = /^[A-Za-z0-9-]{8,64}$/.test(rawId) ? rawId : '';
+  const deviceFp = /^[0-9a-fA-F]{8,64}$/.test(rawFp) ? rawFp.toLowerCase() : '';
+  return { deviceId, deviceFp };
+}
+
+async function isAllowlisted(t, kind, value) {
+  const row = await t.one('SELECT id FROM duplicate_allowlist WHERE kind = ? AND value = ?', [kind, value]);
+  return !!row;
+}
+
+// Catat IP + device akun (registrasi + login) lalu deteksi berbagi dengan
+// akun aktif lain → flag untuk ditinjau admin. `t` = objek transaksi db
+// ({ run, one, sql }) — di registrasi pakai tx yang sama dengan pembuatan
+// user (FK users), di login pakai akses db top-level.
+export async function recordLoginSignals(t, userId, ip, deviceId, deviceFp) {
+  const now = Date.now();
+  if (isDetectableIp(ip)) {
+    await t.run(
+      `INSERT INTO account_ips (user_id, ip, first_seen_at, last_seen_at, seen_count) VALUES (?,?,?,?,1)
+       ON CONFLICT (user_id, ip) DO UPDATE SET last_seen_at = excluded.last_seen_at, seen_count = seen_count + 1`,
+      [userId, ip, now, now]);
+  }
+  if (deviceId) {
+    await t.run(
+      `INSERT INTO account_devices (user_id, device_id, device_fp, ip, first_seen_at, last_seen_at) VALUES (?,?,?,?,?,?)
+       ON CONFLICT (user_id, device_id) DO UPDATE SET last_seen_at = excluded.last_seen_at, device_fp = excluded.device_fp, ip = excluded.ip`,
+      [userId, deviceId, deviceFp || '', ip || '', now, now]);
+  }
+  // Deteksi berbagi — satu flag per (kind, key, akun) yang masih open;
+  // bila sudah ada flag open yang sama, jangan duplikasi (tidak spam).
+  // IP/device yang SUDAH di-allowlist tidak lagi di-flag: berbagi itu
+  // sudah dinyatakan sah oleh admin (mis. keluarga serumah).
+  const flagIfShared = async (kind, key, table, col) => {
+    if (await isAllowlisted(t, kind, key)) return;
+    const others = await t.sql(
+      `SELECT DISTINCT user_id FROM ${table} WHERE ${col} = ? AND user_id <> ?`, [key, userId]);
+    for (const o of others) {
+      const other = await t.one('SELECT is_banned FROM users WHERE id = ?', [o.user_id]);
+      if (!other || other.is_banned) continue;
+      const existing = await t.one(
+        "SELECT id FROM duplicate_flags WHERE kind = ? AND key = ? AND user_id = ? AND status = 'open'",
+        [kind, key, userId]);
+      if (existing) continue;
+      await t.run(
+        'INSERT INTO duplicate_flags (kind, key, user_id, other_user_id, status, created_at, resolved_at, resolved_by) VALUES (?,?,?,?,?,?,?,?) RETURNING id',
+        [kind, key, userId, Number(o.user_id), 'open', now, 0, 0]);
+    }
+  };
+  if (isDetectableIp(ip)) await flagIfShared('ip', ip, 'account_ips', 'ip');
+  if (deviceId) await flagIfShared('device', deviceId, 'account_devices', 'device_id');
+}
+
+// Cek registrasi baru: IP/device sudah terikat akun AKTIF lain?
+// Kembalikan { blocked: true } bila ya (dan tidak di-allowlist).
+export async function checkRegistrationSignals(ip, deviceId) {
+  if (isDetectableIp(ip) && !(await isAllowlisted({ one }, 'ip', ip))) {
+    const row = await one(
+      `SELECT ai.user_id FROM account_ips ai JOIN users u ON u.id = ai.user_id
+       WHERE ai.ip = ? AND u.is_banned = 0 LIMIT 1`, [ip]);
+    if (row) return { blocked: true, via: 'ip' };
+  }
+  if (deviceId && !(await isAllowlisted({ one }, 'device', deviceId))) {
+    const row = await one(
+      `SELECT ad.user_id FROM account_devices ad JOIN users u ON u.id = ad.user_id
+       WHERE ad.device_id = ? AND u.is_banned = 0 LIMIT 1`, [deviceId]);
+    if (row) return { blocked: true, via: 'device' };
+  }
+  return { blocked: false };
+}
+
+export function registerAntiGanda(app) {
+  const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+  const admin = adminOnly;
+
+  // ---------- PANEL ADMIN: daftar cluster + flag + allowlist ----------
+  app.get('/api/admin/duplicates', authRequired, admin, r(async (req, res) => {
+    const ipRows = await sql(
+      `SELECT ai.*, u.username AS username FROM account_ips ai
+       JOIN users u ON u.id = ai.user_id ORDER BY ai.ip, ai.last_seen_at DESC`);
+    const ipClusters = [];
+    {
+      const byIp = new Map();
+      for (const row of ipRows) {
+        if (!byIp.has(row.ip)) byIp.set(row.ip, []);
+        byIp.get(row.ip).push(row);
+      }
+      for (const [ip, rows] of byIp) {
+        const users = [...new Map(rows.map((x) => [x.user_id, x])).values()];
+        if (users.length < 2) continue;
+        ipClusters.push({
+          kind: 'ip', key: ip,
+          users: users.map((x) => ({ userId: Number(x.user_id), username: x.username })),
+          firstSeenAt: Math.min(...rows.map((x) => Number(x.first_seen_at))),
+          lastSeenAt: Math.max(...rows.map((x) => Number(x.last_seen_at))),
+          appearances: rows.reduce((s, x) => s + Number(x.seen_count || 0), 0),
+        });
+      }
+    }
+    const devRows = await sql(
+      `SELECT ad.*, u.username AS username FROM account_devices ad
+       JOIN users u ON u.id = ad.user_id ORDER BY ad.device_id, ad.last_seen_at DESC`);
+    const deviceClusters = [];
+    {
+      const byDev = new Map();
+      for (const row of devRows) {
+        if (!byDev.has(row.device_id)) byDev.set(row.device_id, []);
+        byDev.get(row.device_id).push(row);
+      }
+      for (const [deviceId, rows] of byDev) {
+        const users = [...new Map(rows.map((x) => [x.user_id, x])).values()];
+        if (users.length < 2) continue;
+        deviceClusters.push({
+          kind: 'device', key: deviceId,
+          users: users.map((x) => ({ userId: Number(x.user_id), username: x.username })),
+          fingerprint: rows[0]?.device_fp || '',
+          firstSeenAt: Math.min(...rows.map((x) => Number(x.first_seen_at))),
+          lastSeenAt: Math.max(...rows.map((x) => Number(x.last_seen_at))),
+          appearances: rows.length,
+        });
+      }
+    }
+    const flagRows = await sql(
+      `SELECT f.*, u.username AS username, ou.username AS other_username
+       FROM duplicate_flags f JOIN users u ON u.id = f.user_id
+       LEFT JOIN users ou ON ou.id = f.other_user_id
+       ORDER BY f.created_at DESC LIMIT 100`);
+    const allowRows = await sql(
+      `SELECT a.*, u.username AS created_by_name FROM duplicate_allowlist a
+       LEFT JOIN users u ON u.id = a.created_by ORDER BY a.created_at DESC`);
+    res.json({
+      ipClusters, deviceClusters,
+      flags: flagRows.map((f) => ({
+        id: f.id, kind: f.kind, key: f.key,
+        userId: Number(f.user_id), username: f.username,
+        otherUserId: f.other_user_id ? Number(f.other_user_id) : null, otherUsername: f.other_username || null,
+        status: f.status, createdAt: Number(f.created_at),
+        resolvedAt: Number(f.resolved_at || 0), resolvedBy: Number(f.resolved_by || 0),
+      })),
+      allowlist: allowRows.map((a) => ({
+        id: a.id, kind: a.kind, value: a.value, note: a.note || '',
+        createdBy: Number(a.created_by || 0), createdByName: a.created_by_name || null,
+        createdAt: Number(a.created_at),
+      })),
+    });
+  }));
+
+  // ---------- ALLOWLIST: tandai IP/device sebagai sah ----------
+  app.post('/api/admin/duplicates/allowlist', authRequired, admin, r(async (req, res) => {
+    const kind = req.body?.kind === 'device' ? 'device' : req.body?.kind === 'ip' ? 'ip' : '';
+    const value = typeof req.body?.value === 'string' ? req.body.value.trim().slice(0, 64) : '';
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 200) : '';
+    if (!kind || !value) return res.status(400).json({ error: 'Jenis (ip/device) dan nilai wajib diisi.' });
+    if (kind === 'ip' && !isDetectableIp(value)) return res.status(400).json({ error: 'IP itu tidak bisa dipakai deteksi (loopback/privat).' });
+    if (kind === 'device' && !/^[A-Za-z0-9-]{8,64}$/.test(value)) return res.status(400).json({ error: 'ID perangkat tidak valid.' });
+    const now = Date.now();
+    const ins = await run(
+      `INSERT INTO duplicate_allowlist (kind, value, note, created_by, created_at) VALUES (?,?,?,?,?)
+       ON CONFLICT (kind, value) DO UPDATE SET note = excluded.note RETURNING id`,
+      [kind, value, note, req.userId, now]);
+    await tx(async (t) => {
+      await t.run(
+        "UPDATE duplicate_flags SET status = 'allowlisted', resolved_at = ?, resolved_by = ? WHERE kind = ? AND key = ? AND status = 'open'",
+        [now, req.userId, kind, value]);
+      await logAction(t, req.userId, 0, 'duplicate_allowlist',
+        `Allowlist ${kind} ${value}${note ? ` — ${note}` : ''}. Flag terkait ditandai sah.`);
+    });
+    res.json({ ok: true, id: ins.id });
+  }));
+
+  // ---------- ALLOWLIST: hapus entri ----------
+  app.post('/api/admin/duplicates/allowlist/:id/delete', authRequired, admin, r(async (req, res) => {
+    const row = await one('SELECT * FROM duplicate_allowlist WHERE id = ?', [Number(req.params.id)]);
+    if (!row) return res.status(404).json({ error: 'Entri allowlist tidak ditemukan.' });
+    await tx(async (t) => {
+      await t.run('DELETE FROM duplicate_allowlist WHERE id = ?', [row.id]);
+      await logAction(t, req.userId, 0, 'duplicate_allowlist_delete', `Hapus allowlist ${row.kind} ${row.value}.`);
+    });
+    res.json({ ok: true });
+  }));
+
+  // ---------- FLAG: bersihkan tanpa allowlist (sudah ditinjau, bukan pelanggaran) ----------
+  app.post('/api/admin/duplicates/flags/:id/clear', authRequired, admin, r(async (req, res) => {
+    const row = await one('SELECT * FROM duplicate_flags WHERE id = ?', [Number(req.params.id)]);
+    if (!row) return res.status(404).json({ error: 'Flag tidak ditemukan.' });
+    if (row.status !== 'open') return res.status(400).json({ error: 'Flag ini sudah diselesaikan.' });
+    await tx(async (t) => {
+      await t.run(
+        "UPDATE duplicate_flags SET status = 'cleared', resolved_at = ?, resolved_by = ? WHERE id = ?",
+        [Date.now(), req.userId, row.id]);
+      await logAction(t, req.userId, row.user_id, 'duplicate_flag_clear',
+        `Flag akun ganda dibersihkan (ditinjau, bukan pelanggaran): ${row.kind} ${row.key}.`);
+    });
+    res.json({ ok: true });
+  }));
+}
