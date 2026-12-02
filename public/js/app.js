@@ -4170,6 +4170,9 @@ ROUTES.admin = async (q) => {
       try { await post(path, body); toast('Aksi admin berhasil.'); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
     };
+    // v7.0.70: atur level pemain — logika di public/js/admin-level.js
+    // (app.js DIBEKUKAN); satu pemanggilan wiring saja di sini.
+    if (window.AdminLevel) window.AdminLevel.wire(panel, uid, runAct);
     panel.querySelectorAll('[data-act]').forEach((btn) => {
       btn.onclick = async () => {
         const act = btn.dataset.act;

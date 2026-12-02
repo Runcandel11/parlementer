@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = 3456;
 const DB_PATH = '/tmp/parlementer-e2e.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.69';
+const EXPECTED_VERSION = '7.0.70';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
@@ -9944,7 +9944,7 @@ async function main() {
     guide97.includes("id: 'ekonomi-25'") && (guide97.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
     `total=${(guide97.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w97 = await (await fetch(BASE + '/api/world')).json();
-  check('[97] (f) /api/world: versi 7.0.69', w97.version === '7.0.69', `version=${w97.version}`);
+  check('[97] (f) /api/world: versi 7.0.70', w97.version === '7.0.70', `version=${w97.version}`);
   // (g) Limit 10× kekayaan: pemain kaya bisa pinjam besar — 50.000.000 lokal
   // (= 5000 USD) jauh di atas batas LAMA (level 10 × Rp500.000 ≈ 273 USD),
   // masih dalam batas baru (kekayaan BB ≈ 1997 USD → limit ≈ 19867 USD).
@@ -10242,6 +10242,72 @@ async function main() {
     `total=${(guide98.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const ver98 = db98.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
   check('[98] (j) Skema 65 setelah migrasi', Number(ver98?.value) === 65, `schema=${ver98?.value}`);
+  console.log('\n[99] v7.0.70 — Admin Atur Level Pemain');
+  // Admin SEGAR (ADM99, bukan ADM): rate limit admin 120 POST/jam per admin —
+  // ADM sudah dipakai ratusan kali sepanjang run dan nyaris habis kuotanya.
+  const ADM99 = new Client();
+  ADM99.extraHeaders = { 'X-Forwarded-For': '127.0.113.99' };
+  r = await ADM99.post('/api/auth/register', { email: 'admin99@e2e.local', password: 'rahasia123', username: 'admin_99', admin_code: 'e2e-bootstrap-code' });
+  check('[99] (a) Daftar admin_99 (bootstrap code)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  // (a) Pemain target: level 3, xp 150, emas 777.
+  const AL99 = new Client();
+  AL99.extraHeaders = { 'X-Forwarded-For': '127.0.113.98' };
+  r = await AL99.post('/api/auth/register', { email: 'al99@test.local', password: 'rahasia123', username: 'al_99' });
+  check('[99] (a) Daftar al_99', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const db99 = new DatabaseSync(DB_PATH);
+  const meAL0 = (await AL99.get('/api/me')).data;
+  // :id endpoint = users.id (BUKAN citizens.id — keduanya beda urutan di e2e).
+  const alId = meAL0.user.id;
+  db99.prepare('UPDATE citizens SET level = 3, xp = 150, gold = 777 WHERE id = ?').run(meAL0.citizen.id);
+  const w99 = (await AL99.get('/api/world')).data;
+  check('[99] (a) /api/world: versi 7.0.70', w99.version === '7.0.70', `version=${w99.version}`);
+  const ver99 = db99.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
+  check('[99] (a) Skema tetap 65', Number(ver99?.value) === 65, `schema=${ver99?.value}`);
+  // (b) Admin naikkan 3 → 25 (tanpa emas level-up; jejak audit + notifikasi).
+  r = await ADM99.post(`/api/admin/users/${alId}/level`, { level: 25 });
+  check('[99] (b) Admin set level 3 → 25: ok, xp 0', r.status === 200 && r.data.ok && r.data.level === 25 && r.data.xp === 0, `status=${r.status} ${JSON.stringify(r.data)}`);
+  const meAL25 = (await AL99.get('/api/me')).data.citizen;
+  check('[99] (b) /api/me: level 25, xp 0, emas tetap 777', meAL25.level === 25 && meAL25.xp === 0 && meAL25.gold === 777, `level=${meAL25.level} xp=${meAL25.xp} gold=${meAL25.gold}`);
+  const audit99 = db99.prepare("SELECT * FROM admin_actions WHERE target_id = ? AND action = 'level' ORDER BY id DESC LIMIT 1").get(alId);
+  check('[99] (b) Jejak audit admin_actions "3 → 25"', !!audit99 && (audit99.detail || '').includes('3 → 25'), `detail=${audit99?.detail}`);
+  const notif99 = db99.prepare("SELECT * FROM notifications WHERE citizen_id = ? AND category = 'ADMIN' ORDER BY id DESC LIMIT 1").get(meAL0.citizen.id);
+  check('[99] (b) Notifikasi ADMIN ke pemain', !!notif99 && (notif99.title || '').includes('Levelmu diubah admin'), `title=${notif99?.title}`);
+  // (c) Turun level 25 → 5 (koreksi level terinflasi).
+  r = await ADM99.post(`/api/admin/users/${alId}/level`, { level: 5 });
+  check('[99] (c) Admin set level 25 → 5: ok', r.status === 200 && r.data.level === 5 && r.data.xp === 0, `status=${r.status}`);
+  // (d) ID bentuk PL-xxx.
+  r = await ADM99.post(`/api/admin/users/PL-${String(alId).padStart(6, '0')}/level`, { level: 7 });
+  check('[99] (d) ID PL-00000x diterima (level → 7)', r.status === 200 && r.data.level === 7, `status=${r.status}`);
+  // (e) Validasi: semua ditolak 400, level tetap 7.
+  for (const bad of [0, 101, -3, 5.5, 'abc', undefined, true]) {
+    r = await ADM99.post(`/api/admin/users/${alId}/level`, bad === undefined ? {} : { level: bad });
+    check(`[99] (e) Level ${String(bad)} → 400`, r.status === 400, `status=${r.status}`);
+  }
+  const meAL7 = (await AL99.get('/api/me')).data.citizen;
+  check('[99] (e) Penolakan tidak mengubah level (tetap 7)', meAL7.level === 7 && meAL7.xp === 0, `level=${meAL7.level}`);
+  // (f) User tak dikenal → 404.
+  r = await ADM99.post('/api/admin/users/999999/level', { level: 10 });
+  check('[99] (f) User tak dikenal (angka) → 404', r.status === 404, `status=${r.status}`);
+  r = await ADM99.post('/api/admin/users/PL-999999/level', { level: 10 });
+  check('[99] (f) User tak dikenal (PL-xxx) → 404', r.status === 404, `status=${r.status}`);
+  r = await ADM99.post('/api/admin/users/xyz/level', { level: 10 });
+  check("[99] (f) User tak dikenal ('xyz') → 404", r.status === 404, `status=${r.status}`);
+  // (g) Otorisasi.
+  r = await AL99.post(`/api/admin/users/${alId}/level`, { level: 10 });
+  check('[99] (g) Non-admin → 403', r.status === 403, `status=${r.status}`);
+  const anon99 = new Client();
+  r = await anon99.post(`/api/admin/users/${alId}/level`, { level: 10 });
+  check('[99] (g) Tanpa login → 401', r.status === 401, `status=${r.status}`);
+  // (h) Statis: tanpa entri panduan baru (total tetap 249) + wiring UI.
+  const guide99 = await (await fetch(BASE + '/js/guide-data.js')).text();
+  check('[99] (h) Panduan total tetap 249 (tanpa entri baru)',
+    (guide99.match(/\{ id: '[^']+', cat: '/g) || []).length === 249,
+    `total=${(guide99.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
+  const appMin99 = await (await fetch(BASE + '/js/app.min.js')).text();
+  check('[99] (h) app.min.js memanggil AdminLevel.wire', appMin99.includes('AdminLevel.wire'), 'wire ada di .min');
+  const alJs99 = await fetch(BASE + '/js/admin-level.min.js');
+  check('[99] (h) /js/admin-level.min.js tersaji (200)', alJs99.status === 200, `status=${alJs99.status}`);
+  db99.close();
   db98.close();
 
   dbS6.close();

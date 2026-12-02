@@ -13,7 +13,7 @@
 //       pra-hotfix; kolom citizens.share_code TETAP ada — migrasi itu sudah
 //       ada di master sejak sebelum merge saham) → boot ulang kode ini.
 //   (3) Sesudah boot ulang: 4 tabel saham ADA LAGI, penanda skema = 65,
-//       GET /api/shares 200, /api/world versi 7.0.69.
+//       GET /api/shares 200, /api/world versi 7.0.70.
 // Tes ini GAGAL di kode lama (skema 64: boot ulang jalur cepat → tabel tetap
 // tidak ada → GET /api/shares 500) dan HIJAU di kode perbaikan.
 // Jalankan: node test/bursa-schema-recovery-dom.js
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3541);
 const DB_PATH = testDbPath('/tmp/parlementer-bursa-schema-recovery-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.69';
+const EXPECTED_VERSION = '7.0.70';
 const SHARE_TABLES = ['company_shares', 'share_holdings', 'share_orders', 'share_dividends'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -96,7 +96,7 @@ async function main() {
     check('(1) 4 tabel saham ada di DB segar', SHARE_TABLES.every((t) => st.tables.includes(t)), `tabel=${st.tables.join(',')}`);
     check('(1) Penanda skema = 65', st.ver === '65', `schema=${st.ver}`);
     const world1 = await (await fetch(BASE + '/api/world')).json();
-    check('(1) /api/world versi 7.0.69', world1.version === EXPECTED_VERSION, `version=${world1.version}`);
+    check('(1) /api/world versi 7.0.70', world1.version === EXPECTED_VERSION, `version=${world1.version}`);
 
     // --- (2) Simulasikan live pra-hotfix: DROP 4 tabel, penanda kembali 64 ---
     stop(); server = null;
@@ -122,7 +122,7 @@ async function main() {
     r = await jar('/api/shares');
     check('(3) GET /api/shares 200 sesudah pemulihan', r.status === 200 && r.data.ok === true, `status=${r.status} ${JSON.stringify(r.data || {}).slice(0, 80)}`);
     const world2 = await (await fetch(BASE + '/api/world')).json();
-    check('(3) /api/world versi 7.0.69 sesudah pemulihan', world2.version === EXPECTED_VERSION, `version=${world2.version}`);
+    check('(3) /api/world versi 7.0.70 sesudah pemulihan', world2.version === EXPECTED_VERSION, `version=${world2.version}`);
   } catch (e) {
     failed++;
     console.log('  ✗ ERROR: ' + (e?.stack || e));

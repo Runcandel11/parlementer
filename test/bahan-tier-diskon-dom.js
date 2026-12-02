@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3521;
 const DB_PATH = '/tmp/parlementer-bahan-tier-diskon-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.69';
+const EXPECTED_VERSION = '7.0.70';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
