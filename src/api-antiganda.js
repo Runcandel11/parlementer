@@ -50,15 +50,18 @@ async function isAllowlisted(t, kind, value) {
 }
 
 // Catat IP + device akun (registrasi + login) lalu deteksi berbagi dengan
-// akun aktif lain → flag untuk ditinjau admin. `t` = objek transaksi db
-// ({ run, one, sql }) — di registrasi pakai tx yang sama dengan pembuatan
-// user (FK users), di login pakai akses db top-level.
+// akun aktif lain → flag untuk ditinjau admin. `t` = objek akses db
+// ({ run, one, sql }) — SELALU akses top-level (di luar tx): pencatatan
+// di dalam tx registrasi pernah meracuni transaksi Postgres (upsert
+// account_ips 42702, v7.0.75) sehingga COMMIT diam-diam rollback dan user
+// hilang — bug registrasi 2 Des 2026 (hotfix v7.0.77). Di login juga
+// top-level (pola lama, tidak berubah).
 export async function recordLoginSignals(t, userId, ip, deviceId, deviceFp) {
   const now = Date.now();
   if (isDetectableIp(ip)) {
     await t.run(
       `INSERT INTO account_ips (user_id, ip, first_seen_at, last_seen_at, seen_count) VALUES (?,?,?,?,1)
-       ON CONFLICT (user_id, ip) DO UPDATE SET last_seen_at = excluded.last_seen_at, seen_count = seen_count + 1`,
+       ON CONFLICT (user_id, ip) DO UPDATE SET last_seen_at = excluded.last_seen_at, seen_count = account_ips.seen_count + 1`,
       [userId, ip, now, now]);
   }
   if (deviceId) {

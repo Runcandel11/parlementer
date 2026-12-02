@@ -2371,6 +2371,94 @@ async function main() {
   await pool.query('DELETE FROM citizens WHERE id IN (999090, 999091)');
   await pool.query('DELETE FROM users WHERE id IN (999090, 999091)');
 
+  console.log('\n[58] Bug registrasi — upsert account_ips di Postgres sungguhan (2 Des 2026)');
+  // Pendaftaran akun baru gagal DIAM-DIAM di live sejak v7.0.75: register
+  // mengembalikan 200 + cookie + toast selamat datang, tapi baris user
+  // HILANG (login "Email belum terdaftar", /api/me "Warga tidak ditemukan",
+  // populasi mentok 1.774, ~50 pendaftaran gagal diam-diam 12:40–13:20).
+  // Akar: upsert di recordLoginSignals (api-antiganda.js)
+  // `ON CONFLICT (user_id, ip) DO UPDATE SET ... seen_count = seen_count + 1`
+  // tanpa kualifikasi — di Postgres, `seen_count` cocok dengan kolom tabel
+  // target DAN `excluded` → ambigu (42702). Upsert dipanggil DI DALAM tx
+  // pembuatan user dalam try/catch: catch hanya log, tapi statement yang
+  // gagal MERACUNI transaksi (aborted) sehingga COMMIT diam-diam menjadi
+  // rollback (node-postgres tidak melempar). SQLite menyelesaikan nama itu
+  // ke tabel target + isDetectableIp melewati 127.0.0.1, jadi semua tes
+  // lokal buta — pola PERSIS bug #90 (v7.0.73).
+  // Perbaikan (v7.0.77): (1) `seen_count = account_ips.seen_count + 1`;
+  // (2) recordLoginSignals dipindah KELUAR tx registrasi (akses top-level,
+  // seperti login) supaya bookkeeping tidak pernah bisa membatalkan user.
+  await pool.query("INSERT INTO users (id, email, username, pass_hash, created_at) VALUES (999092, 'reg92@test.local', 'warga_reg92', 'x', 0)");
+  const { run: dbRun58, sql: dbSql58, one: dbOne58, tx: dbTx58 } = await import('../src/db.js');
+  const { recordLoginSignals: recordLoginSignals58 } = await import('../src/api-antiganda.js');
+  const t58 = { run: dbRun58, one: dbOne58, sql: dbSql58 };
+  // (a) Upsert account_ips lewat FUNGSI ASLI recordLoginSignals.
+  await recordLoginSignals58(t58, 999092, '203.0.113.77', 'dev-999092-abcdef', 'aabbccdd');
+  const ip92a = await pool.query('SELECT seen_count FROM account_ips WHERE user_id = $1 AND ip = $2', [999092, '203.0.113.77']);
+  check('BUG REGISTRASI: recordLoginSignals pertama — baris account_ips ada, seen_count=1', Number(ip92a.rows[0]?.seen_count) === 1, `seen_count=${ip92a.rows[0]?.seen_count}`);
+  // Panggilan kedua = jalur KONFLIK (baris sudah ada) — inilah statement yang 42702 sebelum perbaikan.
+  await recordLoginSignals58(t58, 999092, '203.0.113.77', 'dev-999092-abcdef', 'aabbccdd');
+  const ip92b = await pool.query('SELECT seen_count FROM account_ips WHERE user_id = $1 AND ip = $2', [999092, '203.0.113.77']);
+  check('BUG REGISTRASI: recordLoginSignals kedua (konflik) — seen_count naik jadi 2', Number(ip92b.rows[0]?.seen_count) === 2, `seen_count=${ip92b.rows[0]?.seen_count}`);
+  // Kontrol negatif: bentuk lama HARUS ditolak 42702 — bila tidak, tes ini
+  // tidak lagi membedakan (mis. perilaku Postgres berubah).
+  let oldFormErr58 = '';
+  try {
+    await pool.query(`INSERT INTO account_ips (user_id, ip, first_seen_at, last_seen_at, seen_count) VALUES ($1,$2,100,100,1)
+      ON CONFLICT (user_id, ip) DO UPDATE SET last_seen_at = excluded.last_seen_at, seen_count = seen_count + 1`, [999092, '203.0.113.77']);
+  } catch (e) { oldFormErr58 = e.code || e.message || ''; }
+  check('BUG REGISTRASI (kontrol negatif): bentuk lama `seen_count = seen_count + 1` ditolak Postgres (42702)', oldFormErr58 === '42702', `code=${oldFormErr58}`);
+  const ip92c = await pool.query('SELECT seen_count FROM account_ips WHERE user_id = $1 AND ip = $2', [999092, '203.0.113.77']);
+  check('BUG REGISTRASI: kontrol negatif tidak mengubah baris (tetap 2)', Number(ip92c.rows[0]?.seen_count) === 2, `seen_count=${ip92c.rows[0]?.seen_count}`);
+  // (b) Simulasi tx registrasi pola BARU: user + citizen di dalam tx,
+  // recordLoginSignals SETELAH tx commit (akses top-level, seperti login).
+  const reg93 = await dbTx58(async (t) => {
+    const u = await t.run("INSERT INTO users (email, username, pass_hash, created_at) VALUES ('reg93@test.local', 'warga_reg93', 'x', 0) RETURNING id", []);
+    await t.run('INSERT INTO citizens (user_id, region_id, home_region_id, created_at) VALUES (?,?,?,?)', [u.id, 1, 1, 0]);
+    return { userId: u.id };
+  });
+  await recordLoginSignals58(t58, reg93.userId, '203.0.113.78', 'dev-999093-abcdef', 'aabbccdd');
+  const u93 = await pool.query('SELECT id FROM users WHERE email = $1', ['reg93@test.local']);
+  check('BUG REGISTRASI: tx registrasi pola baru commit — baris user terbaca setelahnya', Number(u93.rows[0]?.id) === reg93.userId, `id=${u93.rows[0]?.id}`);
+  const c93 = await pool.query('SELECT id FROM citizens WHERE user_id = $1', [reg93.userId]);
+  check('BUG REGISTRASI: citizen pendamping ikut ter-commit', c93.rows.length === 1, `n=${c93.rows.length}`);
+  const ip93 = await pool.query('SELECT seen_count FROM account_ips WHERE user_id = $1 AND ip = $2', [reg93.userId, '203.0.113.78']);
+  check('BUG REGISTRASI: ikatan IP tercatat (proteksi anti-ganda tetap jalan)', Number(ip93.rows[0]?.seen_count) === 1, `seen_count=${ip93.rows[0]?.seen_count}`);
+  // (c) Kontrol negatif mekanisme: tx pola LAMA (upsert lama DI DALAM tx,
+  // dibungkus try/catch seperti handler lama) — user HARUS hilang
+  // (COMMIT diam-diam rollback). Membuktikan mekanisme "200 tapi akun
+  // hilang" di Postgres sungguhan.
+  let oldTxThrew58 = '';
+  try {
+    await dbTx58(async (t) => {
+      const u = await t.run("INSERT INTO users (email, username, pass_hash, created_at) VALUES ('reg94@test.local', 'warga_reg94', 'x', 0) RETURNING id", []);
+      await t.run('INSERT INTO citizens (user_id, region_id, home_region_id, created_at) VALUES (?,?,?,?)', [u.id, 1, 1, 0]);
+      try {
+        await t.run(`INSERT INTO account_ips (user_id, ip, first_seen_at, last_seen_at, seen_count) VALUES (?,?,?,?,1)
+          ON CONFLICT (user_id, ip) DO UPDATE SET last_seen_at = excluded.last_seen_at, seen_count = seen_count + 1`, [u.id, '203.0.113.79', 100, 100]);
+      } catch (e) { /* handler lama hanya log */ }
+      return { userId: u.id };
+    });
+  } catch (e) { oldTxThrew58 = e.message || String(e); }
+  const u94 = await pool.query('SELECT id FROM users WHERE email = $1', ['reg94@test.local']);
+  check('BUG REGISTRASI (kontrol negatif): tx pola lama — baris user HILANG (silent rollback)', u94.rows.length === 0, oldTxThrew58 ? `tx melempar: ${oldTxThrew58}` : 'n=0');
+  // (d) Penjaga bentuk query di kode.
+  const antigandaSrc58 = fs.readFileSync(path.join(ROOT, 'src', 'api-antiganda.js'), 'utf8');
+  check('BUG REGISTRASI: api-antiganda.js tanpa `seen_count = seen_count + 1` (tanpa kualifikasi)',
+    !/DO UPDATE SET last_seen_at = excluded\.last_seen_at, seen_count = seen_count \+ 1/.test(antigandaSrc58));
+  check('BUG REGISTRASI: upsert account_ips memakai `account_ips.seen_count + 1`',
+    /DO UPDATE SET last_seen_at = excluded\.last_seen_at, seen_count = account_ips\.seen_count \+ 1/.test(antigandaSrc58));
+  const coreSrc58 = fs.readFileSync(path.join(ROOT, 'src', 'api-core.js'), 'utf8');
+  check('BUG REGISTRASI: api-core.js tidak lagi memanggil recordLoginSignals(t, user.id, ...) di dalam tx',
+    !/recordLoginSignals\(t, user\.id/.test(coreSrc58));
+  check('BUG REGISTRASI: api-core.js mencatat sinyal registrasi di luar tx (akses top-level)',
+    /recordLoginSignals\(\{ run, one, sql \}, result\.userId/.test(coreSrc58));
+  // Bersihkan seed seksi ini.
+  await pool.query("DELETE FROM account_ips WHERE ip IN ('203.0.113.77','203.0.113.78','203.0.113.79')");
+  await pool.query("DELETE FROM account_devices WHERE device_id IN ('dev-999092-abcdef','dev-999093-abcdef')");
+  await pool.query('DELETE FROM citizens WHERE user_id = 999092 OR user_id = $1', [reg93.userId]);
+  await pool.query("DELETE FROM users WHERE id = 999092 OR email IN ('reg93@test.local','reg94@test.local')");
+
   await pool.end();
   console.log(`\n[pg-verify] SELESAI: ${passed} lolos, ${failed} gagal`);
   process.exit(failed ? 1 : 0);

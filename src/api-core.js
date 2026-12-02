@@ -399,11 +399,16 @@ export function registerCore(app) {
         await t.run('INSERT INTO referral_pending (referrer_id, newcomer_id, status, created_at) VALUES (?,?,?,?) RETURNING id',
           [referredBy, user.id, 'pending', now]);
       }
-      // Deteksi akun ganda (v7.0.75): catat IP + device akun baru — ikatan
-      // ini yang dipakai menolak registrasi ganda berikutnya.
-      try { await recordLoginSignals(t, user.id, clientIp(req), regDevice.deviceId, regDevice.deviceFp); } catch (e) { console.error('[anti-ganda] catat registrasi gagal:', e.message); }
       return { userId: user.id, myCode };
     });
+    // Deteksi akun ganda (v7.0.75): catat IP + device akun baru — ikatan ini
+    // yang dipakai menolak registrasi ganda berikutnya. DICATAT DI LUAR tx
+    // (hotfix v7.0.77): upsert pencatatan di dalam tx pernah meracuni
+    // transaksi Postgres (42702, pola bug v7.0.73) sehingga COMMIT diam-diam
+    // menjadi rollback + baris user hilang padahal respons 200. Bookkeeping
+    // tidak boleh membatalkan pembuatan user; ikatan tetap tercatat sebelum
+    // respons dikirim, jadi proteksi anti-ganda tidak berubah.
+    try { await recordLoginSignals({ run, one, sql }, result.userId, clientIp(req), regDevice.deviceId, regDevice.deviceFp); } catch (e) { console.error('[anti-ganda] catat registrasi gagal:', e.message); }
     res.cookie(COOKIE_NAME, signToken(result.userId, 0), cookieOptions());
     res.json({ ok: true, user: { id: result.userId, publicId: publicId(result.userId), email: email.toLowerCase(), username, referralCode: result.myCode } });
   }));
