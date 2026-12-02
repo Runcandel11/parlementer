@@ -49,7 +49,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3487;
 const DB_PATH = '/tmp/parlementer-dashboard-jump-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.73';
+const EXPECTED_VERSION = '7.0.74';
 // Viewport HP (Vincent: HP Google Chrome) — layar pendek membuat jepitan
 // scroll saat render ulang jauh lebih terasa daripada di desktop.
 const VIEW_W = 390;

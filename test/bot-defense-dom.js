@@ -1,4 +1,4 @@
-// Parlementer — tes DOM Bot Defense BAGIAN BAN (v7.0.73, jsdom + server sungguhan).
+// Parlementer — tes DOM Bot Defense BAGIAN BAN (v7.0.74, jsdom + server sungguhan).
 // Membuktikan perbaikan tombol BAN + bulk-ban (perintah pemilik 2 Des 2026):
 //   (1) AKAR MASALAH (bug #91): tombol "⛔ Ban" panel admin mati total karena
 //       handler-nya memakai window.confirm() — di browser otomatis (dan di
@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3547;
 const DB_PATH = '/tmp/parlementer-bot-defense-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.73';
+const EXPECTED_VERSION = '7.0.74';
 const BOOTSTRAP_CODE = 'bot-defense-test-code';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -119,7 +119,7 @@ async function main() {
     if (!up) { console.log('[bot-defense-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.73', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (0) Setup: admin + korban + 3 bot @test.com + 1 legit + 1 pre-banned.
     const jarA = makeJar(BASE);

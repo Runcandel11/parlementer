@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3471;
 const DB_PATH = '/tmp/parlementer-party-dom.db';
 const MIGRATE_DB = '/tmp/parlementer-party-redistribution-migrate.db';
-const EXPECTED_VERSION = '7.0.73';
+const EXPECTED_VERSION = '7.0.74';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -123,7 +123,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.73', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (0) Migrasi sebar-partai di SQLite sungguhan (skrip terpisah) ---
     const mig = await runMigrationCheck();
