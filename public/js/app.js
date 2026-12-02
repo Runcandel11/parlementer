@@ -1670,7 +1670,18 @@ async function refreshMe() {
     // banned yang berlaku untuk mereka).
     if (ME.mustVote && !ME.user?.is_banned) {
       const cur = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/')[0];
-      if (!['elections', 'profile', 'settings', 'reset-password'].includes(cur)) location.hash = '#/elections';
+      if (!['elections', 'profile', 'settings', 'reset-password'].includes(cur)) {
+        // (fix-ipo-beli, 2 Des 2026) Beri tahu pemain KENAPA ia dilempar:
+        // tanpa toast ini lemparan diam-diam terlihat seperti bug — laporan
+        // LIO/Khalid "ga bisa beli IPO": pemain mustVote tidak bisa membuka
+        // #/shares sama sekali (dilempar ke #/elections) dan POST buy
+        // ditolak 403, tanpa penjelasan apa pun saat halaman dimuat
+        // (route() hanya toast saat pindah lewat hashchange, bukan saat
+        // refreshMe mengalihkan lebih dulu). Toast sekali per lemparan:
+        // sesudah alihkan, cur = 'elections' sehingga tidak berulang.
+        toast(t('mustVote.toast'));
+        location.hash = '#/elections';
+      }
     }
     renderHUD();
   } catch { /* sesi habis */ }
