@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-text-contrast-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.72';
+const EXPECTED_VERSION = '7.0.73';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -131,7 +131,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domKontras@test.local', password: 'rahasia123', username: 'warga_kontras' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 7.0.72', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 7.0.73', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;
