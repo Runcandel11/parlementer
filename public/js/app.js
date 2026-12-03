@@ -1348,7 +1348,7 @@ async function logout() {
 
 // Link Discord resmi game — dipakai di menu drawer (KOMUNITAS) dan panel
 // komunitas dashboard. Selalu target _blank (tab baru), bukan di dalam game.
-const DISCORD_URL = 'https://discord.gg/JX7DWX3pF';
+const DISCORD_URL = 'https://discord.gg/JN78FBpsGF';
 // Link unduh aplikasi Android (APK) — file Google Drive publik milik bos
 // (v7.0.50, tombol download): jangan diubah tanpa perintah bos.
 const APK_DOWNLOAD_URL = 'https://drive.google.com/file/d/1701V_InagaA09fZdUft3ft5TBqBLeC4H/view?usp=drivesdk';
