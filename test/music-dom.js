@@ -28,19 +28,20 @@
 //     dikontrol flag decodeOk (false = file tidak bisa di-decode).
 //   - URL.createObjectURL diganti stub (jsdom tidak menyediakan blob URL
 //     yang bisa diputar); kode aplikasi tidak diubah untuk tes.
-// Jalankan: flock /tmp/parl-test.lock node test/music-dom.js
+// Jalankan: scripts/test-lane.sh node test/music-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import pkg from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3477;
-const DB_PATH = '/tmp/parlementer-music-dom.db';
+const PORT = testPort(3477);
+const DB_PATH = testDbPath('/tmp/parlementer-music-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.90';
+const EXPECTED_VERSION = '7.0.91';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -178,7 +179,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domMusic@test.local', password: 'rahasia123', username: 'warga_music' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 7.0.90', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 7.0.91', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;

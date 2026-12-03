@@ -1,0 +1,29 @@
+# Dependabot — pembaruan dependensi otomatis (npm).
+#
+# STATUS: konfigurasi SAJA. Dependabot hanya MEMBUKA PR pembaruan;
+# tidak ada auto-merge (butuh persetujuan parent sebelum diaktifkan).
+# PR major (bcryptjs 3.x, express 5.x, pg-mem 3.x) WAJIB ditinjau manual
+# — ketiganya mengubah perilaku/API dan harus lolos CI penuh dulu.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "Asia/Jakarta"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "deps"
+    groups:
+      # Minor + patch digabung jadi satu PR mingguan (risiko rendah).
+      # Major tetap satu PR per paket supaya bisa ditinjau satu-satu.
+      minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

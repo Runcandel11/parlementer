@@ -1,0 +1,14 @@
+# Gitleaks — konfigurasi pemindaian secret repo Parlementer.
+# Dipakai oleh .github/workflows/inspect.yml (gitleaks-action).
+#
+# ALLOWLIST (satu-satunya):
+# public/js/vendor/libheif-bundle.mjs adalah bundle WASM pihak ketiga
+# (libheif, ~2 MB). Substring "AKIA..." di dalamnya adalah kebetulan
+# alfabet base64 di data biner, BUKAN AWS access key — diverifikasi
+# manual 3 Des 2026: konteksnya aliran base64 panjang di dalam bundle,
+# bukan kredensial (tidak ada pola ghp_/sk-/private key lain di repo).
+# Jangan hapus allowlist ini tanpa memeriksa ulang file tersebut.
+[allowlist]
+paths = [
+  '''public/js/vendor/libheif-bundle\.mjs''',
+]

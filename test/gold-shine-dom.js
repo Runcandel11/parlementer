@@ -20,12 +20,13 @@
 // Jalankan: node test/gold-shine-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { testPort, testDbPath } from './test-env.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3481;
-const DB_PATH = '/tmp/parlementer-gold-shine-dom.db';
+const PORT = testPort(3481);
+const DB_PATH = testDbPath('/tmp/parlementer-gold-shine-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.90';
+const EXPECTED_VERSION = '7.0.91';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -54,7 +55,7 @@ async function main() {
     if (!up) { console.log('[gold-shine-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.90', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.91', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);

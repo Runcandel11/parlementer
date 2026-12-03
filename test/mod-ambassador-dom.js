@@ -21,12 +21,13 @@ import fs from 'node:fs';
 import pkg from 'jsdom';
 const { JSDOM } = pkg;
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3496;
-const DB_PATH = '/tmp/parlementer-mod-ambassador-dom.db';
+const PORT = testPort(3496);
+const DB_PATH = testDbPath('/tmp/parlementer-mod-ambassador-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.90';
+const EXPECTED_VERSION = '7.0.91';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -124,7 +125,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.90', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.91', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarADM = makeJar();
     const jarM = makeJar();

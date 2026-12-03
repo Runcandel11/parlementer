@@ -16,11 +16,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { VERSION } from '../src/game.js';
+import { testPort, testDbPath } from './test-env.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
-const PORT = 3473;
-const DB_PATH = '/tmp/parlementer-compression.db';
+const PORT = testPort(3473);
+const DB_PATH = testDbPath('/tmp/parlementer-compression.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

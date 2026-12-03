@@ -54,13 +54,14 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3497; // restore-ads (29 Nov 2026): port sendiri, hindari tabrakan dengan suite DOM lain di 3471
-const DB_PATH = '/tmp/parlementer-ads-dom.db';
+const PORT = testPort(3497); // restore-ads (29 Nov 2026): port sendiri, hindari tabrakan dengan suite DOM lain di 3471
+const DB_PATH = testDbPath('/tmp/parlementer-ads-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.90';
+const EXPECTED_VERSION = '7.0.91';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -132,7 +133,7 @@ async function main() {
 
     // (7) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.90', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.91', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // CSP (v6.0.41): tanpa host Monetag di script-src/connect-src, tag
     // ditolak browser sungguhan dan iklan tidak pernah tampil — jsdom
     // tidak menegakkan CSP, jadi cek header di sini; verifikasi visual
@@ -353,7 +354,7 @@ async function main() {
   // --- (9) Server kedua: slot banner terisi (ADINPLAY tetap kosong) ---
   const PORT2 = PORT + 1;
   const BASE2 = `http://127.0.0.1:${PORT2}`;
-  const DB2 = '/tmp/parlementer-ads-dom2.db';
+  const DB2 = testDbPath('/tmp/parlementer-ads-dom2.db');
   for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB2 + suffix); } catch {} }
   console.log('[ads-dom] Menyalakan server kedua di port ' + PORT2 + ' (ADSENSE_BANNER_SLOT terisi) ...');
   server = spawn('node', ['server.js'], {

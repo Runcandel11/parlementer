@@ -14,17 +14,18 @@
 //       batang teramai lebar 100%) + grafik "Pendaftaran 7 hari terakhir"
 //       (7 baris, jumlah = total);
 //   (3) NON-ADMIN: warga biasa membuka #/admin tidak melihat ringkasan.
-// Jalankan: flock /tmp/parl-test.lock node test/admin-overview-dom.js
+// Jalankan: scripts/test-lane.sh node test/admin-overview-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3477;
-const DB_PATH = '/tmp/parlementer-admin-overview-dom.db';
+const PORT = testPort(3477);
+const DB_PATH = testDbPath('/tmp/parlementer-admin-overview-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.90';
+const EXPECTED_VERSION = '7.0.91';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -100,7 +101,7 @@ async function main() {
     check('Akun bootstrap menjadi admin', r.data.user.is_admin === true, `is_admin=${r.data.user.is_admin}`);
 
     r = await api(jarADM, '/api/world');
-    check('API /api/world: versi 7.0.90', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 7.0.91', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (1) API overview ---
     r = await api(jarADM, '/api/admin/overview');
     const ov = r.data;

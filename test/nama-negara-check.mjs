@@ -15,8 +15,9 @@
 // kedua nama MASIH ada (dan skema kembali 63).
 // Keluar 0 bila semua cek lolos, 1 bila ada yang gagal.
 import fs from 'node:fs';
+import { testDbPath } from './test-env.js';
 
-const DB_PATH = process.env.DATABASE_PATH || '/tmp/parlementer-nama-negara-migrate.db';
+const DB_PATH = process.env.DATABASE_PATH || testDbPath('/tmp/parlementer-nama-negara-migrate.db');
 
 // Hapus file DB DULU, baru import db.js — koneksi SQLite dibuka di
 // import (module-level), jadi menghapus sesudah import merusak koneksi

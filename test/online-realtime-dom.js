@@ -11,13 +11,14 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3534;
-const DB_PATH = '/tmp/parlementer-online-realtime-dom.db';
+const PORT = testPort(3534);
+const DB_PATH = testDbPath('/tmp/parlementer-online-realtime-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.90';
+const EXPECTED_VERSION = '7.0.91';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -82,7 +83,7 @@ async function main() {
     if (!up) { console.log('[online-realtime-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.90', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.91', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftar dari form landing → langsung ke dashboard ---
     dom = await bootDom(BASE + '/');

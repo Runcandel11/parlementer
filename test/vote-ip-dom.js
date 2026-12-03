@@ -13,14 +13,13 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3477;
-const DB_PATH = '/tmp/parlementer-vote-ip-dom.db';
-const EXPECTED_VERSION = '7.0.90';
-const BASE = `http://127.0.0.1:${PORT}`;
-
+const PORT = testPort(3477);
+const DB_PATH = testDbPath('/tmp/parlementer-vote-ip-dom.db');
+const EXPECTED_VERSION = '7.0.91';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -97,7 +96,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.90', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.91', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // Pendiri negara (Level 10 + emas via DB — syarat mendirikan negara).
     const jarF = makeJar();

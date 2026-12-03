@@ -31,6 +31,7 @@ import path from 'node:path';
 import pkg from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
 import { generateVAPIDKeys } from 'web-push';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 // web-push v4 HANYA memakai node:https (tidak ada jalur http sama sekali),
@@ -39,10 +40,10 @@ const { JSDOM } = pkg;
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3477;
-const DB_PATH = '/tmp/parlementer-push-notif-dom.db';
+const PORT = testPort(3477);
+const DB_PATH = testDbPath('/tmp/parlementer-push-notif-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.90';
+const EXPECTED_VERSION = '7.0.91';
 const HOUR = 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -175,7 +176,7 @@ async function main() {
   // hanya berbicara TLS, lihat catatan di atas file) ---
   const captures = [];
   let captureStatus = 201;
-  const certDir = '/tmp/parlementer-push-notif-dom-certs';
+  const certDir = testDbPath('/tmp/parlementer-push-notif-dom-certs');
   fs.mkdirSync(certDir, { recursive: true });
   execSync(`openssl req -x509 -newkey rsa:2048 -keyout ${certDir}/key.pem -out ${certDir}/cert.pem -days 1 -nodes -subj /CN=127.0.0.1`, { stdio: 'ignore' });
   const captureServer = https.createServer(
@@ -215,7 +216,7 @@ async function main() {
     await sleep(1200);
     const anon = makeJar();
     let r = await api(anon, '/api/world');
-    check('API /api/world: versi 7.0.90', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 7.0.91', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) Endpoint tanpa login + validasi ---
     r = await api(anon, '/api/push/status', undefined, 'GET');

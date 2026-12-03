@@ -20,7 +20,7 @@
 //        (refreshMe memberitahu alasannya — sebelumnya lemparan diam-diam:
 //        toast kosong saat dicek, pemain tidak tahu kenapa ia tidak bisa
 //        membuka #/shares / membeli IPO).
-// Jalankan: flock /tmp/parl-test.lock node test/ipo-buy-repro-dom.js
+// Jalankan: scripts/test-lane.sh node test/ipo-buy-repro-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3549);
 const DB_PATH = testDbPath('/tmp/parlementer-ipo-buy-repro-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.90';
+const EXPECTED_VERSION = '7.0.91';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

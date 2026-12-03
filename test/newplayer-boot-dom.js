@@ -23,18 +23,17 @@
 //       (bukan crash mentah "citizen"); setelah /api/me pulih, klik
 //       COBA LAGI → dashboard termuat (sebelum perbaikan: crash lagi).
 //   R3: boot tanpa sesi → halaman auth tampil, tanpa crash.
-// Jalankan: flock /tmp/parl-test.lock node test/newplayer-boot-dom.js
+// Jalankan: scripts/test-lane.sh node test/newplayer-boot-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3563;
-const DB_PATH = '/tmp/parlementer-newplayer-boot-dom.db';
-const EXPECTED_VERSION = '7.0.90';
-const BASE = `http://127.0.0.1:${PORT}`;
-
+const PORT = testPort(3563);
+const DB_PATH = testDbPath('/tmp/parlementer-newplayer-boot-dom.db');
+const EXPECTED_VERSION = '7.0.91';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(fn, timeoutMs = 8000, stepMs = 200) {
   const until = Date.now() + timeoutMs;

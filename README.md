@@ -172,6 +172,8 @@ Variabel environment (lihat `.env.example`):
 ## Tes
 
 ```bash
+scripts/test-lane.sh node test/e2e.js        # satu suite di lane bebas (tanpa antre flock)
+scripts/test-lane.sh bash scripts/run-fullsuite.sh  # full suite lokal dalam satu lane
 npm test            # e2e HTTP di SQLite (DB sekali pakai): 1046 pemeriksaan
 npm run test:pg     # jalur Postgres via pg-mem: 46 pemeriksaan
 npm run test:modal  # DOM modal laporan (jsdom): 155 pemeriksaan
