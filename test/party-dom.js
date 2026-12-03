@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3471;
 const DB_PATH = '/tmp/parlementer-party-dom.db';
 const MIGRATE_DB = '/tmp/parlementer-party-redistribution-migrate.db';
-const EXPECTED_VERSION = '7.0.77';
+const EXPECTED_VERSION = '7.0.78';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

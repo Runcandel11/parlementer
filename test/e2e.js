@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = 3456;
 const DB_PATH = '/tmp/parlementer-e2e.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.77';
+const EXPECTED_VERSION = '7.0.78';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
 // v7.0.48: saldo tersimpan dalam UNIT LOKAL mata uang daerah; di kurs 1
@@ -2399,7 +2399,7 @@ async function main() {
   const jsRes = await fetch(BASE + '/js/app.js');
   const jsText = await jsRes.text();
   check('Halaman utama 200 & app.js tersaji', jsRes.status === 200 && jsText.length > 10000, `status=${jsRes.status} len=${jsText.length}`);
-  check('app.js memuat link Discord resmi', jsText.includes('https://discord.gg/JX7DWX3pF'));
+  check('app.js memuat link Discord resmi', jsText.includes('https://discord.gg/JN78FBpsGF'));
   check('Link Discord dibuka di tab baru (target _blank)', jsText.includes('target="_blank"'));
   check('Avatar chat/DM tampil 48px (dulu 36px)', jsText.includes('avatarHtml(m.avatar, m.username, 48)') && jsText.includes('avatarHtml(m.from_avatar, m.from_name, 48)'));
   // (pecah app.js modul 1, 2 Des 2026: definisi profilePhotoHtml pindah ke
