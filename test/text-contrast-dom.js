@@ -1,12 +1,15 @@
 // Parlementer — tes DOM kontras teks + latar pasar (v5.7.5).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) Teks sekunder (--muted/--muted2) kini PUTIH/terang: nilai hex di
-//       style.css punya kontras >= 4.5:1 terhadap latar panel gelap
-//       (#0e1626) — perbaikan laporan bos 28 Nov 2026 21:04 WIB (screenshot
-//       HP: teks abu-abu #8b98ad/#5c6b84 tidak terbaca di atas kartu kaca +
-//       foto latar, di dashboard, halaman Perang, dan ubin wilayah).
+//   (1) Teks sekunder (--muted/--muted2) punya kontras >= 4.5:1
+//       terhadap latar panel gelap (#0e1626) — perbaikan laporan bos
+//       28 Nov 2026 21:04 WIB (screenshot HP: teks abu-abu #8b98ad/#5c6b84
+//       tidak terbaca di atas kartu kaca + foto latar, di dashboard,
+//       halaman Perang, dan ubin wilayah). Sejak tema brand Early Modern
+//       Industrial (v7.0.88): permukaan jadi parchment terang, jadi teks
+//       sekunder dirender GELAP (ink-soft #382D24) — kontras ~8:1
+//       terhadap parchment, tetap >= 4.5:1.
 //   (2) Runtime: computed color teks .muted di dashboard, .page-sub hero,
-//       dan .empty .muted di halaman Perang mendekati putih.
+//       dan .empty .muted di halaman Perang mendekati GELAP (ink-soft).
 //   (3) Latar Pasar BERBEDA dari dashboard: dashboard city.jpg, pasar
 //       market.jpg (URL berbeda) + overlay pasar lebih terang
 //       (#page-bg[data-bg="market"]::after, alpha lebih kecil dari overlay
@@ -24,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-text-contrast-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.87';
+const EXPECTED_VERSION = '7.0.88';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -131,7 +134,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domKontras@test.local', password: 'rahasia123', username: 'warga_kontras' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 7.0.87', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 7.0.88', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;
@@ -140,16 +143,16 @@ async function main() {
     const bgEl = document.querySelector('#page-bg');
     const bgOf = () => (bgEl?.style?.backgroundImage || '');
 
-    // --- (2) Runtime: teks sekunder dashboard putih ---
+    // --- (2) Runtime: teks sekunder dashboard GELAP (tema brand) ---
     const heroSub = document.querySelector('.page-hero-text .page-sub');
-    check('Dashboard: sub hero (.page-sub) computed putih',
-      cs(heroSub)?.color === 'rgb(255, 255, 255)', cs(heroSub)?.color || '(tidak ada)');
+    check('Dashboard: sub hero (.page-sub) computed gelap (tema brand)',
+      cs(heroSub)?.color === 'rgb(56, 45, 36)', cs(heroSub)?.color || '(tidak ada)');
     const starterMuted = document.querySelector('#dash-starter .muted');
-    check('Dashboard: teks sekunder starter (.muted) computed putih',
-      cs(starterMuted)?.color === 'rgb(238, 241, 246)', cs(starterMuted)?.color || '(tidak ada)');
+    check('Dashboard: teks sekunder starter (.muted) computed gelap (tema brand)',
+      cs(starterMuted)?.color === 'rgb(56, 45, 36)', cs(starterMuted)?.color || '(tidak ada)');
     const kvK = document.querySelector('#dash-starter .kv .k');
-    check('Dashboard: deskripsi langkah (.kv .k) computed putih',
-      cs(kvK)?.color === 'rgb(238, 241, 246)', cs(kvK)?.color || '(tidak ada)');
+    check('Dashboard: deskripsi langkah (.kv .k) computed gelap (tema brand)',
+      cs(kvK)?.color === 'rgb(56, 45, 36)', cs(kvK)?.color || '(tidak ada)');
     check('Dashboard: latar city.jpg', bgOf().includes('city.jpg'), bgOf());
     check('Dashboard: #page-bg data-bg=city', bgEl?.dataset?.bg === 'city', bgEl?.dataset?.bg || '');
 
@@ -165,8 +168,8 @@ async function main() {
         !!q && cs(q)?.position === 'absolute' && cs(q)?.right === '6px', `position=${cs(q)?.position} right=${cs(q)?.right} font=${cs(q)?.fontSize}`);
       check('Ubin bebas: nama punya padding-right 16px (ruang untuk "?")',
         cs(nm)?.paddingRight === '16px', `padding-right=${cs(nm)?.paddingRight}`);
-      check('Ubin bebas: label "Belum Bernegara" (.mt-sub) computed terang',
-        cs(sub)?.color === 'rgb(201, 210, 222)', cs(sub)?.color || '(tidak ada)');
+      check('Ubin bebas: label "Belum Bernegara" (.mt-sub) computed gelap (tema brand)',
+        cs(sub)?.color === 'rgb(92, 74, 56)', cs(sub)?.color || '(tidak ada)');
     }
 
     const go = async (hash) => {
@@ -174,14 +177,14 @@ async function main() {
       await sleep(1600);
     };
 
-    // --- (2) Runtime: halaman Perang ---
+    // --- (2) Runtime: halaman Perang (teks GELAP, tema brand) ---
     await go('#/war');
     const warSub = document.querySelector('.page-hero-text .page-sub');
-    check('Perang: sub hero (.page-sub) computed putih',
-      cs(warSub)?.color === 'rgb(255, 255, 255)', cs(warSub)?.color || '(tidak ada)');
+    check('Perang: sub hero (.page-sub) computed gelap (tema brand)',
+      cs(warSub)?.color === 'rgb(56, 45, 36)', cs(warSub)?.color || '(tidak ada)');
     const warEmpty = document.querySelector('.empty .muted');
-    check('Perang: penjelasan "tidak ada perang aktif" (.empty .muted) computed putih',
-      cs(warEmpty)?.color === 'rgb(238, 241, 246)', cs(warEmpty)?.color || '(tidak ada)');
+    check('Perang: penjelasan "tidak ada perang aktif" (.empty .muted) computed gelap (tema brand)',
+      cs(warEmpty)?.color === 'rgb(56, 45, 36)', cs(warEmpty)?.color || '(tidak ada)');
 
     // --- (3) Runtime: latar Pasar berbeda dari dashboard ---
     await go('#/market');

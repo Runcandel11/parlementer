@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3462;
 const DB_PATH = '/tmp/parlementer-landing-glass-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.87';
+const EXPECTED_VERSION = '7.0.88';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -113,7 +113,7 @@ async function main() {
     check('landing: 3 badge bawah ada', html.includes('GRATIS DIMAINKAN') && html.includes('DIMAINKAN DI BROWSER') && html.includes('SEMUA BISA DIDAPAT DENGAN BERMAIN'));
     check('landing: label OPEN BETA tampil (status game saat ini)', html.includes('OPEN BETA'));
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.87 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.88 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- v5.1.0: kartu preview link (OG) + favicon/logo ---
     check('OG: og:title judul baru (Dunia yang Berjalan oleh Para Pemain)', html.includes('og:title" content="Parlementer — Dunia yang Berjalan oleh Para Pemain'));
     check('OG: og:description tagline Bahasa Indonesia', html.includes('og:description" content="Bekerja, berdagang, memilih, memerintah, hingga berperang'));
@@ -274,9 +274,13 @@ async function main() {
     check('peta: ubin wilayahku tetap bertanda KAMU (meski belum bernegara)', !!myTile && myTile.textContent.includes('KAMU'));
 
     // --- CSS: kaca + ikon kecil ---
+    // (3 Des 2026, tema brand Early Modern Industrial + audit parent:
+    // panduan melarang blur/glow — semua backdrop-filter blur DICABUT
+    // dari style.css. Kedua cek di bawah ini dulu mengunci kaca lama;
+    // dibalik menjadi penanda "tanpa kaca" supaya regresi ketahuan.)
     const css = fs.readFileSync(ROOT + 'public/css/style.css', 'utf8');
-    check('CSS: panel memakai backdrop-filter (kaca)', css.includes('backdrop-filter: blur(8px)'));
-    check('CSS: HUD memakai backdrop-filter (kaca)', /\.hud \{[^}]*backdrop-filter/.test(css));
+    check('CSS: panel TANPA backdrop-filter (kaca dicabut — tema brand)', !css.includes('backdrop-filter: blur') && !css.includes('backdrop-filter: var'));
+    check('CSS: HUD TANPA backdrop-filter (kaca dicabut — tema brand)', !/\.hud \{[^}]*backdrop-filter: (blur|var)/.test(css));
     check('CSS: ikon atas diperkecil (32px)', /\.hud-icon \{[^}]*width: 32px/.test(css));
     check('CSS: ubin merdeka punya aturan kaca abu-abu (.map-tile.free)', css.includes('.map-tile.free') && css.includes('--glass-free'));
     check('CSS: gaya landing ada (.landing-hero + .landing-title)', css.includes('.landing-hero') && css.includes('.landing-title'));

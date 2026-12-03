@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3551);
 const DB_PATH = testDbPath('/tmp/parlementer-discord-button-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.87';
+const EXPECTED_VERSION = '7.0.88';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -38,6 +38,14 @@ function lastRule(css, sel) {
   const re = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([\\s\\S]*?)\\}', 'g');
   const all = [...css.matchAll(re)];
   return all.length ? all[all.length - 1][1] : '';
+}
+// Gaya EFEKTIF GABUNGAN = semua aturan untuk selector itu digabung
+// (cascade: aturan dasar + override tema di akhir file). Dipakai bila
+// tema menimpa sebagian properti di aturan terpisah — lastRule saja
+// akan melewatkan properti yang hanya ada di aturan dasar.
+function allRules(css, sel) {
+  const re = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([\\s\\S]*?)\\}', 'g');
+  return [...css.matchAll(re)].map((m) => m[1]).join(' ');
 }
 
 // Cookie jar per pemain (node fetch tidak menyimpan cookie sendiri).
@@ -115,7 +123,7 @@ async function main() {
 
     // --- (1) Versi + skema (tanpa bump di branch ini) ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.87', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.88', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 66 (migrasi produksi-tier)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 69'));
     // --- (2) HTML statis: tombol ada, tepat setelah #btn-cs ---
     const htmlRes = await fetch(BASE + '/');
@@ -135,7 +143,10 @@ async function main() {
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
-    const csRule = lastRule(css, '.cs-float');
+    // v7.0.87: tema brand menimpa WARNA .cs-float di aturan terpisah di
+    // akhir file (marun) — posisi/ukuran tetap di aturan dasar, jadi cek
+    // gabungan semua aturan, bukan hanya yang terakhir.
+    const csRule = allRules(css, '.cs-float');
     const dcRule = lastRule(css, '.discord-float');
     check('CSS: .discord-float ada', dcRule.length > 0);
     check('CSS: .discord-float position fixed, right 0 (tab tepi kanan)',
