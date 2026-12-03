@@ -82,7 +82,12 @@ async function main() {
   // kembalinya fungsi yang sudah dipecah (cek-cek di bawah yang menjaga
   // pemecahan itu). Bila app.js tumbuh lagi tanpa alasan, turunkan ambang
   // ini hanya setelah memindahkan kode baru ke modul.
-  check('app.js BERKURANG setelah pecah (< 10.375 baris, dulu 10.433)', appLines < 10375, `${appLines} baris`);
+  // Ambang 10.395 (naik dari 10.375): fix #97 (PR #8) menambah +20 baris
+  // net di app.js — UI penunjukan kursi parlemen di partyDetail (ringkasan
+  // kursi per negara + dropdown negara + tombol Duduki/Copot kursi +
+  // handler assign/remove). Penambahan fitur bugfix yang sah, sama seperti
+  // PR #5; fungsi gambar tetap dipecah (cek-cek di bawah).
+  check('app.js BERKURANG setelah pecah (< 10.395 baris, dulu 10.433)', appLines < 10395, `${appLines} baris`);
   const movedFns = ['profilePhotoHtml', 'imageErrorMessage', 'isHeicFile', 'loadScriptOnce', 'isJpegFile', 'diagnoseJpegFile', 'loadJpegDecoder', 'decodeJpegPureJs', 'loadLibHeif', 'decodeHeicFile', 'pixelsToCanvas', 'decodeImageSource', 'processAvatarFile', 'processCoverFile', 'processInlineImageFile'];
   const stillInApp = movedFns.filter((f) => new RegExp(`function ${f}\\(`).test(appSrc));
   check('app.js TIDAK lagi mendefinisikan fungsi gambar', stillInApp.length === 0, stillInApp.join(','));
