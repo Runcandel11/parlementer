@@ -10803,11 +10803,11 @@ async function main() {
     check(`[103] Daftar ${username}`, r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
     return { cl, id: (await cl.get('/api/me')).data.citizen.id };
   };
-  const KL = await mk103('kursi-ketua@test.local', 'kursi_ketua', '203.0.113.90');
-  const K1 = await mk103('kursi-a1@test.local', 'kursi_a1', '203.0.113.91');
-  const K2 = await mk103('kursi-a2@test.local', 'kursi_a2', '203.0.113.92');
-  const K3 = await mk103('kursi-a3@test.local', 'kursi_a3', '203.0.113.93');
-  const OUT = await mk103('kursi-luar@test.local', 'kursi_luar', '203.0.113.94');
+  const KL = await mk103('kursi-ketua@test.local', 'kursi_ketua', '203.0.113.80');
+  const K1 = await mk103('kursi-a1@test.local', 'kursi_a1', '203.0.113.81');
+  const K2 = await mk103('kursi-a2@test.local', 'kursi_a2', '203.0.113.82');
+  const K3 = await mk103('kursi-a3@test.local', 'kursi_a3', '203.0.113.83');
+  const OUT = await mk103('kursi-luar@test.local', 'kursi_luar', '203.0.113.84');
   // Negara non-Kepri didirikan sendiri di wilayah bebas kedua (tidak
   // bergantung pada negara 1 — di DB segar belum ada negara sama sekali).
   check('[103] Dua wilayah bebas tersedia (Kepri + Nusantara)', free103.length === 2, `n=${free103.length}`);
