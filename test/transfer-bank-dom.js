@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3524;
 const DB_PATH = '/tmp/parlementer-transfer-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.82';
+const EXPECTED_VERSION = '7.0.84';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -120,7 +120,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.82', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.84', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // (1b) Skema 64: tabel transfers ada + db_meta = 63.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 69: db_meta schema_version = 69', schemaRow?.value === '69', `schema=${schemaRow?.value}`);

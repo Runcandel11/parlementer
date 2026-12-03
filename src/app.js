@@ -18,6 +18,7 @@ import { registerMod } from './api-mod.js';
 import { registerCs } from './api-cs.js';
 import { registerAppeals } from './api-appeals.js';
 import { registerPasswordReset } from './api-password-reset.js';
+import { registerAccount } from './api-account.js';
 import { registerLaw } from './api-law.js';
 import { registerShares } from './api-shares.js';
 import { registerFreelance } from './freelance.js';
@@ -202,6 +203,7 @@ export function createApp() {
   registerCs(app);
   registerAppeals(app);
   registerPasswordReset(app);
+  registerAccount(app);
   registerLaw(app);
   registerShares(app);
   registerFreelance(app);
