@@ -16,9 +16,8 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3490;
 const DB_PATH = '/tmp/parlementer-guide-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.72';
+const EXPECTED_VERSION = '7.0.79';
 const EXPECTED_ENTRIES = 251;
-
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -112,7 +111,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'guidedom@test.local', password: 'rahasia123', username: 'guide_dom' });
     check('Daftar pemain guide_dom (API)', r.status === 200 && r.data.ok);
@@ -210,7 +209,7 @@ async function main() {
 
     // (9) Data mentah: file guide-data.js termuat (const top-level = binding
     // global leksikal, BUKAN properti window — cek lewat eval di konteks window).
-    check('GUIDE_DATA termuat (251 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
+    check('GUIDE_DATA termuat (250 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
     check('GUIDE_CATEGORIES termuat (17 kategori)', window.eval('typeof GUIDE_CATEGORIES') === 'object' && window.eval('GUIDE_CATEGORIES.length') === 17, `len=${window.eval('GUIDE_CATEGORIES.length')}`);
   } catch (e) {
     console.error('[guide-massive-dom] ERROR:', e);

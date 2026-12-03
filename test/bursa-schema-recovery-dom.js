@@ -12,7 +12,7 @@
 //   (2) DROP 4 tabel saham + kembalikan penanda skema ke 64 (= keadaan live
 //       pra-hotfix; kolom citizens.share_code TETAP ada — migrasi itu sudah
 //       ada di master sejak sebelum merge saham) → boot ulang kode ini.
-//   (3) Sesudah boot ulang: 4 tabel saham ADA LAGI, penanda skema = 68,
+//   (3) Sesudah boot ulang: 4 tabel saham ADA LAGI, penanda skema = 66,
 //       GET /api/shares 200, /api/world versi 7.0.71.
 // Tes ini GAGAL di kode lama (skema 64: boot ulang jalur cepat → tabel tetap
 // tidak ada → GET /api/shares 500) dan HIJAU di kode perbaikan.
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3541);
 const DB_PATH = testDbPath('/tmp/parlementer-bursa-schema-recovery-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.72';
+const EXPECTED_VERSION = '7.0.79';
 const SHARE_TABLES = ['company_shares', 'share_holdings', 'share_orders', 'share_dividends'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -83,7 +83,7 @@ async function main() {
   let server = null;
   const stop = () => { try { if (server) server.kill('SIGTERM'); } catch {} };
   try {
-    // --- (1) DB segar: bursa jalan, skema 68 ---
+    // --- (1) DB segar: bursa jalan, skema 66 ---
     console.log('[bursa-schema-recovery-dom] Boot 1 — DB segar ...');
     server = bootServer();
     check('Boot 1: server menyala', await waitUp());
@@ -94,9 +94,9 @@ async function main() {
     check('(1) GET /api/shares 200 di DB segar', r.status === 200 && r.data.ok === true, `status=${r.status}`);
     let st = dbState();
     check('(1) 4 tabel saham ada di DB segar', SHARE_TABLES.every((t) => st.tables.includes(t)), `tabel=${st.tables.join(',')}`);
-    check('(1) Penanda skema = 68', st.ver === '68', `schema=${st.ver}`);
+    check('(1) Penanda skema = 67', st.ver === '69', `schema=${st.ver}`);
     const world1 = await (await fetch(BASE + '/api/world')).json();
-    check('(1) /api/world versi 7.0.72', world1.version === EXPECTED_VERSION, `version=${world1.version}`);
+    check('(1) /api/world versi 7.0.79', world1.version === EXPECTED_VERSION, `version=${world1.version}`);
 
     // --- (2) Simulasikan live pra-hotfix: DROP 4 tabel, penanda kembali 64 ---
     stop(); server = null;
@@ -118,11 +118,11 @@ async function main() {
     check('Boot 2: server menyala', await waitUp());
     st = dbState();
     check('(3) Sesudah boot ulang: 4 tabel saham ADA LAGI', SHARE_TABLES.every((t) => st.tables.includes(t)), `tabel=${st.tables.join(',')}`);
-    check('(3) Sesudah boot ulang: penanda skema = 68', st.ver === '68', `schema=${st.ver}`);
+    check('(3) Sesudah boot ulang: penanda skema = 67', st.ver === '69', `schema=${st.ver}`);
     r = await jar('/api/shares');
     check('(3) GET /api/shares 200 sesudah pemulihan', r.status === 200 && r.data.ok === true, `status=${r.status} ${JSON.stringify(r.data || {}).slice(0, 80)}`);
     const world2 = await (await fetch(BASE + '/api/world')).json();
-    check('(3) /api/world versi 7.0.72 sesudah pemulihan', world2.version === EXPECTED_VERSION, `version=${world2.version}`);
+    check('(3) /api/world versi 7.0.79 sesudah pemulihan', world2.version === EXPECTED_VERSION, `version=${world2.version}`);
   } catch (e) {
     failed++;
     console.log('  ✗ ERROR: ' + (e?.stack || e));

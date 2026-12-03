@@ -266,6 +266,28 @@ export function publicId(userId) {
   return 'PL-' + String(userId).padStart(6, '0');
 }
 
+// --- IP klien (deteksi akun ganda + deteksi IP voting, v5.7.8) ---
+// IP diambil dari req.ip — Express `trust proxy: 1` (src/app.js) membuat
+// req.ip = IP asli pemain dari X-Forwarded-For yang diteruskan nginx (VPS)
+// / Render / Vercel. Tanpa itu semua pemain terlihat sebagai 127.0.0.1
+// (IP proxy) dan deteksi ini akan salah massal. Dipindah ke sini dari
+// api-civic.js (v7.0.75) supaya dipakai bersama deteksi akun ganda.
+export function clientIp(req) {
+  return String(req.ip || 'unknown').slice(0, 45);
+}
+// IP yang BISA dipakai deteksi: IP publik saja. Loopback / privat /
+// 'unknown' dilewati — server tidak bisa membedakan pengguna di balik
+// alamat itu (semua klien tes lokal berbagi 127.0.0.1; satu rumah yang
+// berbagi WiFi juga berbagi satu IP publik — lihat risiko di ARSITEKTUR).
+export function isDetectableIp(ip) {
+  if (!ip || ip === 'unknown') return false;
+  const v4 = ip.replace(/^::ffff:/, '');
+  if (v4 === '::1') return false;
+  if (/^127\./.test(v4)) return false;
+  if (/^10\./.test(v4) || /^192\.168\./.test(v4) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(v4)) return false;
+  return true;
+}
+
 export async function authRequired(req, res, next) {
   const token = readToken(req);
   if (!token) return res.status(401).json({ error: 'Harus login dulu.' });

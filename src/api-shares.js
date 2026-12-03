@@ -245,8 +245,17 @@ export function registerShares(app) {
         const updBuyer = await t.run('UPDATE citizens SET usd = usd - ? WHERE id = ? AND usd >= ?', [costLocal, me.id, costLocal]);
         if (!updBuyer.changes) throw Object.assign(new Error('Saldo tidak cukup.'), { status: 400 });
         await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [ownerGainLocal, listing.owner_id]);
+        // BUG #90 (2 Des 2026, Gumintang): `SET shares = shares + ?` di sini
+        // GAGAL di Postgres sungguhan dengan `column reference "shares" is
+        // ambiguous` (42702) — di ON CONFLICT DO UPDATE, `shares` tanpa
+        // kualifikasi cocok dengan DUA tabel: baris lama (share_holdings)
+        // dan baris yang diusulkan (excluded); Postgres menolak menebak.
+        // SQLite lokal menyelesaikan nama itu ke tabel target, jadi semua
+        // tes lokal lolos dan bug ini hanya muncul di live. Bentuk
+        // terkualifikasi ini = pola yang sudah dipakai api-military.js
+        // (`military_units.qty + excluded.qty`) dan e2e.js (inventory).
         await t.run(`INSERT INTO share_holdings (company_id, citizen_id, shares) VALUES (?,?,?)
-          ON CONFLICT (company_id, citizen_id) DO UPDATE SET shares = shares + ?`, [companyId, me.id, shares, shares]);
+          ON CONFLICT (company_id, citizen_id) DO UPDATE SET shares = share_holdings.shares + excluded.shares`, [companyId, me.id, shares]);
         const buyerName = (await t.one('SELECT u.username AS n FROM users u JOIN citizens c ON c.user_id = u.id WHERE c.id = ?', [me.id]))?.n || 'Seorang pemain';
         await notifyTx(t, listing.owner_id, 'EKONOMI', 'Saham perusahaanmu dibeli',
           `${buyerName} membeli ${shares} lembar saham ${listing.company_name} seharga ${fmtLocalMoney(ownerGainLocal, ownerCur.code)} (dana IPO masuk ke saldomu).`);
@@ -315,7 +324,7 @@ export function registerShares(app) {
         await t.run('UPDATE citizens SET usd = usd + ? WHERE id = ?', [sellerGainLocal, order.seller_id]);
         await t.run("UPDATE share_orders SET status = 'filled', filled_at = ? WHERE id = ? AND status = 'open'", [Date.now(), orderId]);
         await t.run(`INSERT INTO share_holdings (company_id, citizen_id, shares) VALUES (?,?,?)
-          ON CONFLICT (company_id, citizen_id) DO UPDATE SET shares = shares + ?`, [order.company_id, me.id, order.shares, order.shares]);
+          ON CONFLICT (company_id, citizen_id) DO UPDATE SET shares = share_holdings.shares + excluded.shares`, [order.company_id, me.id, order.shares]);
         const buyerName = (await t.one('SELECT u.username AS n FROM users u JOIN citizens c ON c.user_id = u.id WHERE c.id = ?', [me.id]))?.n || 'Seorang pemain';
         const coName = (await t.one('SELECT name FROM companies WHERE id = ?', [order.company_id]))?.name || '';
         await notifyTx(t, order.seller_id, 'EKONOMI', 'Order jual sahammu laku',
@@ -340,7 +349,7 @@ export function registerShares(app) {
         if (order.status !== 'open') throw Object.assign(new Error('Order sudah tidak terbuka.'), { status: 400 });
         await t.run("UPDATE share_orders SET status = 'cancelled' WHERE id = ?", [orderId]);
         await t.run(`INSERT INTO share_holdings (company_id, citizen_id, shares) VALUES (?,?,?)
-          ON CONFLICT (company_id, citizen_id) DO UPDATE SET shares = shares + ?`, [order.company_id, me.id, order.shares, order.shares]);
+          ON CONFLICT (company_id, citizen_id) DO UPDATE SET shares = share_holdings.shares + excluded.shares`, [order.company_id, me.id, order.shares]);
       });
       res.json({ ok: true, orderId });
     } catch (e) {

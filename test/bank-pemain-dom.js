@@ -6,10 +6,8 @@
 //   (2) GET /api/bank/list: 3 bank sistem (Kilat 30h 8%, Parlementer 5%,
 //       Rakyat 3%) + bank pemain sesudah didirikan; bank pilihan default
 //       'parlementer';
-//   (3) Dirikan bank: level <10 DITOLAK, nama pendek DITOLAK, bunga
-//       NEGATIF DITOLAK, nama bank sistem DITOLAK, duplikat DITOLAK, max 1
-//       bank; bunga di atas batas LAMA (5%/30%) kini DIIZINKAN (v7.0.72,
-//       tanpa batas atas): dirikan tabungan 10% + ubah pinjaman ke 50% ok;
+//   (3) Dirikan bank: level <10 DITOLAK, nama pendek DITOLAK, bunga di luar
+//       batas DITOLAK, nama bank sistem DITOLAK, duplikat DITOLAK, max 1 bank;
 //       berhasil: biaya 500 emas, kode pb_<id>, pemilik jadi penabung;
 //   (4) Pilih bank: pindah ke bank pemain (gratis, instan); tanpa negara 400;
 //   (5) Pinjam: tanpa negara 400, jangka salah 400, bank tak dikenal 400,
@@ -24,7 +22,7 @@
 //       per hari, dibayar dari saldo pemilik; pemilik tidak dibungai;
 //   (9) Panel pemilik: penabung + pinjaman + bunga diterima/dibayar;
 //  (10) Statis: ROUTES.transfer memanggil /api/bank/list+loan+choose+repay
-//       + panduan ekonomi-25 (total 250) + i18n bank.* id+en; halaman
+//       + panduan ekonomi-25 (total 251) + i18n bank.* id+en; halaman
 //       #/transfer ter-render (DAFTAR BANK + Bank Nusantara Jaya +
 //       PINJAMAN (HUTANG)). v7.0.69: pendirian + ubah bunga PINDAH ke
 //       #/bank (public/js/bank-menu.js) — bukan lagi di ROUTES.transfer.
@@ -61,7 +59,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-bank-pemain-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.72';
+const EXPECTED_VERSION = '7.0.79';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -151,19 +149,18 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 68: db_meta schema_version = 68', schemaRow?.value === '68', `schema=${schemaRow?.value}`);
+    check('Skema 69: db_meta schema_version = 69', schemaRow?.value === '69', `schema=${schemaRow?.value}`);
     for (const tbl of ['player_banks', 'bank_loans']) {
       const t = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(tbl);
-      check(`Skema 68: tabel ${tbl} ada`, !!t);
+      check(`Skema 69: tabel ${tbl} ada`, !!t);
     }
     const cols = db.prepare('PRAGMA table_info(citizens)').all().map((c) => c.name);
-    check('Skema 68: citizens.bank_code ada', cols.includes('bank_code'));
-    check('Skema 68: citizens.savings_accrued_at ada', cols.includes('savings_accrued_at'));
+    check('Skema 69: citizens.bank_code ada', cols.includes('bank_code'));
+    check('Skema 69: citizens.savings_accrued_at ada', cols.includes('savings_accrued_at'));
     const regionCols = db.prepare('PRAGMA table_info(regions)').all().map((c) => c.name);
-    check('Skema 68: regions.currency_code + exchange_rate ada (backfill v7.0.46)', regionCols.includes('currency_code') && regionCols.includes('exchange_rate'));
-
+    check('Skema 69: regions.currency_code + exchange_rate ada (backfill v7.0.46)', regionCols.includes('currency_code') && regionCols.includes('exchange_rate'));
     // (2) Daftar 4 pemain: pemilik, penabung, peminjam, tanpa-negara.
     const jarO = makeJar(BASE);
     const jarD = makeJar(BASE);
@@ -233,16 +230,16 @@ async function main() {
     check('Dirikan bank level 1: DITOLAK 400', lowLvl2.status === 400, `status=${lowLvl2.status} ${lowLvl2.data.error || ''}`);
     const shortName = await api(jarO, '/api/bank/found', { name: 'AB', savings_rate: 0.01, loan_rate: 0.08 });
     check('Nama bank 2 huruf: DITOLAK 400', shortName.status === 400, `status=${shortName.status}`);
-    const negSav = await api(jarO, '/api/bank/found', { name: 'Bank Negatif', savings_rate: -0.01, loan_rate: 0.08 });
-    check('Bunga tabungan −1%: DITOLAK 400 (min 0 tetap berlaku)', negSav.status === 400, `status=${negSav.status}`);
+    const badSav = await api(jarO, '/api/bank/found', { name: 'Bank Nusantara Jaya', savings_rate: -0.01, loan_rate: 0.08 });
+    check('Bunga tabungan −1%: DITOLAK 400 (min 0%)', badSav.status === 400, `status=${badSav.status}`);
+    const badLoan = await api(jarO, '/api/bank/found', { name: 'Bank Nusantara Jaya', savings_rate: 0.01, loan_rate: -0.01 });
+    check('Bunga pinjaman −1%: DITOLAK 400 (min 0%)', badLoan.status === 400, `status=${badLoan.status}`);
     const sysName = await api(jarO, '/api/bank/found', { name: 'Bank Parlementer', savings_rate: 0.01, loan_rate: 0.08 });
     check('Nama bank sistem: DITOLAK 400', sysName.status === 400, `status=${sysName.status}`);
 
-    // (3b) Dirikan bank sukses: tabungan 10% (dulu DITOLAK — v7.0.72 tanpa
-    // batas atas), pinjaman 8%; lalu ubah pinjaman ke 50% (dulu DITOLAK),
-    // lalu kembalikan ke 2%/10% untuk perhitungan pinjaman di bawah.
-    const fb = await api(jarO, '/api/bank/found', { name: 'Bank Nusantara Jaya', savings_rate: 0.10, loan_rate: 0.08 });
-    check('Dirikan Bank Nusantara Jaya: ok, kode pb_<id> (tabungan 10% — tanpa batas)', fb.status === 200 && fb.data.ok && /^pb_\d+$/.test(fb.data.code || ''), `status=${fb.status} code=${fb.data.code}`);
+    // (3b) Dirikan bank sukses: tabungan 2%, pinjaman 10% / 30 hari.
+    const fb = await api(jarO, '/api/bank/found', { name: 'Bank Nusantara Jaya', savings_rate: 0.02, loan_rate: 0.10 });
+    check('Dirikan Bank Nusantara Jaya: ok, kode pb_<id>', fb.status === 200 && fb.data.ok && /^pb_\d+$/.test(fb.data.code || ''), `status=${fb.status} code=${fb.data.code}`);
     const pbCode = fb.data.code;
     const oAfterFound = await me(jarO);
     check('Biaya pendirian: pemilik emas 1900 − 500 = 1400', approx(oAfterFound.gold, 1400), `gold=${oAfterFound.gold}`);
@@ -251,10 +248,6 @@ async function main() {
     check('Nama duplikat (beda kapital): DITOLAK 400', dupName.status === 400, `status=${dupName.status}`);
     const secondBank = await api(jarO, '/api/bank/found', { name: 'Bank Kedua', savings_rate: 0.01, loan_rate: 0.08 });
     check('Bank kedua untuk pemilik sama: DITOLAK 400', secondBank.status === 400, `status=${secondBank.status}`);
-    const uncappedLoan = await api(jarO, '/api/bank/rates', { savings_rate: 0.10, loan_rate: 0.50 });
-    check('Ubah bunga pinjaman 50%: ok (tanpa batas)', uncappedLoan.status === 200 && uncappedLoan.data.ok, `status=${uncappedLoan.status}`);
-    const backRate = await api(jarO, '/api/bank/rates', { savings_rate: 0.02, loan_rate: 0.10 });
-    check('Kembalikan bunga ke 2%/10%: ok', backRate.status === 200 && backRate.data.ok, `status=${backRate.status}`);
     const list2 = await api(jarO, '/api/bank/list');
     const bl2 = list2.data.banks || [];
     const pb = bl2.find((b) => b.code === pbCode);
@@ -284,8 +277,8 @@ async function main() {
 
     // (4b) Ubah bunga: pemilik naikkan tabungan 2% → 3% (pakai 2% untuk
     // perhitungan bunga di bawah — jadi kembalikan ke 2% dulu).
-    const badRate = await api(jarO, '/api/bank/rates', { savings_rate: 0.5, loan_rate: 0.1 });
-    check('Ubah bunga tabungan 50%: ok (tanpa batas v7.0.72)', badRate.status === 200 && badRate.data.ok, `status=${badRate.status}`);
+    const badRate = await api(jarO, '/api/bank/rates', { savings_rate: -0.01, loan_rate: 0.1 });
+    check('Ubah bunga tabungan −1%: DITOLAK 400 (min 0%)', badRate.status === 400, `status=${badRate.status}`);
     const notOwner = await api(jarD, '/api/bank/rates', { savings_rate: 0.02, loan_rate: 0.1 });
     check('Bukan pemilik: ubah bunga DITOLAK 404', notOwner.status === 404, `status=${notOwner.status}`);
     const okRate = await api(jarO, '/api/bank/rates', { savings_rate: 0.02, loan_rate: 0.10 });

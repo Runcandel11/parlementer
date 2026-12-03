@@ -1195,7 +1195,7 @@ function showAuth() {
     try {
       const loginEmail = String(fd.get('email') || '').trim();
       const loginPassword = String(fd.get('password') || '');
-      await post('/api/auth/login', { email: loginEmail, password: loginPassword });
+      await post('/api/auth/login', { email: loginEmail, password: loginPassword, ...(typeof getDeviceInfo === 'function' ? getDeviceInfo() : {}) });
       // Ingat Login (v5.7.17): simpan HANYA bila login berhasil — jangan
       // simpan kata sandi yang salah.
       saveRememberedLogin(loginEmail, loginPassword);
@@ -1214,6 +1214,7 @@ function showAuth() {
         email: regEmail, password: regPassword,
         username: String(fd.get('username') || '').trim(), ref: String(fd.get('ref') || '').trim() || undefined,
         admin_code: String(fd.get('admin_code') || '').trim() || undefined,
+        ...(typeof getDeviceInfo === 'function' ? getDeviceInfo() : {}),
       });
       // Ingat Login (v5.7.17): akun baru langsung tersimpan seperti login.
       saveRememberedLogin(regEmail, regPassword);
@@ -1347,7 +1348,7 @@ async function logout() {
 
 // Link Discord resmi game — dipakai di menu drawer (KOMUNITAS) dan panel
 // komunitas dashboard. Selalu target _blank (tab baru), bukan di dalam game.
-const DISCORD_URL = 'https://discord.gg/JX7DWX3pF';
+const DISCORD_URL = 'https://discord.gg/JN78FBpsGF';
 // Link unduh aplikasi Android (APK) — file Google Drive publik milik bos
 // (v7.0.50, tombol download): jangan diubah tanpa perintah bos.
 const APK_DOWNLOAD_URL = 'https://drive.google.com/file/d/1701V_InagaA09fZdUft3ft5TBqBLeC4H/view?usp=drivesdk';
@@ -1670,7 +1671,18 @@ async function refreshMe() {
     // banned yang berlaku untuk mereka).
     if (ME.mustVote && !ME.user?.is_banned) {
       const cur = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/')[0];
-      if (!['elections', 'profile', 'settings', 'reset-password'].includes(cur)) location.hash = '#/elections';
+      if (!['elections', 'profile', 'settings', 'reset-password'].includes(cur)) {
+        // (fix-ipo-beli, 2 Des 2026) Beri tahu pemain KENAPA ia dilempar:
+        // tanpa toast ini lemparan diam-diam terlihat seperti bug — laporan
+        // LIO/Khalid "ga bisa beli IPO": pemain mustVote tidak bisa membuka
+        // #/shares sama sekali (dilempar ke #/elections) dan POST buy
+        // ditolak 403, tanpa penjelasan apa pun saat halaman dimuat
+        // (route() hanya toast saat pindah lewat hashchange, bukan saat
+        // refreshMe mengalihkan lebih dulu). Toast sekali per lemparan:
+        // sesudah alihkan, cur = 'elections' sehingga tidak berulang.
+        toast(t('mustVote.toast'));
+        location.hash = '#/elections';
+      }
     }
     renderHUD();
   } catch { /* sesi habis */ }
@@ -2162,6 +2174,28 @@ function route() {
   clearChatRetry(); chatNewCount = 0;
   const hash = location.hash.replace(/^#\/?/, '') || 'dashboard';
   let [slug, arg] = hash.split('/');
+  // Data warga belum termuat (hotfix v7.0.76 — crash pemain baru, laporan
+  // pemilik 2 Des 2026 12:44 WIB): refreshMe() sempat gagal — mis. /api/me
+  // kena restart server saat deploy atau jaringan HP putus sesaat — lalu
+  // ME tetap null; ROUTES.dashboard membaca ME.citizen dan crash
+  // "Cannot read properties of null (reading 'citizen')", dan tombol
+  // COBA LAGI hanya memanggil route() lagi dengan ME yang tetap null
+  // sehingga tidak pernah bisa pulih. Jangan render halaman apa pun
+  // dengan ME null: muat ulang datanya dulu, baru render. Bila masih
+  // gagal, tampilkan panel error yang sama — COBA LAGI-nya kini lewat
+  // route() ini lagi sehingga ikut memuat ulang data (bukan crash lagi).
+  // Sesi yang benar-benar habis tetap bisa keluar lewat MUAT ULANG
+  // HALAMAN (boot ulang → layar login).
+  if (!ME) {
+    refreshMe().then(() => {
+      if (ME) { route(); return; }
+      $('#page').innerHTML = `<div class="panel"><h3>⚠️ Gagal memuat halaman</h3><p class="muted">Data warga gagal dimuat.</p>
+      <p class="muted small">Periksa koneksimu, lalu coba lagi — tidak perlu memuat ulang seluruh game.</p>
+      <div class="row"><button class="btn-gold" type="button" data-retry="1">🔄 COBA LAGI</button>
+      <button class="btn-ghost" type="button" data-reload="1">Muat Ulang Halaman</button></div></div>`;
+    });
+    return;
+  }
   // Iklan HANYA di banner #/ads (29 Nov 2026): tinggalkan #/ads → cabut
   // tag + elemen iklan In-Page Push supaya tidak tertinggal di halaman lain.
   if (slug !== 'ads') unloadMonetagInPage();
@@ -4017,6 +4051,7 @@ ROUTES.admin = async (q) => {
   if (q === 'fix-queue') return renderAdminFixQueue();
   if (q === 'flags') return renderAdminFlags();
   if (q === 'vote-warnings') return renderAdminVoteWarnings();
+  if (q === 'duplicates') return renderAdminDuplicates();
   if (q === 'share') return renderAdminShare();
   if (q === 'ad-revenue') return renderAdminAdRevenue();
   if (q === 'leaderboards') return renderAdminLeaderboards();
@@ -4076,6 +4111,7 @@ ROUTES.admin = async (q) => {
     <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
+    <button class="tab" data-goto="#/admin/duplicates">👥 Akun Ganda</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
     <button class="tab" data-goto="#/admin/ad-revenue">💰 Pendapatan Iklan</button>
     <button class="tab" data-goto="#/admin/leaderboards">🏆 Leaderboard</button>
@@ -4102,6 +4138,13 @@ ROUTES.admin = async (q) => {
     <button class="btn-gold" id="adm-search">Cari</button>
     ${query ? '<button class="btn-ghost" id="adm-reset">Reset</button>' : ''}</div>
     <p class="muted small">${list.players.length} pemain ditemukan.</p>
+  </div>
+  <div class="panel" id="admin-bulk-ban"><h3>⛔ BAN MASSAL — POLA EMAIL</h3>
+    <p class="muted small">Ban semua akun yang emailnya cocok pola dalam satu aksi (cth: <b>@test.com</b> untuk bot). Akun admin + yang sudah banned dilewati. Klik pertama menghitung dulu, klik kedua mengeksekusi.</p>
+    <div class="row"><input id="adm-bulk-pattern" placeholder="Pola email (cth: @test.com)" style="flex:2">
+    <input id="adm-bulk-reason" placeholder="Alasan ban (wajib)" style="flex:2"></div>
+    <div class="row"><button class="btn-danger" id="adm-bulk-btn" type="button">⛔ Ban Massal</button></div>
+    <p class="muted small" id="adm-bulk-result"></p>
   </div>
   ${list.players.map((p) => `
   <div class="panel" data-player="${p.id}">
@@ -4163,13 +4206,14 @@ ROUTES.admin = async (q) => {
   $('#adm-search').onclick = () => { const v = $('#adm-q').value.trim(); location.hash = v ? '#/admin/' + encodeURIComponent(v) : '#/admin'; };
   const resetBtn = $('#adm-reset');
   if (resetBtn) resetBtn.onclick = () => { location.hash = '#/admin'; };
+  // Aksi admin generik (dipakai kartu pemain + ban massal di bawah).
+  const runAct = async (path, body) => {
+    try { await post(path, body); toast('Aksi admin berhasil.'); await refreshMe(); route(); }
+    catch (e) { toast(e.message); }
+  };
   $$('#page [data-player]').forEach((panel) => {
     const uid = Number(panel.dataset.player);
     const kind = () => panel.querySelector('.adm-kind').value;
-    const runAct = async (path, body) => {
-      try { await post(path, body); toast('Aksi admin berhasil.'); await refreshMe(); route(); }
-      catch (e) { toast(e.message); }
-    };
     // v7.0.70: atur level pemain — logika di public/js/admin-level.js
     // (app.js DIBEKUKAN); satu pemanggilan wiring saja di sini.
     if (window.AdminLevel) window.AdminLevel.wire(panel, uid, runAct);
@@ -4209,12 +4253,26 @@ ROUTES.admin = async (q) => {
         if (act === 'ban') {
           const reason = panel.querySelector('.adm-reason').value.trim();
           if (!reason) { toast('Alasan ban wajib diisi.'); return; }
-          if (!confirm(`Ban pemain ini? Alasan: ${reason}`)) return;
+          // Konfirmasi DUA LANGKAH tanpa dialog native (bug #91, 2 Des 2026):
+          // window.confirm() diam-diam mengembalikan false di browser
+          // otomatis (dan di jsdom) tanpa jejak apa pun — tombol BAN mati
+          // total karenanya (0 akun berhasil di-ban, tanpa error/toast).
+          // Klik pertama mempersenjatai tombol, klik kedua mengeksekusi.
+          if (!btn.dataset.armed) {
+            btn.dataset.armed = '1';
+            btn.dataset.origText = btn.textContent;
+            btn.textContent = '⚠️ Yakin BAN? Klik lagi';
+            setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = btn.dataset.origText || '⛔ Ban'; } }, 8000);
+            return;
+          }
           return runAct('/api/admin/ban', { user_id: uid, reason });
         }
       };
     });
   });
+  // v7.0.74: ban massal pola email — logika di public/js/admin-bulk-ban.js
+  // (app.js DIBEKUKAN); satu pemanggilan wiring saja di sini.
+  if (window.AdminBulkBan) window.AdminBulkBan.wire($('#admin-bulk-ban'), runAct);
 };
 
 // ---------- PANEL ADMIN: STATISTIK SHARE LINK (v4.6.0) ----------
@@ -4654,6 +4712,7 @@ async function renderAdminFixQueue() {
     <button class="tab active">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
+    <button class="tab" data-goto="#/admin/duplicates">👥 Akun Ganda</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
   </div>
   <div class="panel"><h3>🔧 TAMBAH ITEM PERBAIKAN</h3>

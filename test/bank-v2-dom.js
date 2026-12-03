@@ -35,7 +35,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3530;
 const DB_PATH = '/tmp/parlementer-bank-v2-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.72';
+const EXPECTED_VERSION = '7.0.79';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -122,17 +122,17 @@ async function main() {
     check('server menyala dan halaman utama 200', up);
     if (!up) { console.log('[bank-v2-dom] server tidak menyala'); process.exitCode = 1; return; }
 
-    // (1) Versi + skema 68.
+    // (1) Versi + skema 69.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 68: db_meta schema_version = 68', schemaRow?.value === '68', `schema=${schemaRow?.value}`);
+    check('Skema 69: db_meta schema_version = 69', schemaRow?.value === '69', `schema=${schemaRow?.value}`);
     const trCols = db.prepare('PRAGMA table_info(transfers)').all().map((c) => c.name);
-    check('Skema 68: transfers.speed_fee ada', trCols.includes('speed_fee'));
-    check('Skema 68: transfers.speed_tier ada', trCols.includes('speed_tier'));
+    check('Skema 69: transfers.speed_fee ada', trCols.includes('speed_fee'));
+    check('Skema 69: transfers.speed_tier ada', trCols.includes('speed_tier'));
     const pbCols = db.prepare('PRAGMA table_info(player_banks)').all().map((c) => c.name);
-    check('Skema 68: player_banks.fee_earned_idr ada', pbCols.includes('fee_earned_idr'));
-    check('Skema 68: player_banks.fee_earned_gold ada', pbCols.includes('fee_earned_gold'));
+    check('Skema 69: player_banks.fee_earned_idr ada', pbCols.includes('fee_earned_idr'));
+    check('Skema 69: player_banks.fee_earned_gold ada', pbCols.includes('fee_earned_gold'));
 
     // Daftar 4 pemain: pemilik, pengirim, penerima, tanpa-negara.
     const jarO = makeJar(BASE);

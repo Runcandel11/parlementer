@@ -18,7 +18,7 @@
 //       bila negara sudah 4/4); #/transfer tetap render (DAFTAR BANK +
 //       PINJAMAN) TANPA panel pemilik/form pendirian (pindah ke #/bank);
 //   (6) Statis: ROUTES.bank + renderBankPage + NAV bank + PAGE_BG bank +
-//       i18n bank.* baru id+en + panduan ekonomi-27 (total 250).
+//       i18n bank.* baru id+en + panduan ekonomi-27 (total 251).
 // Jalankan: node test/bank-menu-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3528;
 const DB_PATH = '/tmp/parlementer-bank-menu-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.72';
+const EXPECTED_VERSION = '7.0.79';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -119,13 +119,13 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 68: db_meta schema_version = 68', schemaRow?.value === '68', `schema=${schemaRow?.value}`);
+    check('Skema 69: db_meta schema_version = 69', schemaRow?.value === '69', `schema=${schemaRow?.value}`);
     const pbCols = db.prepare('PRAGMA table_info(player_banks)').all().map((c) => c.name);
-    check('Skema 68: player_banks.country_id ada', pbCols.includes('country_id'), `cols=${pbCols.join(',')}`);
+    check('Skema 66: player_banks.country_id ada', pbCols.includes('country_id'), `cols=${pbCols.join(',')}`);
     const idx = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'index' AND name = 'idx_player_banks_country'").get();
-    check('Skema 68: index idx_player_banks_country ada', !!idx);
+    check('Skema 66: index idx_player_banks_country ada', !!idx);
 
     // (2) Daftar 8 pemain: F1..F5 (negara A), F6 (negara B), L1 (level 1,
     // negara A), N1 (level 10 tanpa bank, negara A).

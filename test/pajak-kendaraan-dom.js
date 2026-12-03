@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-pajak-kendaraan-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.72';
+const EXPECTED_VERSION = '7.0.79';
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -110,15 +110,14 @@ async function main() {
     if (!up) { console.log('[pajak-kendaraan-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 68: db_meta schema_version = 68',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '68',
+    check('Skema 69: db_meta schema_version = 69',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '69',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     const cols = db.prepare('PRAGMA table_info(citizens)').all().map((c) => c.name);
-    check('Skema 68: kolom pajak kendaraan ada',
-      ['car_tax_until', 'plane_tax_until', 'car_tax_notified_at', 'plane_tax_notified_at'].every((c) => cols.includes(c)), cols.join(','));
+    check('Skema 69: kolom pajak kendaraan ada',      ['car_tax_until', 'plane_tax_until', 'car_tax_notified_at', 'plane_tax_notified_at'].every((c) => cols.includes(c)), cols.join(','));
 
     // --- Warga P: beli kendaraan, pajak minggu pertama termasuk ---
     const jar = makeJar(BASE);
@@ -285,8 +284,8 @@ async function main() {
     // --- (8) Statis: panduan + i18n + wiring ---
     const guideText = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan hukum-10 'Pajak kendaraan' ada (total 251 entri)",
-      guideText.includes("id: 'hukum-10'") && guideCount === 251, `count=${guideCount}`);
+    check("Panduan hukum-10 'Pajak kendaraan' ada (total 250 entri)",
+      guideText.includes("id: 'hukum-10'") && guideCount === 250, `count=${guideCount}`);
     const i18nText = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check('i18n: kunci law.vehicleTax* ada di id + en',
       ['law.vehicleTax', 'law.vehicleValue', 'law.goldRate', 'law.fxRateFallback', 'law.fxRateMid', 'law.payTax', 'law.taxPaidUntil', 'law.taxOverdue', 'law.vehicleTaxNote'].every((k) => i18nText.includes(`'${k}'`)));

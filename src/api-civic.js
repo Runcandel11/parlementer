@@ -1,6 +1,6 @@
 // API kewargaan Parlementer: negara, partai, parlemen, pemilu, perang, pers, chat, DM.
 import { sql, one, run, tx, forUpdate, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, bumpMissionValue, markChronicleDone } from './db.js';
-import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp, homeCurrencyFor, publicId } from './util.js';
+import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp, homeCurrencyFor, publicId, clientIp, isDetectableIp } from './util.js';
 import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_PETITION_FIRST, WAR_DECLARE_NOTICE_MS, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD, usdToLocal, localToUsd } from './game.js';
 import { countChatForLeaderboard, getChatLeaderboard } from './chat-leaderboard.js';
 import { requireNotJailed } from './api-law.js';
@@ -35,25 +35,8 @@ export async function notifyCountry(countryId, category, title, content = '') {
 }
 
 // --- Deteksi IP voting ganda (v5.7.8) ---
-// IP pemilih diambil dari req.ip — Express `trust proxy: 1` (src/app.js)
-// membuat req.ip = IP asli pemain dari X-Forwarded-For yang diteruskan
-// nginx (VPS) / Render / Vercel. Tanpa itu semua pemain terlihat sebagai
-// 127.0.0.1 (IP proxy) dan deteksi ini akan salah massal.
-function clientIp(req) {
-  return String(req.ip || 'unknown').slice(0, 45);
-}
-// IP yang BISA dipakai deteksi: IP publik saja. Loopback / privat /
-// 'unknown' dilewati — server tidak bisa membedakan pengguna di balik
-// alamat itu (semua klien tes lokal berbagi 127.0.0.1; satu rumah yang
-// berbagi WiFi juga berbagi satu IP publik — lihat risiko di ARSITEKTUR).
-function isDetectableIp(ip) {
-  if (!ip || ip === 'unknown') return false;
-  const v4 = ip.replace(/^::ffff:/, '');
-  if (v4 === '::1') return false;
-  if (/^127\./.test(v4)) return false;
-  if (/^10\./.test(v4) || /^192\.168\./.test(v4) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(v4)) return false;
-  return true;
-}
+// clientIp + isDetectableIp kini di src/util.js (dipakai bersama deteksi
+// akun ganda v7.0.75) — definisi lokal di sini dihapus, perilaku sama.
 
 // Periksa apakah suara/dukungan ini duplikat voting ganda: ada warga LAIN
 // (bukan diri sendiri) dari IP yang sama yang memberi pilihan yang SAMA

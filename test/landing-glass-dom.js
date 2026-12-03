@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3462;
 const DB_PATH = '/tmp/parlementer-landing-glass-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.72';
+const EXPECTED_VERSION = '7.0.79';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -113,7 +113,7 @@ async function main() {
     check('landing: 3 badge bawah ada', html.includes('GRATIS DIMAINKAN') && html.includes('DIMAINKAN DI BROWSER') && html.includes('SEMUA BISA DIDAPAT DENGAN BERMAIN'));
     check('landing: label OPEN BETA tampil (status game saat ini)', html.includes('OPEN BETA'));
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.72 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.79 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- v5.1.0: kartu preview link (OG) + favicon/logo ---
     check('OG: og:title judul baru (Dunia yang Berjalan oleh Para Pemain)', html.includes('og:title" content="Parlementer — Dunia yang Berjalan oleh Para Pemain'));
     check('OG: og:description tagline Bahasa Indonesia', html.includes('og:description" content="Bekerja, berdagang, memilih, memerintah, hingga berperang'));
@@ -153,7 +153,7 @@ async function main() {
     check('landing: siaran langsung ada (DUNIA, SAAT ITU JUGA + KABAR LANGSUNG)', html.includes('DUNIA, SAAT ITU JUGA') && html.includes('KABAR LANGSUNG') && html.includes('id="landing-feed-list"'));
     check('landing: tiga pilar ada (BUKAN SIMULATOR + NEGARA MILIK + EKONOMINYA)', html.includes('BUKAN') && html.includes('SIMULATOR') && html.includes('PEMERINTAHANNYA') && html.includes('NEGARA MILIK PARA PEMAIN') && html.includes('EKONOMINYA ANTARPEMAIN') && html.includes('PERANGNYA ANTARPEMAIN'));
     check('landing: penutup ada (PIMPIN NEGARAMU + UCAPKAN SUMPAH)', html.includes('PIMPIN') && html.includes('KEHILANGAN') && html.includes('UCAPKAN SUMPAH — GRATIS'));
-    check('landing: footer ada (nama + deskripsi + Discord)', html.includes('landing-footer') && html.includes('discord.gg/JX7DWX3pF'));
+    check('landing: footer ada (nama + deskripsi + Discord)', html.includes('landing-footer') && html.includes('discord.gg/JN78FBpsGF'));
     check('landing: /api/world membawa angka live (regionsOwned/front/tx/feed)', typeof world.regionsOwned === 'number' && typeof world.activeFronts === 'number' && typeof world.tx24h === 'number' && Array.isArray(world.feed) && 'front' in world, `owned=${world.regionsOwned} fronts=${world.activeFronts} tx=${world.tx24h} feed=${world.feed?.length}`);
     // --- v6.0.34: seksi KEADAAN DUNIA + field /api/world yang dipakainya ---
     check('landing: seksi KEADAAN DUNIA ada (id lw-day s.d. lw-updated)', html.includes('KEADAAN DUNIA') && html.includes('id="lw-day"') && html.includes('id="lw-population"') && html.includes('id="lw-countries"') && html.includes('id="lw-regions"') && html.includes('id="lw-online"') && html.includes('id="lw-active-today"') && html.includes('id="lw-event"') && html.includes('id="lw-updated"'));

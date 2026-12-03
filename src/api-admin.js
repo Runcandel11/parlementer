@@ -326,6 +326,53 @@ export function registerAdmin(app) {
     res.json({ ok: true });
   }));
 
+  // ---------- BAN MASSAL BERDASARKAN POLA EMAIL (bot-defense, v7.0.74) ----------
+  // Perintah pemilik 2 Des 2026: 113+ akun bot @test.com tidak waras
+  // di-ban satu-satu. Satu aksi mem-ban semua akun yang emailnya cocok
+  // pola (mis. "@test.com"), diawali pratinjau jumlah (GET preview) +
+  // konfirmasi dua langkah di klien (tanpa dialog native — lihat bug #91).
+  // Tiap akun di-ban lewat banUserTx (log 'ban' + notifikasi per akun) +
+  // satu ringkasan 'ban_bulk' di admin_actions. Pola dicocokkan sebagai
+  // substring pada email huruf kecil; karakter LIKE (%/_) ditolak supaya
+  // pola tidak melebar diam-diam. Akun admin + yang sudah banned dilewati.
+  // Batas 500 akun/aksi supaya satu klik tidak pernah meledak.
+  const BULK_BAN_MAX = 500;
+  app.get('/api/admin/ban-bulk/preview', authRequired, admin, r(async (req, res) => {
+    const pattern = String(req.query.pattern || '').trim().toLowerCase();
+    if (pattern.length < 3) return res.status(400).json({ error: 'Pola minimal 3 karakter.' });
+    if (/[%_]/.test(pattern)) return res.status(400).json({ error: 'Pola tidak boleh mengandung % atau _.' });
+    const like = `%${pattern}%`;
+    const totalRow = await one('SELECT COUNT(*) AS n FROM users WHERE email LIKE ? AND is_admin = 0', [like]);
+    const bannedRow = await one('SELECT COUNT(*) AS n FROM users WHERE email LIKE ? AND is_admin = 0 AND is_banned = 1', [like]);
+    const sample = await sql('SELECT username, email FROM users WHERE email LIKE ? AND is_admin = 0 AND is_banned = 0 ORDER BY id ASC LIMIT 5', [like]);
+    const total = Number(totalRow?.n || 0);
+    const alreadyBanned = Number(bannedRow?.n || 0);
+    res.json({ ok: true, pattern, total, alreadyBanned, toBan: total - alreadyBanned, sample });
+  }));
+
+  app.post('/api/admin/ban-bulk', authRequired, admin, r(async (req, res) => {
+    const pattern = String(req.body?.pattern || '').trim().toLowerCase();
+    const cleanReason = String(req.body?.reason || '').trim().slice(0, 200);
+    if (pattern.length < 3) return res.status(400).json({ error: 'Pola minimal 3 karakter.' });
+    if (/[%_]/.test(pattern)) return res.status(400).json({ error: 'Pola tidak boleh mengandung % atau _.' });
+    if (!cleanReason) return res.status(400).json({ error: 'Alasan ban wajib diisi.' });
+    const like = `%${pattern}%`;
+    const targets = await sql(
+      `SELECT u.id, u.username, u.email, c.id AS citizen_id FROM users u JOIN citizens c ON c.user_id = u.id
+       WHERE u.email LIKE ? AND u.is_admin = 0 AND u.is_banned = 0 ORDER BY u.id ASC LIMIT ?`,
+      [like, BULK_BAN_MAX]);
+    const alreadyRow = await one('SELECT COUNT(*) AS n FROM users WHERE email LIKE ? AND is_admin = 0 AND is_banned = 1', [like]);
+    const banned = [];
+    await tx(async (t) => {
+      for (const target of targets) {
+        await banUserTx(t, req.userId, target, cleanReason);
+        banned.push(target.username);
+      }
+      await logAction(t, req.userId, req.userId, 'ban_bulk', `Ban massal pola "${pattern}": ${banned.length} akun (alasan: ${cleanReason})`);
+    });
+    res.json({ ok: true, pattern, banned: banned.length, alreadyBanned: Number(alreadyRow?.n || 0), sample: banned.slice(0, 5) });
+  }));
+
   // ---------- BERI PREMIUM ----------
   app.post('/api/admin/premium', authRequired, admin, r(async (req, res) => {
     const { user_id, months } = req.body || {};

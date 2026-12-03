@@ -22,7 +22,7 @@
 //       target tidak ada 404; ADMIN bisa memeriksa siapa saja;
 //       setiap pemeriksaan tercatat di audit log (GET /api/law/inspections);
 //   (10) Statis: ROUTES.law memanggil /api/law/inspect, panduan
-//       ekonomi-24 (total 250), i18n deposit.* + law.inspect.* id+en;
+//       ekonomi-24 (total 251), i18n deposit.* + law.inspect.* id+en;
 //   (11) Halaman #/transfer ter-render (panel DEPOSITO) + #/law ter-render
 //       (panel Periksa Rekening untuk KPK).
 // Aturan yang disengaja (lihat src/api-deposit.js + src/api-law.js):
@@ -41,8 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-deposito-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.72';
-
+const EXPECTED_VERSION = '7.0.79';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -130,15 +129,14 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 68: db_meta schema_version = 68', schemaRow?.value === '68', `schema=${schemaRow?.value}`);
-    check('Skema 68: tabel deposits ada',
+    check('Skema 69: db_meta schema_version = 69', schemaRow?.value === '69', `schema=${schemaRow?.value}`);
+    check('Skema 69: tabel deposits ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'deposits'").get());
-    check('Skema 68: tabel account_inspections ada',
+    check('Skema 69: tabel account_inspections ada',
       !!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'account_inspections'").get());
-    check('Skema 68: kolom citizens.bank_code ada',
-      db.prepare('PRAGMA table_info(citizens)').all().some((c) => c.name === 'bank_code'));
+    check('Skema 69: kolom citizens.bank_code ada',      db.prepare('PRAGMA table_info(citizens)').all().some((c) => c.name === 'bank_code'));
 
     // (2) Daftar pemain.
     const jarS = makeJar(BASE); // pengirim + pemilik deposito
@@ -310,11 +308,11 @@ async function main() {
     check('Deposito lama TETAP di bank Rakyat walau pemain pindah ke Kilat',
       (myDeps5.data.deposits || []).some((x) => x.id === d5.data.id && x.bank === 'rakyat' && x.status === 'active'),
       JSON.stringify((myDeps5.data.deposits || []).map((x) => [x.id, x.bank, x.status])));
-    // Transfer kini memakai bank pilihan (Kilat, kecepatan kilat, fee antar
-    // rekening 1% = 0,1; biaya kecepatan 5% ditanggung bank sistem).
+    // Transfer kini memakai speed kilat di body (instan; fee rekening 1% =
+    // 0,1 dibayar pengirim, biaya kecepatan 5% = 0,5 DITANGGUNG BANK).
     const tK = await api(jarS, '/api/transfer', { currency: 'gold', receiver_id: receiver.id, amount: 10, speed: 'kilat' });
-    check('Transfer memakai bank pilihan Kilat: instan, fee 0,1',
-      tK.status === 200 && tK.data.status === 'done' && approx(tK.data.fee, 0.1), `status=${tK.status} fee=${tK.data.fee}`);
+    check('Transfer memakai speed Kilat: instan, fee 0,1 + speedFee 0,5',
+      tK.status === 200 && tK.data.status === 'done' && approx(tK.data.fee, 0.1) && approx(tK.data.speedFee, 0.5), `status=${tK.status} fee=${tK.data.fee} speedFee=${tK.data.speedFee}`);
     const sAfterTK = await me(jarS);
     const rAfterTK = await me(jarR);
     check('Transfer Kilat: pengirim emas berkurang 10,1', approx(sAfterTK.gold, 4890.6), `gold=${sAfterTK.gold}`);
