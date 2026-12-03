@@ -76,7 +76,13 @@ async function main() {
   const appLines = appSrc.split('\n').length;
   const modLines = modSrc ? modSrc.split('\n').length : 0;
   check('image-tools.js ada + > 400 baris', fs.existsSync(path.join(ROOT, 'public/js/image-tools.js')) && modLines > 400, `${modLines} baris`);
-  check('app.js BERKURANG setelah pecah (< 10.350 baris, dulu 10.433)', appLines < 10350, `${appLines} baris`);
+  // Ambang 10.375 (naik dari 10.350): fix drawer #95 (PR #5) menambah
+  // ~17 baris net di app.js (toggleDrawer + simpan state collapse +
+  // pulihkan di showApp) — penambahan fitur bugfix yang sah, bukan
+  // kembalinya fungsi yang sudah dipecah (cek-cek di bawah yang menjaga
+  // pemecahan itu). Bila app.js tumbuh lagi tanpa alasan, turunkan ambang
+  // ini hanya setelah memindahkan kode baru ke modul.
+  check('app.js BERKURANG setelah pecah (< 10.375 baris, dulu 10.433)', appLines < 10375, `${appLines} baris`);
   const movedFns = ['profilePhotoHtml', 'imageErrorMessage', 'isHeicFile', 'loadScriptOnce', 'isJpegFile', 'diagnoseJpegFile', 'loadJpegDecoder', 'decodeJpegPureJs', 'loadLibHeif', 'decodeHeicFile', 'pixelsToCanvas', 'decodeImageSource', 'processAvatarFile', 'processCoverFile', 'processInlineImageFile'];
   const stillInApp = movedFns.filter((f) => new RegExp(`function ${f}\\(`).test(appSrc));
   check('app.js TIDAK lagi mendefinisikan fungsi gambar', stillInApp.length === 0, stillInApp.join(','));
