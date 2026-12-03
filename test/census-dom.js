@@ -13,6 +13,14 @@
 //       Rupiah seperti sebelumnya (Rp18.300.000);
 //   (5) Seksi lain di halaman yang sama TIDAK berubah (TERKUAT, KORAN,
 //       BEGADANG, KERJA, DAGANG tidak menampilkan uang).
+//   (6) v7.0.82: harga emas DINAMIS mengikuti VALAS — (a) ranking TERKAYA
+//       BERUBAH mengikuti kurs tengah FX (tanpa penawaran: fallback
+//       Rp183.000/emas; dengan penawaran jual 20 + beli 20 USD: mid 20 USD
+//       -> Rp366.000/emas, pemain kaya-emas menyalip kaya-lokal); (b)
+//       goldPriceRp/goldPriceSource di API; (c) ranking lain (TERKUAT,
+//       KORAN, BEGADANG, KERJA, DAGANG) IDENTIK sebelum/sesudah penawaran
+//       VALAS; (d) UI menampilkan harga emas yang dipakai (fallback
+//       Rp183.000 "acuan", VALAS Rp366.000 "kurs VALAS").
 // Jalankan: node test/census-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -169,10 +177,77 @@ async function main() {
     check('richest: nilai usd tetap apa adanya (konversi hanya tampilan)',
       a?.usd === 1000 && b?.usd === 1000 && c?.usd === 1000, `usd=${a?.usd},${b?.usd},${c?.usd}`);
 
+    // --- (6a) v7.0.82: fallback — belum ada penawaran VALAS ---
+    check('census v7.0.82: tanpa penawaran VALAS -> goldPriceRp 183000 (fallback)',
+      r.data.goldPriceRp === 183000 && r.data.goldPriceSource === 'fallback',
+      `goldPriceRp=${r.data.goldPriceRp} source=${r.data.goldPriceSource}`);
+
+    // --- (6b) Dua pemain penentu balik: kaya-emas vs kaya-lokal ---
+    // kaya_emas: 100 emas, 0 lokal (Jakarta, kurs 2) -> fallback 18.300.000 Rp.
+    // kaya_lokal: 0 emas, 10.000.000 lokal (Jakarta) -> 20.000.000 Rp.
+    // Fallback: lokal di atas emas; mid VALAS 20 USD (Rp366.000/emas):
+    // emas 36.600.000 Rp menyalip lokal.
+    const jarEmas = makeJar();
+    const jarLokal = makeJar();
+    r = await api(jarEmas, '/api/auth/register', { email: 'kaya_emas@census.local', password: 'rahasia123', username: 'kaya_emas' });
+    check('Daftar kaya_emas (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
+    r = await api(jarLokal, '/api/auth/register', { email: 'kaya_lokal@census.local', password: 'rahasia123', username: 'kaya_lokal' });
+    check('Daftar kaya_lokal (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
+    const meEmas = await meOf(jarEmas);
+    const meLokal = await meOf(jarLokal);
+    const db2 = new DatabaseSync(DB_PATH);
+    const setCitizen2 = db2.prepare('UPDATE citizens SET gold = ?, usd = ?, home_region_id = ?, region_id = ? WHERE id = ?');
+    setCitizen2.run(100, 0, jktRegion.id, jktRegion.id, meEmas.citizen.id);
+    setCitizen2.run(0, 10000000, jktRegion.id, jktRegion.id, meLokal.citizen.id);
+    db2.close();
+    r = await api(jarJkt, '/api/census', undefined, 'GET');
+    check('GET /api/census (5 pemain): 200', r.status === 200, `status=${r.status}`);
+    const namesBefore = (r.data.richest || []).map((x) => x.username);
+    check('census fallback: kaya_lokal di atas kaya_emas (20.000.000 > 18.300.000 Rp)',
+      JSON.stringify(namesBefore.slice(3)) === JSON.stringify(['kaya_lokal', 'kaya_emas']),
+      `richest=${namesBefore.join(',')}`);
+    check('census fallback (5 pemain): goldPriceRp tetap 183000',
+      r.data.goldPriceRp === 183000 && r.data.goldPriceSource === 'fallback',
+      `goldPriceRp=${r.data.goldPriceRp} source=${r.data.goldPriceSource}`);
+    // (6c) Potret ranking lain SEBELUM penawaran VALAS (pembanding).
+    const othersBefore = JSON.stringify([r.data.strongest, r.data.press, r.data.nightOwls, r.data.workers, r.data.traders]);
+
+    // --- (6d) UI fallback: harga emas acuan tampil di #/census ---
+    dom = await bootDom(BASE + '/#/census', jarJkt);
+    await goto(dom, '#/census');
+    let censusText = dom.window.document.querySelector('#page')?.textContent || '';
+    check('#/census fallback: menampilkan harga emas acuan Rp183.000',
+      censusText.includes('Rp183.000') && censusText.includes('acuan'));
+    dom.window.close(); dom = null;
+
+    // --- (6e) Pasang penawaran VALAS: jual 20 + beli 20 USD/emas ---
+    const db3 = new DatabaseSync(DB_PATH);
+    const nowFx = Date.now();
+    const insFx = db3.prepare('INSERT INTO fx_offers (citizen_id, direction, price, qty_gold, qty_filled, expires_at, created_at) VALUES (?,?,?,?,?,?,?)');
+    insFx.run(meEmas.citizen.id, 'sell', 20, 1, 0, nowFx + 3600000, nowFx);
+    insFx.run(meLokal.citizen.id, 'buy', 20, 1, 0, nowFx + 3600000, nowFx);
+    db3.close();
+    r = await api(jarJkt, '/api/census', undefined, 'GET');
+    check('GET /api/census (sesudah VALAS): 200', r.status === 200, `status=${r.status}`);
+    const namesAfter = (r.data.richest || []).map((x) => x.username);
+    check('census VALAS: goldPriceRp 366000 (mid 20 USD x 18300), source valas',
+      r.data.goldPriceRp === 366000 && r.data.goldPriceSource === 'valas',
+      `goldPriceRp=${r.data.goldPriceRp} source=${r.data.goldPriceSource}`);
+    check('census VALAS: kaya_emas MENYALIP kaya_lokal (36.600.000 > 20.000.000 Rp)',
+      JSON.stringify(namesAfter.slice(3)) === JSON.stringify(['kaya_emas', 'kaya_lokal']),
+      `richest=${namesAfter.join(',')}`);
+    check('census VALAS: 3 teratas tetap jakarta > jabar > tanpa',
+      JSON.stringify(namesAfter.slice(0, 3)) === JSON.stringify(['kaya_jakarta', 'kaya_jabar', 'kaya_tanpa']),
+      `richest=${namesAfter.join(',')}`);
+    // (6f) Ranking lain IDENTIK sebelum/sesudah penawaran VALAS.
+    const othersAfter = JSON.stringify([r.data.strongest, r.data.press, r.data.nightOwls, r.data.workers, r.data.traders]);
+    check('census VALAS: ranking lain (TERKUAT, KORAN, BEGADANG, KERJA, DAGANG) tidak berubah',
+      othersAfter === othersBefore);
+
     // --- (3)+(4)+(5) UI: halaman #/census ---
     dom = await bootDom(BASE + '/#/census', jarJkt);
     await goto(dom, '#/census');
-    const censusText = dom.window.document.querySelector('#page')?.textContent || '';
+    censusText = dom.window.document.querySelector('#page')?.textContent || '';
     check('#/census: menampilkan ketiga pemain',
       censusText.includes('kaya_jakarta') && censusText.includes('kaya_jabar') && censusText.includes('kaya_tanpa'));
     check('#/census: urutan jakarta > jabar > tanpa',
@@ -188,6 +263,10 @@ async function main() {
       censusText.includes('Rp1.000'));
     check('#/census: emas TIDAK berubah (◈ 5.000 / 4.000 / 3.000)',
       censusText.includes('◈ 5.000') && censusText.includes('◈ 4.000') && censusText.includes('◈ 3.000'));
+    check('#/census VALAS: menampilkan harga emas Rp366.000 (kurs VALAS)',
+      censusText.includes('Rp366.000') && censusText.includes('kurs VALAS'));
+    check('#/census VALAS: urutan kaya_emas di atas kaya_lokal',
+      censusText.indexOf('kaya_emas') < censusText.indexOf('kaya_lokal'));
     check('#/census: seksi lain tidak berubah (TERKUAT, KORAN, BEGADANG, KERJA, DAGANG)',
       ['TERKUAT', 'PALING AKTIF KORAN', 'PALING BANYAK BEGADANG', 'PALING RAJIN KERJA', 'PALING BANYAK DAGANG']
         .every((t) => censusText.includes(t)));

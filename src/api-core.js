@@ -1551,8 +1551,16 @@ export function registerCore(app) {
   // v7.0.7: akun CUSTOMER SERVICE (users.is_cs_agent = 1) juga
   // dikecualikan — pola filter yang sama persis seperti admin.
   app.get('/api/census', authRequired, citizenRequired, r(async (req, res) => {
-    const top = async (q, limit = 5) => sql(q, [limit]);
-    const richest = await top(`SELECT u.username, c.title, c.gold, c.usd, c.level, r.currency_code, r.exchange_rate, r.name AS region_name FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN regions r ON r.id = c.home_region_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.gold * 183000 + c.usd * COALESCE(r.exchange_rate, 1) DESC LIMIT ?`);
+    const top = async (q, params = [], limit = 5) => sql(q, [...params, limit]);
+    // v7.0.82: harga emas DINAMIS mengikuti VALAS — kurs tengah FX
+    // (goldFxMidRate: (jual terbaik + beli terbaik) / 2, USD/emas, pola
+    // yang sama seperti pajak kendaraan v7.0.38) × RP_PER_USD; bila belum
+    // ada penawaran di salah satu sisi (mid null) → fallback
+    // GOLD_FX_FALLBACK_RATE_USD (10 USD = Rp183.000/emas, sama seperti
+    // MINT_RATE). Ranking TERKAYA = emas × harga dinamis + lokal × kurs.
+    const goldMidUsd = await goldFxMidRate(null);
+    const goldPriceRp = (goldMidUsd ?? GOLD_FX_FALLBACK_RATE_USD) * RP_PER_USD;
+    const richest = await top(`SELECT u.username, c.title, c.gold, c.usd, c.level, r.currency_code, r.exchange_rate, r.name AS region_name FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN regions r ON r.id = c.home_region_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.gold * ? + c.usd * COALESCE(r.exchange_rate, 1) DESC LIMIT ?`, [goldPriceRp]);
     const strongest = await top(`SELECT u.username, c.title, c.attr_str, c.level, c.total_damage FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.attr_str DESC, c.total_damage DESC LIMIT ?`);
     const press = await top(`SELECT u.username, c.title, COALESCE(SUM(a.views),0) AS views, COUNT(a.id) AS articles FROM citizens c JOIN users u ON u.id = c.user_id LEFT JOIN articles a ON a.author_id = c.id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 GROUP BY c.id, u.username, c.title HAVING COUNT(a.id) > 0 ORDER BY views DESC LIMIT ?`);
     // "Paling banyak begadang": pesan chat jam 00:00–04:59 (waktu server).
@@ -1569,13 +1577,14 @@ export function registerCore(app) {
     // fallback tampil Rupiah seperti sebelumnya.
     // v7.0.46: c.usd kini UNIT LOKAL pemain itu sendiri (bukan USD) — client
     // menampilkannya langsung (fmtMoney); ranking dihitung dari nilai
-    // Rupiah kekayaan: emas × Rp183.000 (kurs FX fallback) + lokal × kurs.
+    // Rupiah kekayaan: emas × harga dinamis VALAS (v7.0.82, fallback
+    // Rp183.000 bila belum ada penawaran) + lokal × kurs.
     const richestLocal = richest.map((x) => ({
       ...x,
       curCode: x.region_name ? (x.currency_code || regionCurrencyCode(x.region_name)) : null,
       curRate: x.region_name ? (Number(x.exchange_rate) || 1) : null,
     }));
-    res.json({ richest: richestLocal, strongest, press, nightOwls, workers, traders });
+    res.json({ richest: richestLocal, strongest, press, nightOwls, workers, traders, goldPriceRp, goldPriceSource: goldMidUsd == null ? 'fallback' : 'valas' });
   }));
 
   // ---------- AKTIVITAS SAYA (Tahap 3, §7) ----------
