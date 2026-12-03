@@ -1963,7 +1963,7 @@ export function registerCore(app) {
     }
     // XP PROPORSIONAL (tiket #22 LIO, v3.1.0): tiap shift memberi XP
     // sebanding energi yang dipakai — 50 energi -> 10 XP, 1 energi ->
-    // minimal 1 XP (tetap nambah, bukan 0). Jam ganda 00:00–01:00 WIB
+    // minimal 1 XP (tetap nambah, bukan 0). Jam ganda 16:00–20:00 WIB
     // (tiket #21): XP shift ×2. Tugas Kronik "Kerjakan satu shift penuh
     // (100 energi)"
     // TETAP hanya untuk shift PENUH (100 energi) — kalau shift 1 energi
@@ -1986,7 +1986,7 @@ export function registerCore(app) {
       return { xpGained, doubleXp: isDoubleXpHour(), festivalXp, lowLevelXp };
     }
     // Akhiran catatan XP: jam ganda dan/atau festival (keduanya bisa aktif
-    // bersamaan — jam ganda 00:00–01:00 WIB di minggu festival).
+    // bersamaan — jam ganda 16:00–20:00 WIB di minggu festival).
     const xpNoteSuffix = (xp) => `${xp.doubleXp ? ' 🌙 Jam ganda: XP ×2!' : ''}${xp.festivalXp ? ' 🎉 Festival Rakyat: XP ×1,5!' : ''}${xp.lowLevelXp ? ' ⚡ Level 1–9: XP ×2!' : ''}`;
     const shiftPrefix = (spent) => spent.full ? '' : `Shift ${spent.used} energi (${Math.round(spent.fraction * 100)}%): `;
     const bonusNote = (bonus) => {

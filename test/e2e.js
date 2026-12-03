@@ -2564,7 +2564,7 @@ async function main() {
   // 50 energi -> 20 XP, 1 energi -> 2 XP. Urutan pengali PENTING: Festival
   // ×1,5 membulatkan XP DASAR dulu (1 -> 2), baru addXp ×2 (2 -> 4) —
   // jadi total 22 XP tanpa festival, 34 XP saat festival (30 + 4); jam
-  // ganda 00:00–01:00 WIB ×2 lagi per shift (flag doubleXp per respons).
+  // ganda 16:00–20:00 WIB ×2 lagi per shift (flag doubleXp per respons).
   const expectXp = (dbl50 ? Math.round(40 * festMult) : Math.round(20 * festMult)) + (dbl1 ? Math.round(2 * festMult) * 2 : Math.round(1 * festMult) * 2);
   check(`Shift sebagian: XP proporsional total ${expectXp} XP`, meL2.xp === expectXp, `xp=${meL2.xp} dbl50=${dbl50} dbl1=${dbl1}`);
   check('Shift sebagian: counter shift tetap naik (2 giliran)', meL2.shifts === 2, `shifts=${meL2.shifts}`);

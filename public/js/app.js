@@ -172,7 +172,7 @@ const avatarHtml = (avatar, username, size = 40) => avatar
   ? `<img src="${esc(avatar)}" class="avatar-img" style="width:${size}px;height:${size}px" alt="">`
   : `<span class="avatar-initial" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px">${esc((username || '?')[0].toUpperCase())}</span>`;
 
-// Jam ganda XP (tiket #21, v3.1.0): 00:00–01:00 WIB shift memberi XP ×2.
+// Jam ganda XP (tiket #21, v3.1.0): 16:00–20:00 WIB shift memberi XP ×2.
 // Server memakai aturan yang sama (isDoubleXpHour di src/game.js — jam UTC
 // + 7); di sini dihitung dari zona Asia/Jakarta supaya chip tampil tepat
 // walau jam perangkat pemain melenceng dari WIB.
@@ -182,8 +182,8 @@ function wibHourNow() {
     return h === 24 ? 0 : h; // beberapa implementasi Intl menulis tengah malam sebagai 24
   } catch { return new Date().getHours(); }
 }
-function isDoubleXpNow() { return wibHourNow() === 0; }
-function doubleXpChip() { return isDoubleXpNow() ? `<p class="small" style="color:#ffd700">🌙 <b>JAM GANDA XP ×2</b> — sekarang (00:00–01:00 WIB)! Shift apa pun memberi XP dua kali lipat.</p>` : ''; }
+function isDoubleXpNow() { const h = wibHourNow(); return h >= 16 && h < 20; }
+function doubleXpChip() { return isDoubleXpNow() ? `<p class="small" style="color:#ffd700">🌇 <b>JAM GANDA XP ×2</b> — sekarang (16:00–20:00 WIB)! Shift apa pun memberi XP dua kali lipat.</p>` : ''; }
 
 // Blok toggle kerja otomatis 24 jam (v4.5.0, Premium): tampil di panel
 // PEKERJAANMU bila sudah bekerja. Non-Premium hanya melihat catatan

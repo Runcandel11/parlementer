@@ -2,7 +2,7 @@
 // Membuktikan di UI (bukan cuma API):
 //   (1) #22/#18 Dashboard INVENTARIS menampilkan SEMUA barang + jumlahnya
 //       (termasuk tier 2 — dulu hanya kartu T1 maks 6);
-//   (2) #21 Chip "🌙 JAM GANDA XP ×2" muncul saat 00:00–01:00 WIB dan
+//   (2) #21 Chip "🌇 JAM GANDA XP ×2" muncul saat 16:00–20:00 WIB dan
 //       hilang di luar jam itu (jam WIB di-mock lewat Intl);
 //   (3) #11 Foto profil mengikuti aspek asli: foto lebar 400×200 di-resize
 //       jadi 256×128 (bukan kotak 256×256), foto tegak 200×400 jadi
@@ -177,11 +177,14 @@ async function main() {
     check('Dashboard inventaris: tier 2 tampil (bukan hanya T1)', gridText.includes('T2'), gridText.slice(0, 200));
 
     // --- (2) #21 Chip jam ganda (jam WIB di-mock) ---
-    window.__mockWibHour = '0';
-    check('Jam ganda: isDoubleXpNow() true saat WIB 00:xx', window.isDoubleXpNow() === true);
-    check('Jam ganda: chip berisi "JAM GANDA XP ×2" saat WIB 00:xx', window.doubleXpChip().includes('JAM GANDA XP ×2'));
+    window.__mockWibHour = '17';
+    check('Jam ganda: isDoubleXpNow() true saat WIB 17:xx', window.isDoubleXpNow() === true);
+    check('Jam ganda: chip berisi "JAM GANDA XP ×2" saat WIB 17:xx', window.doubleXpChip().includes('JAM GANDA XP ×2'));
     await goto(dom, '#/jobs');
-    check('Jam ganda: chip tampil di halaman pekerjaan saat WIB 00:xx', (document.querySelector('#page')?.textContent || '').includes('JAM GANDA XP ×2'));
+    check('Jam ganda: chip tampil di halaman pekerjaan saat WIB 17:xx', (document.querySelector('#page')?.textContent || '').includes('JAM GANDA XP ×2'));
+    window.__mockWibHour = '0';
+    check('Jam ganda: isDoubleXpNow() false saat WIB 00:xx (jendela lama ditutup)', window.isDoubleXpNow() === false);
+    check('Jam ganda: chip kosong saat WIB 00:xx', window.doubleXpChip() === '');
     window.__mockWibHour = '12';
     check('Jam ganda: isDoubleXpNow() false saat WIB 12:xx', window.isDoubleXpNow() === false);
     check('Jam ganda: chip kosong di luar jam ganda', window.doubleXpChip() === '');
