@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3476);
 const DB_PATH = testDbPath('/tmp/parlementer-gold-delta-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.91';
+const EXPECTED_VERSION = '7.0.92';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -112,7 +112,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.91', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.92', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) CSS disajikan + aturan animasi emas ada di dalamnya.
     const cssRes = await fetch(BASE + '/css/style.css');
