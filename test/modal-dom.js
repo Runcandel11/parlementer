@@ -541,7 +541,7 @@ async function main() {
         { key: 'country', label: 'Kunjungi halaman negara', done: false },
       ] },
       { chapter: 2, title: 'Warga Aktif', reward: 25, done: 0, total: 4, claimed: false, tasks: [
-        { key: 'travel', label: 'Bepergian ke wilayah lain', done: false },
+        { key: 'explore', label: 'Lihat peta dunia dan wilayah lain', done: false },
         { key: 'buy', label: 'Beli sesuatu di pasar', done: false },
         { key: 'sell', label: 'Pasang penawaran jual', done: false },
         { key: 'chat5', label: 'Tulis 5 pesan obrolan', done: false },
@@ -691,7 +691,7 @@ async function main() {
     window.eval('route()');
     await sleep(300);
     const chronText = document.querySelector('#page').textContent;
-    check('Halaman KRONIKMU tampil (5 babak + kutipan + tugas + petunjuk Babak II)', chronText.includes('Babak I — Roti dan Kerja') && chronText.includes('Babak V — Pejuang') && !!document.querySelector('#page .quote') && chronText.includes('Ambil pasokan harian') && chronText.includes('BEPERGIAN'));
+    check('Halaman KRONIKMU tampil (5 babak + kutipan + tugas + petunjuk Babak II)', chronText.includes('Babak I — Roti dan Kerja') && chronText.includes('Babak V — Pejuang') && !!document.querySelector('#page .quote') && chronText.includes('Ambil pasokan harian') && chronText.includes('Lihat peta dunia dan wilayah lain'));
     // Halaman Profil: hero merah + nama + wilayah.
     window.location.hash = '#/profile';
     window.eval('route()');

@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.85';
+export const VERSION = '7.0.86';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -989,7 +989,7 @@ export const CHRONICLE = [
   {
     chapter: 2, title: 'Warga Aktif', reward: 25,
     tasks: [
-      { key: 'travel', label: 'Bepergian ke wilayah lain' },
+      { key: 'explore', label: 'Lihat peta dunia dan wilayah lain' },
       { key: 'buy', label: 'Beli sesuatu di pasar' },
       { key: 'sell', label: 'Pasang penawaran jual' },
       { key: 'chat5', label: 'Tulis 5 pesan obrolan' },

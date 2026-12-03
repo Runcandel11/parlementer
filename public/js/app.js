@@ -2496,7 +2496,7 @@ const TASK_HINTS = {
   map: 'Buka Peta Dunia dari menu dan lihat wilayah-wilayah yang ada.',
   market: 'Buka Ekonomi dari menu dan lihat-lihat barang yang dijual.',
   country: 'Buka halaman Negara dari menu.',
-  travel: 'Buka Peta Dunia, pilih wilayah lain, lalu tekan BEPERGIAN (butuh 1 Tiket, perjalanan beberapa menit).',
+  explore: 'Buka Peta Dunia dari menu dan lihat wilayah-wilayah lain — tidak perlu bepergian.',
   buy: 'Beli satu barang apa pun di Pasar Lokal atau Pasar Global.',
   sell: 'Pasang satu penawaran jual di Pasar Lokal — barangmu sendiri, harga bebas.',
   chat5: 'Tulis 5 pesan obrolan (masing-masing minimal 3 kata, jeda 30 detik dihitung).',
@@ -2579,11 +2579,11 @@ const KRONIK_GUIDE_TASKS = {
   train: { route: '#/dashboard', sel: '[data-train]:not([disabled])' },
   eat: { route: '#/dashboard', sel: '#dash-food [data-eat]:not([disabled])' },
   map: { route: '#/map', sel: '#big-map' },
+  explore: { route: '#/map', sel: '#big-map' },
   market: { route: '#/market', sel: '[data-buy]' },
   buy: { route: '#/market', sel: '[data-buy]' },
   sell: { route: '#/market', sel: '#btn-sell' },
   country: { route: '#/country', sel: '#page .panel' },
-  travel: { special: 'travel' },
   chat5: { route: '#/chat', sel: '#chat-text' },
   company: { route: '#/companies', sel: '[data-found]' },
   fx: { route: '#/fx', sel: '#btn-mint' },
@@ -2698,7 +2698,6 @@ async function kronikGuideRunStep(chapter, task, token) {
     } catch { /* gagal cek → tetap tunjuk tombolnya */ }
   }
   if (def.special === 'attack') { await kronikGuideRunAttack(chapter, task, token); return; }
-  if (def.special === 'travel') { await kronikGuideRunTravel(chapter, task, token); return; }
   const tries = def.tries || [{ route: def.route, sel: def.sel }];
   for (const tr of tries) {
     const el = await kronikGuideWaitFor(tr.route, tr.sel, token);
@@ -2739,36 +2738,6 @@ async function kronikGuideRunAttack(chapter, task, token) {
     return;
   }
   showKronikGuideExplain('passiveAttack');
-}
-
-// travel (#83): tombol BEPERGIAN hanya ada bila wilayah LAIN yang
-// dipilih — wilayah sendiri menampilkan chip "KAMU DI SINI", bukan tombol
-// travel. Jadi panduan memilih dulu wilayah lain di peta, baru menunjuk
-// tombolnya. Bila tetap tidak ada (mis. sedang dalam perjalanan), tampilkan
-// pesan yang menjelaskan keadaan sebenarnya (notFoundTravel), bukan
-// "mungkin syaratnya belum terpenuhi".
-async function kronikGuideRunTravel(chapter, task, token) {
-  await kronikGuideWaitFor('#/regions', '#big-map', token);
-  if (!kronikGuide?.active || token !== kronikGuide.stepToken) return;
-  let el = document.querySelector('[data-travel]');
-  if (!kronikGuideElVisible(el) && !ME.travel) {
-    const mineId = document.querySelector('.map-you')?.dataset.regionId;
-    const other = [...document.querySelectorAll('.map-region-g[data-region-id]')]
-      .find((g) => g.dataset.regionId !== mineId);
-    const target = other?.querySelector('.map-region') || other;
-    if (target) {
-      target.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-      el = await kronikGuideWaitFor('#/regions', '[data-travel]', token);
-    }
-  }
-  if (!kronikGuide?.active || token !== kronikGuide.stepToken) return;
-  if (el && kronikGuideElVisible(el)) {
-    kronikGuide.mode = 'point';
-    kronikGuide.currentSel = '[data-travel]';
-    kronikGuidePointAt(el, token);
-    return;
-  }
-  showKronikGuideExplain('notFoundTravel');
 }
 
 // Elemen dianggap "muncul" bila ada di DOM dan tidak disembunyikan (cek
@@ -6694,8 +6663,11 @@ ROUTES.map = async () => {
     const w = await api('/api/wars');
     (w.wars || []).filter((x) => x.status === 'active').forEach((x) => warRegionIds.add(x.region_id));
   } catch { /* daftar perang gagal dimuat — lapisan tetap jalan */ }
-  // Tandai tugas kronik 'map' (Jelajahi peta) — gagal diam-diam bila sesi habis.
+  // Tandai tugas kronik 'map' (Jelajahi peta) + 'explore' (Babak 2: lihat
+  // peta dunia dan wilayah lain — tidak lagi mengharuskan bepergian) —
+  // gagal diam-diam bila sesi habis.
   post('/api/chronicle/visit', { key: 'map' }).catch(() => {});
+  post('/api/chronicle/visit', { key: 'explore' }).catch(() => {});
   // Banner transit (27 Nov 2026): selama bepergian, tombol travel di
   // semua kartu nonaktif — warga tiba saat waktunya habis.
   const transitBanner = ME.travel ? `<div class="panel"><p class="teal-text" style="margin:0">✈️ Dalam perjalanan ke <b>${esc(ME.travel.toRegionName)}</b> — tiba dalam <span id="map-transit-countdown" data-travel-countdown data-arrives-at="${ME.travel.arrivesAt}">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p></div>` : '';
