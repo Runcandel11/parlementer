@@ -7900,7 +7900,7 @@ async function main() {
     const koCh1b = (r.data.chapters || []).find((c) => c.chapter === 1);
     check('[76] Babak 1 selesai 8/8 tapi belum diklaim -> overlay tetap tampil', koCh1b?.done === 8 && koCh1b?.total === 8 && koCh1b?.claimed === false, JSON.stringify(koCh1b));
     // (c) Semua babak selesai + diklaim -> kondisi overlay SALAH.
-    const KO_KEYS_ALL = ['travel', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
+    const KO_KEYS_ALL = ['explore', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
     for (const k of KO_KEYS_ALL) dbS6.prepare('INSERT OR IGNORE INTO chronicle_done (citizen_id, ckey, done_at) VALUES (?,?,?)').run(koId, k, Date.now());
     let claimOk = true;
     for (let ch = 1; ch <= 5; ch++) {
@@ -8231,7 +8231,7 @@ async function main() {
   // (c) Statis: pemetaan tugas→route di KRONIK_GUIDE_TASKS, entri harian-15,
   // kunci i18n, dan CSS panah ada (mesin panduan dibuktikan DOM di kronik-panduan-dom.js).
   const appJs79 = await (await fetch(BASE + '/js/app.js')).text();
-  const guideKeys79 = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country', 'travel', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
+  const guideKeys79 = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country', 'explore', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
   const missingMap79 = guideKeys79.filter((k) => !appJs79.includes(`${k}: {`));
   check('[80] (c) KRONIK_GUIDE_TASKS memetakan semua 20 tugas',
     missingMap79.length === 0, missingMap79.join(','));
@@ -8259,7 +8259,7 @@ async function main() {
   // belum selesai pertama = level5 (pasif — panduan menjelaskan, bukan menunjuk).
   const db79 = new DatabaseSync(DB_PATH);
   const mark79 = (keys) => { for (const k of keys) db79.prepare('INSERT OR IGNORE INTO chronicle_done (citizen_id, ckey, done_at) VALUES (?,?,?)').run(meKG0.id, k, Date.now()); };
-  mark79(['job', 'shift', 'train', 'eat', 'map', 'market', 'country', 'travel', 'buy', 'sell', 'chat5', 'company', 'fx']);
+  mark79(['job', 'shift', 'train', 'eat', 'map', 'market', 'country', 'explore', 'buy', 'sell', 'chat5', 'company', 'fx']);
   db79.close();
   r = await KG.get('/api/chronicle');
   const next79d = (r.data?.chapters || []).flatMap((c) => c.tasks).find((t) => !t.done);

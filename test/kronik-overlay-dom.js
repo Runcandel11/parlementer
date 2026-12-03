@@ -29,7 +29,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.83';
 // Semua kunci tugas Kronik (Babak 1–5, 20 tugas) — untuk menandai selesai via DB.
 const ALL_TASK_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country',
-  'travel', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
+  'explore', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
