@@ -141,7 +141,7 @@ async function main() {
     check('Kurs O/B/C dipatok 1', rateOf(oId) === 1 && rateOf(bId) === 1 && rateOf(cId) === 1,
       `rates=${rateOf(oId)}/${rateOf(bId)}/${rateOf(cId)}`);
     const comId = (nm) => db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
       db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(oId, comId(nm));
     }
     db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(oId, comId('Besi Mentah'));

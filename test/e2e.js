@@ -40,9 +40,10 @@ function check(name, cond, detail = '') {
 function eq(a, b, eps = 0.001) { return Math.abs(a - b) < eps; }
 
 // v6.0.31: pendirian/upgrade perusahaan butuh bahan konstruksi
-// (10x Besi Mentah + 10x Kayu + 10x Batu Bara T1 per tingkat).
+// (10x Besi Mentah + 10x Kayu + 10x Batu Bara + 10x Bahan Bangunan T1
+// per tingkat; Bahan Bangunan masuk sejak v7.0.81).
 function seedBuildMaterials(db, citizenId, qty) {
-  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
     const row = db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm);
     if (!row) throw new Error('commodity tidak ada: ' + nm);
     db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,?) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + ?').run(citizenId, row.id, qty, qty);
@@ -6840,7 +6841,7 @@ async function main() {
   check('Upgrade Berat T2 → T3: 50 emas FLAT + 10x bahan', r.status === 200 && r.data.level === 3 && r.data.cost === 50 && r.data.materials?.every((m) => m.qty === 10), `status=${r.status} level=${r.data.level} cost=${r.data.cost}`);
   const co60 = (await FT.get('/api/companies')).data.companies;
   const tambang60 = co60.find((x) => x.id === tambang60Id);
-  check('GET: Tambang T1 upgrade_cost 50 + upgrade_materials 10x', tambang60?.upgrade_cost === 50 && tambang60?.upgrade_materials?.length === 3 && tambang60.upgrade_materials.every((m) => m.qty === 10), `cost=${tambang60?.upgrade_cost}`);
+  check('GET: Tambang T1 upgrade_cost 50 + upgrade_materials 10x', tambang60?.upgrade_cost === 50 && tambang60?.upgrade_materials?.length === 4 && tambang60.upgrade_materials.every((m) => m.qty === 10), `cost=${tambang60?.upgrade_cost}`);
   check('Bahan terpotong atomik: Besi T1 200 → 110 (20+50+10+10)', inv60(besi60, 1) === 110, `Besi T1=${inv60(besi60, 1)}`);
   db60.close();
   // [65] RS Lapangan menaikkan regen +10% (v6.0.32): 2,2/menit dengan RS
@@ -7567,7 +7568,7 @@ async function main() {
     check(`[73] Daftar w73_${suffix}`, rr.status === 200 && rr.data.ok, `status=${rr.status}`);
     const id = (await C.get('/api/me')).data.citizen.id;
     db73.prepare('UPDATE citizens SET gold = 500 WHERE id = ?').run(id);
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
       const cid = db73.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
       if (cid) db73.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(id, cid);
     }
@@ -8374,7 +8375,7 @@ async function main() {
     inv80(tdId, makanan80, 1) === makananBefore80 + 10 && stock80(dapur80, gandum80, 2) === 0,
     `makanan=${inv80(tdId, makanan80, 1)} stokT2=${stock80(dapur80, gandum80, 2)}`);
   // (e) TIDAK berlaku untuk naik tingkat: bahan T2 saja → 400.
-  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
     db80.prepare('UPDATE inventory SET qty = 0 WHERE citizen_id = ? AND commodity_id = ? AND tier = 1').run(tdId, com80(nm));
     setInv80(tdId, com80(nm), 2, 100);
   }
@@ -9687,7 +9688,7 @@ async function main() {
   const me95 = (await G95.get('/api/me')).data.citizen;
   db95.prepare('UPDATE regions SET exchange_rate = 1.734 WHERE id = ?').run(jabar95.id);
   db95.prepare('UPDATE citizens SET home_region_id = ?, region_id = ?, usd = ?, gold = 500 WHERE id = ?').run(jabar95.id, jabar95.id, 671000000, me95.id);
-  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
     const cid = db95.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
     if (cid) db95.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(me95.id, cid);
   }
@@ -10784,6 +10785,110 @@ async function main() {
   const ver102 = db102.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
   check('[102] (f) Skema 69 setelah migrasi', Number(ver102?.value) === 69, `schema=${ver102?.value}`);
   db102.close();
+
+  console.log('\n[104] v7.0.81 — Kegunaan Bahan Bangunan (perintah pemilik 3 Des 2026 17:59 WIB)');
+  // (a) Pendirian perusahaan kini butuh Bahan Bangunan: tanpa itu → 400 + emas utuh.
+  const B104 = new Client();
+  B104.extraHeaders = { 'X-Forwarded-For': '127.0.0.211' };
+  r = await B104.post('/api/auth/register', { email: 'bahan104@test.local', password: 'rahasia123', username: 'bahan_104' });
+  check('[104] (a) Daftar bahan_104', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const db104 = new DatabaseSync(DB_PATH);
+  const meB104 = (await B104.get('/api/me')).data.citizen;
+  const bbId = meB104.id;
+  db104.prepare('UPDATE citizens SET gold = 100000 WHERE id = ?').run(bbId);
+  const com104 = (nm) => db104.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
+  const besi104 = com104('Besi Mentah');
+  const kayu104 = com104('Kayu');
+  const bara104 = com104('Batu Bara');
+  const bahan104 = com104('Bahan Bangunan');
+  const gandum104 = com104('Gandum Mentah');
+  const makanan104 = com104('Makanan');
+  const setInv104 = (citizenId, commodityId, tier, qty) => db104.prepare(
+    'INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = ?'
+  ).run(citizenId, commodityId, tier, qty, qty);
+  const inv104 = (commodityId, tier = 1) => db104.prepare(
+    'SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?').get(bbId, commodityId, tier)?.qty || 0;
+  const gold104 = async () => (await B104.get('/api/me')).data.citizen.gold;
+  const tick104 = async () => {
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    db104.prepare('UPDATE world SET last_tick_date = ? WHERE id = 1').run(yesterday);
+    await B104.get('/api/me'); // memicu maybeTick (async)
+    await sleep(1500);
+  };
+  // Seed trio saja (10×), tanpa Bahan Bangunan.
+  setInv104(bbId, besi104, 1, 10);
+  setInv104(bbId, kayu104, 1, 10);
+  setInv104(bbId, bara104, 1, 10);
+  let goldBefore104 = await gold104();
+  r = await B104.post('/api/companies', { type: 'resource', name: 'Tambang B104', resource: 'Besi Mentah' });
+  check('[104] (a) Dirikan tanpa Bahan Bangunan → 400 + pesan bahan', r.status === 400 && /Bahan kurang/.test(r.data.error || ''), `status=${r.status} err=${r.data.error || ''}`);
+  check('[104] (a) Emas utuh setelah gagal (atomik)', (await gold104()) === goldBefore104, `emas=${await gold104()}`);
+  setInv104(bbId, bahan104, 1, 10);
+  goldBefore104 = await gold104();
+  r = await B104.post('/api/companies', { type: 'resource', name: 'Tambang B104', resource: 'Besi Mentah' });
+  check('[104] (a) Dirikan T1: 100 emas + 10× keempat bahan', r.status === 200 && r.data.cost === 100 && r.data.materials?.length === 4 && r.data.materials?.every((m) => m.qty === 10), `status=${r.status} mats=${JSON.stringify(r.data.materials)}`);
+  check('[104] (a) Emas terpotong 100', (await gold104()) === goldBefore104 - 100, `emas=${await gold104()}`);
+  check('[104] (a) Keempat bahan habis (10 → 0)', inv104(besi104) === 0 && inv104(kayu104) === 0 && inv104(bara104) === 0 && inv104(bahan104) === 0, `Besi=${inv104(besi104)} Kayu=${inv104(kayu104)} Batu=${inv104(bara104)} Bahan=${inv104(bahan104)}`);
+  const tambang104 = r.data.companyId;
+  // (b) Upgrade memotong 10× Bahan Bangunan.
+  setInv104(bbId, besi104, 1, 10); setInv104(bbId, kayu104, 1, 10); setInv104(bbId, bara104, 1, 10); setInv104(bbId, bahan104, 1, 10);
+  goldBefore104 = await gold104();
+  r = await B104.post(`/api/companies/${tambang104}/upgrade`, {});
+  check('[104] (b) Upgrade → T2: 50 emas + 10× bahan', r.status === 200 && r.data.level === 2 && r.data.cost === 50 && r.data.materials?.length === 4, `status=${r.status}`);
+  check('[104] (b) Bahan Bangunan terpotong 10× (upgrade)', inv104(bahan104) === 0, `Bahan=${inv104(bahan104)}`);
+  check('[104] (b) Emas terpotong 50', (await gold104()) === goldBefore104 - 50, `emas=${await gold104()}`);
+  // (c) Bangunan konvoi Bengkel Lapangan.
+  const cv104 = (await B104.get('/api/convoy')).data;
+  const workshop104 = (cv104.buildings || []).find((b) => b.type === 'workshop');
+  check('[104] (c) GET /api/convoy: Bengkel Lapangan ada', !!workshop104, JSON.stringify((cv104.buildings || []).map((b) => b.type)));
+  check('[104] (c) Bengkel: biaya 10× Bahan Bangunan + 20× Kayu', JSON.stringify((workshop104?.cost || []).map((c) => `${c.name}:${c.qty}`)) === '["Bahan Bangunan:10","Kayu:20"]', JSON.stringify(workshop104?.cost));
+  setInv104(bbId, bahan104, 1, 10); setInv104(bbId, kayu104, 1, 20);
+  r = await B104.post('/api/convoy/build', { building: 'workshop' });
+  check('[104] (c) Bangun Bengkel Lapangan berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  check('[104] (c) Bahan terpotong tepat (Bahan 10 → 0, Kayu 20 → 0)', inv104(bahan104) === 0 && inv104(kayu104) === 0, `Bahan=${inv104(bahan104)} Kayu=${inv104(kayu104)}`);
+  r = await B104.post('/api/convoy/build', { building: 'workshop' });
+  check('[104] (c) Bangun Bengkel kedua ditolak 400 (satu per jenis)', r.status === 400, `status=${r.status}`);
+  // (d) Tick: Bengkel saja +10% (8 → 9); + Gudang Industri menumpuk +21% (8 → 10).
+  // Dapur (Industri Ringan T1): 8 Makanan/hari dari 8 Gandum stok.
+  setInv104(bbId, besi104, 1, 10); setInv104(bbId, kayu104, 1, 10); setInv104(bbId, bara104, 1, 10); setInv104(bbId, bahan104, 1, 10);
+  r = await B104.post('/api/companies', { type: 'light', name: 'Dapur B104' });
+  check('[104] (d) Dapur didirikan', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
+  const dapur104 = r.data.companyId;
+  setInv104(bbId, gandum104, 1, 40);
+  r = await B104.post(`/api/companies/${dapur104}/stock`, { commodity: 'Gandum Mentah', qty: 40 });
+  check('[104] (d) Stok Dapur: 40 Gandum masuk', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const foodBefore104 = inv104(makanan104);
+  await tick104();
+  check('[104] (d) Tick + Bengkel saja: Makanan +9 (8 ×1,1 = 8,8 → 9)', inv104(makanan104) === foodBefore104 + 9, `sebelum=${foodBefore104} sesudah=${inv104(makanan104)}`);
+  // Tambah Gudang Industri (langsung via DB — slot Level 1 hanya 1, pola [20]).
+  const region104 = db104.prepare('SELECT region_id FROM citizens WHERE id = ?').get(bbId).region_id;
+  db104.prepare('INSERT INTO convoys (citizen_id, slot, building, region_id, expires_at, created_at) VALUES (?,?,?,?,?,?)')
+    .run(bbId, 5, 'industry', region104, Date.now() + 7 * 86400000, Date.now());
+  // (e) Pabrik tetap produksi 10× Bahan Bangunan/hari (tidak rusak).
+  setInv104(bbId, besi104, 1, 10); setInv104(bbId, kayu104, 1, 10); setInv104(bbId, bara104, 1, 10); setInv104(bbId, bahan104, 1, 10);
+  r = await B104.post('/api/companies', { type: 'factory', name: 'Pabrik B104', resource: 'Bahan Bangunan' });
+  check('[104] (e) Pabrik didirikan', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
+  const pabrik104 = r.data.companyId;
+  setInv104(bbId, besi104, 1, 20);
+  r = await B104.post(`/api/companies/${pabrik104}/stock`, { commodity: 'Besi Mentah', qty: 20 });
+  check('[104] (e) Stok Pabrik: 20 Besi masuk', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const foodBefore103b = inv104(makanan104);
+  const bahanBefore104 = inv104(bahan104);
+  await tick104();
+  check('[104] (d) Tick + Bengkel + Gudang: Makanan +10 (8 ×1,21 = 9,68 → 10)', inv104(makanan104) === foodBefore103b + 10, `sebelum=${foodBefore103b} sesudah=${inv104(makanan104)}`);
+  check('[104] (e) Tick: Pabrik +10 Bahan Bangunan (20 Besi → 10 unit)', inv104(bahan104) === bahanBefore104 + 10, `sebelum=${bahanBefore104} sesudah=${inv104(bahan104)}`);
+  // (f) Pasar: Bahan Bangunan tetap bisa dijual.
+  r = await B104.post('/api/market/sell', { scope: 'global', commodity_id: bahan104, tier: 1, qty: 10, price: 1 });
+  check('[104] (f) Jual 10× Bahan Bangunan di pasar global berhasil', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
+  check('[104] (f) Inventaris habis sesudah jual (10 → 0)', inv104(bahan104) === 0, `Bahan=${inv104(bahan104)}`);
+  const mkt104 = (await B104.get('/api/market?scope=global')).data;
+  check('[104] (f) Penawaran tercatat di /api/market (mine)', (mkt104.mine || []).some((o) => o.commodity_name === 'Bahan Bangunan' && o.qty === 10), `mine=${JSON.stringify((mkt104.mine || []).map((o) => o.commodity_name + ':' + o.qty))}`);
+  // (g) Versi + skema.
+  const w104 = (await B104.get('/api/world')).data;
+  check('[104] (g) /api/world: versi 7.0.81', w104.version === EXPECTED_VERSION, `version=${w104.version}`);
+  const ver104 = db104.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
+  check('[104] (g) Skema tetap 69 (tanpa migrasi)', Number(ver104?.value) === 69, `schema=${ver104?.value}`);
+  db104.close();
 
 
   // [103] v7.0.81 — Fix #97: ketua partai bisa menunjuk anggota BUKAN

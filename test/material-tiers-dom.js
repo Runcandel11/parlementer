@@ -156,6 +156,9 @@ async function main() {
       give('Besi Mentah', 1, 200);
       give('Kayu', 1, 200);
       give('Batu Bara', 1, 200);
+      // v7.0.81: pendirian/upgrade juga butuh 10× Bahan Bangunan per
+      // tingkat (3 pendirian + 2 upgrade di suite ini = 50×).
+      give('Bahan Bangunan', 1, 200);
       give('Besi Mentah', 3, 100);
       give('Besi Mentah', 5, 10);
       give('Gandum Mentah', 1, 100);
@@ -175,13 +178,13 @@ async function main() {
     const mine = list.mine.find((c) => c.name === 'Pabrik Senjata Tiers');
     const tambang = list.mine.find((c) => c.name === 'Tambang Tiers');
     check('Pabrik baru: tingkat 1 + produk Senjata', mine?.level === 1 && mine?.product === 'Senjata' && mine?.product_label === 'Senjata', JSON.stringify({ level: mine?.level, product: mine?.product }));
-    check('Pabrik baru: biaya naik ke T2 = 50 emas + 10x bahan', mine?.upgrade_cost === 50 && mine?.upgrade_materials?.length === 3 && mine.upgrade_materials.every((m) => m.qty === 10), `upgrade_cost=${mine?.upgrade_cost} mats=${JSON.stringify(mine?.upgrade_materials)}`);
+    check('Pabrik baru: biaya naik ke T2 = 50 emas + 10x bahan', mine?.upgrade_cost === 50 && mine?.upgrade_materials?.length === 4 && mine.upgrade_materials.every((m) => m.qty === 10), `upgrade_cost=${mine?.upgrade_cost} mats=${JSON.stringify(mine?.upgrade_materials)}`);
     check('Tambang baru: tingkat 1 + produk Besi Mentah', tambang?.level === 1 && tambang?.product === 'Besi Mentah', JSON.stringify({ level: tambang?.level, product: tambang?.product }));
     check('GET /api/companies: input_text Pabrik T1 menyebut Besi Mentah', /Besi Mentah/.test(mine?.input_text || ''), mine?.input_text);
 
     const goldBefore = (await api(jarA, '/api/me', undefined, 'GET')).data.citizen.gold;
     r = await api(jarA, `/api/companies/${mine.id}/upgrade`, {});
-    check('Upgrade Pabrik → T2: 50 emas + bahan, level 2', r.status === 200 && r.data.level === 2 && r.data.cost === 50 && r.data.materials?.length === 3, `status=${r.status} level=${r.data.level} cost=${r.data.cost}`);
+    check('Upgrade Pabrik → T2: 50 emas + bahan, level 2', r.status === 200 && r.data.level === 2 && r.data.cost === 50 && r.data.materials?.length === 4, `status=${r.status} level=${r.data.level} cost=${r.data.cost}`);
     check('Upgrade Pabrik → T2: label produk Senjata T2', r.data.product_label === 'Senjata T2', `label=${r.data.product_label}`);
     check('Upgrade Pabrik → T2: biaya lanjut 50', r.data.next_cost === 50, `next_cost=${r.data.next_cost}`);
     const goldAfter2 = (await api(jarA, '/api/me', undefined, 'GET')).data.citizen.gold;

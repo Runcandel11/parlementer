@@ -225,7 +225,8 @@ export async function tx(fn) {
 
 // Jenis bangunan konvoi AKTIF milik seorang warga (belum kedaluwarsa).
 // Dipakai menerapkan bonus konvoi (Tahap 3, BUG-7): 'health', 'education',
-// 'industry', 'military'. `t` opsional — bila diberikan (di dalam tx),
+// 'industry', 'military', 'workshop' (v7.0.81 — Bengkel Lapangan).
+// `t` opsional — bila diberikan (di dalam tx),
 // query memakai koneksi transaksi yang sama; bila tidak, memakai pool/sql
 // biasa. Mengembalikan Set (kosong bila tidak ada bangunan aktif).
 export async function convoyBuildings(citizenId, t = null) {

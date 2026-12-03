@@ -1125,8 +1125,15 @@ export function companyFoundingCost(type, level) {
 // 10:55 WIB: "bangun perusahaan juga perlu bahan mentah"): tiap tingkat
 // butuh 10× tiap bahan ini dari inventaris (tingkat 1). Dirikan di tingkat
 // L butuh 10×L tiap bahan; naik satu tingkat butuh 10 tiap bahan.
-// Trio bahan ini pilihan parent — pemilik bisa minta ganti.
-export const COMPANY_BUILD_MATERIALS = ['Besi Mentah', 'Kayu', 'Batu Bara'];
+// v7.0.81 (perintah pemilik 3 Des 2026 17:59 WIB — "tambah kegunaan Bahan
+// Bangunan"): Bahan Bangunan MASUK daftar ini — bahan yang selama ini
+// hanya dijual di pasar (satu-satunya pemakaian lama: rekrut Kendaraan
+// Berat, 2×/unit, dibatasi unit cap + power cap) kini benar-benar
+// dipakai membangun perusahaan: dirikan T1 = 10×, T5 = 50×, tiap naik
+// tingkat = 10×. T1-only (tanpa substitusi tier, aturan v7.0.16) seperti
+// ketiga bahan lainnya. Pemilik bisa veto angka ini sebelum merge.
+// Kuartet bahan ini pilihan parent — pemilik bisa minta ganti.
+export const COMPANY_BUILD_MATERIALS = ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan'];
 export const COMPANY_BUILD_MATERIAL_PER_LEVEL = 10;
 export function companyBuildMaterials(level) {
   const lv = Math.max(1, Math.min(COMPANY_MAX_LEVEL, Number(level) || 1));
@@ -1566,6 +1573,18 @@ export const RETENTION = { chatDays: 90, notifReadDays: 30, txDays: 180 };
 export function trainCostDiscounted(cost) { return Math.max(1, Math.floor(cost * 0.9)); }
 // Gudang Industri: produksi perusahaan +10% (dibulatkan).
 export function productionWithBonus(amount) { return Math.round(amount * 1.1); }
+// Bonus produksi BERTUMPUK (v7.0.81): tiap bangunan produksi aktif
+// (Gudang Industri + Bengkel Lapangan) mengalikan ×1,1 — dua bangunan
+// = ×1,21 (bukan +20%). `count` = jumlah bangunan produksi aktif
+// pemilik (0, 1, atau 2). productionWithBonus di atas = count 1.
+export function productionWithBonusCount(amount, count) {
+  const n = Math.max(0, Math.min(2, Number(count) || 0));
+  return Math.round(amount * Math.pow(1.1, n));
+}
+// Bangunan yang memberi bonus produksi (v7.0.81): 'industry' (Gudang
+// Industri) + 'workshop' (Bengkel Lapangan) — dipakai tick.js menghitung
+// berapa bangunan produksi aktif per pemilik.
+export const PRODUCTION_BUILDINGS = ['industry', 'workshop'];
 // Pos Militer: kerusakan perang +10% (dibulatkan).
 export function warDamageWithBonus(damage) { return Math.round(damage * 1.1); }
 
@@ -1574,11 +1593,18 @@ export function warDamageWithBonus(damage) { return Math.round(damage * 1.1); }
 // 28 Nov 2026) — bukan lagi 10 emas. Resep dipilih mengikuti contoh
 // pemain (RS Lapangan: 20 Gandum + 30 Besi) dan seimbang dengan upah
 // ADMIN (1 shift ≈ 38–44 bahan): 1–2 shift cukup untuk 1 bangunan.
+// v7.0.81 (perintah pemilik 3 Des 2026 17:59 WIB — "tambah kegunaan
+// Bahan Bangunan"): Bengkel Lapangan (workshop) — bangunan konvoi ke-5,
+// memakai 10× Bahan Bangunan + 20× Kayu; efeknya +10% produksi
+// perusahaan, MENUMPUK dengan Gudang Industri (keduanya aktif = ×1,21).
+// Bahan tingkat atas bisa menggantikan setingkat (aturan v7.0.16 / fix
+// #84) seperti bangunan konvoi lainnya.
 export const CONVOY_BUILDINGS = [
   { type: 'health', name: 'Rumah Sakit Lapangan', desc: '+10% regen energi/menit (2,2/mnt) + batas energi +10', cost: [{ name: 'Gandum Mentah', qty: 20 }, { name: 'Besi Mentah', qty: 30 }] },
   { type: 'education', name: 'Sekolah Keliling', desc: 'Latihan 10% lebih murah', cost: [{ name: 'Kayu', qty: 20 }, { name: 'Kapas Mentah', qty: 20 }] },
   { type: 'industry', name: 'Gudang Industri', desc: '+10% produksi perusahaan', cost: [{ name: 'Besi Mentah', qty: 30 }, { name: 'Batu Bara', qty: 20 }] },
   { type: 'military', name: 'Pos Militer', desc: '+10% kerusakan perang', cost: [{ name: 'Besi Mentah', qty: 30 }, { name: 'Minyak Mentah', qty: 10 }] },
+  { type: 'workshop', name: 'Bengkel Lapangan', desc: '+10% produksi perusahaan (menumpuk dengan Gudang Industri)', cost: [{ name: 'Bahan Bangunan', qty: 10 }, { name: 'Kayu', qty: 20 }] },
 ];
 
 // Slot konvoi (Tahap 7): 1 slot dasar + 1 per ambang level (25/50/100) +

@@ -2602,7 +2602,8 @@ export function registerCore(app) {
   // Naik tingkat perusahaan (v6.0.24; biaya DIUBAH v6.0.31, koreksi
   // pemilik 29 Nov 2026 10:55 WIB): HANYA pemilik. Biaya naik satu
   // tingkat = 50 emas FLAT (bukan lagi biaya pendirian × tingkat tujuan)
-  // + 10× Besi Mentah + 10× Kayu + 10× Batu Bara (tingkat 1) dari
+  // + 10× Besi Mentah + 10× Kayu + 10× Batu Bara + 10× Bahan Bangunan
+  // (tingkat 1; Bahan Bangunan masuk sejak v7.0.81) dari
   // inventaris; emas + bahan dipotong atomik; maks tingkat 5.
   app.post('/api/companies/:id/upgrade', authRequired, citizenRequired, r(async (req, res) => {
     const co = await one('SELECT * FROM companies WHERE id = ?', [req.params.id]);

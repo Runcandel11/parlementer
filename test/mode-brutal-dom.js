@@ -159,9 +159,9 @@ async function main() {
     // (5) Pabrik: selector produk berisi Minuman Energi.
     // v6.0.31 (master, masuk setelah branch ini fork): mendirikan
     // perusahaan butuh bahan konstruksi 10× tiap bahan (Besi Mentah,
-    // Kayu, Batu Bara) — siapkan dulu lewat DB seperti tes founding-tier.
+    // Kayu, Batu Bara, Bahan Bangunan) — siapkan dulu lewat DB seperti tes founding-tier.
     const db3 = new DatabaseSync(DB_PATH);
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
       const cid = db3.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
       if (cid) db3.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,20) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 20').run(me.citizen.id, cid);
     }

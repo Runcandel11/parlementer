@@ -9,7 +9,7 @@ import { processDueTransfers } from './api-transfer.js';
 import { processDueDeposits } from './api-deposit.js';
 import { settleShareDividends } from './api-shares.js';
 import { fmtRp, fmtLocalMoney, homeCurrencyFor } from './util.js';
-import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonus, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyProductionTierOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE, usdToLocal } from './game.js';
+import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonusCount, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyProductionTierOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE, usdToLocal } from './game.js';
 import { processBankDaily } from './api-bank.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
@@ -248,9 +248,9 @@ export async function runDailyTick() {
   // dipakai settleShareDividends di bawah (dividen hanya dari produksi
   // nyata; perusahaan yang stoknya habis = 0 unit = tanpa dividen).
   const produced = new Map();
-  const industryOwners = new Set((await sql(
-    "SELECT citizen_id FROM convoys WHERE building = 'industry' AND expires_at > ?", [now]))
-    .map((r) => r.citizen_id));
+  const productionBonusCount = new Map((await sql(
+    "SELECT citizen_id, COUNT(*) AS n FROM convoys WHERE building IN ('industry', 'workshop') AND expires_at > ? GROUP BY citizen_id", [now]))
+    .map((r) => [r.citizen_id, Number(r.n) || 0]));
   const companies = await sql('SELECT * FROM companies');
   for (const co of companies) {
     // v6.0.24: hasil harian SETINGKAT — bahan mentah 20÷tingkat, barang
@@ -260,8 +260,11 @@ export async function runDailyTick() {
     // tingkat perusahaan (perilaku lama persis).
     const ptier = companyProductionTierOf(co);
     const baseAmount = companyDailyOutput(co.type, ptier);
-    // Bonus konvoi (Tahap 3, BUG-7): Gudang Industri aktif -> produksi +10%.
-    const amount = industryOwners.has(co.owner_id) ? productionWithBonus(baseAmount) : baseAmount;
+    // Bonus konvoi (Tahap 3, BUG-7; v7.0.81: Bengkel Lapangan menumpuk):
+    // tiap bangunan produksi aktif (Gudang Industri + Bengkel Lapangan,
+    // lihat PRODUCTION_BUILDINGS di game.js) mengalikan produksi ×1,1 —
+    // dua bangunan aktif = ×1,21.
+    const amount = productionWithBonusCount(baseAmount, productionBonusCount.get(co.owner_id) || 0);
     // v6.0.24 — produksi BERTINGKAT: perusahaan tingkat L menghasilkan
     // barang tingkat L (tingkat 1 = perilaku lama persis).
     let commodity = co.resource || '';
