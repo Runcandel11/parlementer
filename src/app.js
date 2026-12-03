@@ -220,9 +220,14 @@ export function createApp() {
   // Produksi (VPS + Vercel) selalu memakai Postgres (DATABASE_URL terisi)
   // sehingga tidak pernah kena strip ini; file public/index.html TIDAK
   // pernah diubah — yang di-strip hanya salinan yang disajikan ke klien.
-  // AdSense/gtag tidak di-strip (tidak crash jsdom). Tes penjaga:
-  // test/no-ads-in-test-mode.js (file tetap berisi tag, sajian tes bersih).
-  const AD_SCRIPT_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com'];
+  // AdSense DI-STRIP sejak build show_ads_impl.js 1 Des 2026: skrip itu
+  // memanggil document.elementFromPoint (tidak ada di jsdom) → uncaught
+  // TypeError yang membunuh proses node (exit 1) → CI DOM shard merah di
+  // SEMUA shard (bukan salah satu suite). gtag tetap tidak di-strip
+  // (tidak crash jsdom). Tes penjaga: test/no-ads-in-test-mode.js (file
+  // tetap berisi tag, sajian tes bersih); test/conversion-dom.js memeriksa
+  // tag AdSense di FILE mentah (bukan sajian).
+  const AD_SCRIPT_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com', 'pagead2.googlesyndication.com'];
   const STRIP_AD_SCRIPTS = !process.env.DATABASE_URL;
   const INDEX_PATH = path.join(__dirname, '..', 'public', 'index.html');
   function stripAdScripts(html) {

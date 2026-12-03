@@ -35,7 +35,10 @@ const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-no-ads.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.82';
-const AD_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com'];
+const AD_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com', 'pagead2.googlesyndication.com'];
+// Cek file di disk HANYA untuk Monetag — tag AdSense SENGAJA tetap di file
+// (verifikasi Google, produksi) dan hanya di-strip dari sajian mode tes.
+const MONETAG_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -109,7 +112,7 @@ async function main() {
   check('public/index.html di disk tetap mengandung meta verifikasi Monetag',
     onDisk.includes('name="monetag"'));
   check('public/index.html di disk TIDAK lagi mengandung tag <script> Monetag (pindah ke bingkai)',
-    !AD_HOSTS.some((h) => onDisk.includes(h)));
+    !MONETAG_HOSTS.some((h) => onDisk.includes(h)));
 
   // [2b] Sajian GET /ads-frame.html di mode tes = stub TANPA tag.
   const frameServed = await (await fetch(BASE + '/ads-frame.html')).text();
