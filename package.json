@@ -86,6 +86,7 @@
     "test:gold-delta": "node test/gold-delta-dom.js",
     "test:levelup": "node test/levelup-dom.js",
     "test:parliament-bootstrap": "node test/parliament-bootstrap-dom.js",
+    "test:pindah-kewarganegaraan": "node test/pindah-kewarganegaraan-dom.js",
     "test:remember-login": "node test/remember-login-dom.js",
     "test:market-flash": "node test/market-flash-dom.js",
     "test:issues": "node test/issues-dom.js",

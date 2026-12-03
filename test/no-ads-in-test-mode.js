@@ -34,7 +34,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-no-ads.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.89';
+const EXPECTED_VERSION = '7.0.90';
 const AD_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com', 'pagead2.googlesyndication.com'];
 // Cek file di disk HANYA untuk Monetag — tag AdSense SENGAJA tetap di file
 // (verifikasi Google, produksi) dan hanya di-strip dari sajian mode tes.

@@ -7137,6 +7137,8 @@ ROUTES.regions = async (id) => {
             : `<button class="btn-gold" id="btn-travel">BEPERGIAN KE SINI (~${d.travelMinutes} mnt · ${d.travelTickets || 1} 🎫)</button>
                ${ME.vehicles?.car ? (Number(ME.vehicles.carTaxUntil || 0) <= Date.now() ? `<button class="btn-gold" disabled title="Pajak mobil jatuh tempo — bayar di Penegakan Hukum">🔒 🚗 MOBIL — PAJAK JATUH TEMPO (bayar di #/law)</button>` : `<button class="btn-gold" id="btn-travel-car">🚗 MOBIL (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Bensin)</button><button class="btn-gold" id="btn-travel-car-pertamax">🚗 MOBIL · PERTAMAX (~${pertamaxMins(d.travelMinutes)} mnt · ${Math.max(1, Math.ceil(pertamaxMins(d.travelMinutes) / 5))} Pertamax)</button>`) : ''}
                ${ME.vehicles?.plane ? (Number(ME.vehicles.planeTaxUntil || 0) <= Date.now() ? `<button class="btn-gold" disabled title="Pajak pesawat jatuh tempo — bayar di Penegakan Hukum">🔒 ✈️ PESAWAT — PAJAK JATUH TEMPO (bayar di #/law)</button>` : `<button class="btn-gold" id="btn-travel-plane">✈️ PESAWAT (~${d.travelMinutes} mnt · ${Math.max(1, Math.ceil(d.travelMinutes / 5))} Avtur)</button>`) : ''}
+               <button class="btn-gold" id="btn-move" disabled title="Bepergian dulu ke sini — tombol pindah aktif setelah kamu tiba di wilayah ini">🔒 PINDAH KEWARGANEGARAAN KE SINI</button>
+               <p class="muted small">Bepergian dulu ke sini — tombol pindah kewarganegaraan baru aktif setelah kamu tiba di wilayah ini. Gratis, bisa pindah lagi setelah 7 hari.</p>
                <p class="muted small">Bepergian hanya kunjungan — kewarganegaraanmu tetap di wilayah asal. Mobil hanya dalam satu pulau; pesawat bisa antar-pulau. Beli kendaraan di Penegakan Hukum.</p>`}
     </div>
     <div class="panel"><h3>🔥 PEMBERONTAKAN</h3>
@@ -7159,7 +7161,10 @@ ROUTES.regions = async (id) => {
     $('#btn-travel-car')?.addEventListener('click', () => travelVehicle('mobil', 'bensin'));
     $('#btn-travel-car-pertamax')?.addEventListener('click', () => travelVehicle('mobil', 'pertamax'));
     $('#btn-travel-plane')?.addEventListener('click', () => travelVehicle('pesawat'));
-    $('#btn-move')?.addEventListener('click', async () => {
+    const btnMove = $('#btn-move');
+    // Bug #94: dari jauh tombol #btn-move dirender disabled (murni tampilan)
+    // — jangan pasang listener API di tombol nonaktif itu.
+    if (btnMove && !btnMove.disabled) btnMove.addEventListener('click', async () => {
       if (!confirm(`Pindah kewarganegaraan ke ${r.name}? Negara, pajak, dan hak memilihmu akan mengikuti wilayah ini. Bisa pindah lagi setelah 7 hari.`)) return;
       try { const res = await post('/api/regions/move', { region_id: r.id }); toast(`Kewarganegaraanmu kini ${res.region}.`); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
@@ -7625,7 +7630,7 @@ ROUTES.parties = async (arg) => {
       <div id="party-form"></div>`}
   </div>
   <div class="panel"><h3>❓ GABUNG PARTAI ≠ PINDAH WILAYAH</h3>
-    <p class="muted small">Gabung partai = masuk kelompok politik (untuk pemilu parlemen &amp; kursi). <b>Kewarganegaraanmu TIDAK ikut pindah</b> — kewarganegaraan diatur lewat Peta: kunjungi wilayah lain dengan BEPERGIAN (1 Tiket, beberapa menit perjalanan), atau pindah kewarganegaraan dengan PINDAH KEWARGANEGARAAN di halaman wilayah (gratis, bisa pindah lagi setelah 7 hari). Jadi ajakan "masuk Jakarta dan gabung partaiku" itu <b>dua langkah berbeda</b>.</p>
+    <p class="muted small">Gabung partai = masuk kelompok politik (untuk pemilu parlemen &amp; kursi). <b>Kewarganegaraanmu TIDAK ikut pindah</b> — kewarganegaraan diatur lewat Peta: kunjungi wilayah lain dengan BEPERGIAN (1 Tiket, beberapa menit perjalanan), atau pindah kewarganegaraan dengan PINDAH KEWARGANEGARAAN di halaman wilayah (gratis, bisa pindah lagi setelah 7 hari — tombolnya aktif setelah kamu tiba di wilayah itu, jadi BEPERGIAN dulu). Jadi ajakan "masuk Jakarta dan gabung partaiku" itu <b>dua langkah berbeda</b>.</p>
   </div>
   <div class="panel"><h3>🗺️ PETA KEKUATAN</h3>
     <p class="muted small">Urutan partai di bawah diacak setiap kali halaman ini dibuka — tidak ada partai yang selalu di atas.</p>
