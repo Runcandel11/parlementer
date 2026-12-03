@@ -6463,7 +6463,7 @@ const MAP_BG_LAND = [
 const COUNTRY_COLORS = ['#CC9F5F', '#C49B73', '#A68260', '#9E743B', '#D9B380', '#B98A5A', '#8C6D4F', '#E3C9A2'];
 const countryColor = (id) => COUNTRY_COLORS[((Number(id) || 1) - 1) % COUNTRY_COLORS.length];
 // Label wilayah kecil digeser supaya tidak menumpuk poligon tetangga.
-const MAP_LABEL_DY = { 'Jakarta': -16, 'Bali': 15, 'Kepulauan Riau': -15, 'Nusa Tenggara Barat': 12 };
+const MAP_LABEL_DY = { 'Jakarta': -16, 'Bali': 26, 'Kepulauan Riau': -15, 'Nusa Tenggara Barat': 12, 'Jawa Barat': -14, 'Jawa Tengah': 2, 'Jawa Timur': 16, 'Kalimantan Selatan': -10, 'Sulawesi Selatan': 8 };
 // Wilayah kecil (Jakarta, Bali, Kepri) dapat lingkaran klik tak terlihat
 // supaya tetap mudah diketuk di HP.
 const MAP_SMALL = new Set(['Jakarta', 'Bali', 'Kepulauan Riau']);
@@ -6707,7 +6707,7 @@ ROUTES.map = async () => {
     return true;
   }).map((g) => {
     const [cx, cy] = [g.pts.reduce((s, p) => s + p[0], 0) / g.pts.length, g.pts.reduce((s, p) => s + p[1], 0) / g.pts.length];
-    return `<text class="map-country-label" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}">${esc(g.name.toUpperCase())}</text>`;
+    return `<text class="map-country-label" x="${Math.max(70, Math.min(930, cx)).toFixed(1)}" y="${cy.toFixed(1)}">${esc(g.name.toUpperCase())}</text>`;
   }).join('');
   const mine = byId.get(data.mine);
   const mineXY = mine?.coords ? [mapX(mine.coords[1]), mapY(mine.coords[0])] : null;
@@ -6745,14 +6745,14 @@ ROUTES.map = async () => {
           return `<g class="map-region-g ${free ? 'free' : 'owned'}${atWar ? ' map-war' : ''}" data-region-id="${r.id}" data-name="${esc(r.name.toLowerCase())}">
             ${poly}
             ${free ? `<text class="map-q" x="${qx.toFixed(1)}" y="${(qy + 7).toFixed(1)}">?</text>` : ''}
-            <text class="map-label" x="${cx.toFixed(1)}" y="${ly.toFixed(1)}">${esc(r.name.toUpperCase())}</text>
-            <text class="map-pop" x="${cx.toFixed(1)}" y="${(ly + 13).toFixed(1)}">${r.population} warga</text>
+            <text class="map-label" x="${Math.max(50, Math.min(950, cx)).toFixed(1)}" y="${Math.min(ly, 340).toFixed(1)}">${esc(r.name.toUpperCase())}</text>
+            <text class="map-pop" x="${Math.max(50, Math.min(950, cx)).toFixed(1)}" y="${(Math.min(ly, 340) + 13).toFixed(1)}">${r.population} warga</text>
             ${atWar ? `<text class="map-war-badge" x="${cx.toFixed(1)}" y="${(ly - 14).toFixed(1)}">⚔️</text>` : ''}
             ${MAP_SMALL.has(r.name) ? `<circle class="map-hit" data-region-id="${r.id}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="16"></circle>` : ''}
           </g>`;
         }).join('')}
         ${countryLabels}
-        ${mineXY ? `<g class="map-you" data-region-id="${data.mine}"><circle class="map-you-pulse" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-ring" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-dot" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="7"></circle><text class="map-you-label" x="${mineXY[0].toFixed(1)}" y="${(mineXY[1] - 22).toFixed(1)}">📍 KAMU</text></g>` : ''}
+        ${mineXY ? `<g class="map-you" data-region-id="${data.mine}"><circle class="map-you-pulse" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-ring" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="15"></circle><circle class="map-you-dot" cx="${mineXY[0].toFixed(1)}" cy="${mineXY[1].toFixed(1)}" r="7"></circle><text class="map-you-label" x="${Math.max(50, Math.min(950, mineXY[0])).toFixed(1)}" y="${(mineXY[1] - 38).toFixed(1)}">📍 KAMU</text></g>` : ''}
       </svg>
       <div class="map-vignette" aria-hidden="true"></div>
     </div>

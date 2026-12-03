@@ -274,9 +274,13 @@ async function main() {
     check('peta: ubin wilayahku tetap bertanda KAMU (meski belum bernegara)', !!myTile && myTile.textContent.includes('KAMU'));
 
     // --- CSS: kaca + ikon kecil ---
+    // (3 Des 2026, tema brand Early Modern Industrial + audit parent:
+    // panduan melarang blur/glow — semua backdrop-filter blur DICABUT
+    // dari style.css. Kedua cek di bawah ini dulu mengunci kaca lama;
+    // dibalik menjadi penanda "tanpa kaca" supaya regresi ketahuan.)
     const css = fs.readFileSync(ROOT + 'public/css/style.css', 'utf8');
-    check('CSS: panel memakai backdrop-filter (kaca)', css.includes('backdrop-filter: blur(8px)'));
-    check('CSS: HUD memakai backdrop-filter (kaca)', /\.hud \{[^}]*backdrop-filter/.test(css));
+    check('CSS: panel TANPA backdrop-filter (kaca dicabut — tema brand)', !css.includes('backdrop-filter: blur') && !css.includes('backdrop-filter: var'));
+    check('CSS: HUD TANPA backdrop-filter (kaca dicabut — tema brand)', !/\.hud \{[^}]*backdrop-filter: (blur|var)/.test(css));
     check('CSS: ikon atas diperkecil (32px)', /\.hud-icon \{[^}]*width: 32px/.test(css));
     check('CSS: ubin merdeka punya aturan kaca abu-abu (.map-tile.free)', css.includes('.map-tile.free') && css.includes('--glass-free'));
     check('CSS: gaya landing ada (.landing-hero + .landing-title)', css.includes('.landing-hero') && css.includes('.landing-title'));
