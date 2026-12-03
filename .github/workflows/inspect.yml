@@ -1,0 +1,101 @@
+# Parlementer — Inspeksi otomatis (WARNING-ONLY, BUKAN gate pemblokir).
+#
+# KENAPA FILE TERPISAH (bukan langkah di test.yml):
+#   - test.yml adalah GATE pemblokir merge (9 job, sinyal hijau/merah).
+#     Mencampur langkah non-blocking ke dalamnya mengaburkan arti "merah"
+#     dan berisiko ada yang salah mengira inspeksi memblokir — atau
+#     sebaliknya, ada yang mengendurkan gate karena langkah warning.
+#   - inspect.yml punya pemicu sendiri (jadwal mingguan + workflow_dispatch)
+#     yang tidak masuk akal di test.yml, dan concurrency group sendiri
+#     supaya run inspeksi tidak membatalkan / dibatalkan run tes.
+#   - Biaya runner: 1 job/run, vs 9 job test.yml — tidak menggerus batas
+#     20 job akun GitHub Free saat banyak branch push bersamaan.
+#
+# JAMINAN NON-BLOKIR (tiga lapis):
+#   1. Setiap langkah yang bisa merah diakhiri `exit 0` / `|| echo ...`
+#      (kegagalan hanya jadi anotasi ::warning / ::notice).
+#   2. Langkah gitleaks memakai `continue-on-error: true`.
+#   3. Workflow ini TIDAK masuk daftar required checks (dan tidak boleh
+#      dimasukkan tanpa persetujuan parent — lihat "GATE YANG DIUSULKAN"
+#      di laporan area 3).
+# Bila suatu hari langkah di sini merah, PR tetap bisa merge; yang berubah
+# hanya ada anotasi warning di run-nya.
+#
+# CATATAN LOKAL: `npm audit` di VM dev TERBLOKIR proxy egress
+# (403 policy_denied ke registry.npmjs.org/-/npm/v1/security/audits/quick).
+# Di runner GitHub audit jalan normal (akses registry langsung). Audit
+# setara di VM (3 Des 2026, via GitHub Advisory Database untuk 189 paket
+# di package-lock.json): 0 kerentanan — lihat laporan area 3.
+#
+# Isi pemeriksaan:
+#   1. npm audit --audit-level=moderate — kerentanan moderate ke atas.
+#   2. npm outdated — dependensi tertinggal dari latest (informatif).
+#   3. gitleaks — secret yang ter-commit (memindai seluruh riwayat:
+#      checkout fetch-depth 0; allowlist false-positive di .gitleaks.toml).
+name: Inspeksi (warning-only)
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    # Senin 03:00 UTC — audit mingguan walau tanpa PR.
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inspect-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  inspect:
+    name: audit + outdated + gitleaks (warning-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Gitleaks memindai riwayat commit — checkout penuh, bukan shallow.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependensi
+        run: npm ci
+
+      - name: Audit dependensi (npm audit, moderate+)
+        # WARNING-ONLY: kegagalan hanya jadi anotasi, langkah tetap hijau.
+        run: |
+          set +e
+          npm audit --audit-level=moderate
+          code=$?
+          if [ "$code" -ne 0 ]; then
+            echo "::warning title=npm audit::npm audit menemukan kerentanan moderate ke atas (exit $code). Lihat log di atas — ini peringatan saja, TIDAK memblokir merge."
+          else
+            echo "npm audit bersih (moderate+): 0 temuan."
+          fi
+          exit 0
+
+      - name: Dependensi usang (npm outdated, informatif)
+        # WARNING-ONLY: npm outdated exit 1 bila ada yang tertinggal.
+        run: |
+          npm outdated || echo "::notice title=npm outdated::Ada dependensi yang tertinggal dari latest (lihat tabel di atas) — informatif saja, TIDAK memblokir merge."
+
+      - name: Deteksi secret ter-commit (gitleaks)
+        # WARNING-ONLY: temuan tidak menggagalkan job.
+        continue-on-error: true
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          config-path: .gitleaks.toml
+
+      - name: Ringkasan inspeksi
+        if: always()
+        run: |
+          echo "Inspeksi selesai. Workflow ini WARNING-ONLY: langkah di atas tidak pernah menggagalkan PR/merge."
+          echo "Bila ada warning, tindak lanjuti manual (lihat laporan area 3 untuk daftar gate yang diusulkan)."
