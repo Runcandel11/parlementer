@@ -110,7 +110,7 @@ async function main() {
     check('CSS: overlay peta (.map-overlay) ada', css.includes('.map-overlay { position: absolute;'));
     check('CSS: @keyframes warPulse ada (lapisan Perang)', css.includes('@keyframes warPulse'));
     check('CSS: panel peta full-bleed (margin -14px)', css.includes('margin-left: -14px'));
-    check('CSS: laut gelap (#070b14)', css.includes('.map-ocean { fill: #070b14; }'));
+    check('CSS: laut kertas Aged Cream (#EDD8BC, panduan brand §06)', css.includes('.map-ocean { fill: #EDD8BC; }'));
 
     // --- (3) REDUCED MOTION (gabung semua blok @media multi-baris) ---
     const rmBlocks = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/g)].map((m) => m[0]).join('\n');

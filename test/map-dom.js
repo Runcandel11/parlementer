@@ -23,7 +23,8 @@
 //       sejak v5.7.18, ticker global me-render ulang peta saat tiba
 //       sehingga garis travel hilang (kedatangan tetap terverifikasi API).
 //   (10) WORLD DOMINION (v5.7.5, referensi Khalid 28 Nov 18:15 WIB):
-//       peta full-bleed (panel tanpa krom, laut gelap #070b14), kontrol
+//       peta full-bleed (panel tanpa krom, laut kertas Aged Cream #EDD8BC
+//       panduan brand §06), kontrol
 //       overlay (cari kiri atas, zoom+slider+Reset+Lokasi saya kanan
 //       atas, panel Lapisan Peta kiri bawah), lapisan Politik/Populasi/
 //       Perang bisa dihidup-matikan, wilayah berperang aktif berdenyut
@@ -427,7 +428,7 @@ check('Peta: kolom Cari wilayah ada (placeholder)', document.querySelector('#map
     check('WD: panel Lapisan Peta ada di kiri bawah', !!document.querySelector('.map-overlay-bl #map-layer-politics') && !!document.querySelector('.map-overlay-bl #map-layer-pop') && !!document.querySelector('.map-overlay-bl #map-layer-war'));
     check('WD: CSS punya @keyframes warPulse', css.includes('@keyframes warPulse'));
     check('WD: CSS panel peta full-bleed (margin -14px)', css.includes('margin-left: -14px'));
-    check('WD: CSS laut gelap (#070b14)', css.includes('.map-ocean { fill: #070b14; }'));
+    check('WD: CSS laut kertas Aged Cream (#EDD8BC, panduan brand §06)', css.includes('.map-ocean { fill: #EDD8BC; }'));
     check('WD: 17 teks populasi (.map-pop) ada di DOM', document.querySelectorAll('.map-pop').length === 17, `n=${document.querySelectorAll('.map-pop').length}`);
     // Lapisan: default Politik + Perang aktif, Populasi mati.
     check('WD: lapisan Politik aktif default', !!wrap10?.classList.contains('map-layer-politics') && !!document.querySelector('#map-layer-politics.active'));

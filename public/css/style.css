@@ -1186,9 +1186,12 @@ body {
 }
 
 /* ---------- PETA BESAR (v2.5.0, ala Parlamentum) ---------- */
-/* Latar gelap seperti referensi; wilayah tanpa negara = kaca abu-abu +
-   "?" (aturan warna wilayah, pemilik 27 Nov 2026); wilayah bernegara =
-   warna negaranya (inline style dari COUNTRY_COLORS). */
+/* Peta kertas ala panduan brand TanMalaka §06 (3 Des 2026): kanvas Aged Cream,
+   garis tepi utama Oxblood, detail teknis Ink, variasi Ochre/Clay/Shadow.
+   Wilayah tanpa negara = Clay + "?" (aturan warna wilayah, pemilik 27 Nov
+   2026); wilayah bernegara = warna negaranya (inline style dari
+   COUNTRY_COLORS). Garis merah perang (#ef4444) dipertahankan — harus beda
+   dari garis tepi Oxblood supaya langsung terbaca. */
 /* Full-bleed ala World Dominion (v5.7.5): panel peta tanpa krom kartu,
    menembus padding halaman (14px) sampai tepi konten. */
 .big-map-panel { padding: 0; border: none; background: none; box-shadow: none; margin-left: -14px; margin-right: -14px; }
@@ -1199,52 +1202,52 @@ body {
   overflow: hidden;
   touch-action: none;
   cursor: grab;
-  background: radial-gradient(ellipse at 50% 30%, #0a0f1c 0%, #04060b 70%);
+  background: radial-gradient(ellipse at 50% 30%, #F5E9D6 0%, #EDD8BC 70%);
   border: 1px solid var(--line); border-left: none; border-right: none; border-radius: 0;
 }
 .big-map-wrap.map-panning { cursor: grabbing; }
 #big-map { display: block; width: 100%; height: auto; transition: width .45s ease-in-out; } /* zoom halus Lane 4 */
-.map-ocean { fill: #070b14; }
-.map-bg-land { fill: #101a2e; stroke: #1c2a44; stroke-width: 1; }
+.map-ocean { fill: #EDD8BC; }
+.map-bg-land { fill: #F5E9D6; stroke: #C49B73; stroke-width: 1; }
 .map-sea {
   font-family: 'Oswald', sans-serif; font-size: 11px; font-weight: 600;
-  fill: rgba(148,163,184,.38); letter-spacing: .3em; text-anchor: middle;
+  fill: rgba(158,116,59,.55); letter-spacing: .3em; text-anchor: middle;
   pointer-events: none;
 }
 .map-region {
-  fill: #2a3648; stroke: #0a0f1c; stroke-width: 1.2;
+  fill: #A68260; stroke: #191410; stroke-width: 1.2;
   cursor: pointer; transition: opacity .15s ease, fill .25s ease, stroke .25s ease;
 }
 .map-region-g { transition: opacity .3s ease; }
-.map-region-g.free .map-region { fill: rgba(148,163,184,.42); stroke: rgba(255,255,255,.75); }
-.map-region-g.owned .map-region { stroke: rgba(255,255,255,.5); }
-.map-region:hover, .map-region:focus-visible { stroke: var(--gold); stroke-width: 2.5; outline: none; }
-.map-region-g.selected .map-region { stroke: var(--gold); stroke-width: 2.5; filter: drop-shadow(0 0 6px rgba(212,175,55,.55)); }
-.map-region-g.match .map-region { stroke: var(--gold); stroke-width: 2.5; }
+.map-region-g.free .map-region { fill: #A68260; stroke: #7D1C1B; }
+.map-region-g.owned .map-region { stroke: #7D1C1B; }
+.map-region:hover, .map-region:focus-visible { stroke: #CC9F5F; stroke-width: 2.5; outline: none; }
+.map-region-g.selected .map-region { stroke: #CC9F5F; stroke-width: 2.5; filter: drop-shadow(0 0 6px rgba(204,159,95,.55)); }
+.map-region-g.match .map-region { stroke: #CC9F5F; stroke-width: 2.5; }
 .map-region-g.dim { opacity: .18; }
 .map-hit { fill: transparent; cursor: pointer; }
 .map-q {
   font-family: 'Oswald', sans-serif; font-size: 20px; font-weight: 700;
-  fill: #e6edf5; text-anchor: middle; pointer-events: none; opacity: .85;
+  fill: #F5E9D6; text-anchor: middle; pointer-events: none; opacity: .9;
 }
 .map-label {
   font-family: 'Oswald', sans-serif; font-size: 11px; font-weight: 600;
-  fill: #dbe4ee; text-anchor: middle; letter-spacing: .04em;
+  fill: #191410; text-anchor: middle; letter-spacing: .04em;
   text-transform: uppercase; pointer-events: none;
-  paint-order: stroke; stroke: #0a0f1c; stroke-width: 3px;
+  paint-order: stroke; stroke: #F5E9D6; stroke-width: 3px;
 }
 .map-country-label {
   font-family: 'Oswald', sans-serif; font-size: 15px; font-weight: 700;
-  fill: rgba(230,200,90,.85); letter-spacing: .35em; text-anchor: middle;
+  fill: #7D1C1B; letter-spacing: .35em; text-anchor: middle;
   text-transform: uppercase; pointer-events: none;
-  paint-order: stroke; stroke: #0a0f1c; stroke-width: 3px;
+  paint-order: stroke; stroke: #F5E9D6; stroke-width: 3px;
 }
 .map-you { pointer-events: none; }
-.map-you-ring { fill: rgba(212,175,55,.18); stroke: var(--gold); stroke-width: 1.5; }
+.map-you-ring { fill: rgba(204,159,95,.18); stroke: #CC9F5F; stroke-width: 1.5; }
 /* Cincin denyut penanda KAMU: mengembang + memudar berulang (2 detik),
    transform-box: fill-box supaya scale berpusat di lingkaran itu sendiri. */
 .map-you-pulse {
-  fill: none; stroke: var(--gold); stroke-width: 1.5;
+  fill: none; stroke: #CC9F5F; stroke-width: 1.5;
   transform-box: fill-box; transform-origin: center;
   animation: map-you-pulse 2s ease-out infinite;
   pointer-events: none;
@@ -1253,11 +1256,11 @@ body {
   0% { transform: scale(1); opacity: .65; }
   100% { transform: scale(2.4); opacity: 0; }
 }
-.map-you-dot { fill: var(--gold); stroke: #0a0f1c; stroke-width: 1.5; }
+.map-you-dot { fill: #CC9F5F; stroke: #191410; stroke-width: 1.5; }
 .map-you-label {
   font-family: 'Oswald', sans-serif; font-size: 12px; font-weight: 700;
-  fill: var(--gold-bright); text-anchor: middle; letter-spacing: .05em;
-  paint-order: stroke; stroke: #0a0f1c; stroke-width: 3px;
+  fill: #7D1C1B; text-anchor: middle; letter-spacing: .05em;
+  paint-order: stroke; stroke: #F5E9D6; stroke-width: 3px;
 }
 @media (max-width: 560px) {
   .map-label { font-size: 10px; }
@@ -1283,7 +1286,7 @@ body {
    Aturan warna wilayah tidak berubah: tanpa negara = kaca abu-abu + "?". */
 #big-map { transition: transform .25s ease; transform-origin: 0 0; will-change: transform; }
 .big-map-wrap.map-panning #big-map { transition: none; }
-.map-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.38) 100%); }
+.map-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 60%, rgba(56,45,36,.20) 100%); }
 .big-map-wrap.map-zoomed .map-label { font-size: 13px; }
 .big-map-wrap.map-zoomed .map-q { font-size: 22px; }
 /* Penanda KAMU berdenyut (cincin membesar + memudar, transform saja). */
@@ -1342,7 +1345,7 @@ body {
 /* Lapisan: label negara hanya bila Politik aktif; populasi hanya bila
    Populasi aktif; penanda perang hanya bila Perang aktif. */
 .big-map-wrap:not(.map-layer-politics) .map-country-label { display: none; }
-.map-pop { display: none; font-family: 'Oswald', sans-serif; font-size: 10px; fill: rgba(219,228,238,.75); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #0a0f1c; stroke-width: 3px; }
+.map-pop { display: none; font-family: 'Oswald', sans-serif; font-size: 10px; fill: rgba(25,20,16,.8); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #F5E9D6; stroke-width: 3px; }
 .big-map-wrap.map-layer-pop .map-pop { display: block; }
 .map-war-badge { display: none; font-size: 13px; text-anchor: middle; pointer-events: none; }
 .big-map-wrap.map-layer-war .map-war-badge { display: block; }

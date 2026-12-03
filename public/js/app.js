@@ -6489,7 +6489,8 @@ const MAP_BG_LAND = [
 const COUNTRY_COLORS = ['#d43d2a', '#2e8b57', '#2f6fb2', '#8e44ad', '#c96a12', '#0f766e', '#b8860b', '#6d28d9'];
 const countryColor = (id) => COUNTRY_COLORS[((Number(id) || 1) - 1) % COUNTRY_COLORS.length];
 // Label wilayah kecil digeser supaya tidak menumpuk poligon tetangga.
-const MAP_LABEL_DY = { 'Jakarta': -16, 'Bali': 15, 'Kepulauan Riau': -15, 'Nusa Tenggara Barat': 12 };
+const MAP_LABEL_DY = { 'Jakarta': -16, 'Bali': 15, 'Kepulauan Riau': -15, 'Nusa Tenggara Barat': -14, 'Jawa Barat': -14, 'Jawa Tengah': 14, 'Jawa Timur': -14 };
+const MAP_LABEL_DX = { 'Jawa Tengah': -35 }; /* geser label ke barat: ujung timur ("GAH") tertutup poligon Jawa Timur (dirender setelahnya); di atas Jawa Barat (dirender sebelumnya) label tetap di atas. Hanya bentuk asli. */
 // Wilayah kecil (Jakarta, Bali, Kepri) dapat lingkaran klik tak terlihat
 // supaya tetap mudah diketuk di HP.
 const MAP_SMALL = new Set(['Jakarta', 'Bali', 'Kepulauan Riau']);
@@ -6687,6 +6688,13 @@ ROUTES.law = async () => {
 function pertamaxMins(mins) { return Math.max(1, Math.round(mins * 0.75)); }
 ROUTES.map = async () => {
   const data = await api('/api/regions');
+  // Bentuk provinsi asli (Natural Earth, domain publik — map-indonesia.js);
+  // gagal apa pun -> null -> MAP_SHAPES stilasi lama. Guard typeof: modul
+  // boleh belum termuat (tes lama) — peta tidak pernah pecah karenanya.
+  let idShapes = null;
+  try { if (typeof loadIndonesiaMapShapes === 'function') idShapes = await loadIndonesiaMapShapes(); } catch { idShapes = null; }
+  const SHAPES_LIVE = idShapes?.shapes || MAP_SHAPES;
+  const BG_LIVE = idShapes ? [...idShapes.bg, ...MAP_BG_LAND] : MAP_BG_LAND;
   // Lapisan Perang (v5.7.5, ala World Dominion): wilayah dengan perang
   // aktif ditandai — data nyata dari /api/wars, tanpa endpoint baru.
   let warRegionIds = new Set();
@@ -6716,7 +6724,7 @@ ROUTES.map = async () => {
   data.regions.forEach((r) => {
     if (!r.country_id) return;
     const g = countryGroups.get(r.country_id) || { name: r.country_name, pts: [] };
-    const shape = MAP_SHAPES[r.name];
+    const shape = SHAPES_LIVE[r.name];
     if (shape) g.pts.push(centroid(shape.poly));
     countryGroups.set(r.country_id, g);
   });
@@ -6744,7 +6752,7 @@ ROUTES.map = async () => {
     <div class="big-map-wrap map-layer-politics map-layer-war" id="big-map-wrap">
       <svg id="big-map" viewBox="0 0 1000 360" role="img" aria-label="Peta dunia Parlementer — 17 wilayah Indonesia">
         <rect class="map-ocean" x="0" y="0" width="1000" height="360"></rect>
-        ${MAP_BG_LAND.map((poly) => `<polygon class="map-bg-land" points="${pts(poly)}"></polygon>`).join('')}
+        ${BG_LIVE.map((poly) => `<polygon class="map-bg-land" points="${pts(poly)}"></polygon>`).join('')}
         <text class="map-sea" x="${mapX(112)}" y="${mapY(4.8)}">LAUT CINA SELATAN</text>
         <text class="map-sea" x="${mapX(111)}" y="${mapY(-5.0)}">LAUT JAWA</text>
         <text class="map-sea" x="${mapX(103)}" y="${mapY(-8.8)}">SAMUDRA HINDIA</text>
@@ -6754,23 +6762,27 @@ ROUTES.map = async () => {
              poligon tetangga menutupi poligon + .map-hit-nya sehingga klik
              sungguhan di Jakarta malah memilih Jawa Barat (bug #83). */''}
         ${[...data.regions].sort((a, b) => (MAP_SMALL.has(a.name) ? 1 : 0) - (MAP_SMALL.has(b.name) ? 1 : 0)).map((r) => {
-          const shape = MAP_SHAPES[r.name];
+          const shape = SHAPES_LIVE[r.name];
           const free = !r.country_name;
-          const [cx, cy] = r.coords ? [mapX(r.coords[1]), mapY(r.coords[0])] : (shape ? centroid(shape.poly) : [500, 180]);
-          const [qx, qy] = shape ? centroid(shape.poly) : [cx, cy];
+          // Jangkar label: bentuk asli -> indonesiaLabelAnchor (coords server
+          // bila di dalam poligon, kalau tidak centroid pulau terdekat);
+          // bentuk lama -> coords server seperti dulu.
+          const anchor = idShapes && typeof indonesiaLabelAnchor === 'function' ? indonesiaLabelAnchor(shape, r.coords) : (r.coords ? [r.coords[1], r.coords[0]] : null);
+          const [cx, cy] = anchor ? [mapX(anchor[0]), mapY(anchor[1])] : (shape ? centroid(shape.poly) : [500, 180]);
           const ly = cy + (MAP_LABEL_DY[r.name] || 0);
+          // "?" di bawah label (bentuk asli: centroid sering jatuh TEPAT di label — Jawa Tengah, NTB — jadi "?" ditaruh di bawah label; bentuk lama: centroid seperti dulu).
+          const [qx, qy] = idShapes && shape ? [cx + (MAP_LABEL_DX[r.name] || 0), ly + 16] : (shape ? centroid(shape.poly) : [cx, cy]);
+          const polys = shape ? (shape.polys || [shape.poly, shape.extra].filter(Boolean)) : [];
           const poly = shape
-            ? `<polygon class="map-region" data-region-id="${r.id}" points="${pts(shape.poly)}" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`} tabindex="0" role="button" aria-label="${esc(r.name)} — ${esc(r.country_name || 'Belum Bernegara')}"><title>${esc(r.name)} — ${r.population} warga · ${esc(r.country_name || 'Belum Bernegara')}</title></polygon>
-            ${shape.extra ? `<polygon class="map-region" data-region-id="${r.id}" points="${pts(shape.extra)}" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`} tabindex="0" role="button" aria-label="${esc(r.name)} — ${esc(r.country_name || 'Belum Bernegara')}"></polygon>` : ''}
-            ${(shape.sats || []).map(([lo, la, rad]) => `<circle class="map-region map-sat" data-region-id="${r.id}" cx="${mapX(lo).toFixed(1)}" cy="${mapY(la).toFixed(1)}" r="${(rad * MAP_PROJ.w / (MAP_PROJ.lonMax - MAP_PROJ.lonMin)).toFixed(1)}" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`}></circle>`).join('')}`
+            ? polys.map((pg, i) => `<polygon class="map-region" data-region-id="${r.id}" points="${pts(pg)}" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`} tabindex="0" role="button" aria-label="${esc(r.name)} — ${esc(r.country_name || 'Belum Bernegara')}">${i === 0 ? `<title>${esc(r.name)} — ${r.population} warga · ${esc(r.country_name || 'Belum Bernegara')}</title>` : ''}</polygon>`).join('') + (shape.sats || []).map(([lo, la, rad]) => `<circle class="map-region map-sat" data-region-id="${r.id}" cx="${mapX(lo).toFixed(1)}" cy="${mapY(la).toFixed(1)}" r="${(rad * MAP_PROJ.w / (MAP_PROJ.lonMax - MAP_PROJ.lonMin)).toFixed(1)}" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`}></circle>`).join('')
             : `<circle class="map-region" data-region-id="${r.id}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`} tabindex="0" role="button" aria-label="${esc(r.name)}"><title>${esc(r.name)}</title></circle>`;
           const atWar = warRegionIds.has(r.id);
           return `<g class="map-region-g ${free ? 'free' : 'owned'}${atWar ? ' map-war' : ''}" data-region-id="${r.id}" data-name="${esc(r.name.toLowerCase())}">
             ${poly}
             ${free ? `<text class="map-q" x="${qx.toFixed(1)}" y="${(qy + 7).toFixed(1)}">?</text>` : ''}
-            <text class="map-label" x="${cx.toFixed(1)}" y="${ly.toFixed(1)}">${esc(r.name.toUpperCase())}</text>
-            <text class="map-pop" x="${cx.toFixed(1)}" y="${(ly + 13).toFixed(1)}">${r.population} warga</text>
-            ${atWar ? `<text class="map-war-badge" x="${cx.toFixed(1)}" y="${(ly - 14).toFixed(1)}">⚔️</text>` : ''}
+            <text class="map-label" x="${(cx + (idShapes ? (MAP_LABEL_DX[r.name] || 0) : 0)).toFixed(1)}" y="${ly.toFixed(1)}">${esc(r.name.toUpperCase())}</text>
+            <text class="map-pop" x="${(cx + (idShapes ? (MAP_LABEL_DX[r.name] || 0) : 0)).toFixed(1)}" y="${(ly + 13).toFixed(1)}">${r.population} warga</text>
+            ${atWar ? `<text class="map-war-badge" x="${(cx + (idShapes ? (MAP_LABEL_DX[r.name] || 0) : 0)).toFixed(1)}" y="${(ly - 14).toFixed(1)}">⚔️</text>` : ''}
             ${MAP_SMALL.has(r.name) ? `<circle class="map-hit" data-region-id="${r.id}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="16"></circle>` : ''}
           </g>`;
         }).join('')}
@@ -6805,7 +6817,7 @@ ROUTES.map = async () => {
       </div>
     </div>
   </div>
-    <p class="muted small" style="margin:8px 14px 0">Wilayah abu-abu + "?" = belum bernegara. Warna = negara pemiliknya. Garis merah berdenyut = wilayah sedang berperang.</p>
+    <p class="muted small" style="margin:8px 14px 0">Wilayah abu-abu + "?" = belum bernegara. Warna = negara pemiliknya. Garis merah berdenyut = wilayah sedang berperang.${idShapes ? ' Bentuk provinsi: Natural Earth (domain publik).' : ''}</p>
     ${ME.travel ? `<p class="muted small" id="map-travel-line" style="margin:4px 0 0">✈️ Menuju <b>${esc(ME.travel.toRegionName)}</b> — tiba <span id="map-travel-countdown">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p>` : ''}
   </div>
   <div class="panel" id="map-panel"><h3>📖 POLITIK · NEGARA</h3><div id="map-panel-body"><div class="skel skel-h"></div><div class="skel skel-p"></div></div></div>`);
