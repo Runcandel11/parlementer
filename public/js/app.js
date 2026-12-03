@@ -4016,19 +4016,7 @@ ROUTES.settings = async () => {
     <div class="kv"><span class="k">Nama warga</span><span class="v">${esc(c.username)}</span></div>
     <div class="kv"><span class="k">${t('settings.account.premium')}</span><span class="v">${c.isPremium ? t('settings.account.premium.on', { d: fmtDate(c.premium_until) }) : t('settings.account.premium.off')}</span></div>
     <button class="btn-danger" id="btn-logout" style="margin-top:12px">${t('settings.account.logout')}</button>
-    <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px"><h4>${t('settings.account.changeEmail.title')}</h4>
-      <p class="muted small">${t('settings.account.changeEmail.desc')}</p>
-      <label><span>${t('settings.account.changeEmail.ph')}</span><input id="set-email-new" type="email" placeholder="${t('settings.account.changeEmail.ph')}"></label>
-      <label><span>${t('settings.account.changeEmail.pwPh')}</span><input id="set-email-pw" type="password" placeholder="${t('settings.account.changeEmail.pwPh')}"></label>
-      <button class="btn-gold" id="btn-change-email">${t('settings.account.changeEmail.btn')}</button>
-    </div>
-    <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px"><h4>${t('settings.account.changePassword.title')}</h4>
-      <p class="muted small">${t('settings.account.changePassword.desc')}</p>
-      <label><span>${t('settings.account.changePassword.curPh')}</span><input id="set-pw-cur" type="password" placeholder="${t('settings.account.changePassword.curPh')}"></label>
-      <label><span>${t('settings.account.changePassword.newPh')}</span><input id="set-pw-new" type="password" placeholder="${t('settings.account.changePassword.newPh')}"></label>
-      <label><span>${t('settings.account.changePassword.confirmPh')}</span><input id="set-pw-confirm" type="password" placeholder="${t('settings.account.changePassword.confirmPh')}"></label>
-      <button class="btn-gold" id="btn-change-password">${t('settings.account.changePassword.btn')}</button>
-    </div>
+    ${accountChangePanels()}
   </div>`);
   // Pemilih bahasa di Pengaturan (i18n v6.0.38): tombol di .lang-switch-inline.
   $$('.lang-switch-inline [data-lang]').forEach((b) => { b.onclick = () => setLang(b.dataset.lang); });
@@ -4037,19 +4025,7 @@ ROUTES.settings = async () => {
     try { await post('/api/profile/bio', { bio: $('#set-bio').value }); toast(t('settings.toast.bio')); }
     catch (e) { toast(e.message); }
   };
-  $('#btn-change-email').onclick = async () => {
-    try {
-      const r = await post('/api/auth/change-email', { email: $('#set-email-new').value, current_password: $('#set-email-pw').value });
-      await refreshMe(); // email di panel akun dibaca dari ME yang di-cache
-      toast(t('settings.toast.emailChanged', { e: r.email })); route();
-    } catch (e) { toast(e.message); }
-  };
-  $('#btn-change-password').onclick = async () => {
-    try {
-      await post('/api/auth/change-password', { current_password: $('#set-pw-cur').value, password: $('#set-pw-new').value, password_confirm: $('#set-pw-confirm').value });
-      toast(t('settings.toast.passwordChanged')); route();
-    } catch (e) { toast(e.message); }
-  };
+  bindAccountChange();
   $$('[data-unblock]').forEach((b) => b.onclick = async () => {
     try { await post('/api/chat/unblock', { citizen_id: Number(b.dataset.unblock) }); toast(t('settings.toast.unblock')); route(); }
     catch (e) { toast(e.message); }

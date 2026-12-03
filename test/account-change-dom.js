@@ -23,6 +23,9 @@
 //         dan tombolnya;
 //     (14) ganti email lewat form di DOM: berhasil + email di panel akun
 //         berubah.
+//   Statis (modul terpisah, pecah app.js):
+//     (15) /js/account-change.min.js tersaji (200) + index.html memuatnya
+//         + berisi accountChangePanels + bindAccountChange.
 // Jalankan: node test/account-change-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -171,6 +174,13 @@ async function main() {
     check('Login email BARU setelah ganti berhasil (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
 
     // ---- DOM: halaman Pengaturan ----
+    // Modul terpisah (pecah app.js): pastikan tersaji + dimuat index.html.
+    const indexHtml = await (await fetch(BASE + '/')).text();
+    const acMin = await fetch(BASE + '/js/account-change.min.js');
+    check('Statis: /js/account-change.min.js tersaji (200)', acMin.status === 200, `status=${acMin.status}`);
+    check('Statis: index.html memuat account-change.min.js', indexHtml.includes('account-change.min.js'), 'script tag ada');
+    const acSrc = await acMin.text();
+    check('Statis: modul memuat accountChangePanels + bindAccountChange', acSrc.includes('accountChangePanels') && acSrc.includes('bindAccountChange'), 'fungsi ada di .min');
     // Pemain C terpisah: jarA sudah memakai jatah rate-limit ganti akun
     // (10 percobaan / 10 menit) di seksi API di atas.
     const jarC = makeJar();
