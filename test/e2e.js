@@ -1417,6 +1417,10 @@ async function main() {
   const pabrikTesId = r.data.companyId;
   const stockQty = (companyId, commodityId) => db4.prepare('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ?').get(companyId, commodityId)?.qty || 0;
   setInv(cId, besiId, 25);
+  // v7.0.81: seedBuildMaterials kini ikut memberi 100× Bahan Bangunan
+  // (kuartet) — nol-kan dulu supaya cek produksi tetap 10/12 (dulu
+  // inventaris Bahan Bangunan mulai dari 0).
+  setInv(cId, bahanId, 0);
   // v4.6.0: produksi mengambil dari STOK perusahaan — isi stok dulu.
   r = await C.post(`/api/companies/${pabrikTesId}/stock`, { commodity: 'Besi Mentah', qty: 25 });
   check('Stok Pabrik Tes: 25 Besi masuk stok', r.status === 200 && r.data.stock?.[0]?.qty === 25, `status=${r.status} ${r.data.error || ''}`);
@@ -6473,10 +6477,12 @@ async function main() {
   give59(besi59.id, 3, 200);
   give59(gandum59.id, 2, 100);
   // v6.0.31: bahan konstruksi — 5 pendirian + 8 upgrade = 130 tiap bahan.
-  const kayu59 = com59('Kayu'); const batu59 = com59('Batu Bara');
+  // v7.0.81: kuartet — Bahan Bangunan ikut disiapkan 200×.
+  const kayu59 = com59('Kayu'); const batu59 = com59('Batu Bara'); const bahan59 = com59('Bahan Bangunan');
   give59(besi59.id, 1, 200);
   give59(kayu59.id, 1, 200);
   give59(batu59.id, 1, 200);
+  give59(bahan59.id, 1, 200);
   const inv59 = (cid, tier) => db59.prepare('SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?').get(mtId, cid, tier)?.qty || 0;
   const stock59 = (coId, cid, tier) => db59.prepare('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?').get(coId, cid, tier)?.qty || 0;
   const jobId59 = (coId) => db59.prepare('SELECT id FROM jobs WHERE company_id = ? ORDER BY id LIMIT 1').get(coId)?.id;
