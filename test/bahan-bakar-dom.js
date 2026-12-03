@@ -24,7 +24,7 @@
 //   (9) DOM: halaman #/law menampilkan Rp10.000/unit + Rp18.000/unit +
 //       Rp23.315/unit; panduan hukum-08 (Bensin Rp10.000 / Pertamax Rp18.000)
 //       + hukum-09 (Avtur Rp23.315/liter, harga dunia nyata 1 Nov 2026 —
-//       Kemenhub) + ekonomi-02 (19 komoditas); konstanta game.js _RP +
+//       Kemenhub) + ekonomi-02 (18 komoditas — v7.0.84: Bahan Bakar dihapus); konstanta game.js _RP +
 //       Pertamax; halaman #/regions/:id tampil tombol MOBIL + MOBIL · PERTAMAX.
 // Jalankan: node test/bahan-bakar-dom.js  (atau: npm run test:bahan-bakar)
 import { spawn } from 'node:child_process';
@@ -117,8 +117,8 @@ async function main() {
     check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 69: db_meta schema_version = 69',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '69',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
+    check('Skema 70: db_meta schema_version = 70',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '70',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
 
     // --- (2) ref_usd seed: harga Rupiah ÷ 18300, bukan angka Rupiah mentah ---
     const refBensin = db.prepare("SELECT ref_usd, ref_gold FROM commodities WHERE name = 'Bensin'").get();
@@ -318,8 +318,8 @@ async function main() {
     check('Panduan hukum-08: Bensin Rp10.000 + Pertamax Rp18.000 25% lebih cepat',
       guideSrc.includes('Bensin (Rp10.000/unit)') && guideSrc.includes('Pertamax (Rp18.000/unit, 25% lebih cepat'));
     check('Panduan hukum-09: Avtur Rp23.315/unit', guideSrc.includes('Avtur (Rp23.315/unit'));
-    check('Panduan ekonomi-02: 19 komoditas, tambah Pertamax',
-      guideSrc.includes('19 komoditas yang diperdagangkan') && guideSrc.includes('Bensin, Pertamax, Avtur'));
+    check('Panduan ekonomi-02: 18 komoditas, tambah Pertamax',
+      guideSrc.includes('18 komoditas yang diperdagangkan') && guideSrc.includes('Bensin, Pertamax, Avtur'));
     const gameSrc = fs.readFileSync(ROOT + 'src/game.js', 'utf8');
     check('game.js: konstanta harga bahan bakar _RP (bukan _USD) + Pertamax 25% lebih cepat',
       gameSrc.includes('FUEL_BENSIN_PRICE_RP = 10000') && gameSrc.includes('FUEL_PERTAMAX_PRICE_RP = 18000')

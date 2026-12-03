@@ -171,10 +171,10 @@ async function main() {
     let guideOk = false;
     for (let i = 0; i < 25 && !guideOk; i++) {
       await sleep(200);
-      guideOk = guideCount() === 251;
+      guideOk = guideCount() === 252;
     }
     check('#/book: GUIDE_DATA dimuat on-demand (251 entri)', guideOk, `n=${guideCount()}`);
-    check('#/book: 251 entri panduan ter-render', domBook.window.document.querySelectorAll('.guide-entry').length === 251, `${domBook.window.document.querySelectorAll('.guide-entry').length} entri`);
+    check('#/book: 251 entri panduan ter-render', domBook.window.document.querySelectorAll('.guide-entry').length === 252, `${domBook.window.document.querySelectorAll('.guide-entry').length} entri`);
     check('#/book: halaman panduan tampil (kolom cari)', !!domBook.window.document.querySelector('#guide-search'));
 
     // (3) Preload latar: requestIdleCallback dipakai bila ada.

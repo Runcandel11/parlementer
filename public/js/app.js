@@ -5354,7 +5354,7 @@ const COMMODITY_ICONS = {
   'Makanan': '🍞', 'Senjata': '🔫', 'Tiket': '🎫', 'Kapal': '🚢', 'Drone': '🛸',
   'Gandum Mentah': '🌾', 'Besi Mentah': '🔩', 'Minyak Mentah': '🛢️',
   'Kapas Mentah': '☁️', 'Kayu': '🪵', 'Batu Bara': '🪨', 'Tembaga Mentah': '🔶',
-  'Bahan Bangunan': '🧱', 'Bahan Bakar': '⛽', 'Elektronik': '🔌',
+  'Bahan Bangunan': '🧱', 'Elektronik': '🔌',
 };
 const comIcon = (name) => COMMODITY_ICONS[name] || '📦';
 
@@ -6389,7 +6389,7 @@ ROUTES.companies = async () => {
       <label>NAMA<input id="co-name-${c.id}" value="${esc(c.name)}" maxlength="60"></label>
       <label>TENTANG<input id="co-about-${c.id}" value="${esc(c.about || '')}" maxlength="200"></label>
       ${c.type === 'resource' ? `<label>APA YANG DIBUAT<select id="co-resource-${c.id}">${data.resources.map((r) => `<option ${r === c.resource ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
-      ${c.type === 'factory' ? `<label>PRODUK<select id="co-resource-${c.id}">${(data.types.find((x) => x.type === 'factory')?.factory_products || ['Bahan Bangunan', 'Senjata']).map((r) => `<option ${r === c.product ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
+      ${c.type === 'factory' ? `<label>PRODUK<select id="co-resource-${c.id}">${(data.types.find((x) => x.type === 'factory')?.factory_products || ['Bahan Bangunan', 'Senjata', 'Minuman Energi', 'Kapal', 'Elektronik']).map((r) => `<option ${r === c.product ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
       <button class="btn-gold" id="co-save-${c.id}">SIMPAN PERUBAHAN</button></div>`;
     $('#co-save-' + c.id).onclick = async () => {
       try {

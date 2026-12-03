@@ -156,9 +156,10 @@ async function main() {
       give('Besi Mentah', 1, 200);
       give('Kayu', 1, 200);
       give('Batu Bara', 1, 200);
-      // v7.0.81: pendirian/upgrade juga butuh 10× Bahan Bangunan per
-      // tingkat (3 pendirian + 2 upgrade di suite ini = 50×).
+      // v7.0.81 + v7.0.95: pendirian/upgrade juga butuh 10× Bahan Bangunan
+      // dan 10× Elektronik per tingkat (5 pendirian + upgrade di suite ini).
       give('Bahan Bangunan', 1, 200);
+      give('Elektronik', 1, 200);
       give('Besi Mentah', 3, 100);
       give('Besi Mentah', 5, 10);
       give('Gandum Mentah', 1, 100);

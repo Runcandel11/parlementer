@@ -17,7 +17,7 @@
 //   (4) Perbaikan fallback: /api/transfer/banks + /api/deposit/banks
 //       me-resolve bank pemain (myBank = pb, BUKAN Parlementer);
 //   (5) Statis: pemilih kecepatan di #/transfer (tr-speed + BankTransfer),
-//       panduan ekonomi-28 (total 251), i18n transfer.speed + bank.feeEarned;
+//       panduan ekonomi-28 (total 252), i18n transfer.speed + bank.feeEarned;
 //   (6) Halaman #/transfer + #/bank ter-render (bank pemain + Kecepatan +
 //       Pendapatan fee transfer).
 // Fixture: semua pemain di satu wilayah (kurs JWRp 1,83, seperti
@@ -127,7 +127,7 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 69: db_meta schema_version = 69', schemaRow?.value === '69', `schema=${schemaRow?.value}`);
+    check('Skema 70: db_meta schema_version = 70', schemaRow?.value === '70', `schema=${schemaRow?.value}`);
     const trCols = db.prepare('PRAGMA table_info(transfers)').all().map((c) => c.name);
     check('Skema 69: transfers.speed_fee ada', trCols.includes('speed_fee'));
     check('Skema 69: transfers.speed_tier ada', trCols.includes('speed_tier'));
@@ -352,8 +352,8 @@ async function main() {
       !menuJs.includes('max="5"') && !menuJs.includes('max="30"') && menuJs.includes('tanpa batas atas'), 'bank-menu.js');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{\s*id: '[^']+', cat: '/g) || [];
-    check('Statis: panduan ekonomi-28 ada (total 251)',
-      guideJs.includes("id: 'ekonomi-28'") && guideIds.length === 251, `total=${guideIds.length}`);
+    check('Statis: panduan ekonomi-28 ada (total 252)',
+      guideJs.includes("id: 'ekonomi-28'") && guideIds.length === 252, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("Statis: i18n transfer.speed + bank.feeEarned ada (id+en)",
       (i18nJs.match(/'transfer\.speed'/g) || []).length >= 2 && (i18nJs.match(/'bank\.feeEarned'/g) || []).length >= 2,

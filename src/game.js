@@ -1072,14 +1072,18 @@ export const COMPANY_TYPES = [
   { type: 'resource', name: 'Pabrik Sumber Daya', cost: 100, desc: 'Menghasilkan bahan mentah setiap hari.' },
   { type: 'factory', name: 'Pabrik', cost: 100, desc: 'Mengolah bahan mentah menjadi komponen.' },
   { type: 'light', name: 'Industri Ringan', cost: 250, desc: 'Memproduksi barang konsumsi setiap hari.' },
-  { type: 'heavy', name: 'Industri Berat', cost: 500, desc: 'Memproduksi kapal, drone, dan alat berat.' },
+  { type: 'heavy', name: 'Industri Berat', cost: 500, desc: 'Memproduksi drone dan alat berat.' },
 ];
 // Produk yang bisa dipilih Pabrik (factory): Bahan Bangunan (default,
 // perilaku lama) atau Senjata. Disimpan di companies.resource (yang
 // selama ini kosong untuk factory); companyProduct mengembalikan
 // co.resource || 'Bahan Bangunan'. Senjata sebelumnya tidak diproduksi
 // perusahaan mana pun (hanya paket awal + hadiah admin + pasar).
-export const FACTORY_PRODUCTS = ['Bahan Bangunan', 'Senjata', 'Minuman Energi'];
+// v7.0.84 (keputusan pemilik 3 Des 2026, dari audit kegunaan): + Kapal
+// (resep 2× Kayu + 1× Besi — kapal kayu berlapis besi) dan + Elektronik
+// (resep 2× Tembaga Mentah — sekaligus memberi sink untuk Tembaga Mentah
+// yang selama ini hanya bisa dijual). Lihat productionInputsForProduct.
+export const FACTORY_PRODUCTS = ['Bahan Bangunan', 'Senjata', 'Minuman Energi', 'Kapal', 'Elektronik'];
 // --- Tingkat perusahaan (v6.0.24, perintah pemilik 29 Nov 2026) ---
 // Perusahaan tingkat L (1–5) menghasilkan barang tingkat L; tingkat 1 =
 // perilaku lama persis. Jumlah produksi harian TIDAK berubah — hanya
@@ -1132,9 +1136,11 @@ export function companyFoundingCost(type, level) {
 // Berat, 2×/unit, dibatasi unit cap + power cap) kini benar-benar
 // dipakai membangun perusahaan: dirikan T1 = 10×, T5 = 50×, tiap naik
 // tingkat = 10×. T1-only (tanpa substitusi tier, aturan v7.0.16) seperti
-// ketiga bahan lainnya. Pemilik bisa veto angka ini sebelum merge.
-// Kuartet bahan ini pilihan parent — pemilik bisa minta ganti.
-export const COMPANY_BUILD_MATERIALS = ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan'];
+// bahan lainnya.
+// v7.0.95 (audit kegunaan): + Elektronik — sink nyata pertama Elektronik
+// (dan Tembaga Mentah sebagai bahannya). Gabungan PR #9 + PR #15: 5 bahan.
+// Kelima bahan ini pilihan parent — pemilik bisa minta ganti.
+export const COMPANY_BUILD_MATERIALS = ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik'];
 export const COMPANY_BUILD_MATERIAL_PER_LEVEL = 10;
 export function companyBuildMaterials(level) {
   const lv = Math.max(1, Math.min(COMPANY_MAX_LEVEL, Number(level) || 1));
@@ -1395,6 +1401,14 @@ export function productionInputsForProduct(type, product, level) {
   if (type === 'factory' && product === ENERGY_DRINK_NAME) {
     return [{ commodity: 'Gandum Mentah', perUnit: 2 * lv, tier: lv }];
   }
+  // v7.0.84 (audit kegunaan): Elektronik dari Tembaga Mentah (2×/unit) —
+  // sink pertama Tembaga; Kapal dari Kayu + Besi (2× Kayu + 1× Besi/unit).
+  if (type === 'factory' && product === 'Elektronik') {
+    return [{ commodity: 'Tembaga Mentah', perUnit: 2 * lv, tier: lv }];
+  }
+  if (type === 'factory' && product === 'Kapal') {
+    return [{ commodity: 'Kayu', perUnit: 2 * lv, tier: lv }, { commodity: 'Besi Mentah', perUnit: 1 * lv, tier: lv }];
+  }
   return productionInputsForLevel(type, level);
 }
 export function productionInputText(type, level = 1, product) {
@@ -1473,6 +1487,14 @@ export const MILITARY_UNITS = {
   infantry: { type: 'infantry', name: 'Infanteri', commodity: 'Senjata', commodityQty: 1, usd: 5, power: 2, upkeep: 1, desc: 'Pasukan darat — murah, mudah direkrut massal.' },
   drone: { type: 'drone', name: 'Drone Perang', commodity: 'Drone', commodityQty: 1, usd: 10, power: 5, upkeep: 2, desc: 'Serangan udara presisi — kerusakan +50% dari Senjata.' },
   heavy: { type: 'heavy', name: 'Kendaraan Berat', commodity: 'Bahan Bangunan', commodityQty: 2, usd: 20, power: 12, upkeep: 5, desc: 'Tank dan kendaraan lapis baja — kekuatan terbesar per unit.' },
+  // v7.0.84 (keputusan pemilik 3 Des 2026, dari audit kegunaan): unit
+  // ke-4 — Kapal yang selama ini mati total (tanpa sumber, tanpa sink)
+  // kini diproduksi Pabrik dan dipakai merekrut Armada Laut. Angka
+  // mengikuti tangga yang ada (power 2/5/8/12, upkeep 1/2/3/5,
+  // USD 5/10/15/20): di antara Drone dan Kendaraan Berat. Seperti
+  // Kendaraan Berat, Armada Laut memperkuat perang lewat pengali kekuatan
+  // total (bukan jenis amunisi — amunisi tetap Drone/Senjata saja).
+  navy: { type: 'navy', name: 'Armada Laut', commodity: 'Kapal', commodityQty: 1, usd: 15, power: 8, upkeep: 3, desc: 'Kapal perang — penguasa laut, kekuatan di antara Drone dan Kendaraan Berat.' },
 };
 // Batas pasukan: 50 + 10 per level (Level 1 = 60 unit, Level 10 = 150).
 // Tanpa batas, pemain kaya bisa menumpuk ribuan unit dan pengali perang

@@ -141,7 +141,7 @@ async function main() {
     await goto(dom, '#/military');
     let pageText = document.querySelector('#page')?.textContent || '';
     check('Militer: judul + REKRUT PASUKAN tampil', pageText.includes('MILITER') && pageText.includes('REKRUT PASUKAN'));
-    check('Militer: 3 jenis unit tampil', pageText.includes('Infanteri') && pageText.includes('Drone Perang') && pageText.includes('Kendaraan Berat'), pageText.slice(0, 200));
+    check('Militer: 4 jenis unit tampil', pageText.includes('Infanteri') && pageText.includes('Drone Perang') && pageText.includes('Kendaraan Berat') && pageText.includes('Armada Laut'), pageText.slice(0, 200));
     // v7.0.48: perawatan dibayar dalam mata uang daerah — sub-teksnya
     // "<kode> per hari" (atau "Rupiah per hari" bila tanpa wilayah).
     check('Militer: perawatan harian dijelaskan', pageText.includes('Perawatan') && pageText.includes('per hari'));

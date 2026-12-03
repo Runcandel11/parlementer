@@ -94,7 +94,7 @@ async function main() {
     check('(1) GET /api/shares 200 di DB segar', r.status === 200 && r.data.ok === true, `status=${r.status}`);
     let st = dbState();
     check('(1) 4 tabel saham ada di DB segar', SHARE_TABLES.every((t) => st.tables.includes(t)), `tabel=${st.tables.join(',')}`);
-    check('(1) Penanda skema = 67', st.ver === '69', `schema=${st.ver}`);
+    check('(1) Penanda skema = 67', st.ver === '70', `schema=${st.ver}`);
     const world1 = await (await fetch(BASE + '/api/world')).json();
     check('(1) /api/world versi 7.0.94', world1.version === EXPECTED_VERSION, `version=${world1.version}`);
 
@@ -118,7 +118,7 @@ async function main() {
     check('Boot 2: server menyala', await waitUp());
     st = dbState();
     check('(3) Sesudah boot ulang: 4 tabel saham ADA LAGI', SHARE_TABLES.every((t) => st.tables.includes(t)), `tabel=${st.tables.join(',')}`);
-    check('(3) Sesudah boot ulang: penanda skema = 67', st.ver === '69', `schema=${st.ver}`);
+    check('(3) Sesudah boot ulang: penanda skema = 67', st.ver === '70', `schema=${st.ver}`);
     r = await jar('/api/shares');
     check('(3) GET /api/shares 200 sesudah pemulihan', r.status === 200 && r.data.ok === true, `status=${r.status} ${JSON.stringify(r.data || {}).slice(0, 80)}`);
     const world2 = await (await fetch(BASE + '/api/world')).json();

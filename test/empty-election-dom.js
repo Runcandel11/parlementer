@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Pemilu Parlemen Kosong Bisa Diisi Partai Negara
 // Lain (v7.0.48, jsdom + server sungguhan). Membuktikan:
 //   (1) /api/world melaporkan versi 7.0.48;
-//   (2) Statis: entri panduan politik-19 ada (total 251 entri); endpoint
+//   (2) Statis: entri panduan politik-19 ada (total 252 entri); endpoint
 //       GET /api/elections/empty ada di src/api-civic.js; seksi
 //       #empty-elections + label "PEMILU PARLEMEN KOSONG DI NEGARA LAIN"
 //       ada di app.js;
@@ -127,8 +127,8 @@ async function main() {
     // (2) Statis: panduan + endpoint + seksi klien.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan politik-19 'Pemilu parlemen kosong bisa diisi partai negara lain' ada (total 251 entri)",
-      guideText.includes("id: 'politik-19'") && guideCount === 251, `count=${guideCount}`);
+    check("Panduan politik-19 'Pemilu parlemen kosong bisa diisi partai negara lain' ada (total 252 entri)",
+      guideText.includes("id: 'politik-19'") && guideCount === 252, `count=${guideCount}`);
     const appText = await (await fetch(BASE + '/js/app.js')).text();
     check("app.js: seksi pemilu kosong ada (#empty-elections + label + fetch /api/elections/empty)",
       appText.includes('empty-elections') && appText.includes('PEMILU PARLEMEN KOSONG DI NEGARA LAIN') && appText.includes("api('/api/elections/empty')"),

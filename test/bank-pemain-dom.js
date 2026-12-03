@@ -22,7 +22,7 @@
 //       per hari, dibayar dari saldo pemilik; pemilik tidak dibungai;
 //   (9) Panel pemilik: penabung + pinjaman + bunga diterima/dibayar;
 //  (10) Statis: ROUTES.transfer memanggil /api/bank/list+loan+choose+repay
-//       + panduan ekonomi-25 (total 251) + i18n bank.* id+en; halaman
+//       + panduan ekonomi-25 (total 252) + i18n bank.* id+en; halaman
 //       #/transfer ter-render (DAFTAR BANK + Bank Nusantara Jaya +
 //       PINJAMAN (HUTANG)). v7.0.69: pendirian + ubah bunga PINDAH ke
 //       #/bank (public/js/bank-menu.js) — bukan lagi di ROUTES.transfer.
@@ -152,7 +152,7 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 69: db_meta schema_version = 69', schemaRow?.value === '69', `schema=${schemaRow?.value}`);
+    check('Skema 70: db_meta schema_version = 70', schemaRow?.value === '70', `schema=${schemaRow?.value}`);
     for (const tbl of ['player_banks', 'bank_loans']) {
       const t = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(tbl);
       check(`Skema 69: tabel ${tbl} ada`, !!t);
@@ -422,8 +422,8 @@ async function main() {
       'found/rates di bank-menu.js');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-25 ada (total 251)",
-      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 251, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-25 ada (total 252)",
+      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 252, `total=${guideIds.length}`);
     check("Statis: form pinjam kirim jumlah LOKAL (amount: amtLocal, bukan rpToUsd)",
       appText.includes('amount: amtLocal') && !/ln-amount[\s\S]{0,400}rpToUsd/.test(appText),
       'loan form lokal');

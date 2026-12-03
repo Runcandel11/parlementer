@@ -2533,7 +2533,7 @@ export function registerCore(app) {
     let product = '';
     if (type === 'resource') product = resource;
     else if (type === 'factory') {
-      if (resource !== undefined && resource !== '' && !FACTORY_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Produk Pabrik: Bahan Bangunan, Senjata, atau Minuman Energi.' });
+      if (resource !== undefined && resource !== '' && !FACTORY_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Produk Pabrik: Bahan Bangunan, Senjata, Minuman Energi, Kapal, atau Elektronik.' });
       product = resource || 'Bahan Bangunan';
     }
     const companyId = await tx(async (t) => {
@@ -2777,7 +2777,7 @@ export function registerCore(app) {
     // v6.0.32: + Minuman Energi (resep Gandum Mentah).
     // Stok lama TIDAK dikonversi — produksi berikutnya memakai produk baru.
     if (resource !== undefined && co.type === 'factory') {
-      if (!FACTORY_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Produk Pabrik: Bahan Bangunan, Senjata, atau Minuman Energi.' });
+      if (!FACTORY_PRODUCTS.includes(resource)) return res.status(400).json({ error: 'Produk Pabrik: Bahan Bangunan, Senjata, Minuman Energi, Kapal, atau Elektronik.' });
       updates.push('resource = ?'); values.push(resource);
     }
     if (!updates.length) return res.status(400).json({ error: 'Tidak ada perubahan.' });

@@ -230,7 +230,7 @@ async function main() {
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check("panduan: mulai-03 menyebut 'Unduh Aplikasi' + APK", guideText.includes("id: 'mulai-03'") && guideText.includes('Unduh Aplikasi') && guideText.includes('APK'));
-    check('panduan: total 251 entri (bertambah 1: ekonomi-28 bank pemain v2)', guideCount === 251, `count=${guideCount}`);
+    check('panduan: total 252 entri (bertambah 1: ekonomi-28 bank pemain v2)', guideCount === 252, `count=${guideCount}`);
   } finally {
     for (const d of doms) { try { d.window.close(); } catch {} }
     stop();

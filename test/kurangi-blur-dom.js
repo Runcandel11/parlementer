@@ -66,7 +66,7 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema tetap 59 (CSS saja, tanpa migrasi)',
-      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 69'));
+      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 70'));
 
     // --- (2)-(3) CSS yang disajikan server: blur dicabut total ---
     const cssRes = await fetch(BASE + '/css/style.css');

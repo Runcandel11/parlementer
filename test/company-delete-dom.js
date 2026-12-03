@@ -187,7 +187,7 @@ async function main() {
     // --- (6) Statis ---
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/id: '[a-z]+-\d+'/g) || [];
-    check("Panduan: entri perusahaan-15 'Hapus perusahaanmu sendiri' ada (total 251)", guideJs.includes("id: 'perusahaan-15'") && guideIds.length === 251, `total=${guideIds.length}`);
+    check("Panduan: entri perusahaan-15 'Hapus perusahaanmu sendiri' ada (total 252)", guideJs.includes("id: 'perusahaan-15'") && guideIds.length === 252, `total=${guideIds.length}`);
     const appJs = await (await fetch(BASE + '/js/app.js')).text();
     check('app.js: tombol data-delco + endpoint delete ada', appJs.includes('data-delco') && appJs.includes('/api/companies/${id}/delete'));
     check('app.js: konfirmasi hapus menyebut biaya tidak kembali', appJs.includes('TIDAK dikembalikan') || appJs.includes('tidak dikembalikan'));
