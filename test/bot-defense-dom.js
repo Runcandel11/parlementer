@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3547;
 const DB_PATH = '/tmp/parlementer-bot-defense-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.79';
+const EXPECTED_VERSION = '7.0.81';
 const BOOTSTRAP_CODE = 'bot-defense-test-code';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -119,7 +119,7 @@ async function main() {
     if (!up) { console.log('[bot-defense-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.81', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (0) Setup: admin + korban + 3 bot @test.com + 1 legit + 1 pre-banned.
     const jarA = makeJar(BASE);

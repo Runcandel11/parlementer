@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Nama Negara selamat dari migrasi (bug #81, v7.0.48,
 // jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.64; panduan total 250
+//   (1) /api/world melaporkan versi 7.0.64; panduan total 251
 //       (tidak ada panduan baru);
 //   (2) Migrasi boot (migrateV570Columns) terhadap SQLite sungguhan
 //       — skrip terpisah test/nama-negara-check.mjs:
@@ -30,7 +30,7 @@ const PORT = 3542;
 const DB_PATH = '/tmp/parlementer-nama-negara-dom.db';
 const MIGRATE_DB = '/tmp/parlementer-nama-negara-migrate.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.79';
+const EXPECTED_VERSION = '7.0.81';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -138,10 +138,10 @@ async function main() {
 
     // ---------- (1) Versi + panduan ----------
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.81', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check('Panduan total 250 (bertambah 1: perusahaan-16 pilih tingkat produksi)', guideCount === 250, `count=${guideCount}`);
+    check('Panduan total 251 (bertambah 1: ekonomi-28 bank pemain v2)', guideCount === 251, `count=${guideCount}`);
 
     // ---------- (3) Alur penamaan langsung (kasus Vincent) ----------
     const jarA = makeJar(BASE);

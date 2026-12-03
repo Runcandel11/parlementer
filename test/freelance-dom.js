@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Menu Freelance Brand Ambassador (v7.0.6, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) Skema 67: tabel ambassador_applications ada + db_meta = 63.
+//   (1) Skema 69: tabel ambassador_applications ada + db_meta = 63.
 //   (2) Apply: alasan <10 karakter ditolak; alasan valid → pending;
 //       apply kedua saat pending ditolak; sosmed >120 karakter ditolak;
 //       admin tidak bisa apply; yang sudah ambassador tidak bisa apply.
@@ -14,7 +14,7 @@
 //   (6) DOM: #/freelance ambassador (link + 4 template + statistik);
 //       #/freelance non-ambassador (form apply → kirim → panel ditinjau);
 //       #/admin/roles (seksi pengajuan + blok bagikan link freelance).
-//   (7) Statis: panduan sosial-16 (total 250); i18n nav.freelance id+en;
+//   (7) Statis: panduan sosial-16 (total 251); i18n nav.freelance id+en;
 //       ROUTES.freelance + NAV freelance + FREELANCE_TEMPLATES.
 // Jalankan: node test/freelance-dom.js  (atau: npm run test:freelance-dom)
 import { spawn } from 'node:child_process';
@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3519);
 const DB_PATH = testDbPath('/tmp/parlementer-freelance-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.79';
+const EXPECTED_VERSION = '7.0.81';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -103,7 +103,7 @@ async function main() {
     if (!up) { console.log('[freelance-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.81', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarADM = makeJar();
     const jarA = makeJar();
@@ -125,12 +125,12 @@ async function main() {
     const meA = (await api(jarA, '/api/me', undefined, 'GET')).data;
     const meB = (await api(jarB, '/api/me', undefined, 'GET')).data;
 
-    // --- (1) Skema 67 ---
+    // --- (1) Skema 69 ---
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 67: tabel ambassador_applications ada',
+    check('Skema 69: tabel ambassador_applications ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='ambassador_applications'").get().n === 1);
-    check('Skema 67: db_meta schema_version = 67',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '67',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
+    check('Skema 69: db_meta schema_version = 69',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '69',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
 
     // --- (2) Apply: validasi + pending ---
     r = await api(jarA, '/api/freelance', undefined, 'GET');
@@ -237,8 +237,8 @@ async function main() {
     // --- (7) Statis: panduan + i18n + route ---
     const guide = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
     const guideIds = guide.match(/id: '[a-z]+-\d+'/g) || [];
-    check("Panduan: entri sosial-16 'Freelance' ada (total 250)",
-      guide.includes("id: 'sosial-16'") && guideIds.length === 250, `total=${guideIds.length}`);
+    check("Panduan: entri sosial-16 'Freelance' ada (total 251)",
+      guide.includes("id: 'sosial-16'") && guideIds.length === 251, `total=${guideIds.length}`);
     const i18n = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check("i18n: 'nav.freelance' ada di id + en",
       (i18n.match(/'nav\.freelance'/g) || []).length >= 2);

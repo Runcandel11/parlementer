@@ -31,6 +31,11 @@
 //     3 hari 0,5% / 1% / 1,5%; 7 hari 2% / 2,5% / 3%; 30 hari 11,5% / 12% /
 //     12,5%. Suku bunga DIKUNCI saat deposito dibuat (tidak berubah bila
 //     pemain pindah bank setelahnya).
+//   - v7.0.72: deposito juga bisa di BANK PEMAIN — bunganya = bunga
+//     tabungan pemilik × jangka/30 (tanpa batas atas bila pemilik memasang
+//     bunga besar), dan bunga itu DIBAYAR DARI SALDO PEMILIK saat jatuh
+//     tempo (pola bunga tabungan); bila saldo pemilik tidak cukup, bunga
+//     hangus, pokok tetap kembali penuh.
 //   - Batas: min Rp50.000 / 5 emas per deposito; maks total deposito AKTIF
 //     per pemain Rp50.000.000 / 5.000 emas (per mata uang).
 //   - Pencairan jatuh tempo idempotent: UPDATE status='matured' bersyarat
@@ -38,7 +43,8 @@
 //     mengkredit pemilik. Penarikan dini juga bersyarat status='active'.
 import { sql, one, tx } from './db.js';
 import { authRequired, citizenRequired, RP_PER_USD, fmtRp, fmtIDR, fmtLocalMoney, homeCurrencyFor, publicId } from './util.js';
-import { TRANSFER_BANKS } from './api-transfer.js';
+import { TRANSFER_BANKS } from './banks.js';
+import { resolveBank } from './banks.js';
 import { getMyCountry, notify } from './api-civic.js';
 import { DAY_MS, usdToLocal, localToUsd, localToRupiah } from './game.js';
 
@@ -51,6 +57,20 @@ export function depositRate(bankId, termDays) {
   const base = DEPOSIT_BASE_RATES[termDays];
   if (base === undefined) return null;
   return Math.max(0, base + (DEPOSIT_RATE_ADJUST[bankId] ?? 0));
+}
+// v7.0.72: bunga deposito per jangka untuk satu bank — sistem = tabel
+// tetap; pemain = bunga tabungan pemilik × jangka/30 (cermin pola
+// loanRatesForBank di api-bank.js: bunga deposito bank pemain diturunkan
+// dari bunga tabungannya sendiri, jadi deposito mengikuti keputusan
+// pemilik bank — termasuk bila pemilik memasang bunga tanpa batas).
+const round4 = (x) => Math.round(Number(x) * 10000) / 10000;
+export function depositRatesForBank(bank) {
+  if (!bank || bank.kind === 'system') {
+    const id = bank?.code || bank?.id || 'parlementer';
+    return Object.fromEntries(DEPOSIT_TERMS.map((t) => [t, depositRate(id, t)]));
+  }
+  const s = Number(bank.savings_rate) || 0;
+  return Object.fromEntries(DEPOSIT_TERMS.map((t) => [t, round4(s * t / 30)]));
 }
 export function bankById(id) {
   return TRANSFER_BANKS.find((b) => b.id === id) || TRANSFER_BANKS.find((b) => b.id === 'parlementer');
@@ -72,12 +92,12 @@ function fmtAmount(currency, amount, code) {
 // v7.0.46: pokok + bunga deposito disimpan dalam ACUAN USD (nilai Rupiah
 // dipertahankan — lokalnya mengambang mengikuti kurs), jadi amountLocal /
 // interestLocal dihitung di kurs SAAT DIBACA dengan kurs pemilik saat ini.
-function mapDeposit(d, cur) {
+function mapDeposit(d, cur, bankNames) {
   const amountLocal = d.currency === 'idr' ? usdToLocal(d.amount, cur?.rate || 1) : d.amount;
   const interestLocal = d.currency === 'idr' ? usdToLocal(d.interest, cur?.rate || 1) : d.interest;
   return {
     id: d.id, currency: d.currency, amount: d.amount, bank: d.bank,
-    bankName: bankById(d.bank).name, term_days: d.term_days, rate: d.rate,
+    bankName: (bankNames && bankNames[d.bank]) || bankById(d.bank).name, term_days: d.term_days, rate: d.rate,
     interest: d.interest, status: d.status, created_at: d.created_at,
     mature_at: d.mature_at, closed_at: d.closed_at,
     amountLocal, interestLocal, amountRp: d.currency === 'idr' ? d.amount * 18300 : null,
@@ -105,14 +125,29 @@ export function registerDeposit(app) {
   const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
   // Daftar bank + suku bunga deposito per jangka + bank pilihan pemain.
+  // v7.0.72: menyertakan BANK PEMAIN (bunga deposito = bunga tabungan
+  // pemilik × jangka/30) dan myBank di-resolve via resolveBank (bukan
+  // fallback Parlementer).
   app.get('/api/deposit/banks', authRequired, citizenRequired, r(async (req, res) => {
-    const myBank = bankById(req.citizen.bank_code || 'parlementer');
+    const myBank = (await resolveBank(req.citizen.bank_code || 'parlementer')) || { code: 'parlementer', name: 'Bank Parlementer', kind: 'system' };
+    const rows = await sql(`SELECT pb.*, u.username AS owner_name FROM player_banks pb
+      JOIN users u ON u.id = (SELECT user_id FROM citizens WHERE id = pb.owner_id) ORDER BY pb.created_at ASC`);
+    const banks = TRANSFER_BANKS.map((b) => ({
+      id: b.id, name: b.name, kind: 'system', owner_name: null,
+      feePct: b.feePct, delayMs: b.delayMs, delayLabel: b.delayLabel,
+      rates: Object.fromEntries(DEPOSIT_TERMS.map((t) => [t, depositRate(b.id, t)])),
+    }));
+    for (const row of rows) {
+      const pb = { code: row.code, name: row.name, kind: 'player', owner_id: row.owner_id, savings_rate: Number(row.savings_rate) };
+      banks.push({
+        id: row.code, name: row.name, kind: 'player', owner_name: row.owner_name,
+        feePct: null, delayMs: null, delayLabel: null,
+        rates: depositRatesForBank(pb),
+      });
+    }
     res.json({
-      banks: TRANSFER_BANKS.map((b) => ({
-        id: b.id, name: b.name, feePct: b.feePct, delayMs: b.delayMs, delayLabel: b.delayLabel,
-        rates: Object.fromEntries(DEPOSIT_TERMS.map((t) => [t, depositRate(b.id, t)])),
-      })),
-      myBank: { id: myBank.id, name: myBank.name },
+      banks,
+      myBank: { id: myBank.code, name: myBank.name, kind: myBank.kind },
       terms: DEPOSIT_TERMS,
       limits: { minIdrRp: DEPOSIT_MIN_IDR_RP, minGold: DEPOSIT_MIN_GOLD, maxTotalIdrRp: DEPOSIT_MAX_TOTAL_IDR_RP, maxTotalGold: DEPOSIT_MAX_TOTAL_GOLD },
     });
@@ -123,10 +158,10 @@ export function registerDeposit(app) {
   // bank asal sampai jatuh tempo.
   app.post('/api/transfer/bank', authRequired, citizenRequired, r(async (req, res) => {
     const { bank: bankId } = req.body || {};
-    const bank = TRANSFER_BANKS.find((b) => b.id === bankId);
+    const bank = await resolveBank(bankId);
     if (!bank) return res.status(400).json({ error: 'Bank tidak dikenal.' });
-    await sql('UPDATE citizens SET bank_code = ? WHERE id = ?', [bank.id, req.citizen.id]);
-    res.json({ ok: true, bank: { id: bank.id, name: bank.name } });
+    await sql('UPDATE citizens SET bank_code = ? WHERE id = ?', [bank.code, req.citizen.id]);
+    res.json({ ok: true, bank: { id: bank.code, name: bank.name, kind: bank.kind } });
   }));
 
   // Deposito saya: aktif dulu, lalu yang sudah selesai — terbaru dulu.
@@ -134,7 +169,10 @@ export function registerDeposit(app) {
     const rows = await sql(`SELECT * FROM deposits WHERE citizen_id = ? ORDER BY
       CASE WHEN status = 'active' THEN 0 ELSE 1 END, created_at DESC LIMIT 30`, [req.citizen.id]);
     const cur = await homeCurrencyFor({ one }, req.citizen);
-    res.json({ deposits: rows.map((d) => mapDeposit(d, cur)) });
+    const bankNames = {};
+    for (const b of TRANSFER_BANKS) bankNames[b.id] = b.name;
+    for (const row of await sql('SELECT code, name FROM player_banks')) bankNames[row.code] = row.name;
+    res.json({ deposits: rows.map((d) => mapDeposit(d, cur, bankNames)) });
   }));
 
   // Buat deposito: potong saldo sekarang; dana terkunci sampai jatuh tempo.
@@ -162,8 +200,10 @@ export function registerDeposit(app) {
     const myCountry = await getMyCountry({ one }, c);
     if (!myCountry) return res.status(400).json({ error: 'Deposito bank butuh kewarganegaraan — dirikan atau gabung negara dulu.' });
     // Bank pilihan pemain saat ini — suku bunga bank itu yang berlaku.
-    const bank = bankById(c.bank_code || 'parlementer');
-    const rate = depositRate(bank.id, term);
+    // v7.0.72: bank pemain di-resolve (bukan fallback Parlementer); bunga
+    // deposito bank pemain = bunga tabungan pemilik × jangka/30.
+    const bank = (await resolveBank(c.bank_code || 'parlementer')) || { code: 'parlementer', name: 'Bank Parlementer', kind: 'system' };
+    const rate = depositRatesForBank(bank)[term];
     const amountUsd = currency === 'idr' ? localToUsd(amt, myCur.rate) : amt;
     const interest = round2(amountUsd * rate);
     const col = currency === 'idr' ? 'usd' : 'gold';
@@ -183,10 +223,10 @@ export function registerDeposit(app) {
       if (!upd.changes) throw Object.assign(new Error('Saldo tidak cukup untuk deposito.'), { status: 400 });
       const ins = await t.run(`INSERT INTO deposits (citizen_id, currency, amount, bank, term_days, rate, interest, status, created_at, mature_at, closed_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
-        [c.id, currency, amountUsd, bank.id, term, rate, interest, 'active', now, now + term * DAY_MS, 0]);
+        [c.id, currency, amountUsd, bank.code, term, rate, interest, 'active', now, now + term * DAY_MS, 0]);
       return ins.id;
     });
-    res.json({ ok: true, id: depId, bank: { id: bank.id, name: bank.name }, term_days: term, rate, interest, interestLocal: currency === 'idr' ? usdToLocal(interest, myCur.rate) : interest, amountLocal: amt, mature_at: now + term * DAY_MS });
+    res.json({ ok: true, id: depId, bank: { id: bank.code, name: bank.name, kind: bank.kind }, term_days: term, rate, interest, interestLocal: currency === 'idr' ? usdToLocal(interest, myCur.rate) : interest, amountLocal: amt, mature_at: now + term * DAY_MS });
   }));
 
   // Tarik deposito: bila sudah jatuh tempo, pokok + bunga kembali (klaim
@@ -244,21 +284,44 @@ export function registerDeposit(app) {
 // yang dikreditkan; balapan antar proses aman.
 // v7.0.46: pokok + bunga (acuan USD) kembali sebagai unit lokal pemilik di
 // kurs SAAT CAIR — nilai Rupiah dipertahankan.
+// v7.0.72: bunga deposito di BANK PEMAIN dibayar dari saldo PEMILIK bank
+// (pola bunga tabungan di processBankDaily): bila saldo pemilik tidak
+// cukup, bunga HANGUS (pokok tetap kembali penuh; kolom interest baris
+// ditulis 0 supaya penarikan susulan tidak mengklaim bunga yang tidak
+// dibayar) dan pemilik diberitahu sekali. Bank sistem: bunga tetap dari
+// sistem seperti sebelumnya.
 export async function processDueDeposits() {
   const due = await sql("SELECT * FROM deposits WHERE status = 'active' AND mature_at <= ? ORDER BY mature_at ASC LIMIT 50", [Date.now()]);
   for (const dep of due) {
     const col = dep.currency === 'idr' ? 'usd' : 'gold';
-    const total = round2(Number(dep.amount) + Number(dep.interest));
+    const bank = await resolveBank(dep.bank).catch(() => null);
     let settled = false;
-    let creditLocal = total, creditCode = null;
+    let creditLocal = 0, creditCode = null, interestPaid = Number(dep.interest) || 0, interestForfeited = false;
     try {
       settled = await tx(async (t) => {
         const upd = await t.run("UPDATE deposits SET status = 'matured', closed_at = ? WHERE id = ? AND status = 'active'", [Date.now(), dep.id]);
         if (!upd.changes) return false;
+        const depCur = await homeCurrencyFor(t, { home_region_id: (await t.one('SELECT home_region_id FROM citizens WHERE id = ?', [dep.citizen_id]))?.home_region_id });
+        if (bank?.kind === 'player' && interestPaid > 0) {
+          const ownerRow = await t.one('SELECT home_region_id FROM citizens WHERE id = ?', [bank.owner_id]);
+          const ownerCur = await homeCurrencyFor(t, ownerRow || {});
+          const interestOwnerLocal = dep.currency === 'idr' ? usdToLocal(interestPaid, ownerCur.rate) : interestPaid;
+          const paid = await t.run(`UPDATE citizens SET ${col} = ${col} - ? WHERE id = ? AND ${col} >= ?`, [interestOwnerLocal, bank.owner_id, interestOwnerLocal]);
+          if (!paid.changes) {
+            // Pemilik tidak cukup saldo: bunga hangus (pola processBankDaily).
+            interestPaid = 0;
+            interestForfeited = true;
+            await t.run('UPDATE deposits SET interest = 0 WHERE id = ?', [dep.id]);
+          } else {
+            await t.run(`UPDATE player_banks SET ${dep.currency === 'idr' ? 'interest_paid_idr' : 'interest_paid_gold'} = ${dep.currency === 'idr' ? 'interest_paid_idr' : 'interest_paid_gold'} + ? WHERE code = ?`, [Number(dep.interest) || 0, bank.code]);
+          }
+        }
+        const total = round2(Number(dep.amount) + interestPaid);
         if (dep.currency === 'idr') {
-          const ownerCur = await homeCurrencyFor(t, { home_region_id: (await t.one('SELECT home_region_id FROM citizens WHERE id = ?', [dep.citizen_id]))?.home_region_id });
-          creditLocal = usdToLocal(total, ownerCur.rate);
-          creditCode = ownerCur.code;
+          creditLocal = usdToLocal(total, depCur.rate);
+          creditCode = depCur.code;
+        } else {
+          creditLocal = total;
         }
         await t.run(`UPDATE citizens SET ${col} = ${col} + ? WHERE id = ?`, [creditLocal, dep.citizen_id]);
         return true;
@@ -269,9 +332,15 @@ export async function processDueDeposits() {
     }
     if (!settled) continue;
     try {
-      const bank = bankById(dep.bank);
+      const bankName = bank?.name || dep.bank;
       await notify(dep.citizen_id, 'DEPOSIT', 'Deposito jatuh tempo',
-        `Deposito di ${bank.name} (${dep.term_days} hari) jatuh tempo — kembali ${fmtAmount(dep.currency, creditLocal, creditCode)} (pokok + bunga).`);
+        interestForfeited
+          ? `Deposito di ${bankName} (${dep.term_days} hari) jatuh tempo — kembali ${fmtAmount(dep.currency, creditLocal, creditCode)} (pokok saja; bunga hangus karena bank tidak cukup dana).`
+          : `Deposito di ${bankName} (${dep.term_days} hari) jatuh tempo — kembali ${fmtAmount(dep.currency, creditLocal, creditCode)} (pokok + bunga).`);
+      if (interestForfeited && bank?.kind === 'player') {
+        await notify(bank.owner_id, 'BANK', 'Bunga deposito hangus',
+          `Deposito di ${bankName} jatuh tempo tapi saldomu tidak cukup membayar bunganya — bunga hangus, pokok tetap kembali ke penabung.`);
+      }
     } catch (e) {
       console.error('[deposit] notifikasi gagal:', dep.id, e.message);
     }
