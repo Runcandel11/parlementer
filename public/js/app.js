@@ -348,7 +348,7 @@ async function maybeShowPushCard() {
       toast('Notifikasi push belum diaktifkan di server.');
       if (btn) btn.disabled = false;
     } else if (res.reason === 'unsupported') {
-      toast('Browser ini tidak mendukung notifikasi push.');
+      toast('Browser ini tidak mendukung notifikasi push. Kalau kamu buka game dari dalam aplikasi lain (TikTok/Discord/dll), buka di Chrome/Firefox terbaru lalu aktifkan lagi.');
       if (btn) btn.disabled = false;
     } else if (res.reason === 'dismissed') {
       if (btn) btn.disabled = false;
