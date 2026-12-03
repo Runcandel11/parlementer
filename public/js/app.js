@@ -5728,6 +5728,10 @@ ROUTES.transfer = async () => {
   // v7.0.69: panel pemilik bank + form pendirian pindah ke #/bank (public/js/bank-menu.js) — /api/bank/mine tidak lagi dipanggil di sini.
   const banks = banksRes.banks || [];
   const limits = banksRes.limits || { idrRp: 5000000, gold: 500 };
+  // v7.0.72: tier kecepatan transfer (dipilih pengirim per transfer) +
+  // fee antar rekening flat — dari /api/transfer/banks.
+  const speedTiers = banksRes.speedTiers || banks.filter((b) => b.kind === 'system');
+  const accountFeePct = banksRes.accountFeePct ?? 0.01;
   const bankById = Object.fromEntries(banks.map((b) => [b.id, b]));
   const myBank = bankById[banksRes.myBank?.id] || bankById[depBanksRes.myBank?.id] || banks[1] || banks[0];
   const depBanks = depBanksRes.banks || [];
@@ -5767,8 +5771,8 @@ ROUTES.transfer = async () => {
     <div class="stat-cell"><div class="stat-label">🏦 Batas harian</div><div class="stat-num">${fmtMoney(limits.idrRp / myRate, myCode)} / ${fmt(limits.gold)} emas</div><div class="stat-sub">per pengirim, per hari — reset 00:00 WIB</div></div>
   </div>
   <div class="panel"><h3>🏦 ${t('transfer.myBank')}</h3>
-    <p class="muted small">Saldomu berada di <b>${esc(myBank?.name || '')}</b>. Transfer memakai bank ini (biaya + kecepatan bank ini). Ganti bank = saldo pindah ke bank baru — gratis, instan. Deposito lama tetap di bank asal sampai jatuh tempo.</p>
-    ${banks.map((b) => `<label class="kv" style="cursor:pointer"><span class="k"><input type="radio" name="my-bank" value="${b.id}" ${myBank && b.id === myBank.id ? 'checked' : ''}> <b>${esc(b.name)}</b> — ${b.delayLabel} · biaya ${Math.round(b.feePct * 1000) / 10}% · deposito 3/7/30 hari: ${depBankById[b.id] ? `${(depBankById[b.id].rates[3] * 100).toLocaleString('id-ID')}% / ${(depBankById[b.id].rates[7] * 100).toLocaleString('id-ID')}% / ${(depBankById[b.id].rates[30] * 100).toLocaleString('id-ID')}%` : ''}</span></label>`).join('')}
+    <p class="muted small">Saldomu berada di <b>${esc(myBank?.name || '')}</b>. Kecepatan transfer kamu pilih sendiri per transfer (di bawah) — biayanya ditanggung bank ini; fee transfer antar rekening ${Math.round(accountFeePct * 1000) / 10}% masuk ke bank ini. Ganti bank = saldo pindah ke bank baru — gratis, instan. Deposito lama tetap di bank asal sampai jatuh tempo.</p>
+    ${banks.map((b) => `<label class="kv" style="cursor:pointer"><span class="k"><input type="radio" name="my-bank" value="${b.id}" ${myBank && b.id === myBank.id ? 'checked' : ''}> <b>${esc(b.name)}</b>${b.kind === 'player' ? ` · 👤 ${esc(b.owner_name || '')} — bank pemain` : ` — ${b.delayLabel} · biaya kecepatan ${Math.round(b.feePct * 1000) / 10}%`} · deposito 3/7/30 hari: ${depBankById[b.id] ? `${(depBankById[b.id].rates[3] * 100).toLocaleString('id-ID')}% / ${(depBankById[b.id].rates[7] * 100).toLocaleString('id-ID')}% / ${(depBankById[b.id].rates[30] * 100).toLocaleString('id-ID')}%` : ''}</span></label>`).join('')}
     <button class="btn-gold btn-sm" id="btn-change-bank" style="margin-top:8px">${t('transfer.changeBank')}</button>
   </div>
   <div class="panel"><h3>🏦 ${t('bank.list')} — ${t('bank.myBank')}: <b>${esc(myBankName)}</b></h3>
@@ -5777,10 +5781,13 @@ ROUTES.transfer = async () => {
       <span class="v">${b.code === myBankCode ? '✅ ' + t('bank.myBank') : `<button class="btn-gold btn-sm" data-bank-pick="${esc(b.code)}">${t('bank.choose')}</button>`}</span></div>`).join('')}
   </div>
   <div class="panel"><h3>💸 ${t('transfer.send')} — TRANSFER BARU</h3>
-    <p class="muted small">Biaya admin ditambah di atas jumlah — penerima menerima jumlah penuh (dalam mata uang daerahnya, dikonversi via Rupiah). Transfer bank butuh kewarganegaraan (punya negara). Transfer masuk tidak kena pajak. Transfer memakai bank pilihanmu: <b>${esc(myBank?.name || '')}</b> (${myBank ? myBank.delayLabel : ''} · biaya ${myBank ? Math.round(myBank.feePct * 1000) / 10 : ''}%).</p>
+    <p class="muted small">Fee transfer antar rekening ${Math.round(accountFeePct * 1000) / 10}% ditambah di atas jumlah — penerima menerima jumlah penuh (dalam mata uang daerahnya, dikonversi via Rupiah). Kecepatan kamu pilih sendiri: makin cepat, makin mahal biaya kecepatan yang DITANGGUNG BANKMU (${esc(myBank?.name || '')}). Transfer bank butuh kewarganegaraan (punya negara). Transfer masuk tidak kena pajak.</p>
     <div class="row">
       <label>${t('transfer.currency')}<select id="tr-cur"><option value="idr">${myCode || 'Rupiah'} (${myCode || 'Rp'})</option><option value="gold">Emas</option></select></label>
       <label>${t('transfer.amount')} <span id="tr-amt-unit">(${myCode || 'Rp'})</span><input id="tr-amount" type="number" min="1" step="any" placeholder="cth: ${fmt(100000 / myRate, 0)}"></label>
+    </div>
+    <div class="row">
+      <label>${t('transfer.speed')}<select id="tr-speed">${speedTiers.map((s) => `<option value="${esc(s.id)}" ${s.id === 'parlementer' ? 'selected' : ''}>${esc(s.delayLabel)} — biaya kecepatan ${Math.round(s.feePct * 1000) / 10}% (ditanggung bank)</option>`).join('')}</select></label>
     </div>
     <h4 style="margin:10px 0 6px">${t('transfer.recipient')}</h4>
     <div class="row"><input id="tr-q" placeholder="Nama pemain atau PL-ID (cth: PL-000123)" style="flex:2"><button class="btn-gold" id="btn-tr-search">${t('transfer.search')}</button></div>
@@ -5790,7 +5797,7 @@ ROUTES.transfer = async () => {
     <button class="btn-gold" id="btn-tr-send" style="margin-top:10px">${t('transfer.send')}</button>
   </div>
   <div class="panel"><h3>💰 ${t('deposit.title')}</h3>
-    <p class="muted small">Simpan ${myCode || 'Rupiah'}/emas berjangka di bank pilihanmu (<b>${esc(myBank?.name || '')}</b>). Dana terkunci sampai jatuh tempo, lalu pokok + bunga kembali otomatis. Tarik dini = pokok kembali, bunga hangus. Deposito tidak kena pajak. Min ${fmtMoney(depLimits.minIdrRp / myRate, myCode)} / ${depLimits.minGold} emas · maks total aktif ${fmtMoney(depLimits.maxTotalIdrRp / myRate, myCode)} / ${depLimits.maxTotalGold} emas.</p>
+    <p class="muted small">Simpan ${myCode || 'Rupiah'}/emas berjangka di bank pilihanmu (<b>${esc(myBank?.name || '')}</b>). Dana terkunci sampai jatuh tempo, lalu pokok + bunga kembali otomatis. Tarik dini = pokok kembali, bunga hangus. Deposito tidak kena pajak. Deposito juga bisa di bank pemain — bunganya mengikuti bunga tabungan pemilik bank dan dibayar dari saldo pemilik. Min ${fmtMoney(depLimits.minIdrRp / myRate, myCode)} / ${depLimits.minGold} emas · maks total aktif ${fmtMoney(depLimits.maxTotalIdrRp / myRate, myCode)} / ${depLimits.maxTotalGold} emas.</p>
     <div class="row">
       <label>${t('transfer.currency')}<select id="dep-cur"><option value="idr">${myCode || 'Rupiah'} (${myCode || 'Rp'})</option><option value="gold">Emas</option></select></label>
       <label>${t('deposit.term')}<select id="dep-term">${[3, 7, 30].map((d) => `<option value="${d}">${d} hari — ${myBank && depBankById[myBank.id] ? (depBankById[myBank.id].rates[d] * 100).toLocaleString('id-ID') : '?'}%</option>`).join('')}</select></label>
@@ -5819,7 +5826,7 @@ ROUTES.transfer = async () => {
       : '<p class="muted">Belum ada pinjaman.</p>'}
   </div>
   <div class="panel"><h3>🧾 ${t('transfer.history')}</h3>
-    ${histRes.transfers.length ? histRes.transfers.map((x) => `<div class="kv"><span class="k">${x.direction === 'out' ? '⬆️' : '⬇️'} ${x.direction === 'out' ? t('transfer.sent') : t('transfer.received')} — ${esc(x.other_name)} (${x.other_plId}) · ${fmtHistAmt(x)} · biaya ${fmtHistFee(x)} · ${esc(bankById[x.bank]?.name || x.bank)}</span>
+    ${histRes.transfers.length ? histRes.transfers.map((x) => `<div class="kv"><span class="k">${x.direction === 'out' ? '⬆️' : '⬇️'} ${x.direction === 'out' ? t('transfer.sent') : t('transfer.received')} — ${esc(x.other_name)} (${x.other_plId}) · ${fmtHistAmt(x)} · biaya ${fmtHistFee(x)}${x.speedFee ? ` · ${t('transfer.speedFee')} ${fmtHistFee({ ...x, fee: x.speedFee })} (${t('transfer.speedBorneBy')})` : ''} · ${esc(bankById[x.bank]?.name || x.bank)}</span>
       <span class="v">${x.status === 'done' ? '✅ ' + t('transfer.done') : '⏳ ' + t('transfer.pending') + ' · ' + t('transfer.arrives') + ' ' + fmtDate(x.deliver_at)}<br><span class="muted small">${fmtDate(x.created_at)}</span></span></div>`).join('')
       : '<p class="muted">Belum ada transfer.</p>'}
   </div>`);
@@ -5832,9 +5839,11 @@ ROUTES.transfer = async () => {
     if (!raw || raw <= 0) { $('#tr-preview').textContent = 'Isi jumlah untuk melihat biaya + total.'; return; }
     // v7.0.46: jumlah yang diketik sudah dalam unit lokal — biaya + total
     // juga lokal; server mengonversi ke mata uang daerah penerima via Rp.
-    const fee = Math.round(raw * bank.feePct * 100) / 100;
-    const total = raw + fee;
-    $('#tr-preview').innerHTML = `Bank: <b>${esc(bank.name)}</b> · ${t('transfer.arrives')}: <b>${bank.delayLabel}</b><br>${t('transfer.fee')}: <b>${fmtAmt(cur, fee)}</b> · Total dipotong dari saldomu: <b>${fmtAmt(cur, total)}</b> · Penerima terima: <b>${fmtAmt(cur, raw)}</b> (dikonversi ke mata uang daerahnya via Rupiah)`;
+    // v7.0.72: fee antar rekening (1%) dibayar pengirim; biaya kecepatan
+    // ditanggung bank (lihat public/js/bank-transfer.js).
+    const tier = BankTransfer.tierById(speedTiers, $('#tr-speed').value);
+    const calc = BankTransfer.calc(raw, tier);
+    $('#tr-preview').innerHTML = `Bank: <b>${esc(bank.name)}</b> · ${t('transfer.speed')}: <b>${esc(tier?.delayLabel || '')}</b> · ${t('transfer.arrives')}: <b>${esc(tier?.delayLabel || '')}</b><br>${t('transfer.accountFee')}: <b>${fmtAmt(cur, calc.fee)}</b> · ${t('transfer.speedFee')}: <b>${fmtAmt(cur, calc.speedFee)}</b> (${t('transfer.speedBorneBy')}) · Total dipotong dari saldomu: <b>${fmtAmt(cur, calc.total)}</b> · Penerima terima: <b>${fmtAmt(cur, raw)}</b> (dikonversi ke mata uang daerahnya via Rupiah)`;
   };
   const updDepPreview = () => {
     const cur = $('#dep-cur').value;
@@ -5851,6 +5860,7 @@ ROUTES.transfer = async () => {
     updPreview();
   };
   $('#tr-amount').oninput = updPreview;
+  $('#tr-speed').onchange = updPreview;
   $('#dep-cur').onchange = () => {
     $('#dep-amt-unit').textContent = $('#dep-cur').value === 'idr' ? `(${myCode || 'Rp'})` : '(emas)';
     $('#dep-amount').placeholder = $('#dep-cur').value === 'idr' ? `cth: ${fmt(100000 / myRate, 0)}` : 'cth: 10';
@@ -5890,11 +5900,12 @@ ROUTES.transfer = async () => {
     if (!raw || raw <= 0) { toast('Jumlah harus lebih dari 0.'); return; }
     if (!bank) { toast('Pilih bank dulu.'); return; }
     const amtUsd = raw; // v7.0.46: jumlah yang diketik sudah unit lokal — dikirim apa adanya.
-    const fee = Math.round(amtUsd * bank.feePct * 100) / 100;
-    if (!confirm(`Kirim ${fmtAmt(cur, amtUsd)} ke ${transferRecipient.username} (${transferRecipient.plId}) via ${bank.name}?\nBiaya admin ${fmtAmt(cur, fee)} — total dipotong ${fmtAmt(cur, amtUsd + fee)}.`)) return;
+    const tier = BankTransfer.tierById(speedTiers, $('#tr-speed').value);
+    const calc = BankTransfer.calc(amtUsd, tier);
+    if (!confirm(`Kirim ${fmtAmt(cur, amtUsd)} ke ${transferRecipient.username} (${transferRecipient.plId}) via ${bank.name} (${tier?.delayLabel || ''})?\n${t('transfer.accountFee')} ${fmtAmt(cur, calc.fee)} — total dipotong ${fmtAmt(cur, calc.total)}. ${t('transfer.speedFee')} ${fmtAmt(cur, calc.speedFee)} (${t('transfer.speedBorneBy')}).`)) return;
     try {
-      const r = await post('/api/transfer', { currency: cur, receiver_id: transferRecipient.id, amount: amtUsd });
-      toast(r.status === 'done' ? `Transfer terkirim — dana sudah masuk ke ${transferRecipient.username}.` : `Transfer dibuat — dana tiba ${bank.delayLabel} (${fmtDate(r.deliverAt)}).`);
+      const r = await post('/api/transfer', { currency: cur, receiver_id: transferRecipient.id, amount: amtUsd, speed: tier?.id || 'parlementer' });
+      toast(r.status === 'done' ? `Transfer terkirim — dana sudah masuk ke ${transferRecipient.username}.` : `Transfer dibuat — dana tiba ${tier?.delayLabel || ''} (${fmtDate(r.deliverAt)}).`);
       await refreshMe(); route();
     } catch (e) { toast(e.message); }
   };

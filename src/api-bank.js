@@ -50,9 +50,10 @@
 //   - Bank sistem (tetap): Kilat 7h 3% / 14h 5% / 30h 8%; Parlementer
 //     2% / 3,5% / 5%; Rakyat 1% / 2% / 3%.
 //   - Bank pemain: pemilik mengatur SATU bunga pinjaman per 30 hari
-//     (0–30%) + SATU bunga tabungan per 30 hari (0–5%). Jangka 7/14 hari
-//     = bunga 30 hari × jangka/30. Perubahan bunga hanya berlaku untuk
-//     pinjaman/tabungan BARU; yang sudah berjalan pakai bunga saat dibuat.
+//     + SATU bunga tabungan per 30 hari — TANPA BATAS ATAS (v7.0.72,
+//     perintah pemilik 2 Des 2026; sebelumnya 0–30% / 0–5%). Jangka 7/14
+//     hari = bunga 30 hari × jangka/30. Perubahan bunga hanya berlaku
+//     untuk pinjaman/tabungan BARU; yang sudah berjalan pakai bunga saat dibuat.
 //   - Bunga tabungan HANYA di bank pemain (bank sistem tidak memberi bunga
 //     saldo biasa — itu ranah deposito berjangka, branch lain). Diakru
 //     harian lewat processBankDaily: penabung dapat saldo × (bunga/30)
@@ -92,24 +93,25 @@
 import { sql, one, run, tx } from './db.js';
 import { authRequired, citizenRequired, RP_PER_USD, fmtRp, fmtIDR, fmtLocalMoney, homeCurrencyFor, publicId } from './util.js';
 import { getMyCountry, countryDisplayName, notify, goldFxMidRate } from './api-civic.js';
-import { TRANSFER_BANKS } from './api-transfer.js';
+import { TRANSFER_BANKS, SYSTEM_LOAN_RATES, resolveBank, playerBankCode } from './banks.js';
+export { resolveBank, playerBankCode } from './banks.js';
+export { SYSTEM_LOAN_RATES } from './banks.js';
 import { DAY_MS, MINT_RATE, usdToLocal, localToUsd, localToRupiah } from './game.js';
 
 export const BANK_FOUND_FEE_GOLD = 500; // biaya pendirian bank pemain (emas) — perusahaan biasa 100 emas, bank lebih mahal
 export const BANK_MIN_LEVEL = 10;
 export const BANK_MAX_PER_COUNTRY = 4; // v7.0.69 (perintah pemilik 2 Des 2026): tiap negara max 4 bank pemain
 export const BANK_SAVINGS_RATE_MIN = 0;
-export const BANK_SAVINGS_RATE_MAX = 0.05; // 5% per 30 hari dunia
 export const BANK_LOAN_RATE_MIN = 0;
-export const BANK_LOAN_RATE_MAX = 0.30; // 30% per 30 hari dunia
+// v7.0.72 (perintah pemilik 2 Des 2026): bunga tabungan + pinjaman bank
+// pemain TANPA BATAS ATAS — konstanta BANK_*_RATE_MAX dicabut beserta
+// penegakannya di /api/bank/found + /api/bank/rates. Min tetap 0,
+// default tetap 1%/8%. Risiko ditanggung pemilik sendiri: bunga tabungan
+// (harian, processBankDaily) + bunga deposito bank pemain dibayar dari
+// saldo pemilik — pemilik yang memasang bunga raksasa wajib punya saldo
+// raksasa, bila tidak bunga hangus hari itu (tidak terutang).
 export const BANK_DEFAULT_SAVINGS_RATE = 0.01; // 1% / 30 hari
 export const BANK_DEFAULT_LOAN_RATE = 0.08; // 8% / 30 hari
-// Bunga pinjaman bank sistem: flat per jangka (7 / 14 / 30 hari dunia).
-export const SYSTEM_LOAN_RATES = {
-  kilat: { 7: 0.03, 14: 0.05, 30: 0.08 },
-  parlementer: { 7: 0.02, 14: 0.035, 30: 0.05 },
-  rakyat: { 7: 0.01, 14: 0.02, 30: 0.03 },
-};
 export const LOAN_TERMS_DAYS = [7, 14, 30];
 export const LOAN_MIN_IDR_RP = 100_000;
 export const LOAN_MIN_GOLD = 1;
@@ -144,26 +146,12 @@ const colOf = (currency) => (currency === 'idr' ? 'usd' : 'gold');
 // (code = kode mata uang daerah penampil); jumlah acuan USD diformat Rp.
 const fmtAmount = (currency, amount, code) => (currency === 'idr' ? fmtLocalMoney(amount, code) : `${Number(amount).toLocaleString('id-ID', { maximumFractionDigits: 2 })} emas`);
 
-export function playerBankCode(id) { return `pb_${id}`; }
-function isPlayerBankCode(code) { return typeof code === 'string' && /^pb_\d+$/.test(code); }
-
 // Bunga pinjaman per jangka untuk satu bank (sistem = tabel tetap,
 // pemain = bunga 30 hari pemilik × jangka/30).
 export function loanRatesForBank(bank) {
   if (bank.kind === 'system') return { ...SYSTEM_LOAN_RATES[bank.code] };
   const r30 = Number(bank.loan_rate) || 0;
   return { 7: round4(r30 * 7 / 30), 14: round4(r30 * 14 / 30), 30: round4(r30) };
-}
-
-// Cari bank dari kodenya: sistem (TRANSFER_BANKS) atau pemain (tabel).
-// Mengembalikan null bila kode tidak dikenal.
-export async function resolveBank(code) {
-  const sys = TRANSFER_BANKS.find((b) => b.id === code);
-  if (sys) return { code: sys.id, name: sys.name, kind: 'system', owner_id: null, savings_rate: null, loan_rate: SYSTEM_LOAN_RATES[sys.id][30] };
-  if (!isPlayerBankCode(code)) return null;
-  const row = await one('SELECT * FROM player_banks WHERE code = ?', [code]);
-  if (!row) return null;
-  return { code: row.code, name: row.name, kind: 'player', owner_id: row.owner_id, savings_rate: Number(row.savings_rate), loan_rate: Number(row.loan_rate), id: row.id };
 }
 
 // Total simpanan di satu bank (per mata uang) = SUM saldo warga yang
@@ -291,11 +279,11 @@ export function registerBank(app) {
     }
     const sRate = savings_rate === undefined ? BANK_DEFAULT_SAVINGS_RATE : Number(savings_rate);
     const lRate = loan_rate === undefined ? BANK_DEFAULT_LOAN_RATE : Number(loan_rate);
-    if (!Number.isFinite(sRate) || sRate < BANK_SAVINGS_RATE_MIN || sRate > BANK_SAVINGS_RATE_MAX) {
-      return res.status(400).json({ error: `Bunga tabungan 0–${BANK_SAVINGS_RATE_MAX * 100}% per 30 hari.` });
+    if (!Number.isFinite(sRate) || sRate < BANK_SAVINGS_RATE_MIN) {
+      return res.status(400).json({ error: 'Bunga tabungan minimal 0% per 30 hari (tanpa batas atas).' });
     }
-    if (!Number.isFinite(lRate) || lRate < BANK_LOAN_RATE_MIN || lRate > BANK_LOAN_RATE_MAX) {
-      return res.status(400).json({ error: `Bunga pinjaman 0–${BANK_LOAN_RATE_MAX * 100}% per 30 hari.` });
+    if (!Number.isFinite(lRate) || lRate < BANK_LOAN_RATE_MIN) {
+      return res.status(400).json({ error: 'Bunga pinjaman minimal 0% per 30 hari (tanpa batas atas).' });
     }
     const dup = await one('SELECT 1 AS x FROM player_banks WHERE LOWER(name) = LOWER(?) LIMIT 1', [cleanName]);
     if (dup) return res.status(400).json({ error: 'Nama bank sudah dipakai pemain lain.' });
@@ -336,11 +324,11 @@ export function registerBank(app) {
     const { savings_rate, loan_rate } = req.body || {};
     const sRate = Number(savings_rate);
     const lRate = Number(loan_rate);
-    if (!Number.isFinite(sRate) || sRate < BANK_SAVINGS_RATE_MIN || sRate > BANK_SAVINGS_RATE_MAX) {
-      return res.status(400).json({ error: `Bunga tabungan 0–${BANK_SAVINGS_RATE_MAX * 100}% per 30 hari.` });
+    if (!Number.isFinite(sRate) || sRate < BANK_SAVINGS_RATE_MIN) {
+      return res.status(400).json({ error: 'Bunga tabungan minimal 0% per 30 hari (tanpa batas atas).' });
     }
-    if (!Number.isFinite(lRate) || lRate < BANK_LOAN_RATE_MIN || lRate > BANK_LOAN_RATE_MAX) {
-      return res.status(400).json({ error: `Bunga pinjaman 0–${BANK_LOAN_RATE_MAX * 100}% per 30 hari.` });
+    if (!Number.isFinite(lRate) || lRate < BANK_LOAN_RATE_MIN) {
+      return res.status(400).json({ error: 'Bunga pinjaman minimal 0% per 30 hari (tanpa batas atas).' });
     }
     const upd = await run('UPDATE player_banks SET savings_rate = ?, loan_rate = ? WHERE owner_id = ?', [sRate, lRate, req.citizen.id]);
     if (!upd.changes) return res.status(404).json({ error: 'Kamu belum punya bank.' });
@@ -368,6 +356,8 @@ export function registerBank(app) {
       savings_rate: Number(bank.savings_rate), loan_rate: Number(bank.loan_rate),
       interest_earned_idr: Number(bank.interest_earned_idr || 0), interest_earned_gold: Number(bank.interest_earned_gold || 0),
       interest_paid_idr: Number(bank.interest_paid_idr || 0), interest_paid_gold: Number(bank.interest_paid_gold || 0),
+      fee_earned_idr: Number(bank.fee_earned_idr || 0), fee_earned_gold: Number(bank.fee_earned_gold || 0),
+      fee_earned_idr_local: usdToLocal(Number(bank.fee_earned_idr || 0), ownerCur.rate),
       interest_earned_idr_local: usdToLocal(Number(bank.interest_earned_idr || 0), ownerCur.rate),
       interest_paid_idr_local: usdToLocal(Number(bank.interest_paid_idr || 0), ownerCur.rate),
       created_at: bank.created_at,

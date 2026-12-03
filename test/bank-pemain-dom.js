@@ -22,7 +22,7 @@
 //       per hari, dibayar dari saldo pemilik; pemilik tidak dibungai;
 //   (9) Panel pemilik: penabung + pinjaman + bunga diterima/dibayar;
 //  (10) Statis: ROUTES.transfer memanggil /api/bank/list+loan+choose+repay
-//       + panduan ekonomi-25 (total 250) + i18n bank.* id+en; halaman
+//       + panduan ekonomi-25 (total 251) + i18n bank.* id+en; halaman
 //       #/transfer ter-render (DAFTAR BANK + Bank Nusantara Jaya +
 //       PINJAMAN (HUTANG)). v7.0.69: pendirian + ubah bunga PINDAH ke
 //       #/bank (public/js/bank-menu.js) — bukan lagi di ROUTES.transfer.
@@ -59,7 +59,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-bank-pemain-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.79';
+const EXPECTED_VERSION = '7.0.80';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -149,18 +149,18 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.80', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 67: db_meta schema_version = 67', schemaRow?.value === '67', `schema=${schemaRow?.value}`);
+    check('Skema 69: db_meta schema_version = 69', schemaRow?.value === '69', `schema=${schemaRow?.value}`);
     for (const tbl of ['player_banks', 'bank_loans']) {
       const t = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(tbl);
-      check(`Skema 67: tabel ${tbl} ada`, !!t);
+      check(`Skema 69: tabel ${tbl} ada`, !!t);
     }
     const cols = db.prepare('PRAGMA table_info(citizens)').all().map((c) => c.name);
-    check('Skema 67: citizens.bank_code ada', cols.includes('bank_code'));
-    check('Skema 67: citizens.savings_accrued_at ada', cols.includes('savings_accrued_at'));
+    check('Skema 69: citizens.bank_code ada', cols.includes('bank_code'));
+    check('Skema 69: citizens.savings_accrued_at ada', cols.includes('savings_accrued_at'));
     const regionCols = db.prepare('PRAGMA table_info(regions)').all().map((c) => c.name);
-    check('Skema 67: regions.currency_code + exchange_rate ada (backfill v7.0.46)', regionCols.includes('currency_code') && regionCols.includes('exchange_rate'));
+    check('Skema 69: regions.currency_code + exchange_rate ada (backfill v7.0.46)', regionCols.includes('currency_code') && regionCols.includes('exchange_rate'));
     // (2) Daftar 4 pemain: pemilik, penabung, peminjam, tanpa-negara.
     const jarO = makeJar(BASE);
     const jarD = makeJar(BASE);
@@ -230,10 +230,10 @@ async function main() {
     check('Dirikan bank level 1: DITOLAK 400', lowLvl2.status === 400, `status=${lowLvl2.status} ${lowLvl2.data.error || ''}`);
     const shortName = await api(jarO, '/api/bank/found', { name: 'AB', savings_rate: 0.01, loan_rate: 0.08 });
     check('Nama bank 2 huruf: DITOLAK 400', shortName.status === 400, `status=${shortName.status}`);
-    const badSav = await api(jarO, '/api/bank/found', { name: 'Bank Nusantara Jaya', savings_rate: 0.10, loan_rate: 0.08 });
-    check('Bunga tabungan 10%: DITOLAK 400 (maks 5%)', badSav.status === 400, `status=${badSav.status}`);
-    const badLoan = await api(jarO, '/api/bank/found', { name: 'Bank Nusantara Jaya', savings_rate: 0.01, loan_rate: 0.50 });
-    check('Bunga pinjaman 50%: DITOLAK 400 (maks 30%)', badLoan.status === 400, `status=${badLoan.status}`);
+    const badSav = await api(jarO, '/api/bank/found', { name: 'Bank Nusantara Jaya', savings_rate: -0.01, loan_rate: 0.08 });
+    check('Bunga tabungan −1%: DITOLAK 400 (min 0%)', badSav.status === 400, `status=${badSav.status}`);
+    const badLoan = await api(jarO, '/api/bank/found', { name: 'Bank Nusantara Jaya', savings_rate: 0.01, loan_rate: -0.01 });
+    check('Bunga pinjaman −1%: DITOLAK 400 (min 0%)', badLoan.status === 400, `status=${badLoan.status}`);
     const sysName = await api(jarO, '/api/bank/found', { name: 'Bank Parlementer', savings_rate: 0.01, loan_rate: 0.08 });
     check('Nama bank sistem: DITOLAK 400', sysName.status === 400, `status=${sysName.status}`);
 
@@ -277,8 +277,8 @@ async function main() {
 
     // (4b) Ubah bunga: pemilik naikkan tabungan 2% → 3% (pakai 2% untuk
     // perhitungan bunga di bawah — jadi kembalikan ke 2% dulu).
-    const badRate = await api(jarO, '/api/bank/rates', { savings_rate: 0.5, loan_rate: 0.1 });
-    check('Ubah bunga tabungan 50%: DITOLAK 400', badRate.status === 400, `status=${badRate.status}`);
+    const badRate = await api(jarO, '/api/bank/rates', { savings_rate: -0.01, loan_rate: 0.1 });
+    check('Ubah bunga tabungan −1%: DITOLAK 400 (min 0%)', badRate.status === 400, `status=${badRate.status}`);
     const notOwner = await api(jarD, '/api/bank/rates', { savings_rate: 0.02, loan_rate: 0.1 });
     check('Bukan pemilik: ubah bunga DITOLAK 404', notOwner.status === 404, `status=${notOwner.status}`);
     const okRate = await api(jarO, '/api/bank/rates', { savings_rate: 0.02, loan_rate: 0.10 });
@@ -421,8 +421,8 @@ async function main() {
       'found/rates di bank-menu.js');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-25 ada (total 250)",
-      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 250, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-25 ada (total 251)",
+      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 251, `total=${guideIds.length}`);
     check("Statis: form pinjam kirim jumlah LOKAL (amount: amtLocal, bukan rpToUsd)",
       appText.includes('amount: amtLocal') && !/ln-amount[\s\S]{0,400}rpToUsd/.test(appText),
       'loan form lokal');

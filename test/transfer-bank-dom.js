@@ -16,7 +16,7 @@
 //   (7) Transfer Rupiah instan (Kilat, 183.000 unit lokal = Rp183.000 = 10 USD @ kurs 1): usd bergerak;
 //   (8) Batas harian emas 500/hari: 300 ok, 300 lagi ditolak 400;
 //   (9) Statis: ROUTES.transfer + tautan drawer + panduan ekonomi-22
-//       (total 250) + i18n nav.transfer & transfer.* id+en;
+//       (total 251) + i18n nav.transfer & transfer.* id+en;
 //   (10) Halaman #/transfer ter-render di browser (judul + nama bank).
 // Aturan yang disengaja (lihat src/api-transfer.js): pengirim HARUS
 // berkewarganegaraan (sejalan desain KTP v7.0.22); transfer masuk TIDAK kena
@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3524;
 const DB_PATH = '/tmp/parlementer-transfer-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.79';
+const EXPECTED_VERSION = '7.0.80';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -120,10 +120,10 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.80', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // (1b) Skema 64: tabel transfers ada + db_meta = 63.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 67: db_meta schema_version = 67', schemaRow?.value === '67', `schema=${schemaRow?.value}`);
+    check('Skema 69: db_meta schema_version = 69', schemaRow?.value === '69', `schema=${schemaRow?.value}`);
     const trTable = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'transfers'").get();
     check('Skema 66: tabel transfers ada', !!trTable);
     // (2) Daftar bank + batas harian.
@@ -181,16 +181,17 @@ async function main() {
     const poor = await api(jarS, '/api/transfer', { currency: 'gold', receiver_id: receiver.id, amount: 5000 });
     check('Saldo tidak cukup: DITOLAK 400', poor.status === 400, `status=${poor.status}`);
 
-    // (6) Transfer instan emas (bank pilihan Kilat, 10 emas, biaya 5% = 0,5).
+    // (6) Transfer instan emas (speed kilat di body, 10 emas; fee rekening
+    // 1% = 0,1 dibayar pengirim, biaya kecepatan 5% = 0,5 DITANGGUNG BANK).
     // Field `bank` di body DIABAIKAN — buktinya: kirim dengan bank palsu,
     // tetap sukses memakai bank pilihan (Kilat).
     const sw1 = await api(jarS, '/api/transfer/bank', { bank: 'kilat' });
     check('Ganti bank pilihan ke Kilat: ok', sw1.status === 200 && sw1.data.bank?.id === 'kilat', `status=${sw1.status} ${JSON.stringify(sw1.data.bank)}`);
-    const t1 = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'bank_palsu', receiver_id: receiver.id, amount: 10 });
-    check('Transfer instan emas: ok, status done', t1.status === 200 && t1.data.ok && t1.data.status === 'done' && approx(t1.data.fee, 0.5), `status=${t1.status} fee=${t1.data.fee}`);
+    const t1 = await api(jarS, '/api/transfer', { currency: 'gold', bank: 'bank_palsu', receiver_id: receiver.id, amount: 10, speed: 'kilat' });
+    check('Transfer instan emas: ok, status done', t1.status === 200 && t1.data.ok && t1.data.status === 'done' && approx(t1.data.fee, 0.1) && approx(t1.data.speedFee, 0.5), `status=${t1.status} fee=${t1.data.fee} speedFee=${t1.data.speedFee}`);
     const sAfter1 = await me(jarS);
     const rAfter1 = await me(jarR);
-    check('Instan: pengirim emas 900 − 10,5 = 889,5', approx(sAfter1.gold, 889.5), `gold=${sAfter1.gold}`);
+    check('Instan: pengirim emas 900 − 10,1 = 889,9', approx(sAfter1.gold, 889.9), `gold=${sAfter1.gold}`);
     check('Instan: penerima emas 50 + 10 penuh = 60', approx(rAfter1.gold, 60), `gold=${rAfter1.gold}`);
     const notifR = await api(jarR, '/api/notifications');
     check('Instan: penerima dapat notifikasi TRANSFER',
@@ -203,16 +204,17 @@ async function main() {
     check('Riwayat penerima: 1 diterima/done',
       (histR1.data.transfers || []).some((x) => x.direction === 'in' && x.status === 'done' && approx(x.amount, 10)), `n=${(histR1.data.transfers || []).length}`);
 
-    // (7) Transfer tertunda emas (bank pilihan Parlementer, 20 emas, biaya 2% = 0,4).
+    // (7) Transfer tertunda emas (speed Parlementer, 20 emas; fee rekening
+    // 1% = 0,2 dibayar pengirim, biaya kecepatan 2% = 0,4 DITANGGUNG BANK).
     const sw2 = await api(jarS, '/api/transfer/bank', { bank: 'parlementer' });
     check('Ganti bank pilihan ke Parlementer: ok', sw2.status === 200 && sw2.data.bank?.id === 'parlementer', `status=${sw2.status}`);
     const swBad = await api(jarS, '/api/transfer/bank', { bank: 'bank_palsu' });
     check('Ganti bank tidak dikenal: DITOLAK 400', swBad.status === 400, `status=${swBad.status}`);
-    const t2 = await api(jarS, '/api/transfer', { currency: 'gold', receiver_id: receiver.id, amount: 20 });
+    const t2 = await api(jarS, '/api/transfer', { currency: 'gold', receiver_id: receiver.id, amount: 20, speed: 'parlementer' });
     check('Transfer tertunda emas: ok, status pending', t2.status === 200 && t2.data.status === 'pending', `status=${t2.status}`);
     const sAfter2 = await me(jarS);
     const rAfter2 = await me(jarR);
-    check('Tertunda: dana pengirim langsung dipotong (889,5 − 20,4 = 869,1)', approx(sAfter2.gold, 869.1), `gold=${sAfter2.gold}`);
+    check('Tertunda: dana pengirim langsung dipotong (889,9 − 20,2 = 869,7)', approx(sAfter2.gold, 869.7), `gold=${sAfter2.gold}`);
     check('Tertunda: penerima BELUM bertambah (emas tetap 60)', approx(rAfter2.gold, 60), `gold=${rAfter2.gold}`);
     // Paksa jatuh tempo + picu tick lewat /api/me.
     db.prepare("UPDATE transfers SET deliver_at = ? WHERE sender_id = ? AND status = 'pending'").run(Date.now() - 1000, sender.id);
@@ -224,18 +226,19 @@ async function main() {
     check('Setelah tick: transfer Parlementer jadi done',
       (histS2.data.transfers || []).some((x) => x.bank === 'parlementer' && x.status === 'done' && approx(x.amount, 20)), JSON.stringify((histS2.data.transfers || []).map((x) => [x.bank, x.status])));
 
-    // (8) Transfer Rupiah instan (bank pilihan Kilat, 183.000 unit lokal =
-    // Rp183.000 = 10 USD @ kurs 1, biaya 5% = 9.150 lokal). v7.0.48:
+    // (8) Transfer Rupiah instan (speed Kilat, 183.000 unit lokal =
+    // Rp183.000 = 10 USD @ kurs 1; fee rekening 1% = 1.830 dibayar pengirim,
+    // biaya kecepatan 5% = 9.150 DITANGGUNG BANK). v7.0.48:
     // jumlah dikirim dalam unit lokal; pengirim diisi 1.000.000 lokal dulu
     // (saldo 1000 lokal dari (5) tidak cukup untuk 183.000).
     const sw3 = await api(jarS, '/api/transfer/bank', { bank: 'kilat' });
     check('Ganti bank pilihan ke Kilat lagi: ok', sw3.status === 200 && sw3.data.bank?.id === 'kilat', `status=${sw3.status}`);
     db.prepare('UPDATE citizens SET usd = 1000000 WHERE id = ?').run(sender.id);
-    const t3 = await api(jarS, '/api/transfer', { currency: 'idr', receiver_id: receiver.id, amount: 183000 });
-    check('Transfer Rupiah instan: ok, status done', t3.status === 200 && t3.data.status === 'done' && approx(t3.data.fee, 9150), `status=${t3.status} fee=${t3.data.fee}`);
+    const t3 = await api(jarS, '/api/transfer', { currency: 'idr', receiver_id: receiver.id, amount: 183000, speed: 'kilat' });
+    check('Transfer Rupiah instan: ok, status done', t3.status === 200 && t3.data.status === 'done' && approx(t3.data.fee, 1830) && approx(t3.data.speedFee, 9150), `status=${t3.status} fee=${t3.data.fee} speedFee=${t3.data.speedFee}`);
     const sAfter3 = await me(jarS);
     const rAfter3 = await me(jarR);
-    check('Rupiah: pengirim usd 1.000.000 − 192.150 = 807.850', approx(sAfter3.usd, 807850), `usd=${sAfter3.usd}`);
+    check('Rupiah: pengirim usd 1.000.000 − 184.830 = 815.170', approx(sAfter3.usd, 815170), `usd=${sAfter3.usd}`);
     check('Rupiah: penerima usd 9.150.000 + 183.000 = 9.333.000', approx(rAfter3.usd, 9333000), `usd=${rAfter3.usd}`);
 
     // (9) Batas harian emas 500/hari (terpakai hari ini: 10 + 20 = 30).
@@ -259,8 +262,8 @@ async function main() {
       appText.includes("['transfer', 'nav.transfer'"), 'nav.transfer');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-23 ada (total 250)",
-      guideJs.includes("id: 'ekonomi-23'") && guideIds.length === 250, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-23 ada (total 251)",
+      guideJs.includes("id: 'ekonomi-23'") && guideIds.length === 251, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("Statis: i18n nav.transfer + transfer.title ada (id+en)",
       (i18nJs.match(/'nav\.transfer'/g) || []).length >= 2 && (i18nJs.match(/'transfer\.title'/g) || []).length >= 2,
