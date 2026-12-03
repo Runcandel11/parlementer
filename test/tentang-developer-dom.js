@@ -1,7 +1,7 @@
 // Parlementer — tes DOM halaman Tentang Developer + SEO foto bos.
 // Membuktikan (server sungguhan, jsdom):
-//   (0) VERSION tetap 7.0.70 + skema tetap 65 (cabang ini TANPA perubahan
-//       DB — parent yang renumber versi saat merge; JANGAN bump di sini).
+//   (0) VERSION 7.0.79 + skema 67 (renumber saat merge dari master
+//       v7.0.78/skema 67; cabang ini TANPA perubahan DB).
 //   (1) Meta description homepage menyebut developer Parlementer +
 //       CEO Civitas Interactive.
 //   (2) JSON-LD di homepage: VideoGame creator Person diperkaya (foto,
@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3561);
 const DB_PATH = testDbPath('/tmp/parlementer-tentang-developer-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.70';
+const EXPECTED_VERSION = '7.0.79';
 const NAME = 'Khalid Talal Muhammad Zain Al-Ghunaim';
 const IG = 'https://www.instagram.com/nn_chlnt1';
 const PHOTO_4X5 = '/img/khalid-developer-parlementer-ceo-civitas-interactive-4x5.jpg';
@@ -122,7 +122,7 @@ async function main() {
   const appJs = fs.readFileSync(ROOT + 'public/js/app.js', 'utf8');
   check('app.js DIBEKUKAN: tidak ada wiring tentang-developer di app.js (tanpa ROUTES.tentang / about-developer)',
     !appJs.includes('ROUTES.tentang') && !appJs.includes('about-developer'));
-  check('skema tetap 65 (tanpa bump — tidak ada perubahan DB)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 65'));
+  check('skema 67 (mengikuti master — tidak ada perubahan DB di cabang ini)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 67'));
 
   console.log('[tentang-developer-dom] Menyalakan server di port ' + PORT + ' ...');
   const server = spawn('node', ['server.js'], {
@@ -142,7 +142,7 @@ async function main() {
     if (!up) { console.log('[tentang-developer-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.70 (tanpa bump di cabang ini)', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1–5) HTML statis + JSON-LD + sitemap + foto ---
     const html = await (await fetch(BASE + '/')).text();

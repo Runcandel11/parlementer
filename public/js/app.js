@@ -1195,7 +1195,7 @@ function showAuth() {
     try {
       const loginEmail = String(fd.get('email') || '').trim();
       const loginPassword = String(fd.get('password') || '');
-      await post('/api/auth/login', { email: loginEmail, password: loginPassword });
+      await post('/api/auth/login', { email: loginEmail, password: loginPassword, ...(typeof getDeviceInfo === 'function' ? getDeviceInfo() : {}) });
       // Ingat Login (v5.7.17): simpan HANYA bila login berhasil — jangan
       // simpan kata sandi yang salah.
       saveRememberedLogin(loginEmail, loginPassword);
@@ -1214,6 +1214,7 @@ function showAuth() {
         email: regEmail, password: regPassword,
         username: String(fd.get('username') || '').trim(), ref: String(fd.get('ref') || '').trim() || undefined,
         admin_code: String(fd.get('admin_code') || '').trim() || undefined,
+        ...(typeof getDeviceInfo === 'function' ? getDeviceInfo() : {}),
       });
       // Ingat Login (v5.7.17): akun baru langsung tersimpan seperti login.
       saveRememberedLogin(regEmail, regPassword);
@@ -1347,7 +1348,7 @@ async function logout() {
 
 // Link Discord resmi game — dipakai di menu drawer (KOMUNITAS) dan panel
 // komunitas dashboard. Selalu target _blank (tab baru), bukan di dalam game.
-const DISCORD_URL = 'https://discord.gg/JX7DWX3pF';
+const DISCORD_URL = 'https://discord.gg/JN78FBpsGF';
 // Link unduh aplikasi Android (APK) — file Google Drive publik milik bos
 // (v7.0.50, tombol download): jangan diubah tanpa perintah bos.
 const APK_DOWNLOAD_URL = 'https://drive.google.com/file/d/1701V_InagaA09fZdUft3ft5TBqBLeC4H/view?usp=drivesdk';
@@ -1434,7 +1435,7 @@ const NAV = [
   ]},
   { group: 'nav.group.economy', items: [
     ['market', 'nav.market', 'store'], ['global', 'nav.global', 'globe'], ['fx', 'nav.fx', 'swap'],
-    ['transfer', 'nav.transfer', 'coins'], ['jobs', 'nav.jobs', 'briefcase'], ['companies', 'nav.companies', 'factory'], ['shares', 'nav.shares', 'chart'], ['contracts', 'nav.contracts', 'receipt'],
+    ['transfer', 'nav.transfer', 'coins'], ['bank', 'nav.bank', 'coins'], ['jobs', 'nav.jobs', 'briefcase'], ['companies', 'nav.companies', 'factory'], ['shares', 'nav.shares', 'chart'], ['contracts', 'nav.contracts', 'receipt'],
     ['ads', 'nav.ads', 'clapper'], ['share', 'nav.share', 'link'],
     ['freelance', 'nav.freelance', 'coins'],
   ]},
@@ -1670,7 +1671,18 @@ async function refreshMe() {
     // banned yang berlaku untuk mereka).
     if (ME.mustVote && !ME.user?.is_banned) {
       const cur = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/')[0];
-      if (!['elections', 'profile', 'settings', 'reset-password'].includes(cur)) location.hash = '#/elections';
+      if (!['elections', 'profile', 'settings', 'reset-password'].includes(cur)) {
+        // (fix-ipo-beli, 2 Des 2026) Beri tahu pemain KENAPA ia dilempar:
+        // tanpa toast ini lemparan diam-diam terlihat seperti bug — laporan
+        // LIO/Khalid "ga bisa beli IPO": pemain mustVote tidak bisa membuka
+        // #/shares sama sekali (dilempar ke #/elections) dan POST buy
+        // ditolak 403, tanpa penjelasan apa pun saat halaman dimuat
+        // (route() hanya toast saat pindah lewat hashchange, bukan saat
+        // refreshMe mengalihkan lebih dulu). Toast sekali per lemparan:
+        // sesudah alihkan, cur = 'elections' sehingga tidak berulang.
+        toast(t('mustVote.toast'));
+        location.hash = '#/elections';
+      }
     }
     renderHUD();
   } catch { /* sesi habis */ }
@@ -1989,7 +2001,7 @@ const PAGE_BG = {
   parties: 'parliament', parliament: 'parliament', elections: 'parliament',
   law: 'parliament',
   freelance: 'market',
-  transfer: 'market', shares: 'market',
+  transfer: 'market', bank: 'market', shares: 'market',
   war: 'war', 'war-world': 'war', military: 'war',
   press: 'press', 'press/new': 'press', 'press/league': 'press',
   newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
@@ -2162,6 +2174,28 @@ function route() {
   clearChatRetry(); chatNewCount = 0;
   const hash = location.hash.replace(/^#\/?/, '') || 'dashboard';
   let [slug, arg] = hash.split('/');
+  // Data warga belum termuat (hotfix v7.0.76 — crash pemain baru, laporan
+  // pemilik 2 Des 2026 12:44 WIB): refreshMe() sempat gagal — mis. /api/me
+  // kena restart server saat deploy atau jaringan HP putus sesaat — lalu
+  // ME tetap null; ROUTES.dashboard membaca ME.citizen dan crash
+  // "Cannot read properties of null (reading 'citizen')", dan tombol
+  // COBA LAGI hanya memanggil route() lagi dengan ME yang tetap null
+  // sehingga tidak pernah bisa pulih. Jangan render halaman apa pun
+  // dengan ME null: muat ulang datanya dulu, baru render. Bila masih
+  // gagal, tampilkan panel error yang sama — COBA LAGI-nya kini lewat
+  // route() ini lagi sehingga ikut memuat ulang data (bukan crash lagi).
+  // Sesi yang benar-benar habis tetap bisa keluar lewat MUAT ULANG
+  // HALAMAN (boot ulang → layar login).
+  if (!ME) {
+    refreshMe().then(() => {
+      if (ME) { route(); return; }
+      $('#page').innerHTML = `<div class="panel"><h3>⚠️ Gagal memuat halaman</h3><p class="muted">Data warga gagal dimuat.</p>
+      <p class="muted small">Periksa koneksimu, lalu coba lagi — tidak perlu memuat ulang seluruh game.</p>
+      <div class="row"><button class="btn-gold" type="button" data-retry="1">🔄 COBA LAGI</button>
+      <button class="btn-ghost" type="button" data-reload="1">Muat Ulang Halaman</button></div></div>`;
+    });
+    return;
+  }
   // Iklan HANYA di banner #/ads (29 Nov 2026): tinggalkan #/ads → cabut
   // tag + elemen iklan In-Page Push supaya tidak tertinggal di halaman lain.
   if (slug !== 'ads') unloadMonetagInPage();
@@ -4017,6 +4051,7 @@ ROUTES.admin = async (q) => {
   if (q === 'fix-queue') return renderAdminFixQueue();
   if (q === 'flags') return renderAdminFlags();
   if (q === 'vote-warnings') return renderAdminVoteWarnings();
+  if (q === 'duplicates') return renderAdminDuplicates();
   if (q === 'share') return renderAdminShare();
   if (q === 'ad-revenue') return renderAdminAdRevenue();
   if (q === 'leaderboards') return renderAdminLeaderboards();
@@ -4076,6 +4111,7 @@ ROUTES.admin = async (q) => {
     <button class="tab" data-goto="#/admin/fix-queue">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
+    <button class="tab" data-goto="#/admin/duplicates">👥 Akun Ganda</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
     <button class="tab" data-goto="#/admin/ad-revenue">💰 Pendapatan Iklan</button>
     <button class="tab" data-goto="#/admin/leaderboards">🏆 Leaderboard</button>
@@ -4102,6 +4138,13 @@ ROUTES.admin = async (q) => {
     <button class="btn-gold" id="adm-search">Cari</button>
     ${query ? '<button class="btn-ghost" id="adm-reset">Reset</button>' : ''}</div>
     <p class="muted small">${list.players.length} pemain ditemukan.</p>
+  </div>
+  <div class="panel" id="admin-bulk-ban"><h3>⛔ BAN MASSAL — POLA EMAIL</h3>
+    <p class="muted small">Ban semua akun yang emailnya cocok pola dalam satu aksi (cth: <b>@test.com</b> untuk bot). Akun admin + yang sudah banned dilewati. Klik pertama menghitung dulu, klik kedua mengeksekusi.</p>
+    <div class="row"><input id="adm-bulk-pattern" placeholder="Pola email (cth: @test.com)" style="flex:2">
+    <input id="adm-bulk-reason" placeholder="Alasan ban (wajib)" style="flex:2"></div>
+    <div class="row"><button class="btn-danger" id="adm-bulk-btn" type="button">⛔ Ban Massal</button></div>
+    <p class="muted small" id="adm-bulk-result"></p>
   </div>
   ${list.players.map((p) => `
   <div class="panel" data-player="${p.id}">
@@ -4163,13 +4206,14 @@ ROUTES.admin = async (q) => {
   $('#adm-search').onclick = () => { const v = $('#adm-q').value.trim(); location.hash = v ? '#/admin/' + encodeURIComponent(v) : '#/admin'; };
   const resetBtn = $('#adm-reset');
   if (resetBtn) resetBtn.onclick = () => { location.hash = '#/admin'; };
+  // Aksi admin generik (dipakai kartu pemain + ban massal di bawah).
+  const runAct = async (path, body) => {
+    try { await post(path, body); toast('Aksi admin berhasil.'); await refreshMe(); route(); }
+    catch (e) { toast(e.message); }
+  };
   $$('#page [data-player]').forEach((panel) => {
     const uid = Number(panel.dataset.player);
     const kind = () => panel.querySelector('.adm-kind').value;
-    const runAct = async (path, body) => {
-      try { await post(path, body); toast('Aksi admin berhasil.'); await refreshMe(); route(); }
-      catch (e) { toast(e.message); }
-    };
     // v7.0.70: atur level pemain — logika di public/js/admin-level.js
     // (app.js DIBEKUKAN); satu pemanggilan wiring saja di sini.
     if (window.AdminLevel) window.AdminLevel.wire(panel, uid, runAct);
@@ -4209,12 +4253,26 @@ ROUTES.admin = async (q) => {
         if (act === 'ban') {
           const reason = panel.querySelector('.adm-reason').value.trim();
           if (!reason) { toast('Alasan ban wajib diisi.'); return; }
-          if (!confirm(`Ban pemain ini? Alasan: ${reason}`)) return;
+          // Konfirmasi DUA LANGKAH tanpa dialog native (bug #91, 2 Des 2026):
+          // window.confirm() diam-diam mengembalikan false di browser
+          // otomatis (dan di jsdom) tanpa jejak apa pun — tombol BAN mati
+          // total karenanya (0 akun berhasil di-ban, tanpa error/toast).
+          // Klik pertama mempersenjatai tombol, klik kedua mengeksekusi.
+          if (!btn.dataset.armed) {
+            btn.dataset.armed = '1';
+            btn.dataset.origText = btn.textContent;
+            btn.textContent = '⚠️ Yakin BAN? Klik lagi';
+            setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = btn.dataset.origText || '⛔ Ban'; } }, 8000);
+            return;
+          }
           return runAct('/api/admin/ban', { user_id: uid, reason });
         }
       };
     });
   });
+  // v7.0.74: ban massal pola email — logika di public/js/admin-bulk-ban.js
+  // (app.js DIBEKUKAN); satu pemanggilan wiring saja di sini.
+  if (window.AdminBulkBan) window.AdminBulkBan.wire($('#admin-bulk-ban'), runAct);
 };
 
 // ---------- PANEL ADMIN: STATISTIK SHARE LINK (v4.6.0) ----------
@@ -4654,6 +4712,7 @@ async function renderAdminFixQueue() {
     <button class="tab active">🔧 Daftar Perbaikan</button>
     <button class="tab" data-goto="#/admin/flags">🚩 Tanda Pasar</button>
     <button class="tab" data-goto="#/admin/vote-warnings">🕵️ Deteksi IP</button>
+    <button class="tab" data-goto="#/admin/duplicates">👥 Akun Ganda</button>
     <button class="tab" data-goto="#/admin/share">🔗 Share Link</button>
   </div>
   <div class="panel"><h3>🔧 TAMBAH ITEM PERBAIKAN</h3>
@@ -5662,12 +5721,11 @@ ROUTES.transfer = async () => {
   // Bank pemain + pinjaman (v7.0.25): daftar bank, pinjamanku, panel pemilik.
   const bankListRes = await api('/api/bank/list').catch(() => ({ banks: [], myBank: 'parlementer' }));
   const myLoansRes = await api('/api/bank/loans').catch(() => ({ loans: [], blocked: false }));
-  const myBankRes = await api('/api/bank/mine').catch(() => null);
   const allBanks = bankListRes.banks || [];
   const myBankCode = bankListRes.myBank || 'parlementer';
   const myBankName = (allBanks.find((b) => b.code === myBankCode) || {}).name || myBankCode;
   const myLoans = myLoansRes.loans || [];
-  const myPlayerBank = myBankRes?.bank || null;
+  // v7.0.69: panel pemilik bank + form pendirian pindah ke #/bank (public/js/bank-menu.js) — /api/bank/mine tidak lagi dipanggil di sini.
   const banks = banksRes.banks || [];
   const limits = banksRes.limits || { idrRp: 5000000, gold: 500 };
   const bankById = Object.fromEntries(banks.map((b) => [b.id, b]));
@@ -5718,27 +5776,6 @@ ROUTES.transfer = async () => {
     ${allBanks.map((b) => `<div class="kv"><span class="k"><b>${esc(b.name)}</b> ${b.kind === 'player' ? `· 👤 ${esc(b.owner_name || '')}` : '· 🏛️ SISTEM'}<br><span class="muted small">${b.savings_rate === null || b.savings_rate === undefined ? 'Tabungan: — (pakai deposito berjangka)' : `Tabungan ${fmt(b.savings_rate * 100, 2)}%/30 hari`} · Pinjaman 7h ${fmt(b.loan_rates[7] * 100, 2)}% / 14h ${fmt(b.loan_rates[14] * 100, 2)}% / 30h ${fmt(b.loan_rates[30] * 100, 2)}%<br>${t('bank.depositors')}: ${b.depositors} · ${t('bank.totalDeposits')}: ${fmtBankLocal('idr', b.deposits_idr_local ?? b.deposits_idr)} · ${fmt(b.deposits_gold, 2)} emas</span></span>
       <span class="v">${b.code === myBankCode ? '✅ ' + t('bank.myBank') : `<button class="btn-gold btn-sm" data-bank-pick="${esc(b.code)}">${t('bank.choose')}</button>`}</span></div>`).join('')}
   </div>
-  ${myPlayerBank ? `<div class="panel"><h3>🏦 ${t('bank.mine')} — ${esc(myPlayerBank.name)}</h3>
-    <div class="kv"><span class="k">${t('bank.savingsRate')}: <b>${fmt(myPlayerBank.savings_rate * 100, 2)}%</b> · ${t('bank.loanRate')}: <b>${fmt(myPlayerBank.loan_rate * 100, 2)}%</b><br><span class="muted small">${t('bank.interestEarned')}: ${fmtBankLocal('idr', myPlayerBank.interest_earned_idr_local ?? myPlayerBank.interest_earned_idr)} · ${fmt(myPlayerBank.interest_earned_gold, 2)} emas · ${t('bank.interestPaid')}: ${fmtBankLocal('idr', myPlayerBank.interest_paid_idr_local ?? myPlayerBank.interest_paid_idr)} · ${fmt(myPlayerBank.interest_paid_gold, 2)} emas · ${t('bank.totalDeposits')}: ${fmtBankLocal('idr', myBankRes.deposits_idr_local ?? myBankRes.deposits_idr)} · ${fmt(myBankRes.deposits_gold, 2)} emas</span></span></div>
-    <div class="row">
-      <label>${t('bank.savingsRate')} (%)<input id="bk-sav" type="number" min="0" max="5" step="0.1" value="${fmt(myPlayerBank.savings_rate * 100, 2)}"></label>
-      <label>${t('bank.loanRate')} (%)<input id="bk-loan" type="number" min="0" max="30" step="0.1" value="${fmt(myPlayerBank.loan_rate * 100, 2)}"></label>
-      <button class="btn-gold" id="btn-bk-rates">SIMPAN BUNGA</button>
-    </div>
-    <p class="muted small">Perubahan bunga hanya berlaku untuk pinjaman/tabungan baru. Bunga tabungan penabung dibayar dari saldomu — jaga saldo cukup.</p>
-    <h4 style="margin:10px 0 6px">${t('bank.depositors')} (${(myBankRes.depositors || []).length})</h4>
-    ${(myBankRes.depositors || []).length ? myBankRes.depositors.map((d) => `<div class="kv"><span class="k">${esc(d.username)} (${d.plId})</span><span class="v">${fmtBankLocal('idr', d.usd, d.curCode)} · ${fmt(d.gold, 2)} emas</span></div>`).join('') : '<p class="muted">Belum ada penabung.</p>'}
-    <h4 style="margin:10px 0 6px">Pinjaman di bankku (${(myBankRes.loans || []).length})</h4>
-    ${(myBankRes.loans || []).length ? myBankRes.loans.map((x) => `<div class="kv"><span class="k">${esc(x.borrower_name)} (${x.borrower_plId}) · ${fmtBankLocal(x.currency, x.principalLocal ?? x.principal)} · ${x.term_days} hari · bunga ${fmt(x.rate * 100, 2)}%</span><span class="v">${x.status === 'repaid' ? '✅ ' + t('bank.repaid') : x.status === 'overdue' ? '⚠️ ' + t('bank.overdue') : '⏳ ' + t('bank.active')}<br><span class="muted small">${t('bank.due')} ${fmtDate(x.due_at)}</span></span></div>`).join('') : '<p class="muted">Belum ada pinjaman.</p>'}
-  </div>` : ((me.level || 0) >= 10 ? `<div class="panel"><h3>🏦 ${t('bank.found')}</h3>
-    <p class="muted small">Biaya pendirian <b>500 emas</b> — satu pemain max 1 bank. Kamu atur bunga tabungan (0–5% / 30 hari) + bunga pinjaman (0–30% / 30 hari) sendiri, dan untung dari selisihnya. Pemain lain bisa memilih bankmu sebagai bank pilihan + menabung di sana.</p>
-    <div class="row">
-      <label>${t('bank.name')}<input id="bk-name" maxlength="30" placeholder="cth: Bank Nusantara Jaya"></label>
-      <label>${t('bank.savingsRate')} (%)<input id="bk-sav-new" type="number" min="0" max="5" step="0.1" value="1"></label>
-      <label>${t('bank.loanRate')} (%)<input id="bk-loan-new" type="number" min="0" max="30" step="0.1" value="8"></label>
-    </div>
-    <button class="btn-gold" id="btn-bk-found" style="margin-top:10px">${t('bank.found')} (500 emas)</button>
-  </div>` : '')}
   <div class="panel"><h3>💸 ${t('transfer.send')} — TRANSFER BARU</h3>
     <p class="muted small">Biaya admin ditambah di atas jumlah — penerima menerima jumlah penuh (dalam mata uang daerahnya, dikonversi via Rupiah). Transfer bank butuh kewarganegaraan (punya negara). Transfer masuk tidak kena pajak. Transfer memakai bank pilihanmu: <b>${esc(myBank?.name || '')}</b> (${myBank ? myBank.delayLabel : ''} · biaya ${myBank ? Math.round(myBank.feePct * 1000) / 10 : ''}%).</p>
     <div class="row">
@@ -5892,25 +5929,8 @@ ROUTES.transfer = async () => {
       await refreshMe(); route();
     } catch (e) { toast(e.message); }
   });
-  const btnFound = $('#btn-bk-found');
-  if (btnFound) btnFound.onclick = async () => {
-    const name = $('#bk-name').value.trim();
-    if (!name) { toast('Tulis nama bank dulu.'); return; }
-    if (!confirm(`Dirikan bank "${name}"? Biaya 500 emas.`)) return;
-    try {
-      const r = await post('/api/bank/found', { name, savings_rate: Number($('#bk-sav-new').value) / 100, loan_rate: Number($('#bk-loan-new').value) / 100 });
-      toast(`Bank ${r.name} resmi berdiri!`);
-      await refreshMe(); route();
-    } catch (e) { toast(e.message); }
-  };
-  const btnRates = $('#btn-bk-rates');
-  if (btnRates) btnRates.onclick = async () => {
-    try {
-      await post('/api/bank/rates', { savings_rate: Number($('#bk-sav').value) / 100, loan_rate: Number($('#bk-loan').value) / 100 });
-      toast('Bunga bank diperbarui (berlaku untuk pinjaman/tabungan baru).');
-      await refreshMe(); route();
-    } catch (e) { toast(e.message); }
-  };
+  // v7.0.69: handler #btn-bk-found pindah ke #/bank (public/js/bank-menu.js).
+  // v7.0.69: handler #btn-bk-rates pindah ke #/bank (public/js/bank-menu.js).
   const updLoanPreview = () => {
     const bank = bankByCode[$('#ln-bank').value] || allBanks[0];
     const cur = $('#ln-cur').value;
@@ -9837,6 +9857,9 @@ ROUTES.freelance = async () => {
 
 // ---------- BURSA SAHAM (v7.0.68) — render di public/js/shares-ui.js ----------
 ROUTES.shares = () => renderSharesPage();
+// v7.0.69: halaman Bank Pemain tinggal di public/js/bank-menu.js
+// (renderBankPage) — panel pemilik + form pendirian pindah dari #/transfer.
+ROUTES.bank = () => renderBankPage();
 
 // ---------- MEJA BANTUAN / KONTAK / BUKU ----------
 ROUTES.help = async () => {

@@ -1,7 +1,7 @@
 // Parlementer — tes DOM pilih tingkat produksi perusahaan (v7.0.63, jsdom + server sungguhan).
 // Membuktikan:
-//   (1) Statis: SCHEMA_VERSION = 65 di src/db.js + migrateProductionTier ada;
-//       entri panduan perusahaan-16 ada (total 249); companyProductionTierOf ada.
+//   (1) Statis: SCHEMA_VERSION = 66 di src/db.js + migrateProductionTier ada;
+//       entri panduan perusahaan-16 ada (total 250); companyProductionTierOf ada.
 //   (2) API: perusahaan T3 baru → production_tier null, efektif 3, label T3;
 //       set tier 1 → ok; tier di atas tingkat → 400; bukan pemilik → 403.
 //   (3) UI pemilik (#/companies): select TIER PRODUKSI ada di kartu milik
@@ -85,11 +85,11 @@ async function main() {
 
   // (1) Statis.
   const dbJs = fs.readFileSync(ROOT + 'src/db.js', 'utf8');
-  check('Statis: SCHEMA_VERSION = 65', dbJs.includes('SCHEMA_VERSION = 65'));
+  check('Statis: SCHEMA_VERSION = 67', dbJs.includes('SCHEMA_VERSION = 67'));
   check('Statis: migrateProductionTier ada', dbJs.includes('migrateProductionTier'));
   const guideJs = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
   const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-  check("Statis: panduan perusahaan-16 ada (total 249)", guideJs.includes("id: 'perusahaan-16'") && guideIds.length === 249, `total=${guideIds.length}`);
+  check("Statis: panduan perusahaan-16 ada (total 250)", guideJs.includes("id: 'perusahaan-16'") && guideIds.length === 250, `total=${guideIds.length}`);
   const gameJs = fs.readFileSync(ROOT + 'src/game.js', 'utf8');
   check('Statis: companyProductionTierOf ada di game.js', gameJs.includes('companyProductionTierOf'));
 

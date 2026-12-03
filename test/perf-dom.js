@@ -6,7 +6,7 @@
 //       max-age=0 tanpa SWR, ETag tetap dikirim (revalidasi murah);
 //   (2) guide-data.js lazy-load: TIDAK dimuat saat boot dashboard
 //       (GUIDE_DATA undefined, tanpa tag script), dimuat on-demand saat
-//       pindah ke #/book (249 entri, halaman panduan tampil);
+//       pindah ke #/book (250 entri, halaman panduan tampil);
 //   (3) Preload latar menunggu browser menganggur (requestIdleCallback)
 //       bila tersedia; bila tidak (jsdom), fallback setTimeout 1200ms
 //       tetap memuat 12 latar — perilaku lama dipertahankan;
@@ -32,8 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3511;
 const DB_PATH = '/tmp/parlementer-perf-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.70';
-
+const EXPECTED_VERSION = '7.0.79';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -122,7 +121,7 @@ async function main() {
 
     // (0) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.54', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (1) Header cache statis.
     const appRes = await fetch(BASE + '/js/app.js');
@@ -155,10 +154,10 @@ async function main() {
     let guideOk = false;
     for (let i = 0; i < 25 && !guideOk; i++) {
       await sleep(200);
-      guideOk = guideCount() === 249;
+      guideOk = guideCount() === 250;
     }
-    check('#/book: GUIDE_DATA dimuat on-demand (249 entri)', guideOk, `n=${guideCount()}`);
-    check('#/book: 249 entri panduan ter-render', domBook.window.document.querySelectorAll('.guide-entry').length === 249, `${domBook.window.document.querySelectorAll('.guide-entry').length} entri`);
+    check('#/book: GUIDE_DATA dimuat on-demand (250 entri)', guideOk, `n=${guideCount()}`);
+    check('#/book: 250 entri panduan ter-render', domBook.window.document.querySelectorAll('.guide-entry').length === 250, `${domBook.window.document.querySelectorAll('.guide-entry').length} entri`);
     check('#/book: halaman panduan tampil (kolom cari)', !!domBook.window.document.querySelector('#guide-search'));
 
     // (3) Preload latar: requestIdleCallback dipakai bila ada.
