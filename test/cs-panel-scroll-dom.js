@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3486;
 const DB_PATH = '/tmp/parlementer-cs-panel-scroll-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.84';
+const EXPECTED_VERSION = '7.0.85';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -119,7 +119,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.84', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.85', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) CSS: panel tinggi penuh + daftar bisa menyusut ---
     const css = await (await fetch(BASE + '/css/style.css')).text();
