@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3477;
 const DB_PATH = '/tmp/parlementer-skeleton-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.86';
+const EXPECTED_VERSION = '7.0.87';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -58,7 +58,7 @@ async function main() {
     if (!up) { console.log('[skeleton-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.86', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.87', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1+4) Statis: CSS skeleton dashboard ---
     const css = await (await fetch(BASE + '/css/style.css')).text();
