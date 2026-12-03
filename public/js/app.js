@@ -2470,7 +2470,7 @@ function showAppealForm() {
 }
 
 const page = (title, sub, body) => `
-  ${CURRENT_BG ? `<div class="page-hero" style="background-image:url('${CURRENT_BG}')"><div class="page-hero-shade"></div><div class="page-hero-text"><h2 tabindex="-1">${title}</h2>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div></div>` : `<h2 tabindex="-1">${title}</h2>
+  ${CURRENT_BG ? `<div class="page-hero" data-bg="${currentBgName || ''}" style="background-image:url('${CURRENT_BG}')"><div class="page-hero-shade"></div><div class="page-hero-text"><h2 tabindex="-1">${title}</h2>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div></div>` : `<h2 tabindex="-1">${title}</h2>
   ${sub ? `<p class="page-sub">${sub}</p>` : ''}`}
   ${body}`;
 

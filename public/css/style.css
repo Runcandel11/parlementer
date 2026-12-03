@@ -662,12 +662,26 @@ a.btn-gold { display: inline-block; text-decoration: none; }
    transisi (bukan hanya setelah promosi ke #page-bg). */
 #page-bg[data-bg="market"]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.55), rgba(7,11,20,.40) 35%, rgba(7,11,20,.62)); }
 #page-bg-next[data-bg="market"]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.55), rgba(7,11,20,.40) 35%, rgba(7,11,20,.62)); }
+/* Latar chat PLAIN (perintah bos 3 Des 2026 — keluhan pemain di #/chat:
+   "tampilan UI terlalu rame, bikin warna yg plain aja malah elegan,
+   background warna warni gak perlu"): overlay khusus 'night' JAUH lebih
+   gelap dari default (alpha .95-.96 vs .86/.70/.84) — foto neon
+   (night.jpg) hampir tidak terlihat, halaman chat/messages/music jadi
+   latar polos gelap yang tenang. Aturan kedua untuk lapisan crossfade
+   #page-bg-next supaya overlay gelap juga tampil selama transisi. */
+#page-bg[data-bg="night"]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.96), rgba(7,11,20,.95) 35%, rgba(7,11,20,.96)); }
+#page-bg-next[data-bg="night"]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.96), rgba(7,11,20,.95) 35%, rgba(7,11,20,.96)); }
 #page { position: relative; }
 /* Banner hero tiap halaman: gambar konteks yang sama, tampil jelas di
    atas (judul + sub di atasnya), sementara #page-bg memberi suasana di
    belakang seluruh halaman. */
 .page-hero { position: relative; border-radius: var(--radius); overflow: hidden; margin: 4px 0 14px; min-height: 132px; display: flex; align-items: flex-end; background-size: cover; background-position: center; border: 1px solid var(--glass-border); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .page-hero-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.25), rgba(7,11,20,.78) 78%); }
+/* Banner hero halaman 'night' (chat/messages/music): shade JAUH lebih
+   gelap dari default — banner neon di atas halaman chat ikut jadi polos
+   gelap (perintah bos 3 Des 2026, latar chat plain). data-bg diisi JS
+   (page() di public/js/app.js). */
+.page-hero[data-bg="night"] .page-hero-shade { background: linear-gradient(180deg, rgba(7,11,20,.72), rgba(7,11,20,.93) 78%); }
 .page-hero-text { position: relative; padding: 14px 16px 12px; }
 .page-hero-text h2 { margin: 0; text-shadow: 0 2px 10px rgba(0,0,0,.7); }
 .page-hero-text .page-sub { margin: 2px 0 0; color: #ffffff; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
@@ -1729,23 +1743,26 @@ body {
    INI penyebab utama lag scroll di #/chat: tiap gelembung (sampai 200
    pesan) adalah permukaan blur sendiri di dalam container yang di-scroll,
    sehingga tiap frame scroll memaksa GPU me-blur ulang semuanya.
-   Gelembung tetap tampak kaca lewat gradasi + border + shadow. Kolom chat
-   (.chat-column) dan input tetap pakai blur — itu permukaan besar tunggal. */
+   Perintah bos 3 Des 2026 (keluhan pemain: UI terlalu rame, minta
+   warna plain): kaca DICABUT dari SEMUA permukaan chat — kolom,
+   gelembung, dan input kini berlatar SOLID gelap (var(--panel) /
+   #101828 / var(--bg2)) supaya teks terbaca di atas latar polos;
+   backdrop-filter dicabut juga (permukaan blur lebih sedikit = scroll
+   lebih ringan). Token kaca (--glass-*) tetap dipakai drawer/modal/
+   kartu lain, jadi tokennya tidak dihapus. */
 .chat-column {
-  background: var(--glass-bg-strong);
-  border: var(--glass-border);
-  backdrop-filter: var(--glass-blur);
+  background: var(--panel);
+  border: 1px solid var(--line);
   box-shadow: var(--glass-shadow);
 }
 .msg-bubble {
-  background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
-  border: 1px solid rgba(255,255,255,.1);
+  background: #101828;
+  border: 1px solid #1b2740;
   box-shadow: 0 2px 10px rgba(0,0,0,.25);
 }
 .chat-input {
-  background: var(--glass-bg-strong);
-  border: 1px solid rgba(255,255,255,.16);
-  backdrop-filter: blur(8px) saturate(1.3);
+  background: var(--bg2);
+  border: 1px solid var(--line);
   box-shadow: var(--glass-shadow);
 }
 .msg-actions button {

@@ -116,16 +116,21 @@ async function main() {
     // ".bottom-nav-item.active .bn-ico".
     check('ikon nav bawah aktif: bingkai emas', css.includes('.bottom-nav-item.active .bn-ico {'));
 
-    // --- (6) Chat + input glass ---
-    check('kolom chat: kaca kuat + blur', lastRule(css, '.chat-column').includes('backdrop-filter: var(--glass-blur);'));
-    // v7.0.1 (lag-kompresi): gelembung TIDAK LAGI pakai backdrop-filter —
-    // sampai 200 gelembung di dalam container yang di-scroll adalah
-    // penyebab utama lag. Kaca tetap lewat gradasi + border + shadow.
-    check('gelembung chat: kaca TANPA backdrop-filter (lag-kompresi)',
-      lastRule(css, '.msg-bubble').includes('background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));')
-      && lastRule(css, '.msg-bubble').includes('border: 1px solid rgba(255,255,255,.1);')
+    // --- (6) Chat + input PLAIN (gelap) ---
+    // Perintah bos 3 Des 2026 (keluhan pemain: UI terlalu rame, minta
+    // warna plain): permukaan chat BUKAN lagi kaca — kolom + gelembung +
+    // input berlatar solid gelap, TANPA backdrop-filter. Token kaca
+    // (--glass-*) tetap ada karena dipakai drawer/modal/kartu lain.
+    check('kolom chat: solid gelap var(--panel), TANPA backdrop-filter',
+      lastRule(css, '.chat-column').includes('background: var(--panel);')
+      && !lastRule(css, '.chat-column').includes('backdrop-filter'));
+    check('gelembung chat: solid gelap #101828, TANPA backdrop-filter',
+      lastRule(css, '.msg-bubble').includes('background: #101828;')
+      && lastRule(css, '.msg-bubble').includes('border: 1px solid #1b2740;')
       && !lastRule(css, '.msg-bubble').includes('backdrop-filter'));
-    check('input chat: kaca + blur 8px', lastRule(css, '.chat-input').includes('backdrop-filter: blur(8px) saturate(1.3);'));
+    check('input chat: solid gelap var(--bg2), TANPA backdrop-filter',
+      lastRule(css, '.chat-input').includes('background: var(--bg2);')
+      && !lastRule(css, '.chat-input').includes('backdrop-filter'));
     check('input fokus: bingkai emas', css.includes('border-color: rgba(242,193,78,.6);'));
     check('toast: kaca + blur 8px', lastRule(css, '.toast').includes('backdrop-filter: blur(8px) saturate(1.3);'));
     check('panel CS: kaca kuat', lastRule(css, '.cs-panel').includes('backdrop-filter: var(--glass-blur);'));
