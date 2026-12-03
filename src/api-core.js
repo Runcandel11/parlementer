@@ -23,7 +23,7 @@ import {
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
   PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor, nextConvoySlotLevel,
   FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyProductionTierOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct, substitutableValue, planTierSubstitution,
-  ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY,
+  ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY, ENERGY_DRINK_COOLDOWN_MS,
   FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME, fuelUnitsForMinutes, carTravelMinutes, regionIslandOf,
   GOLD_FX_FALLBACK_RATE_USD, vehicleTaxWeeklyUsd, vehicleTaxOverdue,
   breadLimitFor, AUTO_WORK_DURATION_MS, AUTO_WORK_MIN_ENERGY,
@@ -1287,6 +1287,11 @@ export function registerCore(app) {
       const cap = energyCapFor(locked.level, (req.citizen.premium_until || 0) > Date.now(), buildings.has('health'));
       const room = cap - locked.energy;
       if (room <= 0) throw Object.assign(new Error('Energi sudah penuh.'), { status: 400 });
+      // Jeda minum 2 menit (perintah pemilik 3 Des 20:32 WIB): cek di dalam
+      // tx terkunci yang sama supaya tidak balapan dengan request lain.
+      const now = Date.now();
+      const remainMs = ENERGY_DRINK_COOLDOWN_MS - (now - (locked.last_drink_at || 0));
+      if (remainMs > 0) throw Object.assign(new Error(`Minuman Energi masih cooldown — tunggu ${Math.ceil(remainMs / 1000)} detik lagi.`), { status: 400 });
       const stocks = await t.sql('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND qty > 0 ORDER BY tier ASC', [locked.id, drink.id]);
       const have = stocks.reduce((s, r) => s + (r.qty || 0), 0);
       if (have <= 0) throw Object.assign(new Error('Tidak ada Minuman Energi di inventaris. Beli dulu di bawah.'), { status: 400 });
@@ -1300,8 +1305,8 @@ export function registerCore(app) {
         left -= take;
       }
       const energy = locked.energy + drinkQty * ENERGY_DRINK_ENERGY;
-      await t.run('UPDATE citizens SET energy = ? WHERE id = ?', [energy, locked.id]);
-      return { energy, gained: drinkQty * ENERGY_DRINK_ENERGY, drank: drinkQty, remaining: have - drinkQty, cap };
+      await t.run('UPDATE citizens SET energy = ?, last_drink_at = ? WHERE id = ?', [energy, now, locked.id]);
+      return { energy, gained: drinkQty * ENERGY_DRINK_ENERGY, drank: drinkQty, remaining: have - drinkQty, cap, cooldownMs: ENERGY_DRINK_COOLDOWN_MS };
     });
     res.json({ ok: true, ...result });
   }));
@@ -2331,7 +2336,10 @@ export function registerCore(app) {
         left -= take;
       }
       const energy = locked.energy + drank * ENERGY_DRINK_ENERGY;
-      await t.run('UPDATE citizens SET energy = ?, auto_work_drinks = auto_work_drinks + ? WHERE id = ?', [energy, drank, locked.id]);
+      // Minum otomatis Brutal juga mencatat last_drink_at — jeda 2 menit
+      // ikut berlaku untuk minum manual sesudahnya (runner sendiri jalan
+      // 1× per 5 menit, jadi jeda ini praktis tidak mengikatnya).
+      await t.run('UPDATE citizens SET energy = ?, last_drink_at = ?, auto_work_drinks = auto_work_drinks + ? WHERE id = ?', [energy, Date.now(), drank, locked.id]);
       return { drank, energy, have: have - drank };
     });
   }

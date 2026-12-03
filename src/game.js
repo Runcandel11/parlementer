@@ -1652,10 +1652,14 @@ export function nextConvoySlotLevel(citizen) {
 
 // --- Minuman energi (tiket #17 LIO, 28 Nov 2026) ---
 // Kaleng minuman energi: dibeli di Inventaris seharga 0,10 emas/kaleng,
-// sekali minum +1 energi (dibatasi cap energi pemain).
+// sekali minum +1 energi (dibatasi cap energi pemain). Ada jeda 2 menit
+// antar minum (ENERGY_DRINK_COOLDOWN_MS) — berlaku untuk minum manual;
+// runner Mode Brutal meminumkan otomatis 1× per 5 menit, jadi jeda ini
+// praktis tidak mengikatnya, tapi minumannya tetap mencatat last_drink_at.
 export const ENERGY_DRINK_NAME = 'Minuman Energi';
 export const ENERGY_DRINK_PRICE_GOLD = 0.10;
 export const ENERGY_DRINK_ENERGY = 1;
+export const ENERGY_DRINK_COOLDOWN_MS = 2 * 60 * 1000;
 
 // --- Redesain dunia (27 Nov 2026): tanpa negara awal + parlemen 28 Nov ---
 // Dunia mulai TERPECAH: semua wilayah merdeka (tidak bernegara). Warga yang

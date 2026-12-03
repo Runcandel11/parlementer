@@ -1887,7 +1887,7 @@ async function runDataFixups() {
 // Di SQLite BIGINT sama saja dengan INTEGER (64-bit), jadi satu skema untuk
 // kedua dialek. Daftar ini juga dipakai migrasi untuk database yang sudah
 // terlanjur dibuat dengan kolom INTEGER.
-const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
+const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'last_drink_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
 const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'company_shares', 'share_holdings', 'share_orders', 'share_dividends', 'share_clicks', 'country', 'party_seats', 'party_mp_assignments', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'transfers', 'player_banks', 'bank_loans', 'deposits', 'account_inspections', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines', 'ktp', 'account_ips', 'account_devices', 'duplicate_flags', 'duplicate_allowlist'];
@@ -3007,6 +3007,7 @@ async function migrateV578CsColumns(t) {
   };
   await addCol('users', 'is_cs_agent', 'INTEGER NOT NULL DEFAULT 0');
   await addCol('citizens', 'last_cs_at', 'BIGINT NOT NULL DEFAULT 0');
+  await addCol('citizens', 'last_drink_at', 'BIGINT NOT NULL DEFAULT 0');
 }
 
 // Daftar yang Akan Dibenarkan (v6.0.23, skema 42 → 43): tabel fix_queue —

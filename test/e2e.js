@@ -2926,6 +2926,15 @@ async function main() {
     `gained=${r.data.gained} energy=${r.data.energy} remaining=${r.data.remaining}`);
   r = await T4.post('/api/inventory/drink', { qty: 1 });
   check('Minum saat energi penuh ditolak (400)', r.status === 400, `status=${r.status}`);
+  // Jeda minum 2 menit (v7.0.84): habis minum, minum lagi langsung ditolak
+  // walau energi sudah di bawah cap; setelah last_drink_at dimundurkan
+  // 3 menit, minum berhasil lagi.
+  dbN.prepare('UPDATE citizens SET energy = 50, energy_updated_at = ? WHERE id = ?').run(Date.now(), meT4.citizen.id);
+  r = await T4.post('/api/inventory/drink', { qty: 1 });
+  check('Minum lagi langsung setelah minum ditolak cooldown 2 menit (400)', r.status === 400 && /cooldown/i.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+  dbN.prepare('UPDATE citizens SET last_drink_at = ? WHERE id = ?').run(Date.now() - 3 * 60 * 1000, meT4.citizen.id);
+  r = await T4.post('/api/inventory/drink', { qty: 1 });
+  check('Minum setelah jeda 3 menit berhasil (+1, energi 51)', r.status === 200 && r.data.gained === 1 && r.data.energy === 51, `status=${r.status} gained=${r.data.gained} energy=${r.data.energy} ${r.data.error || ''}`);
   dbN.prepare('UPDATE citizens SET energy = 50, energy_updated_at = ? WHERE id = ?').run(Date.now(), (await T5.get('/api/me')).data.citizen.id);
   r = await T5.post('/api/inventory/drink', { qty: 1 });
   check('Minum tanpa kaleng ditolak (400)', r.status === 400 && /Tidak ada Minuman Energi/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
@@ -2935,6 +2944,12 @@ async function main() {
   check('Beli 1000 kaleng sekaligus: tanpa batas maksimal, bayar 100 emas', r.status === 200 && r.data.qty === 1000 && eq(r.data.cost, 100), `status=${r.status} cost=${r.data.cost} ${r.data.error || ''}`);
   r = await T4.post('/api/shop/energy-drink', { qty: 10000 });
   check('Beli 10000 kaleng dengan emas 900 ditolak (400, saldo tidak cukup)', r.status === 400, `status=${r.status}`);
+  // Beli tanpa batas (perintah pemilik 3 Des 20:35 WIB, gabung jeda minum):
+  // dengan emas cukup, 10000 kaleng sekaligus HARUS berhasil — tidak ada
+  // batas maksimal pembelian, yang membatasi hanya saldo emas.
+  dbN.prepare('UPDATE citizens SET gold = 2000 WHERE id = ?').run(meT4.citizen.id);
+  r = await T4.post('/api/shop/energy-drink', { qty: 10000 });
+  check('Beli 10000 kaleng dengan emas cukup berhasil (tanpa batas maksimal)', r.status === 200 && r.data.qty === 10000 && eq(r.data.cost, 1000), `status=${r.status} qty=${r.data.qty} cost=${r.data.cost} ${r.data.error || ''}`);
 
   // --- (e) #14 Daftar blokir + buka blokir.
   r = await T1.post('/api/chat/block', { citizen_id: meT2.citizen.id });
@@ -3848,6 +3863,10 @@ async function main() {
   r = await S2.post('/api/inventory/drink', {});
   check('Minum saat energi penuh → 400 tanpa kaleng terpotong', r.status === 400 && r.data.error, `status=${r.status} ${r.data.error || ''}`);
   dbS33.prepare('UPDATE citizens SET energy = 139 WHERE id = ?').run(meS2.citizen.id);
+  // Jeda minum 2 menit (v7.0.84): minum sekaligus di atas sudah mengisi
+  // last_drink_at — mundurkan 3 menit supaya qty=1 eksplisit ini tidak
+  // kena cooldown (cek cooldown-nya sendiri ada di seksi (d) #17).
+  dbS33.prepare('UPDATE citizens SET last_drink_at = ? WHERE id = ?').run(Date.now() - 3 * 60 * 1000, meS2.citizen.id);
   r = await S2.post('/api/inventory/drink', { qty: 1 });
   check('Minum qty=1 eksplisit: energi 139 → 140, sisa 59 kaleng', r.status === 200 && r.data.energy === 140 && r.data.remaining === 59, `status=${r.status} ${JSON.stringify(r.data)}`);
 

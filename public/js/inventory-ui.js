@@ -163,7 +163,7 @@ function renderInventoryPage(inv, market) {
   };
   const drinkBtn = $('#btn-drink');
   if (drinkBtn) drinkBtn.onclick = async () => {
-    try { const r = await post('/api/inventory/drink', {}); toast(`Energi +${r.gained} (sekarang ${r.energy}/${r.cap}). Sisa kaleng: ${r.remaining}.`); await refreshMe(); route(); }
+    try { const r = await post('/api/inventory/drink', {}); toast(`Energi +${r.gained} (sekarang ${r.energy}/${r.cap}). Sisa kaleng: ${r.remaining}. Minum lagi dalam ${Math.round((r.cooldownMs || 120000) / 60000)} menit.`); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   };
 }
