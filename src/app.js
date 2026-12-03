@@ -220,20 +220,29 @@ export function createApp() {
   // Produksi (VPS + Vercel) selalu memakai Postgres (DATABASE_URL terisi)
   // sehingga tidak pernah kena strip ini; file public/index.html TIDAK
   // pernah diubah — yang di-strip hanya salinan yang disajikan ke klien.
-  // AdSense DI-STRIP sejak build show_ads_impl.js 1 Des 2026: skrip itu
-  // memanggil document.elementFromPoint (tidak ada di jsdom) → uncaught
-  // TypeError yang membunuh proses node (exit 1) → CI DOM shard merah di
-  // SEMUA shard (bukan salah satu suite). gtag tetap tidak di-strip
-  // (tidak crash jsdom). Tes penjaga: test/no-ads-in-test-mode.js (file
-  // tetap berisi tag, sajian tes bersih); test/conversion-dom.js memeriksa
-  // tag AdSense di FILE mentah (bukan sajian).
-  const AD_SCRIPT_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com', 'pagead2.googlesyndication.com'];
+  // AdSense: tag-nya TIDAK BOLEH dihapus utuh — app.js membaca client ID
+  // dari src tag itu (adsenseClientId()) untuk mengisi slot banner
+  // (tanpa tag, data-ad-client kosong + status 'Pustaka AdSense tidak
+  // ditemukan'). Sebagai ganti, src eksternal ditulis ulang ke stub lokal
+  // /js/adsbygoogle.js (hanya array kosong window.adsbygoogle — tidak ada
+  // kode Google yang jalan). Alasan: build show_ads_impl.js AdSense
+  // 1 Des 2026 memanggil document.elementFromPoint (tidak ada di jsdom)
+  // → uncaught TypeError → proses node mati (exit 1) → CI DOM shard
+  // merah di SEMUA shard. gtag tetap tidak di-strip (tidak crash jsdom).
+  // Tes penjaga: test/no-ads-in-test-mode.js (sajian tes bersih dari
+  // pagead2.googlesyndication.com); test/conversion-dom.js memeriksa tag
+  // AdSense di FILE mentah (bukan sajian); test/ads-dom.js memeriksa slot
+  // banner terisi client ID dari stub.
+  const AD_SCRIPT_HOSTS = ['nap5k.com', 'quge5.com', 'al5sm.com', '5gvci.com'];
+  const ADSENSE_SRC_RE = /https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=([^"'\s>]+)/;
   const STRIP_AD_SCRIPTS = !process.env.DATABASE_URL;
   const INDEX_PATH = path.join(__dirname, '..', 'public', 'index.html');
   function stripAdScripts(html) {
     if (!STRIP_AD_SCRIPTS) return html;
-    return html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, (m) =>
-      AD_SCRIPT_HOSTS.some((h) => m.includes(h)) ? '' : m);
+    return html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, (m) => {
+      if (m.includes('pagead2.googlesyndication.com')) return m.replace(ADSENSE_SRC_RE, '/js/adsbygoogle.js?client=$1');
+      return AD_SCRIPT_HOSTS.some((h) => m.includes(h)) ? '' : m;
+    });
   }
   function sendIndex(req, res) {
     if (!STRIP_AD_SCRIPTS) return res.sendFile(INDEX_PATH);
