@@ -18,10 +18,11 @@ import fs from 'node:fs';
 import pkg from 'jsdom';
 const { JSDOM } = pkg;
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3510;
-const DB_PATH = '/tmp/parlementer-ambassador-click-rp-dom.db';
+const PORT = testPort(3510);
+const DB_PATH = testDbPath('/tmp/parlementer-ambassador-click-rp-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.90';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

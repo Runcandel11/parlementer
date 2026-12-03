@@ -17,10 +17,11 @@
 //   (11) SPA fallback tetap jalan: path tak dikenal → 200 text/html.
 // Jalankan: node test/seo-dom.js
 import { spawn } from 'node:child_process';
+import { testPort, testDbPath } from './test-env.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3543;
-const DB_PATH = '/tmp/parlementer-seo-dom.db';
+const PORT = testPort(3543);
+const DB_PATH = testDbPath('/tmp/parlementer-seo-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.90';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

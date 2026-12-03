@@ -20,10 +20,11 @@
 // Jalankan: node test/gold-shine-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { testPort, testDbPath } from './test-env.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3481;
-const DB_PATH = '/tmp/parlementer-gold-shine-dom.db';
+const PORT = testPort(3481);
+const DB_PATH = testDbPath('/tmp/parlementer-gold-shine-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.90';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

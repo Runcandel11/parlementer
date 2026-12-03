@@ -14,15 +14,16 @@
 //       batang teramai lebar 100%) + grafik "Pendaftaran 7 hari terakhir"
 //       (7 baris, jumlah = total);
 //   (3) NON-ADMIN: warga biasa membuka #/admin tidak melihat ringkasan.
-// Jalankan: flock /tmp/parl-test.lock node test/admin-overview-dom.js
+// Jalankan: scripts/test-lane.sh node test/admin-overview-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3477;
-const DB_PATH = '/tmp/parlementer-admin-overview-dom.db';
+const PORT = testPort(3477);
+const DB_PATH = testDbPath('/tmp/parlementer-admin-overview-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.90';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

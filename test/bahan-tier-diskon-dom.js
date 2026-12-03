@@ -24,11 +24,12 @@ import fs from 'node:fs';
 import pkg from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
 import { tierSubstitutionValue, substitutableValue, planTierSubstitution, productionInputText } from '../src/game.js';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3521;
-const DB_PATH = '/tmp/parlementer-bahan-tier-diskon-dom.db';
+const PORT = testPort(3521);
+const DB_PATH = testDbPath('/tmp/parlementer-bahan-tier-diskon-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.90';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

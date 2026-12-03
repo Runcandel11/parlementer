@@ -31,11 +31,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pkg from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3480;
-const DB_PATH = '/tmp/parlementer-route-flicker-dom.db';
+const PORT = testPort(3480);
+const DB_PATH = testDbPath('/tmp/parlementer-route-flicker-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.90';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

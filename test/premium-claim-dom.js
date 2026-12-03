@@ -14,7 +14,7 @@
 //   (5) DOM #/ads (adsFree): dua tombol klaim + penghitung x/5 +
 //       status jeda tampil; klik tombol → emas masuk + penghitung
 //       berubah; DOM #/ads non-adsFree: TIDAK ada tombol klaim.
-// Jalankan: flock /tmp/parl-test.lock node test/premium-claim-dom.js
+// Jalankan: scripts/test-lane.sh node test/premium-claim-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
