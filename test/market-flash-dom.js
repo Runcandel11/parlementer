@@ -4,7 +4,10 @@
 //       priceFlashDown + .price-delta ada; blok prefers-reduced-motion
 //       mematikan animasi .price-flash (panah + warna teks tetap);
 //   (2) Render pertama papan: harga terbaik tampil polos, TANPA
-//       .price-flash (belum ada pembanding);
+//       .price-flash (belum ada pembanding). Sejak bug #93, harga
+//       terbaik tampil dalam mata uang daerah (marketBestText — sama
+//       seperti kartu penawaran), bukan mentah USD acuan; panah +
+//       rasio delta tidak berubah.
 //   (3) Harga naik 9 → 12 lalu render ulang: sel harga dapat class
 //       price-flash price-up + panah "▲ 33,3%";
 //   (4) Harga turun 12 → 6 lalu render ulang: class price-flash
@@ -141,6 +144,14 @@ async function main() {
     check('Daftar warga_flash (API)', r.status === 200 && r.data.ok);
     const me = await (await jar(BASE + '/api/me')).json();
     const citizenId = me.citizen.id;
+    // Bug #93: papan menampilkan Harga Terbaik dalam mata uang daerah
+    // (marketBestText di app.js — sama seperti kartu penawaran), bukan
+    // mentah USD acuan. Cerminan fmtLocal: USD × 18300 / kurs, maks
+    // 2 desimal + kode mata uang; tanpa wilayah → Rupiah polos (fmtRp).
+    const fmtId = (n, d = 0) => Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: d });
+    const curF = me.regionCurrency || null;
+    const expLocal = (usd) => curF ? fmtId(usd * 18300 / (curF.rate || 1), 2) + ' ' + curF.code
+      : 'Rp' + Math.round(usd * 18300).toLocaleString('id-ID');
     const db = new DatabaseSync(DB_PATH);
     const gandumId = db.prepare("SELECT id FROM commodities WHERE name = 'Gandum Mentah'").get().id;
     const now = Date.now();
@@ -155,21 +166,22 @@ async function main() {
     // --- (2) Render pertama: harga polos, tanpa kedip.
     await openMarket(dom);
     check('Papan: baris Gandum Mentah tampil', !!gandumRow(doc));
-    check('Render pertama: harga terbaik 9 tampil polos',
-      (gandumPrice(doc)?.textContent || '').trim() === '9', gandumPrice(doc)?.textContent);
+    check('Render pertama: harga terbaik 9 USD tampil lokal ' + expLocal(9) + ' polos',
+      (gandumPrice(doc)?.textContent || '').trim() === expLocal(9), gandumPrice(doc)?.textContent);
     check('Render pertama: TIDAK ada .price-flash', !doc.querySelector('.price-flash'));
 
     // --- (3) Harga naik 9 → 12: kedip hijau + ▲ 33,3%.
-    // v7.0.48: harga PATCH dikirim dalam unit lokal (papan menampilkan
-    // harga tersimpan acuan-USD, jadi 12 USD = 219.600 lokal @ kurs 1;
-    // rasio delta tidak berubah).
+    // v7.0.48: harga PATCH dikirim dalam unit lokal (12 USD = 219.600
+    // lokal @ kurs 1). Bug #93: papan menampilkan harga terbaik dalam
+    // mata uang daerah (expLocal), bukan mentah USD; rasio delta tidak
+    // berubah.
     const rateF = me.regionCurrency?.rate || 1;
     const lpF = (usd) => Math.round(usd * 18300 / rateF);
     const up1 = await api(jar, '/api/market/offers/' + offer.id, { qty: 10, price: lpF(12) }, 'PATCH');
     check('Ubah harga penawaran 9 → 12 (API)', up1.status === 200 && up1.data.ok, `status=${up1.status} ${up1.data.error || ''}`);
     await openMarket(dom);
     const pUp = gandumPrice(doc);
-    check('Naik: harga terbaik kini 12', (pUp?.textContent || '').includes('12'), pUp?.textContent);
+    check('Naik: harga terbaik kini ' + expLocal(12), (pUp?.textContent || '').includes(expLocal(12)), pUp?.textContent);
     check('Naik: sel harga dapat class price-flash price-up',
       pUp?.classList.contains('price-flash') && pUp?.classList.contains('price-up'), pUp?.className);
     check('Naik: panah "▲ 33,3%" tampil',
@@ -182,7 +194,7 @@ async function main() {
     check('Ubah harga penawaran 12 → 6 (API)', down1.status === 200 && down1.data.ok, `status=${down1.status} ${down1.data.error || ''}`);
     await openMarket(dom);
     const pDown = gandumPrice(doc);
-    check('Turun: harga terbaik kini 6', (pDown?.textContent || '').includes('6'), pDown?.textContent);
+    check('Turun: harga terbaik kini ' + expLocal(6), (pDown?.textContent || '').includes(expLocal(6)), pDown?.textContent);
     check('Turun: sel harga dapat class price-flash price-down',
       pDown?.classList.contains('price-flash') && pDown?.classList.contains('price-down'), pDown?.className);
     check('Turun: panah "▼ 50%" tampil',
@@ -191,22 +203,22 @@ async function main() {
     // --- (5) Render ulang tanpa perubahan: tidak ada kedip.
     await openMarket(dom);
     const pSame = gandumPrice(doc);
-    check('Tanpa perubahan: harga tetap 6', (pSame?.textContent || '').trim() === '6', pSame?.textContent);
+    check('Tanpa perubahan: harga tetap ' + expLocal(6), (pSame?.textContent || '').trim() === expLocal(6), pSame?.textContent);
     check('Tanpa perubahan: TIDAK ada .price-flash', !doc.querySelector('.price-flash'));
 
     // --- (6) prefers-reduced-motion: harga berubah + panah tetap tampil.
     domReduced = await bootDom(BASE + '/#/dashboard', jar, true);
     const doc2 = domReduced.window.document;
     await openMarket(domReduced);
-    check('Reduced-motion: render pertama polos (harga 6, tanpa kedip)',
-      (gandumPrice(doc2)?.textContent || '').trim() === '6' && !doc2.querySelector('.price-flash'),
+    check('Reduced-motion: render pertama polos (harga ' + expLocal(6) + ', tanpa kedip)',
+      (gandumPrice(doc2)?.textContent || '').trim() === expLocal(6) && !doc2.querySelector('.price-flash'),
       gandumPrice(doc2)?.textContent);
     const up2 = await api(jar, '/api/market/offers/' + offer.id, { qty: 10, price: lpF(9) }, 'PATCH');
     check('Reduced-motion: ubah harga 6 → 9 (API)', up2.status === 200 && up2.data.ok, `status=${up2.status}`);
     await openMarket(domReduced);
     const pRed = gandumPrice(doc2);
-    check('Reduced-motion: harga kini 9 + panah "▲ 50%" tetap tampil',
-      (pRed?.textContent || '').includes('9') && (pRed?.textContent || '').includes('▲ 50%'), pRed?.textContent);
+    check('Reduced-motion: harga kini ' + expLocal(9) + ' + panah "▲ 50%" tetap tampil',
+      (pRed?.textContent || '').includes(expLocal(9)) && (pRed?.textContent || '').includes('▲ 50%'), pRed?.textContent);
     check('Reduced-motion: class arah tetap ada (warna teks pengganti kedip)',
       pRed?.classList.contains('price-flash') && pRed?.classList.contains('price-up'), pRed?.className);
   } finally {

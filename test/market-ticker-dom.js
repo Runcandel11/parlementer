@@ -22,7 +22,10 @@
 // localPriceToUsd, minimum 0,01 USD) — harga acuan yang dipakai di sini
 // (900/1200/600 USD) dihitung ke unit lokal dari kurs wilayah domisili
 // warga tes (GET /api/currencies), supaya delta pita tetap 33,3% / -50%
-// apa pun kurs wilayahnya (domisili acak saat daftar).
+// apa pun kurs wilayahnya (domisili acak saat daftar). Bug #93: sejak
+// perbaikan, pita (tickerItemHtml) menampilkan harga terbaik dalam mata
+// uang daerah seperti papan (marketBestText), bukan mentah USD — delta
+// naik/turun tetap dihitung dari nilai mentah.
 // Jalankan: node test/market-ticker-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -156,6 +159,12 @@ async function main() {
     const curRes = await (await jar(BASE + '/api/currencies')).json();
     const myCur = (curRes.currencies || []).find((c) => c.regionId === curRes.mine) || { rate: 1, code: 'Rp' };
     const localFor = (usd) => Math.round(usd * 18300 / (myCur.rate || 1) * 100) / 100;
+    // Bug #93: pita menampilkan harga terbaik dalam mata uang daerah
+    // (marketBestText di app.js), bukan mentah USD acuan — cerminan
+    // fmtLocal: USD × 18300 / kurs, maks 2 desimal + kode mata uang.
+    const fmtId = (n, d = 0) => Number(n || 0).toLocaleString('id-ID', { maximumFractionDigits: d });
+    const expLocal = (usd) => myCur?.code ? fmtId(usd * 18300 / (myCur.rate || 1), 2) + ' ' + myCur.code
+      : 'Rp' + Math.round(usd * 18300).toLocaleString('id-ID');
 
     dom = await bootDom(BASE + '/#/dashboard', jar);
     const doc = dom.window.document;
@@ -190,8 +199,8 @@ async function main() {
       (tapeText(doc).match(/Gandum Mentah/g) || []).length === 2);
     check('Render pertama: "Besi Mentah" muncul 2× di pita',
       (tapeText(doc).match(/Besi Mentah/g) || []).length === 2);
-    check('Render pertama: harga 900 + 500 tampil di pita',
-      tapeText(doc).includes('900') && tapeText(doc).includes('500'), tapeText(doc).slice(0, 120));
+    check('Render pertama: harga lokal 900/500 tampil di pita (' + expLocal(900) + ' / ' + expLocal(500) + ')',
+      tapeText(doc).includes(expLocal(900)) && tapeText(doc).includes(expLocal(500)), tapeText(doc).slice(0, 120));
     check('Render pertama: TIDAK ada .ticker-delta', !doc.querySelector('.ticker-delta'));
     check('Render pertama: papan Gandum polos (tanpa .price-flash)',
       !doc.querySelector('.board-row .price-flash'));
@@ -220,8 +229,8 @@ async function main() {
     domReduced = await bootDom(BASE + '/#/dashboard', jar, true);
     const doc2 = domReduced.window.document;
     await openMarket(domReduced);
-    check('Reduced-motion: pita tampil, harga Gandum 1200 polos',
-      !!tape(doc2) && tapeText(doc2).includes('1.200') && !doc2.querySelector('.ticker-delta'),
+    check('Reduced-motion: pita tampil, harga Gandum ' + expLocal(1200) + ' polos',
+      !!tape(doc2) && tapeText(doc2).includes(expLocal(1200)) && !doc2.querySelector('.ticker-delta'),
       tapeText(doc2).slice(0, 120));
     const down1 = await api(jar, '/api/market/offers/' + offerG.id, { qty: 10, price: localFor(600) }, 'PATCH');
     check('Reduced-motion: ubah harga Gandum 1200 → 600 (API)', down1.status === 200 && down1.data.ok, `status=${down1.status}`);
