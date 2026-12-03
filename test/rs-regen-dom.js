@@ -19,7 +19,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3500;
 const DB_PATH = '/tmp/parlementer-rs-regen-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.79';
 const EXPECTED_ENTRIES = 250;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

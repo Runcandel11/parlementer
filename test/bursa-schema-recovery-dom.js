@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3541);
 const DB_PATH = testDbPath('/tmp/parlementer-bursa-schema-recovery-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.79';
 const SHARE_TABLES = ['company_shares', 'share_holdings', 'share_orders', 'share_dividends'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

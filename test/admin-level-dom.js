@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3546;
 const DB_PATH = '/tmp/parlementer-admin-level-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.79';
 const BOOTSTRAP_CODE = 'admin-level-test-code';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
