@@ -7697,6 +7697,10 @@ async function partyDetail(id) {
   const d = await api('/api/parties/' + id);
   const p = d.party;
   const canManage = d.myRole === 'leader' || d.myRole === 'secretary';
+  // Fix #97: negara tempat partai punya kursi kosong (bisa diisi ketua
+  // lewat penunjukan) + nama negara kursi yang dipegang tiap anggota.
+  const mpAvail = (d.mp_seats || []).filter((s) => s.available > 0);
+  const mpCountryName = (cid) => ((d.mp_assignments || []).find((a) => a.citizen_id === cid) || {}).country_name || '';
   $('#page').innerHTML = page('PARTAI — ' + (p.display_name || p.name).toUpperCase(), 'Isi partai, daftar member, dan jabatan di dalamnya.', `
   <div class="panel"><h3>🚩 ${esc(p.display_name || p.name)} [${esc(p.tag)}]</h3>
     <div class="kv"><span class="k">Ideologi</span><span class="v">${esc(p.ideology)}</span></div>
@@ -7720,9 +7724,12 @@ async function partyDetail(id) {
   </div>
   <div class="panel"><h3>👥 DAFTAR MEMBER (${d.members.length})</h3>
     ${p.seats > 0 ? `<p class="muted small">🏛️ Partai ini memegang ${p.seats} kursi di parlemen negaramu — anggota bertanda 🏛️ duduk di parlemen.</p>` : ''}
-    ${d.members.length ? d.members.map((m) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(m.username)}" style="cursor:pointer" title="Lihat profil ${esc(m.username)}">${esc(m.username)}</span>${m.is_mp ? ' 🏛️' : ''}${m.is_home ? ' <span class="muted small">· Markas</span>' : m.region_name ? ` <span class="muted small">· cabang ${esc(m.region_name)}</span>` : ''}</span><span class="v">${PARTY_ROLE_LABEL[m.role] || m.role}${m.is_mp ? ' · Anggota Parlemen' : ''}
+    ${(d.mp_seats || []).length ? `<p class="muted small">${d.mp_seats.map((s) => `🏛️ ${esc(s.country_name)}: ${s.filled}/${s.seats} kursi terisi${s.available > 0 ? ` (${s.available} kosong)` : ''}`).join(' · ')}</p>` : ''}
+    ${d.members.length ? d.members.map((m) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(m.username)}" style="cursor:pointer" title="Lihat profil ${esc(m.username)}">${esc(m.username)}</span>${m.is_mp ? ' 🏛️' : ''}${m.is_home ? ' <span class="muted small">· Markas</span>' : m.region_name ? ` <span class="muted small">· cabang ${esc(m.region_name)}</span>` : ''}</span><span class="v">${PARTY_ROLE_LABEL[m.role] || m.role}${m.is_mp ? ' · Anggota Parlemen' : ''}${m.mp_country_id ? ` · Kursi ${esc(mpCountryName(m.citizen_id))}` : ''}
       ${d.myRole === 'leader' && m.role === 'member' ? `<button class="btn-gold btn-sm" data-appoint="${m.citizen_id}">Angkat jadi Sekretaris</button>` : ''}
       ${d.myRole === 'leader' && m.role === 'secretary' ? `<button class="btn-ghost btn-sm" data-remove-sec="${m.citizen_id}">Copot Sekretaris</button>` : ''}
+      ${d.myRole === 'leader' && !m.is_mp && mpAvail.length ? `<span style="white-space:nowrap"><select data-mp-country="${m.citizen_id}">${mpAvail.map((s) => `<option value="${s.country_id}">${esc(s.country_name)} (${s.available} kosong)</option>`).join('')}</select> <button class="btn-gold btn-sm" data-mp-assign="${m.citizen_id}">🏛️ Duduki Kursi</button></span>` : ''}
+      ${d.myRole === 'leader' && m.mp_country_id ? `<button class="btn-ghost btn-sm" data-mp-remove="${m.citizen_id}">Copot dari Kursi</button>` : ''}
       ${d.myRole === 'leader' && m.role !== 'leader' ? `<button class="btn-danger btn-sm" data-kick="${m.citizen_id}" data-kick-name="${esc(m.username)}">Keluarkan</button>` : ''}
     </span></div>`).join('') : '<p class="muted">Belum ada member.</p>'}
   </div>
@@ -7768,6 +7775,19 @@ async function partyDetail(id) {
   });
   // v5.7.2 — Keluarkan anggota (ketua saja, pakai konfirmasi) + bubarkan
   // partai (ketua saja, dialog menjelaskan akibatnya).
+  // Fix #97 — Tunjuk/copot anggota parlemen (ketua saja): anggota yang
+  // bukan warga negara kursi tidak jadi MP otomatis, jadi ketua menunjuknya
+  // mengisi kursi kosong lewat select negara + tombol ini.
+  $$('[data-mp-assign]').forEach((b) => b.onclick = async () => {
+    const sel = $(`[data-mp-country="${b.dataset.mpAssign}"]`);
+    try { await post(`/api/parties/${id}/mp-assign`, { citizen_id: Number(b.dataset.mpAssign), country_id: Number(sel?.value), action: 'assign' }); toast('Anggota ditunjuk mengisi kursi parlemen.'); route(); }
+    catch (e) { toast(e.message); }
+  });
+  $$('[data-mp-remove]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Copot penunjukan kursi parlemen warga ini? Kursinya jadi kosong lagi.')) return;
+    try { await post(`/api/parties/${id}/mp-assign`, { citizen_id: Number(b.dataset.mpRemove), action: 'remove' }); toast('Penunjukan kursi dicopot.'); route(); }
+    catch (e) { toast(e.message); }
+  });
   $$('[data-kick]').forEach((b) => b.onclick = async () => {
     if (!confirm(`Keluarkan ${b.dataset.kickName} dari partai ${p.name}? Ia kehilangan keanggotaan (dan jabatan bila ada).`)) return;
     try { await post(`/api/parties/${id}/kick`, { citizen_id: Number(b.dataset.kick) }); toast('Anggota dikeluarkan dari partai.'); route(); }

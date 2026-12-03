@@ -812,6 +812,24 @@ CREATE TABLE IF NOT EXISTS party_seats (
   seats INTEGER NOT NULL DEFAULT 0 CHECK (seats >= 0),
   UNIQUE(party_id, country_id)
 );
+-- Penunjukan kursi parlemen oleh ketua partai (fix #97, v7.0.81): anggota
+-- partai yang kewarganegaraannya BUKAN di negara kursi itu bisa ditunjuk
+-- ketua untuk mengisi satu kursi kosong partainya di negara itu — tanpa
+-- ini mereka tidak pernah jadi anggota parlemen meski kursinya kosong.
+-- Satu anggota hanya bisa memegang satu kursi (UNIQUE party+citizen);
+-- penunjukan NONAKTIF otomatis bila partai kehilangan semua kursi di
+-- negara itu (pemilu berikutnya) karena isMpCitizen()/getMpCountry()
+-- mensyaratkan seats > 0 di party_seats — barisnya dibiarkan (tidak
+-- dihapus) supaya ketua bisa melihat riwayat penunjukan.
+CREATE TABLE IF NOT EXISTS party_mp_assignments (
+  party_id INTEGER NOT NULL REFERENCES parties(id),
+  country_id INTEGER NOT NULL REFERENCES country(id),
+  citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+  assigned_by INTEGER NOT NULL REFERENCES citizens(id),
+  assigned_at BIGINT NOT NULL,
+  UNIQUE(party_id, citizen_id),
+  UNIQUE(party_id, country_id, citizen_id)
+);
 -- Usulan unifikasi wilayah (redesain dunia): warga wilayah merdeka
 -- mengusulkan wilayahnya bergabung ke sebuah negara; warga wilayah itu
 -- voting 3 hari. status: 'voting' | 'passed' | 'failed'.
@@ -1866,7 +1884,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'company_shares', 'share_holdings', 'share_orders', 'share_dividends', 'share_clicks', 'country', 'party_seats', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'transfers', 'player_banks', 'bank_loans', 'deposits', 'account_inspections', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines', 'ktp', 'account_ips', 'account_devices', 'duplicate_flags', 'duplicate_allowlist'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'company_shares', 'share_holdings', 'share_orders', 'share_dividends', 'share_clicks', 'country', 'party_seats', 'party_mp_assignments', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'transfers', 'player_banks', 'bank_loans', 'deposits', 'account_inspections', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines', 'ktp', 'account_ips', 'account_devices', 'duplicate_flags', 'duplicate_allowlist'];
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
 
