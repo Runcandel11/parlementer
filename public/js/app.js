@@ -433,11 +433,11 @@ function playThock() {
 // musik tidak berhenti saat pemain pindah halaman. Pemutaran HANYA dari
 // ketukan pengguna (browser melarang autoplay bersuara sebelum interaksi).
 // Satu antrean yang sama memutar MP3 pemain dan preview tren.
-// Batas per lagu 15 MB (hindari IndexedDB membengkak).
+// Batas per lagu 50 MB (hindari IndexedDB membengkak).
 // Fallback IndexedDB: bila tidak tersedia (mis. mode privat yang
 // memblokirnya), lagu tersimpan di memori saja — bisa diputar selama sesi,
 // hilang saat refresh, pemain diminta memilih ulang file-nya.
-const MUSIC_MAX_BYTES = 15 * 1024 * 1024;
+const MUSIC_MAX_BYTES = 50 * 1024 * 1024;
 const MUSIC_ENABLED_KEY = 'parlementer_music';
 const MUSIC_VOLUME_KEY = 'parlementer_music_volume';
 const MUSIC_DB = 'parlementer_music';
@@ -747,7 +747,7 @@ async function musicAddFiles(fileList) {
   let added = 0;
   const rejected = [];
   for (const f of files) {
-    if (f.size > MUSIC_MAX_BYTES) { rejected.push(`${f.name}: terlalu besar (${fmtMusicSize(f.size)} — maks 15 MB)`); continue; }
+    if (f.size > MUSIC_MAX_BYTES) { rejected.push(`${f.name}: terlalu besar (${fmtMusicSize(f.size)} — maks ${MUSIC_MAX_BYTES / 1024 / 1024} MB)`); continue; }
     const ok = await musicCanDecode(f);
     if (!ok) { rejected.push(`${f.name}: bukan audio yang bisa diputar — pakai MP3/WAV/OGG/M4A`); continue; }
     const id = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -839,7 +839,7 @@ function renderMusicList() {
   if (!box) return;
   const tracks = [...musicTracks.values()].sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
   if (!tracks.length) {
-    box.innerHTML = '<p class="muted">Belum ada lagu. Ketuk “+ Tambah MP3” dan pilih file MP3/WAV/OGG/M4A dari perangkatmu (maks 15 MB per lagu). Lagu tersimpan di perangkat ini saja.</p>';
+    box.innerHTML = '<p class="muted">Belum ada lagu. Ketuk “+ Tambah MP3” dan pilih file MP3/WAV/OGG/M4A dari perangkatmu (maks 50 MB per lagu). Lagu tersimpan di perangkat ini saja.</p>';
     return;
   }
   box.innerHTML = tracks.map((t) => {

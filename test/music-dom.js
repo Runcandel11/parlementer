@@ -2,7 +2,7 @@
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) Statis: ROUTES.music ada; NAV memuat Musik; PAGE_BG memuat music;
 //       TRENDING_MUSIC punya 2 kelompok (🎧 DJ / Remix, 💔 Galau) × 7 lagu,
-//       semua dengan previewUrl iTunes (bukan file penuh); batas 15 MB;
+//       semua dengan previewUrl iTunes (bukan file penuh); batas 50 MB;
 //       TIDAK ADA endpoint /api/music (lagu tidak pernah diunggah ke server);
 //       IndexedDB 'parlementer_music' + fallback memori; CSS mini-player
 //       + prefers-reduced-motion.
@@ -11,7 +11,7 @@
 //   (3) Tambah MP3 (File tiruan) → muncul di playlist; play → audio.src =
 //       blob URL; pause mengubah status; next/prev pindah lagu; hapus
 //       menghilangkan dari playlist; volume tersimpan di localStorage.
-//   (4) File bukan-audio ditolak dengan pesan; file >15 MB ditolak dengan
+//   (4) File bukan-audio ditolak dengan pesan; file >50 MB ditolak dengan
 //       pesan yang menyebut ukurannya.
 //   (5) Lagu tren: play → audio.src = previewUrl iTunes; preview yang
 //       habis (30 dtk) otomatis lanjut ke lagu berikutnya.
@@ -148,7 +148,7 @@ async function main() {
   // drawer me-render navIcon('music') sebagai SVG inline.
   check('Statis: NAV memuat Musik', appSrc.includes("['music', 'nav.music', 'music']") && i18nSrc.includes("'nav.music': 'Musik'"));
   check('Statis: PAGE_BG memuat music: night', /music:\s*'night'/.test(appSrc));
-  check("Statis: batas lagu 15 MB (MUSIC_MAX_BYTES = 15 * 1024 * 1024)", appSrc.includes('const MUSIC_MAX_BYTES = 15 * 1024 * 1024'));
+  check("Statis: batas lagu 50 MB (MUSIC_MAX_BYTES = 50 * 1024 * 1024)", appSrc.includes('const MUSIC_MAX_BYTES = 50 * 1024 * 1024'));
   check('Statis: TIDAK ADA endpoint /api/music (tanpa upload server)', !appSrc.includes('/api/music'));
   check("Statis: IndexedDB 'parlementer_music' + store 'tracks'", appSrc.includes("const MUSIC_DB = 'parlementer_music'") && appSrc.includes("const MUSIC_STORE = 'tracks'"));
   check('Statis: fallback memori bila IndexedDB tidak ada', appSrc.includes("if (!('indexedDB' in window)) return Promise.resolve(null)"));
@@ -242,7 +242,7 @@ async function main() {
     await sleep(300);
     check('MP3: hapus → hilang dari playlist', !pageText().includes('lagu-test') && ev('musicTracks.size') === 0);
 
-    // --- (4) File bukan-audio + file >15 MB ditolak dengan pesan ---
+    // --- (4) File bukan-audio + file >50 MB ditolak dengan pesan ---
     decodeOk = false;
     const bad = new window.File([new Uint8Array([0x68, 0x65, 0x6c, 0x6c, 0x6f])], 'bukan-audio.txt', { type: 'text/plain' });
     Object.defineProperty(fileInput, 'files', { value: [bad], configurable: true });
@@ -251,12 +251,12 @@ async function main() {
     check('Tolak: file bukan-audio → pesan jelas', (document.querySelector('#toast')?.textContent || '').includes('bukan audio yang bisa diputar'), document.querySelector('#toast')?.textContent);
     check('Tolak: file bukan-audio tidak masuk playlist', ev('musicTracks.size') === 0);
     decodeOk = true;
-    const big = new window.File([new Uint8Array(16 * 1024 * 1024)], 'lagu-besar.mp3', { type: 'audio/mpeg' });
+    const big = new window.File([new Uint8Array(51 * 1024 * 1024)], 'lagu-besar.mp3', { type: 'audio/mpeg' });
     Object.defineProperty(fileInput, 'files', { value: [big], configurable: true });
     fileInput.dispatchEvent(new window.Event('change', { bubbles: true }));
     await sleep(400);
-    check('Tolak: file >15 MB → pesan menyebut ukuran + batas', (document.querySelector('#toast')?.textContent || '').includes('terlalu besar') && (document.querySelector('#toast')?.textContent || '').includes('15 MB'), document.querySelector('#toast')?.textContent);
-    check('Tolak: file >15 MB tidak masuk playlist', ev('musicTracks.size') === 0);
+    check('Tolak: file >50 MB → pesan menyebut ukuran + batas', (document.querySelector('#toast')?.textContent || '').includes('terlalu besar') && (document.querySelector('#toast')?.textContent || '').includes('50 MB'), document.querySelector('#toast')?.textContent);
+    check('Tolak: file >50 MB tidak masuk playlist', ev('musicTracks.size') === 0);
 
     // --- (5) Preview habis → lanjut otomatis ke lagu tren berikutnya ---
     const trendBtn = document.querySelector('#page [data-music-kind="trend"]');
