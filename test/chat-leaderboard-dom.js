@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3506);
 const DB_PATH = testDbPath('/tmp/parlementer-chat-leaderboard-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -33,13 +33,16 @@ function check(name, cond, detail = '') {
 const wibDateStr = (ts = Date.now()) => new Date(ts + 7 * 3600_000).toISOString().slice(0, 10);
 
 // Cookie jar per warga (node fetch tidak menyimpan cookie sendiri).
-function makeJar() {
+// v7.0.81 (bot-defense bagian 2): batas daftar 5/IP/24 jam — tiap jar
+// memakai IP loopback sendiri supaya 7 pendaftaran suite ini tidak
+// saling menghabiskan bucket rate-limit 127.0.0.1.
+function makeJar(ip) {
   let cookie = '';
   async function jarFetch(url, opts = {}) {
     const full = typeof url === 'string' && url.startsWith('/') ? BASE + url : url;
     const res = await fetch(full, {
       ...opts,
-      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { ...(ip ? { 'X-Forwarded-For': ip } : {}), ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
     });
     const sc = res.headers.get('set-cookie');
     if (sc) cookie = sc.split(';')[0];
@@ -71,8 +74,8 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
-    const jarA = makeJar();
-    const jarB = makeJar();
+    const jarA = makeJar('127.0.0.41');
+    const jarB = makeJar('127.0.0.42');
     const reg = async (jar, email, username) => {
       const r = await jar(BASE + '/api/auth/register', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -216,11 +219,11 @@ async function main() {
     // A=30 (08:00), B=20 (09:00), C=20 (10:00, tie-break kalah dari B),
     // D=5 (<10, tidak dapat), E=50 tapi admin (tidak dapat),
     // F=40 tapi ter-ban (tidak dapat), G=60 tapi CS (tidak dapat).
-    const jarC = makeJar();
-    const jarD = makeJar();
-    const jarE = makeJar();
-    const jarF = makeJar();
-    const jarG = makeJar();
+    const jarC = makeJar('127.0.0.43');
+    const jarD = makeJar('127.0.0.44');
+    const jarE = makeJar('127.0.0.45');
+    const jarF = makeJar('127.0.0.46');
+    const jarG = makeJar('127.0.0.47');
     r = await reg(jarC, 'chatlb_c@test.local', 'chatlb_c');
     check('Daftar warga C berhasil', r.status === 200, `status=${r.status}`);
     r = await reg(jarD, 'chatlb_d@test.local', 'chatlb_d');

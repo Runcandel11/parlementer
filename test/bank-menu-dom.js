@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3528;
 const DB_PATH = '/tmp/parlementer-bank-menu-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -41,13 +41,16 @@ function check(name, cond, detail = '') {
 }
 const approx = (a, b) => Math.abs(Number(a) - Number(b)) < 0.02;
 
-function makeJar(base) {
+// v7.0.81 (bot-defense bagian 2): batas daftar 5/IP/24 jam — tiap jar
+// memakai IP loopback sendiri supaya 8 pendaftaran suite ini tidak
+// saling menghabiskan bucket rate-limit 127.0.0.1.
+function makeJar(base, ip) {
   let cookie = '';
   return async (url, opts = {}) => {
     const full = typeof url === 'string' && url.startsWith('/') ? base + url : url;
     const res = await fetch(full, {
       ...opts,
-      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { ...(ip ? { 'X-Forwarded-For': ip } : {}), ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
     });
     const sc = res.headers.get('set-cookie');
     if (sc) cookie = sc.split(';')[0];
@@ -131,8 +134,10 @@ async function main() {
     // negara A), N1 (level 10 tanpa bank, negara A).
     const jars = {};
     const ids = {};
-    for (const u of ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'l1', 'n1']) {
-      jars[u] = makeJar(BASE);
+    const users8 = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'l1', 'n1'];
+    for (let i = 0; i < users8.length; i++) {
+      const u = users8[i];
+      jars[u] = makeJar(BASE, `127.0.0.${11 + i}`);
       const r = await api(jars[u], '/api/auth/register', { email: `domBm${u}@test.local`, password: 'rahasia123', username: `menu_${u}` });
       check(`Daftar menu_${u} (API)`, r.status === 200 && r.data.ok, `status=${r.status}`);
       ids[u] = (await me(jars[u])).id;

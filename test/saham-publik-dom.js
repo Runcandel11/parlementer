@@ -55,7 +55,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-saham-publik-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -150,6 +150,14 @@ async function main() {
     const bId = cid('pembeli_saham');
     const cId = cid('ketiga_saham');
     const dId = cid('jawa_saham');
+    // v7.0.81 (bot-defense bagian 2): wilayah awal ACAK — O/B/C bisa lahir
+    // di Jawa Barat (kurs dipatok 1,734 untuk D) sehingga asumsi kurs 1 di
+    // seksi (1)/(3) pecah (3 Des 2026: 15 cek gagal — B lahir di Jawa Barat).
+    // Patok O/B/C ke Kepulauan Riau + kurs 1 supaya deterministik; kurs
+    // pasca-tick tetap dibaca dinamis (bRate1/cRate1/oRate1).
+    const riauId = db.prepare("SELECT id FROM regions WHERE name = 'Kepulauan Riau'").get().id;
+    db.prepare('UPDATE regions SET exchange_rate = 1 WHERE id = ?').run(riauId);
+    for (const id of [oId, bId, cId]) db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(riauId, id);
     const rateOf = (id) => Number(db.prepare('SELECT r.exchange_rate AS rate FROM citizens c JOIN regions r ON r.id = c.home_region_id WHERE c.id = ?').get(id)?.rate || 1);
     // Saldo seed dalam UNIT LOKAL (pasca-46): 100 jt unit ≈ Rp100 jt di kurs 1.
     db.prepare('UPDATE citizens SET gold = 1000, usd = 100000000 WHERE id = ?').run(oId);

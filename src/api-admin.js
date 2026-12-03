@@ -188,7 +188,8 @@ export function registerAdmin(app) {
     const rows = await sql(
       `SELECT u.id, u.username, u.email, u.avatar, u.is_admin, u.is_banned, u.banned_reason,
          u.premium_until, u.created_at, u.is_moderator, u.is_brand_ambassador, c.level, c.gold, c.usd, c.credit_score, c.title,
-         r.currency_code AS cur_code, r.exchange_rate AS cur_rate, r.name AS home_region_name
+         r.currency_code AS cur_code, r.exchange_rate AS cur_rate, r.name AS home_region_name,
+         (SELECT ip FROM account_ips WHERE user_id = u.id ORDER BY first_seen_at ASC, id ASC LIMIT 1) AS register_ip
        FROM users u JOIN citizens c ON c.user_id = u.id
        LEFT JOIN regions r ON r.id = c.home_region_id
        WHERE ${where} ORDER BY u.id ASC LIMIT 100`,

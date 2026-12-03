@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = 3456;
 const DB_PATH = '/tmp/parlementer-e2e.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
 // v7.0.48: saldo tersimpan dalam UNIT LOKAL mata uang daerah; di kurs 1
@@ -99,8 +99,11 @@ async function main() {
   check('Server menyala & /api/world merespons', ready);
   if (!ready) { console.log(serverLog); process.exit(1); }
 
-  const A = new Client();
-  const B = new Client();
+  // v7.0.81 (bot-defense bagian 2): batas daftar 5/IP/24 jam — pemain
+  // awal e2e memakai IP loopback berbeda supaya tidak saling menghabiskan
+  // bucket rate-limit 127.0.0.1 (loopback dilewati deteksi akun ganda).
+  const A = new Client(); A.extraHeaders = { 'X-Forwarded-For': '127.0.0.150' };
+  const B = new Client(); B.extraHeaders = { 'X-Forwarded-For': '127.0.0.151' };
 
   console.log('\n[1] Auth — daftar & login (email + password)');
   let r = await A.post('/api/auth/register', { email: 'warga1@test.local', password: 'rahasia123', username: 'warga_satu' });
@@ -597,12 +600,12 @@ async function main() {
   check('Setelah logout, /api/auth/me ditolak (401)', r.status === 401);
 
   console.log('\n[14] Referral kode unik, akun admin, ID pemain, ban');
-  const R = new Client();
-  const N = new Client();
-  const X = new Client();
-  const Y = new Client();
-  const ADM = new Client();
-  const NOADM = new Client();
+  const R = new Client(); R.extraHeaders = { 'X-Forwarded-For': '127.0.0.152' };
+  const N = new Client(); N.extraHeaders = { 'X-Forwarded-For': '127.0.0.153' };
+  const X = new Client(); X.extraHeaders = { 'X-Forwarded-For': '127.0.0.154' };
+  const Y = new Client(); Y.extraHeaders = { 'X-Forwarded-For': '127.0.0.155' };
+  const ADM = new Client(); ADM.extraHeaders = { 'X-Forwarded-For': '127.0.0.156' };
+  const NOADM = new Client(); NOADM.extraHeaders = { 'X-Forwarded-For': '127.0.0.157' };
 
   // Naik ke Level 3 lewat jalur normal: klaim (+80 XP, level 1–9 ×2,
   // v7.0.13) + 6 latih (str×2, edu×2, eco×2 = 240 XP, biaya total 9 emas)
@@ -710,7 +713,7 @@ async function main() {
   const caps = [];
   const capRates = [];
   for (let i = 1; i <= 4; i++) {
-    const P = new Client();
+    const P = new Client(); P.extraHeaders = { 'X-Forwarded-For': `127.0.0.${160 + i}` };
     caps.push(P);
     r = await P.post('/api/auth/register', { email: `cap${i}@test.local`, password: 'rahasia123', username: `pendaftar_cap${i}`, ref: refCode });
     check(`Pendaftar cap ${i} mendaftar dengan kode referral`, r.status === 200 && r.data.ok);
@@ -1044,12 +1047,12 @@ async function main() {
   const eligBefore = r.data.eligible;
   check('Total = jumlah pemain saat masih di bawah 100', r.data.total === r.data.players.length, `total=${r.data.total} len=${r.data.players.length}`);
   // Daftarkan 100 pemain lagi → total melewati 100, daftar tetap terpotong.
-  // Batas daftar 20/IP/24 jam — sebar 100 pemain ke 5 IP berbeda lewat
+  // Batas daftar 5/IP/24 jam — sebar 100 pemain ke 20 IP berbeda lewat
   // X-Forwarded-For (pola yang sama seperti [23b]/[28]/[5b]).
   let bulkOk = 0;
   for (let i = 1; i <= 100; i++) {
     const C = new Client();
-    C.extraHeaders = { 'X-Forwarded-For': `127.0.0.${101 + Math.floor((i - 1) / 20)}` };
+    C.extraHeaders = { 'X-Forwarded-For': `127.0.0.${101 + Math.floor((i - 1) / 5)}` };
     const rr = await C.post('/api/auth/register', { email: `bulk${i}@test.local`, password: 'rahasia123', username: `pemain_bulk${i}` });
     if (rr.status === 200 && rr.data.ok) bulkOk++;
   }
@@ -1196,10 +1199,10 @@ async function main() {
     await client.get('/api/me');
     await sleep(1500);
   };
-  const C = new Client();
-  const D = new Client();
-  const E = new Client();
-  const F = new Client();
+  const C = new Client(); C.extraHeaders = { 'X-Forwarded-For': '127.0.0.165' };
+  const D = new Client(); D.extraHeaders = { 'X-Forwarded-For': '127.0.0.166' };
+  const E = new Client(); E.extraHeaders = { 'X-Forwarded-For': '127.0.0.167' };
+  const F = new Client(); F.extraHeaders = { 'X-Forwarded-For': '127.0.0.168' };
   r = await C.post('/api/auth/register', { email: 'tahap4c@test.local', password: 'rahasia123', username: 'tahap4_c' });
   check('Tahap 4: C mendaftar', r.status === 200 && r.data.ok);
   r = await D.post('/api/auth/register', { email: 'tahap4d@test.local', password: 'rahasia123', username: 'tahap4_d' });
@@ -1644,8 +1647,7 @@ async function main() {
   const GO = new Client();
   const HO = new Client();
   const IO = new Client();
-  // Batas registrasi 20/IP/24 jam sudah habis dipakai 20 pendaftaran
-  // sebelumnya dalam suite ini — 3 akun ini memakai IP berbeda lewat
+  // Batas registrasi 5/IP/24 jam — 3 akun ini memakai IP berbeda lewat
   // X-Forwarded-For (pola yang sama seperti [23b]/[28]/[5b]).
   GO.extraHeaders = { 'X-Forwarded-For': '127.0.0.11' };
   HO.extraHeaders = { 'X-Forwarded-For': '127.0.0.12' };
@@ -1810,7 +1812,7 @@ async function main() {
   const G = new Client();
   G.extraHeaders = { 'X-Forwarded-For': '127.0.0.3' };
   r = await G.post('/api/auth/register', { email: 'gabung@test.local', password: 'rahasia123', username: 'warga_gabung' });
-  check('G mendaftar (IP berbeda, lewati batas 20/IP)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  check('G mendaftar (IP berbeda, lewati batas 5/IP)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   // Usulan unifikasi mengikuti wilayah ASAL (home_region_id) pengusul.
   let gRegionId = (await G.get('/api/me')).data.citizen.home_region_id;
   const gCitizenId = (await G.get('/api/me')).data.citizen.id;
@@ -2054,8 +2056,7 @@ async function main() {
   const seenRegions = new Set([aRegion0]);
   for (let i = 0; i < 3; i++) {
     const G = new Client();
-    // Batas registrasi 20/IP/24 jam sudah habis dipakai 20 pendaftaran
-    // sebelumnya dalam suite ini — 3 akun ini memakai IP berbeda lewat
+    // Batas registrasi 5/IP/24 jam — 3 akun ini memakai IP berbeda lewat
     // X-Forwarded-For (server trust proxy, seperti klien dari IP lain).
     G.extraHeaders = { 'X-Forwarded-For': '127.0.0.2' };
     const rr = await G.post('/api/auth/register', { email: `acak${i}@test.local`, password: 'rahasia123', username: `acak_${i}` });
@@ -2464,8 +2465,7 @@ async function main() {
   const K = new Client();
   const L = new Client();
   const M = new Client();
-  // Batas registrasi 20/IP/24 jam sudah habis dipakai 20 pendaftaran
-  // sebelumnya dalam suite ini — 4 akun ini memakai IP berbeda lewat
+  // Batas registrasi 5/IP/24 jam — 4 akun ini memakai IP berbeda lewat
   // X-Forwarded-For (pola yang sama seperti [23b]/[28]).
   J.extraHeaders = { 'X-Forwarded-For': '127.0.0.5' };
   K.extraHeaders = { 'X-Forwarded-For': '127.0.0.6' };
@@ -3470,8 +3470,7 @@ async function main() {
   // --- (d) Alur pemain baru end-to-end (definisi selesai AUDIT Tahap 8):
   // daftar → klaim → lamar ADMIN → shift → jual → beli → chat.
   const NW = new Client();
-  // Batas registrasi 20/IP/24 jam sudah habis dipakai pendaftaran seksi
-  // sebelumnya — pakai IP berbeda via X-Forwarded-For (pola [28]/[23b]).
+  // Batas registrasi 5/IP/24 jam — pakai IP berbeda via X-Forwarded-For (pola [28]/[23b]).
   NW.extraHeaders = { 'X-Forwarded-For': '127.0.0.21' };
   r = await NW.post('/api/auth/register', { email: 'warga8@test.local', password: 'rahasia123', username: 'warga_delapan' });
   check('Pemain baru NW mendaftar', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
@@ -3584,7 +3583,7 @@ async function main() {
   const dbAW = new DatabaseSync(DB_PATH);
   const setEnergyW = (id, energy) => dbAW.prepare('UPDATE citizens SET energy = ?, energy_updated_at = ? WHERE id = ?').run(energy, Date.now(), id);
   // --- (A) Warga Premium baru + pekerjaan ADMIN di wilayahnya.
-  // Registrasi dari 127.0.0.1 sudah tepat 20 (batas anti multi-akun) —
+  // Batas registrasi 5/IP/24 jam —
   // AW + V2 memakai IP berbeda lewat X-Forwarded-For (pola [23b]/[28]).
   const AW = new Client();
   AW.extraHeaders = { 'X-Forwarded-For': '127.0.0.31' };
@@ -3698,8 +3697,8 @@ async function main() {
   // pekerjaan) tetap 400 dengan benar.
   const SH1 = new Client();
   const SH2 = new Client();
-  // IP berbeda lewat X-Forwarded-For (pola [23b]/[28]/[31]): limit
-  // pendaftaran per IP sudah habis untuk 127.0.0.1 di titik ini.
+  // IP berbeda lewat X-Forwarded-For (pola [23b]/[28]/[31]): batas
+  // pendaftaran 5/IP/24 jam.
   SH1.extraHeaders = { 'X-Forwarded-For': '127.0.0.41' };
   SH2.extraHeaders = { 'X-Forwarded-For': '127.0.0.42' };
   r = await SH1.post('/api/auth/register', { email: 'shift_p@test.local', password: 'rahasia123', username: 'shift_p' });
@@ -4233,7 +4232,7 @@ async function main() {
 
   console.log('\n[38] v5.5.0 — Lupa Password: minta → ACC admin → masuk sekali pakai → password baru');
   // Pemain baru WR (IP sendiri lewat X-Forwarded-For — registrasi dibatasi
-  // 20/IP/24 jam, pola [23b]/[28]).
+  // 5/IP/24 jam, pola [23b]/[28]).
   const WR = new Client();
   WR.extraHeaders = { 'X-Forwarded-For': '127.0.0.201' };
   r = await WR.post('/api/auth/register', { email: 'lupa@test.local', password: 'lama12345', username: 'warga_lupa' });
@@ -4349,8 +4348,7 @@ async function main() {
   console.log('\n[39] v5.6.0 — Manajemen partai: detail, sekretaris, lamaran');
   const PL = new Client(); const PM = new Client(); const PS = new Client();
   const PP = new Client(); const PO = new Client(); const PQ = new Client();
-  // Batas daftar 20/IP/24 jam sudah habis oleh 20 pendaftaran 127.0.0.1
-  // di section sebelumnya — pemain tambahan memakai IP berbeda lewat
+  // Batas daftar 5/IP/24 jam — pemain tambahan memakai IP berbeda lewat
   // X-Forwarded-For (pola yang sama seperti [23b]/[28]/[5b]).
   [PL, PM, PS, PP, PO, PQ].forEach((c, i) => { c.extraHeaders = { 'X-Forwarded-For': '127.0.0.' + (21 + i) }; });
   const partyUsers = [
@@ -5868,7 +5866,7 @@ async function main() {
   // teman di profil, indikator online, DM cepat ke teman. Ditaruh PALING
   // AKHIR (seperti [46]) supaya 3 akun uji tidak menggeser hitungan
   // populasi / ID publik yang di-assert seksi-seksi sebelumnya. Klien uji
-  // pakai X-Forwarded-For sendiri (batas 20 pendaftaran/IP/24 jam).
+  // pakai X-Forwarded-For sendiri (batas 5 pendaftaran/IP/24 jam).
   console.log('\n[51] v6.0.5 — Teman: kirim/terima permintaan, daftar + online, DM cepat');
   const FR1 = new Client(); const FR2 = new Client(); const FR3 = new Client();
   // Anti-ganda (v7.0.75): tiap akun daftar dari IP sendiri (dulu ketiganya
@@ -6586,8 +6584,8 @@ async function main() {
   // [61] Gelar Pemain (v6.0.26): admin memberi/mengubah/menghapus gelar; gelar mengalir ke profil, /api/me, chat, DM; non-admin 403; validasi 400.
   console.log('\n[61] Gelar Pemain');
   const T = new Client();
-  // Batas registrasi 20/IP/24 jam sudah habis di 127.0.0.1 — pakai IP lain
-  // lewat X-Forwarded-For (pola yang sama seperti [23b]/[28]/[5b]).
+  // Batas registrasi 5/IP/24 jam — pakai IP lain lewat X-Forwarded-For
+  // (pola yang sama seperti [23b]/[28]/[5b]).
   T.extraHeaders = { 'X-Forwarded-For': '127.0.0.21' };
   r = await T.post('/api/auth/register', { email: 'gelar@test.local', password: 'rahasia123', username: 'warga_gelar' });
   check('Daftar pemain gelar berhasil', r.status === 200 && r.data.ok, `status=${r.status}`);
@@ -6837,7 +6835,7 @@ async function main() {
   // = +11, bukan +10); RS kedaluwarsa kembali 2,0; cap + tick harian
   // tidak berubah; bangunan konvoi lain tidak memengaruhi regen.
   console.log('\n[65] RS Lapangan: regen 2,2/menit');
-  // IP sendiri: batas daftar 20/IP/hari dari 127.0.0.1 sudah penuh
+  // IP sendiri: batas daftar 5/IP/hari
   // (pola yang sama seperti [63]: 127.0.0.22–24).
   const R64 = new Client(); R64.extraHeaders = { 'X-Forwarded-For': '127.0.0.25' };
   r = await R64.post('/api/auth/register', { email: 'rs64@test.local', password: 'rahasia123', username: 'warga_rs64' });
@@ -7863,9 +7861,8 @@ async function main() {
   console.log('\n[76] Overlay Kronik di dashboard (v7.0.10): kondisi tampil dari /api/chronicle');
   {
     const KO = new Client();
-    // Registrasi dibatasi 20/IP/24 jam; e2e sudah memakai tepat 20 dari
-    // 127.0.0.1 — pemain [76] memakai IP berbeda lewat X-Forwarded-For
-    // (pola yang sama seperti [23b]/[28]/[5b]).
+    // Registrasi dibatasi 5/IP/24 jam — pemain [76] memakai IP berbeda
+    // lewat X-Forwarded-For (pola yang sama seperti [23b]/[28]/[5b]).
     KO.extraHeaders = { 'X-Forwarded-For': '127.0.0.70' };
     r = await KO.post('/api/auth/register', { email: 'kro76@test.local', password: 'rahasia123', username: 'warga_kro76' });
     check('[76] Daftar warga_kro76 (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
@@ -9591,6 +9588,20 @@ async function main() {
   const bara93 = db93.prepare("SELECT id FROM commodities WHERE name = 'Batu Bara'").get().id;
   const invQty93 = (commodityId, tier) => db93.prepare('SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?').get(meCV.citizen.id, commodityId, tier)?.qty || 0;
   const ind93 = async () => ((await CV.get('/api/convoy')).data.buildings || []).find((b) => b.type === 'industry');
+  // (a0) Pemilu-wajib (pola [96]/[97]/[100]): wilayah awal ACAK — CV bisa
+  // lahir di negara yang sedang pemilu terbuka berkandidat ([80]/[90]),
+  // lalu penjaga pemilu wajib (v7.0.31) menolak semua POST 403 (3 Des
+  // 2026: 9 cek (b–d) gagal 403 di run ke-2, lolos di run ke-1 — flaky
+  // antar run). Pilih dulu bila wajib, seperti (a0) di [96]/[97]/[100].
+  for (const mv93 of (meCV.mustVote?.elections || [])) {
+    if (mv93.type === 'parliament') {
+      const cand93 = db93.prepare('SELECT party_id FROM election_candidates WHERE election_id = ? AND party_id IS NOT NULL LIMIT 1').get(mv93.id);
+      if (cand93) { r = await CV.post(`/api/elections/${mv93.id}/vote`, { party_id: cand93.party_id }); check('[93] (a0) Pilih di pemilu parlemen terbuka', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`); }
+    } else {
+      const cand93 = db93.prepare('SELECT citizen_id FROM election_candidates WHERE election_id = ? LIMIT 1').get(mv93.id);
+      if (cand93) { r = await CV.post(`/api/elections/${mv93.id}/vote`, { candidate_id: cand93.citizen_id }); check('[93] (a0) Pilih di pemilu terbuka', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`); }
+    }
+  }
   // (a) Tampilan: 14× Batu Bara T2 = 28 setingkat → panel menunjukkan 28/20, bukan 0/20.
   db93.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,?)').run(meCV.citizen.id, bara93, 14);
   let b93 = await ind93();
@@ -10522,8 +10533,8 @@ async function main() {
   const openAfter101 = db101.prepare("SELECT * FROM duplicate_flags WHERE status = 'open' AND (key = '203.0.113.51' OR key = 'dev-101-aaaa')").all();
   check('[101] (d) Tidak ada flag open tersisa untuk IP/device yang di-allowlist', openAfter101.length === 0, `n=${openAfter101.length}`);
   // (e) Batasan: IP loopback tidak memblokir; sidik jari saja tidak memblokir.
-  // (Loopback pakai XFF 127.0.0.201/202 — bucket rate-limit 127.0.0.1 sudah
-  // penuh 20 pendaftaran di seksi awal, tapi keduanya tetap loopback.)
+  // (Loopback pakai XFF 127.0.0.201/202 — keduanya tetap loopback meski
+  // bukan 127.0.0.1, jadi tidak memakai bucket rate-limit 127.0.0.1.)
   const D8 = new Client();
   D8.extraHeaders = { 'X-Forwarded-For': '127.0.0.201' };
   r = await D8.post('/api/auth/register', { email: 'ganda-h@test.local', password: 'rahasia123', username: 'ganda_h' });
@@ -10542,10 +10553,138 @@ async function main() {
   check('[101] (e) Daftar ganda_k (device beda, fp SAMA) berhasil — fp bukan kunci blokir', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   // (f) Versi + skema.
   const w101 = (await ADM.get('/api/world')).data;
-  check('[101] (f) /api/world: versi 7.0.75', w101.version === EXPECTED_VERSION, `version=${w101.version}`);
+  check('[101] (f) /api/world: versi 7.0.76', w101.version === EXPECTED_VERSION, `version=${w101.version}`);
   const ver101 = db101.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
   check('[101] (f) Skema 67 setelah migrasi', Number(ver101?.value) === 67, `schema=${ver101?.value}`);
   db101.close();
+
+  // [102] v7.0.81 — Bot-defense bagian 2: sembunyikan akun ter-ban dari
+  // tampilan publik + keraskan pendaftaran (limit 5/IP/24 jam, blocklist
+  // domain, IP daftar di kartu admin). Mutasi di sini hanya ban/unban
+  // oleh ADMIN (dikecualikan gate pemilu-wajib) + registrasi (tidak kena
+  // gate) — tanpa vote-dulu. Seksi terakhir: tidak ada yang jalan sesudahnya.
+  console.log('\n[102] v7.0.81 — Bot-defense bagian 2: hide banned + hardening daftar');
+  const db102 = new DatabaseSync(DB_PATH);
+  const publicPop = () => Number(db102.prepare('SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0').get().n);
+  // /api/world di-cache 30 detik — polling sampai populasinya cocok dengan
+  // DB (= respons segar), pola yang sama seperti [23].
+  const pollWorld = async (want) => {
+    let w = null;
+    for (let i = 0; i < 12; i++) { w = (await ADM.get('/api/world')).data; if (w.population === want) break; await sleep(3000); }
+    return w;
+  };
+  const regionPopOf = async (regionId) => {
+    const regs = (await ADM.get('/api/regions')).data.regions || [];
+    return Number((regs.find((x) => x.id === regionId) || {}).population);
+  };
+
+  // (a) Blocklist domain: 4 domain ditolak 400 (termasuk huruf besar);
+  // kontrol + domain mirip (bukan substring) lolos 200.
+  const blockCases = [
+    ['block_a', 'blocka@test.com', 400, '127.0.0.210'],
+    ['block_b', 'blockb@example.com', 400, '127.0.0.211'],
+    ['block_c', 'blockc@example.org', 400, '127.0.0.212'],
+    ['block_d', 'blockd@example.net', 400, '127.0.0.213'],
+    ['block_e', 'blocke@TEST.COM', 400, '127.0.0.214'],
+    ['block_ok', 'blockok@test.local', 200, '127.0.0.215'],
+    ['block_evil', 'blockevil@test.com.evil.com', 200, '127.0.0.216'],
+  ];
+  for (const [un, em, want, ip] of blockCases) {
+    const BC = new Client(); BC.extraHeaders = { 'X-Forwarded-For': ip };
+    r = await BC.post('/api/auth/register', { email: em, password: 'rahasia123', username: un });
+    check(`[102] (a) Daftar ${em} → ${want}`, r.status === want, `status=${r.status} ${r.data.error || ''}`);
+  }
+  const BM = new Client(); BM.extraHeaders = { 'X-Forwarded-For': '127.0.0.217' };
+  r = await BM.post('/api/auth/register', { email: 'blockmsg@test.com', password: 'rahasia123', username: 'block_msg' });
+  check('[102] (a) Pesan blocklist menyebut domain tidak bisa dipakai', r.status === 400 && String(r.data.error || '').includes('Domain email ini tidak bisa dipakai'), `status=${r.status} err=${r.data.error || ''}`);
+
+  // (b) Limit 5/IP/24 jam: 5 pendaftaran dari 1 IP lolos, ke-6 429.
+  let rlOk = 0;
+  for (let i = 1; i <= 5; i++) {
+    const RC = new Client(); RC.extraHeaders = { 'X-Forwarded-For': '127.0.0.220' };
+    r = await RC.post('/api/auth/register', { email: `ratelimit${i}@test.local`, password: 'rahasia123', username: `ratelimit_${i}` });
+    if (r.status === 200 && r.data.ok) rlOk++;
+  }
+  check('[102] (b) 5 pendaftaran dari 127.0.0.220 lolos', rlOk === 5, `ok=${rlOk}`);
+  const RC6 = new Client(); RC6.extraHeaders = { 'X-Forwarded-For': '127.0.0.220' };
+  r = await RC6.post('/api/auth/register', { email: 'ratelimit6@test.local', password: 'rahasia123', username: 'ratelimit_6' });
+  check('[102] (b) Pendaftaran ke-6 dari IP sama → 429', r.status === 429, `status=${r.status}`);
+  check('[102] (b) Pesan 429 menyebut batas pendaftaran', String(r.data.error || '').includes('pendaftaran'), `err=${r.data.error || ''}`);
+  const RC7 = new Client(); RC7.extraHeaders = { 'X-Forwarded-For': '127.0.0.221' };
+  r = await RC7.post('/api/auth/register', { email: 'ratelimit7@test.local', password: 'rahasia123', username: 'ratelimit_7' });
+  check('[102] (b) IP lain masih bisa daftar (batas per IP)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+
+  // (c) Akun ter-ban hilang dari tampilan publik; admin tetap melihat.
+  const HB1 = new Client(); HB1.extraHeaders = { 'X-Forwarded-For': '127.0.0.222' };
+  r = await HB1.post('/api/auth/register', { email: 'hide1@test.local', password: 'rahasia123', username: 'hide_h1' });
+  check('[102] (c) HB1 mendaftar', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const HB2 = new Client(); HB2.extraHeaders = { 'X-Forwarded-For': '127.0.0.223' };
+  r = await HB2.post('/api/auth/register', { email: 'hide2@test.local', password: 'rahasia123', username: 'hide_h2' });
+  check('[102] (c) HB2 mendaftar (kontrol)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const h1Row = db102.prepare("SELECT u.id AS uid, c.id AS cid, c.home_region_id AS rid FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.username = 'hide_h1'").get();
+  // Jadikan HB1 #1 level + #1 terkaya (DB) supaya muncul di topLevel + census.
+  db102.prepare('UPDATE citizens SET level = 99, gold = 999999999 WHERE id = ?').run(h1Row.cid);
+  const totalCitizens = Number(db102.prepare('SELECT COUNT(*) AS n FROM citizens').get().n);
+  const bannedBefore = Number(db102.prepare('SELECT COUNT(*) AS n FROM users WHERE is_banned = 1').get().n);
+  const popBefore = publicPop();
+  // Baseline: populasi publik = total − yang SUDAH ter-ban di seksi
+  // sebelumnya (mis. F ter-ban di [79], ban massal bot-defense) — bukan
+  // total mentah; baseline inilah yang dipakai semua cek hide di bawah.
+  check('[102] (c) Baseline: populasi publik = total − ter-ban sebelumnya', popBefore === totalCitizens - bannedBefore, `pop=${popBefore} total=${totalCitizens} banned=${bannedBefore}`);
+  const wBefore = await pollWorld(popBefore);
+  check('[102] (c) /api/world populasi = baseline', wBefore.population === popBefore, `pop=${wBefore.population}`);
+  const sBefore = (await HB2.get('/api/stats')).data;
+  check('[102] (c) /api/stats populasi = baseline', sBefore.world.population === popBefore, `pop=${sBefore.world.population}`);
+  const mBefore = (await HB2.get('/api/me')).data;
+  check('[102] (c) /api/me populasi = baseline', mBefore.population === popBefore, `pop=${mBefore.population}`);
+  const rBefore = await regionPopOf(h1Row.rid);
+  check('[102] (c) topLevel memuat HB1 (level 99)', (sBefore.topLevel || []).some((x) => x.username === 'hide_h1'));
+  const cenBefore = (await HB2.get('/api/census')).data;
+  check('[102] (c) Census terkaya memuat HB1', (cenBefore.richest || []).some((x) => x.username === 'hide_h1'));
+  r = await ADM.post('/api/admin/ban', { user_id: h1Row.uid, reason: 'tes hide bot-defense-2' });
+  check('[102] (c) Admin ban HB1', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  const popAfter = publicPop();
+  check('[102] (c) Populasi publik turun 1 setelah ban', popAfter === popBefore - 1, `pop=${popAfter} sebelum=${popBefore}`);
+  const wAfter = await pollWorld(popAfter);
+  check('[102] (c) /api/world populasi turun 1 setelah ban', wAfter.population === popAfter, `pop=${wAfter.population}`);
+  const sAfter = (await HB2.get('/api/stats')).data;
+  check('[102] (c) /api/stats populasi turun 1 setelah ban', sAfter.world.population === popAfter, `pop=${sAfter.world.population}`);
+  const mAfter = (await HB2.get('/api/me')).data;
+  check('[102] (c) /api/me populasi turun 1 setelah ban', mAfter.population === popAfter, `pop=${mAfter.population}`);
+  const rAfter = await regionPopOf(h1Row.rid);
+  check('[102] (c) Populasi wilayah HB1 turun 1 setelah ban', rAfter === rBefore - 1, `pop=${rAfter} sebelum=${rBefore}`);
+  check('[102] (c) topLevel TIDAK lagi memuat HB1', !(sAfter.topLevel || []).some((x) => x.username === 'hide_h1'));
+  const cenAfter = (await HB2.get('/api/census')).data;
+  check('[102] (c) Census terkaya TIDAK lagi memuat HB1', !(cenAfter.richest || []).some((x) => x.username === 'hide_h1'));
+  const paBan = (await ADM.get('/api/admin/players?q=hide_h1')).data;
+  check('[102] (c) Admin tetap melihat HB1 (total 1, ter-ban)', paBan.total === 1 && !!paBan.players[0]?.is_banned, `total=${paBan.total} banned=${paBan.players[0]?.is_banned}`);
+  check('[102] (c) Admin: HB1 tidak eligible selagi ter-ban', paBan.eligible === 0, `eligible=${paBan.eligible}`);
+  r = await ADM.post('/api/admin/unban', { user_id: h1Row.uid });
+  check('[102] (c) Admin unban HB1', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  const wBack = await pollWorld(popBefore);
+  check('[102] (c) /api/world populasi kembali setelah unban', wBack.population === popBefore, `pop=${wBack.population}`);
+  const sBack = (await HB2.get('/api/stats')).data;
+  check('[102] (c) /api/stats populasi kembali setelah unban', sBack.world.population === popBefore, `pop=${sBack.world.population}`);
+  check('[102] (c) topLevel memuat HB1 lagi setelah unban', (sBack.topLevel || []).some((x) => x.username === 'hide_h1'));
+  const cenBack = (await HB2.get('/api/census')).data;
+  check('[102] (c) Census terkaya memuat HB1 lagi setelah unban', (cenBack.richest || []).some((x) => x.username === 'hide_h1'));
+  const paBack = (await ADM.get('/api/admin/players?q=hide_h1')).data;
+  check('[102] (c) Admin: HB1 eligible lagi setelah unban', paBack.total === 1 && paBack.eligible === 1 && !paBack.players[0]?.is_banned, `total=${paBack.total} eligible=${paBack.eligible}`);
+
+  // (d) IP pendaftaran tampil di kartu admin (dari account_ips, v7.0.75).
+  const IP1 = new Client(); IP1.extraHeaders = { 'X-Forwarded-For': '203.0.113.93' };
+  r = await IP1.post('/api/auth/register', { email: 'ipuser@test.local', password: 'rahasia123', username: 'ip_user' });
+  check('[102] (d) IP1 mendaftar dari 203.0.113.93', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  const paIp = (await ADM.get('/api/admin/players?q=ip_user')).data;
+  check('[102] (d) Kartu admin menampilkan IP daftar 203.0.113.93', paIp.players[0]?.register_ip === '203.0.113.93', `ip=${paIp.players[0]?.register_ip}`);
+  check('[102] (d) Kartu admin: IP daftar loopback tampil null (tidak direkam)', paBack.players[0]?.register_ip == null, `ip=${paBack.players[0]?.register_ip}`);
+
+  // (e) Versi + skema.
+  const w102 = (await ADM.get('/api/world')).data;
+  check('[102] (e) /api/world: versi 7.0.81', w102.version === EXPECTED_VERSION, `version=${w102.version}`);
+  const ver102 = db102.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
+  check('[102] (e) Skema tetap 67 (tanpa objek skema baru)', Number(ver102?.value) === 67, `schema=${ver102?.value}`);
+  db102.close();
 
   dbS6.close();
 

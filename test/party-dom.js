@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3471;
 const DB_PATH = '/tmp/parlementer-party-dom.db';
 const MIGRATE_DB = '/tmp/parlementer-party-redistribution-migrate.db';
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -37,13 +37,16 @@ function check(name, cond, detail = '') {
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
 }
 
-function makeJar() {
+// v7.0.81 (bot-defense bagian 2): batas daftar 5/IP/24 jam — tiap jar
+// memakai IP loopback sendiri supaya 6 pendaftaran suite ini tidak
+// saling menghabiskan bucket rate-limit 127.0.0.1.
+function makeJar(ip) {
   let cookie = '';
   return async (url, opts = {}) => {
     const full = typeof url === 'string' && url.startsWith('/') ? BASE + url : url;
     const res = await fetch(full, {
       ...opts,
-      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { ...(ip ? { 'X-Forwarded-For': ip } : {}), ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
     });
     const sc = res.headers.get('set-cookie');
     if (sc) cookie = sc.split(';')[0];
@@ -131,7 +134,7 @@ async function main() {
       mig.code === 0 && mig.out.includes('27 lolos, 0 gagal'),
       mig.code === 0 ? 'exit 0' : `exit ${mig.code}: ${mig.out.slice(-400)}`);
 
-    const jarL = makeJar(); const jarM = makeJar(); const jarA = makeJar();
+    const jarL = makeJar('127.0.0.61'); const jarM = makeJar('127.0.0.62'); const jarA = makeJar('127.0.0.63');
     let r = await api(jarL, '/api/auth/register', { email: 'ketua-dom@test.local', password: 'rahasia123', username: 'ketua_dom' });
     check('Daftar ketua_dom (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarM, '/api/auth/register', { email: 'anggota-dom@test.local', password: 'rahasia123', username: 'anggota_dom' });
@@ -232,7 +235,7 @@ async function main() {
     const acakNames = ['Partai Acak A', 'Partai Acak B', 'Partai Acak C'];
     const acakTags = ['ACA', 'ACB', 'ACC'];
     for (let i = 0; i < 3; i++) {
-      const jar = makeJar();
+      const jar = makeJar(`127.0.0.${64 + i}`);
       r = await api(jar, '/api/auth/register', { email: `acak${i}@test.local`, password: 'rahasia123', username: `acak_${i}` });
       check(`Daftar acak_${i} (API)`, r.status === 200 && r.data.ok, `status=${r.status}`);
       const cid = (await api(jar, '/api/me', undefined, 'GET')).data.citizen.id;

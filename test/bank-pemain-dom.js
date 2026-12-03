@@ -59,7 +59,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-bank-pemain-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -71,13 +71,16 @@ function check(name, cond, detail = '') {
 }
 const approx = (a, b) => Math.abs(Number(a) - Number(b)) < 0.02;
 
-function makeJar(base) {
+// v7.0.81 (bot-defense bagian 2): batas daftar 5/IP/24 jam — tiap jar
+// memakai IP loopback sendiri supaya 6 pendaftaran suite ini tidak
+// saling menghabiskan bucket rate-limit 127.0.0.1.
+function makeJar(base, ip) {
   let cookie = '';
   return async (url, opts = {}) => {
     const full = typeof url === 'string' && url.startsWith('/') ? base + url : url;
     const res = await fetch(full, {
       ...opts,
-      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { ...(ip ? { 'X-Forwarded-For': ip } : {}), ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
     });
     const sc = res.headers.get('set-cookie');
     if (sc) cookie = sc.split(';')[0];
@@ -162,11 +165,11 @@ async function main() {
     const regionCols = db.prepare('PRAGMA table_info(regions)').all().map((c) => c.name);
     check('Skema 67: regions.currency_code + exchange_rate ada (backfill v7.0.46)', regionCols.includes('currency_code') && regionCols.includes('exchange_rate'));
     // (2) Daftar 4 pemain: pemilik, penabung, peminjam, tanpa-negara.
-    const jarO = makeJar(BASE);
-    const jarD = makeJar(BASE);
-    const jarB = makeJar(BASE);
-    const jarN = makeJar(BASE);
-    const jarZ = makeJar(BASE);
+    const jarO = makeJar(BASE, '127.0.0.11');
+    const jarD = makeJar(BASE, '127.0.0.12');
+    const jarB = makeJar(BASE, '127.0.0.13');
+    const jarN = makeJar(BASE, '127.0.0.14');
+    const jarZ = makeJar(BASE, '127.0.0.15');
     const rO = await api(jarO, '/api/auth/register', { email: 'domBkO@test.local', password: 'rahasia123', username: 'pemilik_bank' });
     check('Daftar pemilik_bank (API)', rO.status === 200 && rO.data.ok, `status=${rO.status}`);
     const rD = await api(jarD, '/api/auth/register', { email: 'domBkD@test.local', password: 'rahasia123', username: 'penabung_bank' });
@@ -449,7 +452,7 @@ async function main() {
     const ownedCountry = db.prepare('SELECT country_id FROM regions WHERE id = ?').get(owned.id);
     const jwRegion = db.prepare('SELECT id FROM regions WHERE country_id IS NULL AND id <> ? LIMIT 1').get(owned.id);
     db.prepare("UPDATE regions SET country_id = ?, currency_code = 'JWRp', exchange_rate = 1.734 WHERE id = ?").run(ownedCountry.country_id, jwRegion.id);
-    const jarJ = makeJar(BASE);
+    const jarJ = makeJar(BASE, '127.0.0.16');
     const rJ = await api(jarJ, '/api/auth/register', { email: 'domBkJ@test.local', password: 'rahasia123', username: 'jw_bank' });
     check('Daftar jw_bank (API)', rJ.status === 200 && rJ.data.ok, `status=${rJ.status}`);
     const jw = await me(jarJ);

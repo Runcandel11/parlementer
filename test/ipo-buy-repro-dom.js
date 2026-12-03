@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3549);
 const DB_PATH = testDbPath('/tmp/parlementer-ipo-buy-repro-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -45,13 +45,16 @@ function check(name, cond, detail = '') {
 const usdToLocal = (usd, rate) => Math.round(((Number(usd) || 0) * 18300 / (rate || 1)) * 100) / 100;
 const close = (a, b, tol = 0.05) => Math.abs(Number(a) - Number(b)) <= tol;
 
-function makeJar() {
+// v7.0.81 (bot-defense bagian 2): batas daftar 5/IP/24 jam — tiap jar
+// memakai IP loopback sendiri supaya 6 pendaftaran suite ini tidak
+// saling menghabiskan bucket rate-limit 127.0.0.1.
+function makeJar(ip) {
   let cookie = '';
   return async (url, opts = {}) => {
     const full = typeof url === 'string' && url.startsWith('/') ? BASE + url : url;
     const res = await fetch(full, {
       ...opts,
-      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { ...(ip ? { 'X-Forwarded-For': ip } : {}), ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
     });
     const sc = res.headers.get('set-cookie');
     if (sc) cookie = sc.split(';')[0];
@@ -116,12 +119,12 @@ async function main() {
   try {
     await sleep(1200);
 
-    const jarO = makeJar();
-    const jarB = makeJar();
-    const jarD = makeJar();
-    const jarE = makeJar();
-    const jarF = makeJar();
-    const jarH = makeJar();
+    const jarO = makeJar('127.0.0.11');
+    const jarB = makeJar('127.0.0.12');
+    const jarD = makeJar('127.0.0.13');
+    const jarE = makeJar('127.0.0.14');
+    const jarF = makeJar('127.0.0.15');
+    const jarH = makeJar('127.0.0.16');
     let r = await api(jarO, '/api/auth/register', { email: 'ipoOwner@test.local', password: 'rahasia123', username: 'ipo_owner' });
     check('Daftar pemilik (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarB, '/api/auth/register', { email: 'ipoBuyer@test.local', password: 'rahasia123', username: 'ipo_buyer' });

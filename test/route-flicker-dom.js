@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3480;
 const DB_PATH = '/tmp/parlementer-route-flicker-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -212,8 +212,16 @@ async function main() {
     window.location.hash = '#/jobs';
     await sleep(350);
     check('Pekerjaan lambat 600ms (t=350ms): skeleton TAMPIL (loading state tetap ada)', !!document.querySelector('.skel'));
-    await sleep(800);
-    check('Pekerjaan lambat 600ms: konten pekerjaan tampil, skeleton hilang', !document.querySelector('.skel') && (document.querySelector('#page')?.textContent || '').includes('KANTOR KETENAGAKERJAAN'));
+    // Polling (bukan sleep tetap): di VM sibuk, fetch+render bisa melewati
+    // 800ms — flake 3 Des 2026: cek ini gagal 1× di run Discord (master)
+    // + 1× di run bot-defense-2, sementara semua cek lain lolos; bukan bug
+    // aplikasi (skeleton + konten akhirnya tampil).
+    let jobsOk = false;
+    for (let i = 0; i < 25 && !jobsOk; i++) {
+      jobsOk = !document.querySelector('.skel') && (document.querySelector('#page')?.textContent || '').includes('KANTOR KETENAGAKERJAAN');
+      if (!jobsOk) await sleep(200);
+    }
+    check('Pekerjaan lambat 600ms: konten pekerjaan tampil, skeleton hilang', jobsOk);
     window.fetch = realFetch;
 
     // --- (G) Putaran tab cepat: latar akhir benar, tanpa sisa crossfade ---

@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3475;
 const DB_PATH = '/tmp/parlementer-tutorial-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -42,13 +42,16 @@ function check(name, cond, detail = '') {
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
 }
 
-function makeJar() {
+// v7.0.81 (bot-defense bagian 2): batas daftar 5/IP/24 jam — tiap jar
+// memakai IP loopback sendiri supaya 6 pendaftaran suite ini tidak
+// saling menghabiskan bucket rate-limit 127.0.0.1.
+function makeJar(ip) {
   let cookie = '';
   return async (url, opts = {}) => {
     const full = typeof url === 'string' && url.startsWith('/') ? BASE + url : url;
     const res = await fetch(full, {
       ...opts,
-      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { ...(ip ? { 'X-Forwarded-For': ip } : {}), ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
     });
     const sc = res.headers.get('set-cookie');
     if (sc) cookie = sc.split(';')[0];
@@ -109,7 +112,7 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- (1) Warga baru: overlay muncul otomatis saat login pertama.
-    const jar = makeJar();
+    const jar = makeJar('127.0.0.11');
     const r = await api(jar, '/api/auth/register', { email: 'domTut@test.local', password: 'rahasia123', username: 'warga_tut' });
     check('Daftar warga_tut (API)', r.status === 200 && r.data.ok);
     const me0 = (await api(jar, '/api/me')).data.citizen;
@@ -152,7 +155,7 @@ async function main() {
     dom2.window.close(); dom2 = null;
 
     // --- (4) Warga baru lain: Lewati di langkah 1 → permanen juga.
-    const jar2 = makeJar();
+    const jar2 = makeJar('127.0.0.12');
     const r2 = await api(jar2, '/api/auth/register', { email: 'domTut2@test.local', password: 'rahasia123', username: 'warga_tut2' });
     check('Daftar warga_tut2 (API)', r2.status === 200 && r2.data.ok);
     dom2 = await bootDom(BASE + '/#/dashboard', jar2);
@@ -193,7 +196,7 @@ async function main() {
     // --- (7) Regresi: pemain baru yang masuk lewat deep link (bukan
     // dashboard) TIDAK dibajak — overlay tidak muncul di halaman lain,
     // dan baru muncul begitu ia sampai di dashboard.
-    const jar3 = makeJar();
+    const jar3 = makeJar('127.0.0.13');
     const r3 = await api(jar3, '/api/auth/register', { email: 'domTut3@test.local', password: 'rahasia123', username: 'warga_tut3' });
     check('Daftar warga_tut3 (API)', r3.status === 200 && r3.data.ok);
     dom2 = await bootDom(BASE + '/#/companies', jar3);
@@ -207,7 +210,7 @@ async function main() {
     dom2.window.close(); dom2 = null;
 
     // --- (8) v5.7.13: tombol ✕ menutup permanen (saran Vrix).
-    const jar4 = makeJar();
+    const jar4 = makeJar('127.0.0.14');
     const r4 = await api(jar4, '/api/auth/register', { email: 'domTut4@test.local', password: 'rahasia123', username: 'warga_tut4' });
     check('Daftar warga_tut4 (API)', r4.status === 200 && r4.data.ok);
     dom2 = await bootDom(BASE + '/#/dashboard', jar4);
@@ -225,7 +228,7 @@ async function main() {
     dom2.window.close(); dom2 = null;
 
     // --- (9) v5.7.13: klik latar modal (backdrop) juga menutup permanen.
-    const jar5 = makeJar();
+    const jar5 = makeJar('127.0.0.15');
     const r5 = await api(jar5, '/api/auth/register', { email: 'domTut5@test.local', password: 'rahasia123', username: 'warga_tut5' });
     check('Daftar warga_tut5 (API)', r5.status === 200 && r5.data.ok);
     dom2 = await bootDom(BASE + '/#/dashboard', jar5);
@@ -241,7 +244,7 @@ async function main() {
     dom2.window.close(); dom2 = null;
     // --- (10) v7.0.35: tombol Escape menutup overlay tutorial (sama
     // seperti ✕/klik latar: tutorial_done = 1, login ulang diam).
-    const jar6 = makeJar();
+    const jar6 = makeJar('127.0.0.16');
     const r6 = await api(jar6, '/api/auth/register', { email: 'domTut6@test.local', password: 'rahasia123', username: 'warga_tut6' });
     check('Daftar warga_tut6 (API)', r6.status === 200 && r6.data.ok);
     dom2 = await bootDom(BASE + '/#/dashboard', jar6);

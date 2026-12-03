@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3547;
 const DB_PATH = '/tmp/parlementer-bot-defense-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 const BOOTSTRAP_CODE = 'bot-defense-test-code';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,13 +44,16 @@ function check(name, cond, detail = '') {
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
 }
 
-function makeJar(base) {
+// v7.0.81 (bot-defense bagian 2): batas daftar 5/IP/24 jam — tiap jar
+// memakai IP loopback sendiri supaya 8 pendaftaran suite ini tidak
+// saling menghabiskan bucket rate-limit 127.0.0.1.
+function makeJar(base, ip) {
   let cookie = '';
   return async (url, opts = {}) => {
     const full = typeof url === 'string' && url.startsWith('/') ? base + url : url;
     const res = await fetch(full, {
       ...opts,
-      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { ...(ip ? { 'X-Forwarded-For': ip } : {}), ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
     });
     const sc = res.headers.get('set-cookie');
     if (sc) cookie = sc.split(';')[0];
@@ -122,23 +125,37 @@ async function main() {
     check('API /api/world: versi 7.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (0) Setup: admin + korban + 3 bot @test.com + 1 legit + 1 pre-banned.
-    const jarA = makeJar(BASE);
+    const jarA = makeJar(BASE, '127.0.0.31');
     const rA = await api(jarA, '/api/auth/register', { email: 'adm-bot@test.local', password: 'rahasia123', username: 'admin_bot', admin_code: BOOTSTRAP_CODE });
     const meA = (await api(jarA, '/api/me')).data;
     check('Daftar admin (bootstrap code)', rA.status === 200 && rA.data.ok && meA.user?.is_admin === true, `status=${rA.status} is_admin=${meA.user?.is_admin}`);
     const adminId = meA.user.id;
-    const mk = async (email, username) => {
-      const jar = makeJar(BASE);
+    const mk = async (email, username, ip) => {
+      const jar = makeJar(BASE, ip);
       const r = await api(jar, '/api/auth/register', { email, password: 'rahasia123', username });
       return { jar, id: r.data?.user?.id, status: r.status };
     };
-    const v1 = await mk('korban1@test.local', 'korban_satu');
-    const v2 = await mk('korban2@test.local', 'korban_dua');
-    const b1 = await mk('bot1@test.com', 'bot_satu');
-    const b2 = await mk('bot2@test.com', 'bot_dua');
-    const b3 = await mk('bot3@test.com', 'bot_tiga');
-    const lg = await mk('legit@gmail.com', 'pemain_legit');
-    const pb = await mk('prebanned@test.com', 'bot_sudah_banned');
+    // v7.0.81 (bot-defense bagian 2): @test.com DIBLOKIR saat daftar, jadi
+    // akun bot @test.com untuk tes bulk-ban TIDAK BISA dibuat lewat API —
+    // di-seed langsung ke DB (cerminkan realita: 131 bot @test.com terdaftar
+    // SEBELUM blocklist ada; target ban di sini tidak pernah login, hanya
+    // dicek is_banned-nya). Kolom diisi seperti registrasi (level 1, gold
+    // 50, usd 500, region acak, credit 100).
+    const mkDb = (email, username, ip) => {
+      const now = Date.now();
+      const regionId = db.prepare('SELECT id FROM regions ORDER BY RANDOM() LIMIT 1').get().id;
+      const u = db.prepare('INSERT INTO users (email, username, pass_hash, referred_by, referral_code, premium_until, is_admin, created_at) VALUES (?,?,?,?,NULL,0,0,?)').run(email.toLowerCase(), username, 'seeded-test-hash', null, now);
+      const uid = Number(u.lastInsertRowid);
+      db.prepare('INSERT INTO citizens (user_id, level, xp, energy, energy_updated_at, gold, usd, region_id, home_region_id, home_changed_at, credit_score, credit_updated_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').run(uid, 1, 0, 100, now, 50, 500, regionId, regionId, 0, 100, now, now);
+      return { jar: makeJar(BASE, ip), id: uid, status: 200 };
+    };
+    const v1 = await mk('korban1@test.local', 'korban_satu', '127.0.0.32');
+    const v2 = await mk('korban2@test.local', 'korban_dua', '127.0.0.33');
+    const b1 = mkDb('bot1@test.com', 'bot_satu', '127.0.0.34');
+    const b2 = mkDb('bot2@test.com', 'bot_dua', '127.0.0.35');
+    const b3 = mkDb('bot3@test.com', 'bot_tiga', '127.0.0.36');
+    const lg = await mk('legit@gmail.com', 'pemain_legit', '127.0.0.37');
+    const pb = mkDb('prebanned@test.com', 'bot_sudah_banned', '127.0.0.38');
     check('7 akun uji terdaftar', [v1, v2, b1, b2, b3, lg, pb].every((u) => u.status === 200 && u.id), `ids=${[v1, v2, b1, b2, b3, lg, pb].map((u) => u.id).join(',')}`);
     const isBanned = (id) => db.prepare('SELECT is_banned FROM users WHERE id = ?').get(id)?.is_banned;
 
@@ -222,9 +239,10 @@ async function main() {
         check('UI: toast sukses tampil', (toastOk?.textContent || '').includes('berhasil'), `toast=${(toastOk?.textContent || '').trim()}`);
       }
     }
-    // UI bulk-ban: 2 bot baru @test.com.
-    const nb1 = await mk('baru1@test.com', 'bot_baru_satu');
-    const nb2 = await mk('baru2@test.com', 'bot_baru_dua');
+    // UI bulk-ban: 2 bot baru @test.com (di-seed DB — @test.com diblokir
+    // saat daftar sejak v7.0.81, lihat mkDb di atas).
+    const nb1 = mkDb('baru1@test.com', 'bot_baru_satu', '127.0.0.39');
+    const nb2 = mkDb('baru2@test.com', 'bot_baru_dua', '127.0.0.40');
     check('2 bot baru @test.com untuk tes UI bulk', nb1.status === 200 && nb2.status === 200, `ids=${nb1.id},${nb2.id}`);
     // Panel me-render ulang sesudah ban UI di atas; muat ulang DOM admin.
     dom.window.close();

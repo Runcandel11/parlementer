@@ -310,19 +310,37 @@ export function registerCore(app) {
   const NEWCOMER_PREMIUM_MS = 1 * DAY_MS;
   const MAX_PASSWORD_BYTES = 72; // bcrypt memotong password di atas 72 byte
 
-  // Registrasi dibatasi 20/IP/24 jam (anti multi-akun massal, DB-backed).
-  // Tes e2e memakai tepat 20 pendaftaran dari 127.0.0.1 — pemain tambahan
-  // di tes memakai IP berbeda lewat X-Forwarded-For (lihat [23b]/[28]/[5b]).
+  // Registrasi dibatasi 5/IP/24 jam (anti multi-akun massal, DB-backed;
+  // v7.0.81, bot-defense bagian 2: dulu 20/IP — 20 bot masih bisa masuk
+  // dari 1 IP dalam sehari). Tes e2e memakai IP loopback berbeda per
+  // pemain awal (127.0.0.150+) — pemain tambahan di tes memakai IP
+  // berbeda lewat X-Forwarded-For (lihat [23b]/[28]/[5b]).
   const registerRateLimit = dbRateLimit({
     keyFn: (req) => 'register:' + (req.ip || 'unknown'),
-    max: 20,
+    max: 5,
     windowMs: DAY_MS,
     message: 'Terlalu banyak pendaftaran dari alamat ini. Coba lagi besok.',
   });
 
+  // Domain email yang TIDAK BOLEH dipakai daftar (v7.0.81, bot-defense
+  // bagian 2): domain sekali-pakai/contoh yang dipakai gelombang bot
+  // @test.com (131 akun, 2 Des 2026) — plus domain contoh RFC 2606 yang
+  // tidak pernah dimiliki pemain sungguhan. Perbandingan domain persis
+  // (bukan substring): 'x@test.com.evil.com' TIDAK kena blokir.
+  const BLOCKED_REGISTER_DOMAINS = ['test.com', 'example.com', 'example.org', 'example.net'];
+  function isBlockedRegisterDomain(email) {
+    const at = (email || '').lastIndexOf('@');
+    if (at < 0) return false;
+    return BLOCKED_REGISTER_DOMAINS.includes(email.slice(at + 1).toLowerCase());
+  }
+
   app.post('/api/auth/register', registerRateLimit, r(async (req, res) => {
     const { email, password, username, ref, admin_code } = req.body || {};
     if (!isValidEmail(email)) return res.status(400).json({ error: 'Format email tidak valid.' });
+    // Bot-defense bagian 2 (v7.0.81): domain sekali-pakai/contoh ditolak
+    // sebelum cek duplikat — supaya pesannya jelas (bukan "email sudah
+    // terdaftar" bila ada bot lain yang sudah memakai domain itu).
+    if (isBlockedRegisterDomain(email)) return res.status(400).json({ error: 'Domain email ini tidak bisa dipakai mendaftar.' });
     if (!password || password.length < 6) return res.status(400).json({ error: 'Password minimal 6 karakter.' });
     if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) return res.status(400).json({ error: 'Password maksimal 72 karakter.' });
     if (!isValidUsername(username)) return res.status(400).json({ error: 'Nama warga 3–24 karakter, huruf/angka/underscore saja.' });
@@ -578,7 +596,9 @@ export function registerCore(app) {
     const unreadAnn = await one('SELECT COUNT(*) AS n FROM announcements a WHERE a.created_at > ? AND NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = a.id AND r.citizen_id = ?)', [joinedAt, c.id]);
     const unreadDm = await one('SELECT COUNT(*) AS n FROM dms WHERE to_id = ? AND is_read = 0', [c.id]);
     const world = worldRow;
-    const population = await one('SELECT COUNT(*) AS n FROM citizens');
+    // Populasi publik TIDAK menghitung akun ter-ban (v7.0.81, bot-defense
+    // bagian 2 — akun bot yang di-ban tidak lagi terlihat di angka dunia).
+    const population = await one('SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0');
     const activeWars = await sql("SELECT w.*, r.name AS region_name FROM wars w JOIN regions r ON r.id = w.region_id WHERE w.status = 'active' ORDER BY w.created_at DESC");
     // UU yang sedang divoting HANYA dari negaraku (redesain dunia).
     // Tanpa negara: tidak ada UU yang bisa divoting.
@@ -3412,7 +3432,7 @@ export function registerCore(app) {
   app.get('/api/regions', authRequired, citizenRequired, r(async (req, res) => {
     const rows = await sql(
       `SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
-        (SELECT COUNT(*) FROM citizens WHERE home_region_id = r.id) AS population,
+        (SELECT COUNT(*) FROM citizens c2 JOIN users u2 ON u2.id = c2.user_id WHERE c2.home_region_id = r.id AND u2.is_banned = 0) AS population,
         (SELECT COUNT(*) FROM companies WHERE region_id = r.id) AS companies,
         (SELECT COUNT(*) FROM war_support WHERE region_id = r.id) AS rebellion,
         (SELECT u.username FROM citizens ci JOIN users u ON u.id = ci.user_id WHERE ci.id = r.controller_id) AS controller_name,
@@ -3438,7 +3458,7 @@ export function registerCore(app) {
     const rows = await sql(
       `SELECT r.id, r.name, r.currency_code, r.exchange_rate, r.city_index, r.currency_factors, r.country_id,
         CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
-        (SELECT COUNT(*) FROM citizens WHERE home_region_id = r.id) AS population,
+        (SELECT COUNT(*) FROM citizens c2 JOIN users u2 ON u2.id = c2.user_id WHERE c2.home_region_id = r.id AND u2.is_banned = 0) AS population,
         (SELECT COUNT(*) FROM companies WHERE region_id = r.id) AS companies
        FROM regions r LEFT JOIN country c ON c.id = r.country_id ORDER BY r.id`);
     const currencies = rows.map((r) => {
@@ -3459,7 +3479,7 @@ export function registerCore(app) {
   app.get('/api/regions/:id', authRequired, citizenRequired, r(async (req, res) => {
     const reg = await one(
       `SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
-        (SELECT COUNT(*) FROM citizens WHERE home_region_id = r.id) AS population,
+        (SELECT COUNT(*) FROM citizens c2 JOIN users u2 ON u2.id = c2.user_id WHERE c2.home_region_id = r.id AND u2.is_banned = 0) AS population,
         (SELECT COUNT(*) FROM companies WHERE region_id = r.id) AS companies,
         (SELECT COUNT(*) FROM war_support WHERE region_id = r.id) AS rebellion,
         (SELECT u.username FROM citizens ci JOIN users u ON u.id = ci.user_id WHERE ci.id = r.controller_id) AS controller_name,
@@ -3482,7 +3502,7 @@ export function registerCore(app) {
         COALESCE(SUM(CASE WHEN level >= 5 AND level < 10 THEN 1 ELSE 0 END), 0) AS aktif,
         COALESCE(SUM(CASE WHEN level >= 10 THEN 1 ELSE 0 END), 0) AS veteran,
         COALESCE(ROUND(AVG(level), 1), 0) AS avgLevel
-       FROM citizens WHERE home_region_id = ?`, [reg.id]);
+       FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.home_region_id = ? AND u.is_banned = 0`, [reg.id]);
     const milRows = await sql(
       'SELECT mu.unit_type, mu.qty FROM military_units mu JOIN citizens c ON c.id = mu.citizen_id WHERE c.home_region_id = ?', [reg.id]);
     const regionPower = militaryPowerFor(milRows.map((x) => ({ type: x.unit_type, qty: x.qty })));
@@ -3860,7 +3880,8 @@ export function registerCore(app) {
     // Total waktu dingin kini = query paling lambat, bukan jumlahnya.
     const [world, population, regions, countries, regionsOwned, activeFronts, warsTotal, tx24h, frontRow, warRows, elRows, txRows, artRows, lastTx, onlineCount] = await Promise.all([
       one('SELECT * FROM world WHERE id = 1'),
-      one('SELECT COUNT(*) AS n FROM citizens'),
+      // Populasi publik TIDAK menghitung akun ter-ban (v7.0.81).
+      one('SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0'),
       one('SELECT COUNT(*) AS n FROM regions'),
       one('SELECT COUNT(*) AS n FROM country'),
       one('SELECT COUNT(*) AS n FROM regions WHERE country_id IS NOT NULL'),
@@ -3929,7 +3950,8 @@ export function registerCore(app) {
     const contracts = await one('SELECT COUNT(*) AS n FROM market_tx');
     const partiesN = await one('SELECT COUNT(*) AS n FROM parties');
     const companiesN = await one('SELECT COUNT(*) AS n FROM companies');
-    const population = await one('SELECT COUNT(*) AS n FROM citizens');
+    // Populasi publik TIDAK menghitung akun ter-ban (v7.0.81).
+    const population = await one('SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.is_banned = 0');
     const regionsN = await one('SELECT COUNT(*) AS n FROM regions');
     const countriesN = await one('SELECT COUNT(*) AS n FROM country');
     const freeRegions = await one('SELECT COUNT(*) AS n FROM regions WHERE country_id IS NULL');
@@ -3938,18 +3960,22 @@ export function registerCore(app) {
     // v6.0.27: akun ADMIN dikecualikan dari semua daftar warga (topLevel,
     // topOnline, inactive, full=level) — filter di SQL. v7.0.7: akun
     // CUSTOMER SERVICE (is_cs_agent) juga dikecualikan, pola yang sama.
+    // v7.0.81 (bot-defense bagian 2): akun TER-BAN juga dikecualikan dari
+    // semua daftar publik di sini (topLevel, topRegions, topParties,
+    // full=level|regions|parties, populasi wilayah + negara) — bot yang
+    // di-ban tidak lagi muncul di leaderboard/statistik pemain.
     // Daftar wilayah / partai + angka dunia adalah agregat, bukan peringkat warga.
     const topLevel = (await sql(`SELECT u.username, c.title, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
       FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 3`))
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 3`))
       // Status online per warga (v4.3.0, saran LIO): tiap baris membawa
       // flag online + label siap tampil, seperti /api/profile.
       .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
-    const topRegions = await sql(`SELECT r.id, r.name, r.type, COUNT(c.id) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
-      FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id LEFT JOIN country co ON co.id = r.country_id
+    const topRegions = await sql(`SELECT r.id, r.name, r.type, COUNT(CASE WHEN u.is_banned = 0 THEN c.id END) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+      FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id LEFT JOIN users u ON u.id = c.user_id LEFT JOIN country co ON co.id = r.country_id
       GROUP BY r.id, r.name, r.type, co.name ORDER BY citizens DESC, r.name ASC LIMIT 3`);
-    const topParties = await sql(`SELECT p.id, p.name, p.tag, COUNT(pm.citizen_id) AS members
-      FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id
+    const topParties = await sql(`SELECT p.id, p.name, p.tag, COUNT(CASE WHEN u.is_banned = 0 THEN pm.citizen_id END) AS members
+      FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id LEFT JOIN citizens c ON c.id = pm.citizen_id LEFT JOIN users u ON u.id = c.user_id
       GROUP BY p.id, p.name, p.tag ORDER BY members DESC, p.name ASC LIMIT 3`);
     // (v5.7.3) 10 warga paling aktif + warga lama tidak aktif — HANYA
     // dari citizens.last_seen_at (tidak ada penghitung sesi/jumlah
@@ -3972,7 +3998,7 @@ export function registerCore(app) {
     // Kartu wilayahku (dashboard): skor kota, peringkat, infrastruktur,
     // kapasitas, bonus sumber daya, dukungan pemberontakan aktif.
     const myRegion = await one(`SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
-      (SELECT COUNT(*) FROM citizens WHERE home_region_id = r.id) AS population,
+      (SELECT COUNT(*) FROM citizens c2 JOIN users u2 ON u2.id = c2.user_id WHERE c2.home_region_id = r.id AND u2.is_banned = 0) AS population,
       (SELECT COUNT(*) FROM companies WHERE region_id = r.id) AS companies,
       (SELECT COUNT(*) FROM war_support WHERE region_id = r.id) AS rebellion
       FROM regions r LEFT JOIN country c ON c.id = r.country_id WHERE r.id = ?`, [req.citizen.region_id]);
@@ -3980,7 +4006,7 @@ export function registerCore(app) {
     const warActive = await one("SELECT COUNT(*) AS n FROM wars WHERE region_id = ? AND status = 'active'", [req.citizen.region_id]);
     const mySupport = await one('SELECT COUNT(*) AS n FROM war_support WHERE region_id = ? AND citizen_id = ?', [req.citizen.region_id, req.citizen.id]);
     const myCountryCitizens = myRegion.country_id
-      ? await one('SELECT COUNT(*) AS n FROM citizens c JOIN regions r ON r.id = c.home_region_id WHERE r.country_id = ?', [myRegion.country_id])
+      ? await one('SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id WHERE r.country_id = ? AND u.is_banned = 0', [myRegion.country_id])
       : { n: 0 };
     // Daftar lengkap (?full=level|regions|parties, maks 50) untuk LIHAT SEMUA.
     const full = req.query.full;
@@ -3993,15 +4019,15 @@ export function registerCore(app) {
       // gelar pemain (mis. "Pendiri") hilang dari daftar yang diperluas.
       fullList = (await sql(`SELECT u.username, c.title, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
         FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-        LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 50`))
+        LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 50`))
         .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     } else if (full === 'regions') {
-      fullList = await sql(`SELECT r.id, r.name, r.type, COUNT(c.id) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
-        FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id LEFT JOIN country co ON co.id = r.country_id
+      fullList = await sql(`SELECT r.id, r.name, r.type, COUNT(CASE WHEN u.is_banned = 0 THEN c.id END) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+        FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id LEFT JOIN users u ON u.id = c.user_id LEFT JOIN country co ON co.id = r.country_id
         GROUP BY r.id, r.name, r.type, co.name ORDER BY citizens DESC, r.name ASC LIMIT 50`);
     } else if (full === 'parties') {
-      fullList = await sql(`SELECT p.id, p.name, p.tag, COUNT(pm.citizen_id) AS members
-        FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id
+      fullList = await sql(`SELECT p.id, p.name, p.tag, COUNT(CASE WHEN u.is_banned = 0 THEN pm.citizen_id END) AS members
+        FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id LEFT JOIN citizens c ON c.id = pm.citizen_id LEFT JOIN users u ON u.id = c.user_id
         GROUP BY p.id, p.name, p.tag ORDER BY members DESC, p.name ASC LIMIT 50`);
     }
     res.json({

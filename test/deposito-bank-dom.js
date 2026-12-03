@@ -41,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3525;
 const DB_PATH = '/tmp/parlementer-deposito-bank-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.78';
+const EXPECTED_VERSION = '7.0.81';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -51,13 +51,16 @@ function check(name, cond, detail = '') {
 }
 const approx = (a, b) => Math.abs(Number(a) - Number(b)) < 0.01;
 
-function makeJar(base) {
+// v7.0.81 (bot-defense bagian 2): batas daftar 5/IP/24 jam — tiap jar
+// memakai IP loopback sendiri supaya 8 pendaftaran suite ini tidak
+// saling menghabiskan bucket rate-limit 127.0.0.1.
+function makeJar(base, ip) {
   let cookie = '';
   return async (url, opts = {}) => {
     const full = typeof url === 'string' && url.startsWith('/') ? base + url : url;
     const res = await fetch(full, {
       ...opts,
-      headers: { ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { ...(ip ? { 'X-Forwarded-For': ip } : {}), ...(opts.headers || {}), ...(cookie ? { Cookie: cookie } : {}) },
     });
     const sc = res.headers.get('set-cookie');
     if (sc) cookie = sc.split(';')[0];
@@ -139,14 +142,14 @@ async function main() {
     check('Skema 67: kolom citizens.bank_code ada',      db.prepare('PRAGMA table_info(citizens)').all().some((c) => c.name === 'bank_code'));
 
     // (2) Daftar pemain.
-    const jarS = makeJar(BASE); // pengirim + pemilik deposito
-    const jarR = makeJar(BASE); // penerima transfer
-    const jarK = makeJar(BASE); // agen KPK
-    const jarP = makeJar(BASE); // petugas pajak
-    const jarO = makeJar(BASE); // warga biasa (bukan penegak hukum)
-    const jarN = makeJar(BASE); // tanpa kewarganegaraan
-    const jarX = makeJar(BASE); // warga negara lain (lintas negara)
-    const jarA = makeJar(BASE); // admin
+    const jarS = makeJar(BASE, '127.0.0.51'); // pengirim + pemilik deposito
+    const jarR = makeJar(BASE, '127.0.0.52'); // penerima transfer
+    const jarK = makeJar(BASE, '127.0.0.53'); // agen KPK
+    const jarP = makeJar(BASE, '127.0.0.54'); // petugas pajak
+    const jarO = makeJar(BASE, '127.0.0.55'); // warga biasa (bukan penegak hukum)
+    const jarN = makeJar(BASE, '127.0.0.56'); // tanpa kewarganegaraan
+    const jarX = makeJar(BASE, '127.0.0.57'); // warga negara lain (lintas negara)
+    const jarA = makeJar(BASE, '127.0.0.58'); // admin
     const reg = async (jar, email, username) => {
       const r = await api(jar, '/api/auth/register', { email, password: 'rahasia123', username });
       check(`Daftar ${username} (API)`, r.status === 200 && r.data.ok, `status=${r.status}`);

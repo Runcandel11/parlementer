@@ -145,7 +145,11 @@ async function applyLawEffect(law) {
 export async function applyRegionCurrencyRates(now = Date.now()) {
   const regions = await sql('SELECT id, name, city_score, education, country_id FROM regions ORDER BY id');
   if (!regions.length) return { updated: 0 };
-  const popRows = await sql('SELECT home_region_id AS region_id, COUNT(*) AS n FROM citizens WHERE home_region_id IS NOT NULL GROUP BY home_region_id');
+  // Bot-defense bagian 2 (v7.0.81): populasi untuk faktor kurs TIDAK
+  // menghitung akun ter-ban — sama seperti `population` yang dikembalikan
+  // /api/currencies — supaya faktor tersimpan konsisten dengan populasi
+  // yang ditampilkan API (cek [82] membandingkan keduanya).
+  const popRows = await sql(`SELECT c.home_region_id AS region_id, COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.home_region_id IS NOT NULL AND u.is_banned = 0 GROUP BY c.home_region_id`);
   const popMap = Object.fromEntries(popRows.map((r) => [r.region_id, Number(r.n) || 0]));
   const companies = await sql('SELECT region_id, type, level, production_tier FROM companies');
   const prodMap = {};

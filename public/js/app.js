@@ -4152,6 +4152,7 @@ ROUTES.admin = async (q) => {
       <span class="chip">${p.is_banned ? '⛔ BANNED' : p.is_admin ? '🛡️ ADMIN' : 'WARGA'}</span></div>
     <div class="kv"><span class="k">ID Pemain</span><span class="v"><b>${esc(p.publicId)}</b></span></div>
     <div class="kv"><span class="k">Email</span><span class="v">${esc(p.email)}</span></div>
+    <div class="kv"><span class="k">IP Daftar</span><span class="v">${esc(p.register_ip || '—')}</span></div>
     <div class="kv"><span class="k">Level</span><span class="v">${p.level}</span></div>
     <div class="kv"><span class="k">Skor Kredit</span><span class="v"><b>${p.credit_score ?? 100}/100</b> <button class="btn-ghost btn-sm" data-act="credit-history" type="button">📉 Riwayat</button></span></div>
     <div class="credit-history-box"></div>

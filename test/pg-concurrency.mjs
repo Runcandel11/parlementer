@@ -37,11 +37,11 @@ function eq(a, b, eps = 0.001) { return Math.abs(a - b) < eps; }
 const toLocal = (usd) => Math.round(usd * 18300);
 
 class Client {
-  constructor() { this.cookie = ''; }
+  constructor() { this.cookie = ''; this.extraHeaders = {}; }
   async req(method, p, body) {
     const res = await fetch(BASE + p, {
       method,
-      headers: { 'Content-Type': 'application/json', ...(this.cookie ? { Cookie: this.cookie } : {}) },
+      headers: { 'Content-Type': 'application/json', ...this.extraHeaders, ...(this.cookie ? { Cookie: this.cookie } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     const setCookie = res.headers.get('set-cookie');
@@ -83,8 +83,13 @@ async function main() {
     check('Server menyala & /api/world merespons', up);
     if (!up) { console.log(serverLog); process.exitCode = 1; return; }
 
+    // v7.0.81 (bot-defense bagian 2): batas daftar 5/IP/24 jam — tiap
+    // pendaftaran dari 1 IP loopback sendiri (pola e2e/tutorial-dom);
+    // tanpa ini pendaftaran ke-6+ dari 127.0.0.1 ditolak 429.
+    let regCount = 0;
     async function register(email, username) {
       const c = new Client();
+      c.extraHeaders = { 'X-Forwarded-For': `127.0.0.${101 + regCount++}` };
       const r = await c.post('/api/auth/register', { email, password: 'rahasia123', username });
       if (r.status !== 200) throw new Error('register gagal: ' + email + ' ' + JSON.stringify(r.data));
       return c;
