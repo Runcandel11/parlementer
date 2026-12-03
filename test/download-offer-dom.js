@@ -20,11 +20,12 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3499;
-const DB_PATH = '/tmp/parlementer-download-offer-dom.db';
+const PORT = testPort(3499);
+const DB_PATH = testDbPath('/tmp/parlementer-download-offer-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.80';
 const APK_URL = 'https://drive.google.com/file/d/1701V_InagaA09fZdUft3ft5TBqBLeC4H/view?usp=drivesdk';

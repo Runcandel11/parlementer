@@ -8,13 +8,13 @@
 // yang disjoint sehingga 2–3 full suite bisa jalan barengan tanpa flock.
 //
 // Cara pakai:
-//   TEST_LANE=1 node test/e2e.js            — lane 1: port +100, DB -lane1, pg DB parlementer_test_lane1
-//   TEST_LANE=2 npm run test:all           — lane 2: port +200, dst.
+//   TEST_LANE=1 node test/e2e.js            — lane 1: port +200, DB -lane1, pg DB parlementer_test_lane1
+//   TEST_LANE=2 npm run test:all           — lane 2: port +400, dst.
 //   (tanpa env)                             — default persis seperti dulu (backward compatible)
 //
 // Env var (override eksplisit selalu menang atas turunan TEST_LANE):
 //   TEST_LANE         bilangan bulat 0–99 (default 0). Menurunkan: offset port
-//                     = N×100, suffix path SQLite = `-laneN`, database Postgres
+//                     = N×200, suffix path SQLite = `-laneN`, database Postgres
 //                     = `parlementer_test_laneN`.
 //   TEST_PORT_OFFSET  offset port eksplisit (bilangan bulat, bisa negatif);
 //                     menang atas turunan TEST_LANE.
@@ -27,10 +27,16 @@
 //   DATABASE_URL      (sudah ada) connection string Postgres eksplisit; menang
 //                     atas TEST_PG_DB / turunan TEST_LANE.
 //
-// Batas: stride port per lane = 100 (blok port satu full suite = 3456–3475,
-// 20 port). TEST_LANE maks 99 supaya port tetap < 65535 (3456 + 99×100 +
-// 19 = 13375). Port turunan yang masuk daftar "forbidden port" WHATWG
-// (mis. 3659 = chat-dom lane 2) digeser +20 oleh testPort() — lihat di bawah. Database Postgres per lane HARUS sudah dibuat dulu (sekali,
+// Batas: stride port per lane = 200. Rentang port dasar suite = 3456–3563
+// (108 port — v7.0.80), jadi stride HARUS > 108 supaya lane berdampingan
+// tidak bentrok: dengan stride 100 dulu, 41 port bentrok antar-lane
+// (mis. tentang-developer 3561 lane N vs ui-batch2 3461 lane N+1, dan
+// gaji-perusahaan 3545 lane 5 yang digeser forbidden-port 4045→4065 vs
+// jobs-region 3465 lane 6). Stride 200 terverifikasi nol bentrok lintas-lane
+// untuk lane 0–99 (termasuk geseran forbidden-port +20). TEST_LANE maks 99
+// supaya port tetap < 65535 (3563 + 99×200 = 23363). Port turunan yang masuk
+// daftar "forbidden port" WHATWG (mis. 3659 = chat-dom lane 1) digeser +20
+// oleh testPort() — lihat di bawah. Database Postgres per lane HARUS sudah dibuat dulu (sekali,
 // sebagai superuser — lihat docs/ARSITEKTUR.md § Tes Paralel):
 //   CREATE DATABASE parlementer_test_lane1 OWNER parlementer_test;
 //   CREATE DATABASE parlementer_test_lane2 OWNER parlementer_test;
@@ -51,16 +57,16 @@ export function testLane() {
 }
 
 // Offset port untuk semua server tes: override eksplisit menang, kalau tidak
-// ada turunkan dari TEST_LANE (N×100).
+// ada turunkan dari TEST_LANE (N×200 — stride 200, lihat "Batas" di atas).
 export function portOffset() {
-  return parseIntEnv('TEST_PORT_OFFSET') ?? testLane() * 100;
+  return parseIntEnv('TEST_PORT_OFFSET') ?? testLane() * 200;
 }
 
 // Port server tes: port dasar + offset lane. Hasil selalu port TCP valid.
 //
 // Port terlarang fetch (daftar "forbidden port" WHATWG): server BISA listen
 // di port ini, tapi fetch()/browser menolak konek ("bad port"). Satu-satunya
-// yang kena skema lane: 3659 (chat-dom lane 2 = 3459+200) — server jalan
+// yang kena skema lane: 3659 (chat-dom lane 1 = 3459+200) — server jalan
 // normal, tapi fetch test tidak pernah berhasil. Port turunan yang terlarang
 // digeser +20 (tetap di celah setelah blok lane itu, offset terjaga, jadi
 // tidak bentrok dengan suite lain di lane mana pun; 3679 dst. tidak terlarang).

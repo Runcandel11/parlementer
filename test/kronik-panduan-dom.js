@@ -35,11 +35,12 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3520;
-const DB_PATH = '/tmp/parlementer-kronik-panduan-dom.db';
+const PORT = testPort(3520);
+const DB_PATH = testDbPath('/tmp/parlementer-kronik-panduan-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.80';
 const ALL_TASK_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country',

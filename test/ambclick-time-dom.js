@@ -18,10 +18,11 @@ import fs from 'node:fs';
 import pkg from 'jsdom';
 const { JSDOM } = pkg;
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3503;
-const DB_PATH = '/tmp/parlementer-ambclick-time-dom.db';
+const PORT = testPort(3503);
+const DB_PATH = testDbPath('/tmp/parlementer-ambclick-time-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.80';
 // Klik pada waktu TETAP (bukan Date.now) supaya string yang diharapkan

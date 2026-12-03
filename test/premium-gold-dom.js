@@ -12,15 +12,16 @@
 //       diperpanjang);
 //   (4) DOM #/ads (pemain adsFree): state "KAMU BEBAS IKLAN";
 //   (5) DOM #/admin: kartu KPI "Premium Laku Hari Ini" tampil.
-// Jalankan: flock /tmp/parl-test.lock node test/premium-gold-dom.js
+// Jalankan: scripts/test-lane.sh node test/premium-gold-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3480;
-const DB_PATH = '/tmp/parlementer-premium-gold-dom.db';
+const PORT = testPort(3480);
+const DB_PATH = testDbPath('/tmp/parlementer-premium-gold-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.80';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

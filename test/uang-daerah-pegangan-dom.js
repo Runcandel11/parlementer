@@ -40,15 +40,16 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 import {
   usdToLocal, localToUsd, rupiahToLocal, localToRupiah,
 } from '../src/game.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3527;
-const DB_PATH = '/tmp/parlementer-uang-daerah-dom.db';
-const MIGRATE_DB = '/tmp/parlementer-uang-daerah-migrate.db';
+const PORT = testPort(3527);
+const DB_PATH = testDbPath('/tmp/parlementer-uang-daerah-dom.db');
+const MIGRATE_DB = testDbPath('/tmp/parlementer-uang-daerah-migrate.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.80';
 // Saldo awal: 500 USD acuan @ kurs 1 = 9.150.000 unit lokal.

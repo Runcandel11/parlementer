@@ -54,11 +54,12 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3497; // restore-ads (29 Nov 2026): port sendiri, hindari tabrakan dengan suite DOM lain di 3471
-const DB_PATH = '/tmp/parlementer-ads-dom.db';
+const PORT = testPort(3497); // restore-ads (29 Nov 2026): port sendiri, hindari tabrakan dengan suite DOM lain di 3471
+const DB_PATH = testDbPath('/tmp/parlementer-ads-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.80';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -353,7 +354,7 @@ async function main() {
   // --- (9) Server kedua: slot banner terisi (ADINPLAY tetap kosong) ---
   const PORT2 = PORT + 1;
   const BASE2 = `http://127.0.0.1:${PORT2}`;
-  const DB2 = '/tmp/parlementer-ads-dom2.db';
+  const DB2 = testDbPath('/tmp/parlementer-ads-dom2.db');
   for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB2 + suffix); } catch {} }
   console.log('[ads-dom] Menyalakan server kedua di port ' + PORT2 + ' (ADSENSE_BANNER_SLOT terisi) ...');
   server = spawn('node', ['server.js'], {

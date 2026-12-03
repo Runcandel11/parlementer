@@ -38,16 +38,17 @@
 // browser sungguhan (Chromium, skenario lambat 300 ms) SUDAH dilakukan
 // untuk ronde 2: scrollY tetap 7402 sepanjang klik LATIH + KERJA
 // (sebelum fix: turun ke 5417 selama ~370 ms).
-// Jalankan: flock /tmp/parl-test.lock node test/dashboard-jump-dom.js
+// Jalankan: scripts/test-lane.sh node test/dashboard-jump-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
 import { DatabaseSync } from 'node:sqlite';
+import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 3487;
-const DB_PATH = '/tmp/parlementer-dashboard-jump-dom.db';
+const PORT = testPort(3487);
+const DB_PATH = testDbPath('/tmp/parlementer-dashboard-jump-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.80';
 // Viewport HP (Vincent: HP Google Chrome) — layar pendek membuat jepitan
