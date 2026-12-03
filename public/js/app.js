@@ -3157,7 +3157,7 @@ ROUTES.dashboard = async () => {
       <span class="teal-text">${c.energy >= cap ? t('dash.energy.full') : t('dash.energy.eat')}</span>
     </button>
     <button class="stat-block stat-block-btn" type="button" data-popover="fatigue" aria-label="Lihat rincian kelelahan">
-      <span class="stat-head"><span class="lbl">${t('dash.fatigue')}</span><span class="muted">hari ini ${c.energy_spent_today || 0}</span></span>
+      <span class="stat-head"><span class="lbl">${t('dash.fatigue')}</span><span class="muted">${fmt(fatigue)} · energi hari ini ${fmt(c.energy_spent_today || 0)}</span></span>
       <span class="fatigue-bar"><span class="bar thick"><i style="width:${Math.min(100, fatigue / 15000 * 100)}%"></i></span><span class="fatigue-tick" style="left:66.7%"></span></span>
       <span class="fatigue-marks"><span>10.000 ×0.75</span><span>15.000 ×0.5</span></span>
       <span class="muted">Hasil ×${fatigueMultNow} · mulai 10.000: ×0.75</span>

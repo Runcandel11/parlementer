@@ -93,7 +93,7 @@ export async function maybeAutoWork(force = false) {
           if (!c.auto_work_paused) {
             await run('UPDATE citizens SET auto_work_paused = 1 WHERE id = ?', [c.id]);
             await notify(c.id, 'SISTEM', 'Kerja otomatis dijeda',
-              `Kelelahanmu sudah ${c.fatigue} (batas 10.000) — shift otomatis dijeda supaya hasilmu tidak terpotong. Lanjut otomatis saat kelelahan pulih di bawah 10.000.`);
+              `Kelelahanmu sudah ${c.fatigue} (batas 10.000) — kelelahan menumpuk dari hari-hari sebelumnya dan hanya pulih 2.000 tiap pergantian hari. Shift otomatis dijeda supaya hasilmu tidak terpotong. Lanjut otomatis saat kelelahan pulih di bawah 10.000.`);
           }
           paused++;
           continue;
