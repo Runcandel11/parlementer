@@ -14,7 +14,8 @@
 //       ("Dibuat oleh Civitas Interactive — ... & Angelica");
 //   (4) Urutan DOM: .drawer-footer saudara SETELAH #drawer-nav —
 //       footer duduk tepat di bawah Pengaturan/Akun (Keluar) saat menu
-//       di-scroll mentok; blok glass-gold + drawerSheen tetap utuh.
+//       di-scroll mentok; blok footer kini marun solid (tema brand
+//       Early Modern Industrial — tanpa kaca/sheen emas lama).
 // Catatan jujur: jsdom tidak merender visual sungguhan — "diam" secara
 // visual dibuktikan repro Chromium headless (footer varian baru tidak
 // bergerak di semua posisi scroll, gap bawah konstan 12px; varian lama
@@ -128,8 +129,8 @@ async function main() {
       !lastRule(css, '.drawer-footer').includes('position: sticky'));
     check('.drawer-footer: TANPA margin-top auto (bukan lagi kombinasi rapuh sticky+auto)',
       !lastRule(css, '.drawer-footer').includes('margin-top: auto'));
-    check('.drawer-footer: sibling tetap (flex none) + blok glass-gold utuh',
-      lastRule(css, '.drawer-footer').includes('flex: none') && lastRule(css, '.drawer-footer').includes('rgba(26,18,6,.92)') && lastRule(css, '.drawer-footer').includes('rgba(242,193,78,.35)'));
+    check('.drawer-footer: sibling tetap (flex none) + blok marun solid tanpa kaca (tema brand)',
+      lastRule(css, '.drawer-footer').includes('flex: none') && lastRule(css, '.drawer-footer').includes('background: var(--brand-rust)') && lastRule(css, '.drawer-footer').includes('box-shadow: none') && css.includes('.drawer-footer::after { display: none; }'));
     check('scroll-behavior halus kini di #drawer-nav (bukan .drawer)',
       css.includes('#drawer-nav, .modal-card, .tabs, .chat-tabs { scroll-behavior: smooth; }'));
 
