@@ -39,6 +39,14 @@ function lastRule(css, sel) {
   const all = [...css.matchAll(re)];
   return all.length ? all[all.length - 1][1] : '';
 }
+// Gaya EFEKTIF GABUNGAN = semua aturan untuk selector itu digabung
+// (cascade: aturan dasar + override tema di akhir file). Dipakai bila
+// tema menimpa sebagian properti di aturan terpisah — lastRule saja
+// akan melewatkan properti yang hanya ada di aturan dasar.
+function allRules(css, sel) {
+  const re = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([\\s\\S]*?)\\}', 'g');
+  return [...css.matchAll(re)].map((m) => m[1]).join(' ');
+}
 
 // Cookie jar per pemain (node fetch tidak menyimpan cookie sendiri).
 function makeJar(base) {
@@ -135,7 +143,10 @@ async function main() {
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
-    const csRule = lastRule(css, '.cs-float');
+    // v7.0.87: tema brand menimpa WARNA .cs-float di aturan terpisah di
+    // akhir file (marun) — posisi/ukuran tetap di aturan dasar, jadi cek
+    // gabungan semua aturan, bukan hanya yang terakhir.
+    const csRule = allRules(css, '.cs-float');
     const dcRule = lastRule(css, '.discord-float');
     check('CSS: .discord-float ada', dcRule.length > 0);
     check('CSS: .discord-float position fixed, right 0 (tab tepi kanan)',
