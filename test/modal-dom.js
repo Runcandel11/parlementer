@@ -830,6 +830,24 @@ async function main() {
     check('app.js: tombol klaim lama (#btn-claim) sudah dihapus',
       !js3.includes('id="btn-claim"') && !js3.includes("$('#btn-claim')"));
 
+    // 17) Bug #96 (v7.0.82; laporan Vincent [PS] 3 Des 17:04 WIB):
+    // blok dashboard Kelelahan dulu menampilkan 'hari ini
+    // {energy_spent_today}' (reset harian) — pemain membaca 3.000 sebagai
+    // kelelahannya, padahal kelelahan ASLI (akumulasi, pulih 2.000/hari)
+    // sudah >= 10.000 sehingga notif jeda kerja otomatis terlihat salah.
+    // Sekarang subtitle menampilkan angka kelelahan asli dulu.
+    meRevamp.citizen.fatigue = 10500;
+    meRevamp.citizen.energy_spent_today = 3000;
+    window.eval('ME = ' + JSON.stringify(meRevamp));
+    window.location.hash = '#/dashboard';
+    window.eval('route()');
+    await sleep(300);
+    const fatigueBtn = document.querySelector('[data-popover="fatigue"]');
+    const fatigueSub = fatigueBtn?.querySelector('.stat-head .muted')?.textContent || '';
+    check('Bug #96: blok Kelelahan menampilkan angka kelelahan ASLI (10.500), bukan cuma energi hari ini', fatigueSub.includes('10.500'), `subtitle="${fatigueSub}"`);
+    check('Bug #96: energi hari ini tetap tampil terpisah (3.000)', fatigueSub.includes('3.000'), `subtitle="${fatigueSub}"`);
+    check('Bug #96: bar kelelahan mengikuti angka asli (10.500/15.000 = 70%)', Math.abs(parseFloat(fatigueBtn?.querySelector('.fatigue-bar .bar i')?.style.width || '0') - 70) < 1, fatigueBtn?.querySelector('.fatigue-bar .bar i')?.style.width);
+
     dom.window.close();
   } finally {
     stop();
