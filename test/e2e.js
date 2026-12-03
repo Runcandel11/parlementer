@@ -8,12 +8,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { ONLINE_WINDOW_MS, isOnline, formatLastSeenId, onlineStatus, xpForLevel, trainCooldownMs, CITY_INDEX_WEIGHTS } from '../src/game.js';
-import { testPort, testDbPath } from './test-env.js';
+import { testPort, testDbPath, explicitPort } from './test-env.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
-const PORT = testPort(3456);
-const DB_PATH = testDbPath('/tmp/parlementer-e2e.db');
+
+// Port + DB per lane (test-env.js): tanpa TEST_LANE sama seperti dulu
+// (3456 + /tmp/parlementer-e2e.db); TEST_LANE=N menggeser port +N×100 dan
+// DB jadi -laneN, sehingga beberapa e2e bisa jalan BARENG tanpa flock —
+// dulu semua e2e antre satu-satu karena port+DB tetap (keluhan 3 Des
+// 21:16 WIB: e2e lemot karena antrean lock). Override eksplisit:
+// TEST_E2E_PORT / TEST_E2E_DB.
+const PORT = explicitPort('TEST_E2E_PORT') ?? testPort(3456);
+const DB_PATH = process.env.TEST_E2E_DB || testDbPath('/tmp/parlementer-e2e.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.95';
 
