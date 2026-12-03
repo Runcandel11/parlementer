@@ -32,7 +32,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3563;
 const DB_PATH = '/tmp/parlementer-newplayer-boot-dom.db';
-const EXPECTED_VERSION = '7.0.86';
+const EXPECTED_VERSION = '7.0.87';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
