@@ -559,27 +559,51 @@ function setMusicEnabled(on) {
 // 'parlementer_hemat' = '1' paksa nyala / '0' paksa mati). Otomatis:
 // (a) hemat-data aktif (navigator.connection.saveData) — pemain itu
 // SUDAH memilih ringan, jadi mode hemat menyala sendiri dan TIDAK bisa
-// dimatikan manual; (b) sejak v7.0.58, layar DESKTOP lebar (>1024px) —
-// keputusan pemilik 2 Des 00:03, profiler PC membuktikan animasi latar
-// + backdrop-filter bikin scroll ~2,7 fps di 1920×1080 vs 60 fps mode
-// hemat. Auto desktop BISA dimatikan manual (pilihan pemain menang).
+// dimatikan manual; (b) sejak v7.0.81, pemain BARU (belum ada pilihan
+// manual tersimpan) — keputusan pemilik 3 Des 18:07: default NYALA,
+// termasuk HP; (c) perluasan pemilik 3 Des 18:09: pemain LAMA yang dulu
+// menyimpan '0' (mati) JUGA ikut NYALA — pilihan '0' lama diabaikan
+// SEKALI lewat migrasi di bawah (diubah jadi '1' saat pertama kali
+// membuka v7.0.81); sesudah migrasi, toggle Pengaturan berlaku normal
+// dan pilihan pemain yang baru selalu dihormati. Aturan desktop lebar
+// >1024px (v7.0.58, keputusan pemilik 2 Des 00:03 — profiler PC:
+// scroll ~2,7 fps vs 60 fps mode hemat) kini tercakup default ini.
 const HEMAT_KEY = 'parlementer_hemat';
+// Penanda migrasi satu-kali v7.0.81 (localStorage): bila sudah ada,
+// '0' yang tersimpan adalah pilihan pemain SESUDAH migrasi dan
+// dihormati penuh.
+const HEMAT_MIGRATED_KEY = 'parlementer_hemat_migrated_7081';
+function migrateHematOnce() {
+  // v7.0.81 (perintah pemilik 3 Des 18:09): '0' lama → '1' SEKALI.
+  // Tanpa penanda ini, '0' lama akan menyala-matikan hemat di tiap
+  // load berikutnya; dengan menimpa tersimpan jadi '1', pemain lama
+  // mendarat NYALA dan TETAP nyala sampai ia sendiri mematikan lewat
+  // toggle — pilihan baru itu lalu tersimpan sebagai '0' dan dihormati.
+  try {
+    if (localStorage.getItem(HEMAT_MIGRATED_KEY) !== null) return;
+    localStorage.setItem(HEMAT_MIGRATED_KEY, '1');
+    if (localStorage.getItem(HEMAT_KEY) === '0') localStorage.setItem(HEMAT_KEY, '1');
+  } catch { /* abaikan */ }
+}
 function hematAuto() {
   try {
     const c = navigator.connection;
     if (c && c.saveData === true) return true;
-    // Desktop lebar: ambang >1024 (HP/tablet potret di bawahnya;
-    // jsdom default 1024 ikut sisi HP, jadi tes lama tak berubah).
-    return typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth > 1024;
-  } catch { return false; }
+  } catch { /* abaikan */ }
+  // Default NYALA (v7.0.81): pemain baru tanpa pilihan tersimpan
+  // mendapat mode hemat — HP, tablet, maupun desktop.
+  return true;
 }
 function hematManual() {
   // Tri-state: true = paksa nyala, false = paksa mati (mengalahkan
-  // auto desktop), null = tidak ada pilihan → ikut auto.
+  // default nyala v7.0.81), null = tidak ada pilihan → ikut default.
   try { const v = localStorage.getItem(HEMAT_KEY); return v === '1' ? true : v === '0' ? false : null; } catch { return null; }
 }
 function hematEnabled() {
-  // hemat-data selalu menang; selain itu manual mengalahkan auto.
+  // Migrasi satu-kali dulu (v7.0.81): '0' lama → '1' sekali.
+  migrateHematOnce();
+  // hemat-data selalu menang; selain itu manual mengalahkan default
+  // (default = nyala bila belum ada pilihan tersimpan, v7.0.81).
   try { const c = navigator.connection; if (c && c.saveData === true) return true; } catch { /* abaikan */ }
   const m = hematManual();
   return m !== null ? m : hematAuto();
