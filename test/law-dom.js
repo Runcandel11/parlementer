@@ -271,7 +271,7 @@ async function main() {
     const guideIds = guideSrc.match(/id: '[a-z]+-\d+'/g) || [];
     const hukumIds = guideIds.filter((x) => x.includes("'hukum-"));
     check('Panduan: 10 entri hukum-* (hukum-01..10)', hukumIds.length === 10, `ditemukan ${hukumIds.length}`);
-    check('Panduan: total 250 entri (223 + 10 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik + 1 bahan tier diskon + 1 mata uang daerah + 1 pemilu wajib + 1 transfer bank + 1 pajak kendaraan + 1 KTP + 1 pilih tingkat produksi)', guideIds.length === 250, `total=${guideIds.length}`);
+    check('Panduan: total 251 entri (223 + 10 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik + 1 bahan tier diskon + 1 mata uang daerah + 1 pemilu wajib + 1 transfer bank + 1 pajak kendaraan + 1 KTP + 1 pilih tingkat produksi + 1 ekonomi-28 bank pemain v2)', guideIds.length === 251, `total=${guideIds.length}`);
     const i18nSrc = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check("i18n: kunci 'nav.law' ada di id + en", (i18nSrc.match(/'nav\.law'/g) || []).length >= 2);
     check("i18n: kunci 'law.title' + 'law.buyCar' + 'law.buyPlane' ada di id + en",

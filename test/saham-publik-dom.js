@@ -42,7 +42,7 @@
 //       saldo cukup → hapus sukses, pemegang dibayar kembali seharga IPO.
 //   (7) DOM: #/saham menampilkan bursa (listing + tombol beli + form IPO /
 //       % dividen), drawer berisi 'Bursa Saham', #/companies menyebut
-//       'go public'; panduan ekonomi-26 ada (total 250); i18n saham.* id+en.
+//       'go public'; panduan ekonomi-26 ada (total 251); i18n saham.* id+en.
 // Jalankan: node test/saham-publik-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -444,8 +444,8 @@ async function main() {
     const pageTxtB = domB.window.document.querySelector('#page')?.textContent || '';
     check("(7) DOM #/companies: menyebut 'go public' + Bursa Saham", pageTxtB.includes('go public') && pageTxtB.includes('Bursa Saham'));
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
-    check("(7) Panduan ekonomi-26 'Saham publik + dividen' ada (total 250 entri)",
-      guideJs.includes("id: 'ekonomi-26'") && (guideJs.match(/\{ id: '[^']+', cat: '/g) || []).length === 250,
+    check("(7) Panduan ekonomi-26 'Saham publik + dividen' ada (total 251 entri)",
+      guideJs.includes("id: 'ekonomi-26'") && (guideJs.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
       `count=${(guideJs.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("(7) i18n: saham.title 'Bursa Saham' (id) + 'Stock Exchange' (en)",

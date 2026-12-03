@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Uang Daerah sebagai mata uang pegangan (v7.0.48,
 // jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.64; panduan total 250
+//   (1) /api/world melaporkan versi 7.0.64; panduan total 251
 //       (tidak ada panduan baru); app.js memakai fmtMoney + menampilkan
 //       dompet dalam mata uang daerah + "≈ Rp";
 //   (2) Fungsi murni src/game.js: usdToLocal/localToUsd bolak-balik,
@@ -177,7 +177,7 @@ async function main() {
     check('API /api/world: versi 7.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check('Panduan total 250 (bertambah 1: perusahaan-16 pilih tingkat produksi)', guideCount === 250, `count=${guideCount}`);
+    check('Panduan total 251 (bertambah 1: ekonomi-28 bank pemain v2)', guideCount === 251, `count=${guideCount}`);
     const appText = await (await fetch(BASE + '/js/app.js')).text();
     check('app.js: fmtMoney + dompet lokal + "≈ " + regionCurrency.balanceRp ada',
       appText.includes('const fmtMoney') && appText.includes('Uang Daerahmu')
@@ -243,16 +243,16 @@ async function main() {
     // ---------- (5) Transfer instan lintas wilayah via Rupiah ----------
     const swK = await api(jarA, '/api/transfer/bank', { bank: 'kilat' });
     check('Ganti bank pilihan A ke Kilat (instan)', swK.status === 200 && swK.data.bank?.id === 'kilat', `status=${swK.status}`);
-    const t1 = await api(jarA, '/api/transfer', { currency: 'idr', receiver_id: idB, amount: 1000000 });
-    check('(5) Transfer instan 1.000.000 lokal A→B: ok, done, fee 50.000 (5%), amountRp 2.000.000',
-      t1.status === 200 && t1.data.status === 'done' && approx(t1.data.fee, 50000) && approx(t1.data.amountRp, 2000000),
+    const t1 = await api(jarA, '/api/transfer', { currency: 'idr', receiver_id: idB, amount: 1000000, speed: 'kilat' });
+    check('(5) Transfer instan 1.000.000 lokal A→B: ok, done, fee 10.000 (1%) + speedFee 50.000 (5%, ditanggung bank), amountRp 2.000.000',
+      t1.status === 200 && t1.data.status === 'done' && approx(t1.data.fee, 10000) && approx(t1.data.speedFee, 50000) && approx(t1.data.amountRp, 2000000),
       `status=${t1.status} ${JSON.stringify(t1.data)}`);
     check('(5) Penerima terima nilai Rupiah yang sama: 4.000.000 lokal (2.000.000 ÷ 0,5)',
       approx(t1.data.receiverAmount, 4000000) && t1.data.receiverCode === codeB,
       `receiverAmount=${t1.data.receiverAmount} code=${t1.data.receiverCode}`);
     meA = await me(jarA);
     meB = await me(jarB);
-    check('(5) Saldo A: 9.150.000 − 1.050.000 = 8.100.000 lokal', approx(meA.citizen.usd, 8100000), `usd=${meA.citizen.usd}`);
+    check('(5) Saldo A: 9.150.000 − 1.010.000 = 8.140.000 lokal', approx(meA.citizen.usd, 8140000), `usd=${meA.citizen.usd}`);
     check('(5) Saldo B: 9.150.000 + 4.000.000 = 13.150.000 lokal', approx(meB.citizen.usd, 13150000), `usd=${meB.citizen.usd}`);
     const histA = await api(jarA, '/api/transfer/history');
     const rowOut = (histA.data.transfers || []).find((x) => x.direction === 'out' && x.status === 'done');
@@ -268,13 +268,13 @@ async function main() {
     // ---------- (6) Transfer tertunda: escrow Rupiah, cair di kurs SAAT CAIR ----------
     const swP = await api(jarA, '/api/transfer/bank', { bank: 'parlementer' });
     check('Ganti bank pilihan A ke Parlementer (tertunda 1 jam)', swP.status === 200 && swP.data.bank?.id === 'parlementer', `status=${swP.status}`);
-    const t2 = await api(jarA, '/api/transfer', { currency: 'idr', receiver_id: idB, amount: 500000 });
-    check('(6) Transfer tertunda 500.000 lokal: ok, pending, fee 10.000 (2%), amountRp 1.000.000',
-      t2.status === 200 && t2.data.status === 'pending' && approx(t2.data.fee, 10000) && approx(t2.data.amountRp, 1000000),
+    const t2 = await api(jarA, '/api/transfer', { currency: 'idr', receiver_id: idB, amount: 500000, speed: 'parlementer' });
+    check('(6) Transfer tertunda 500.000 lokal: ok, pending, fee 5.000 (1%) + speedFee 10.000 (2%, ditanggung bank), amountRp 1.000.000',
+      t2.status === 200 && t2.data.status === 'pending' && approx(t2.data.fee, 5000) && approx(t2.data.speedFee, 10000) && approx(t2.data.amountRp, 1000000),
       `status=${t2.status} ${JSON.stringify(t2.data)}`);
     meA = await me(jarA);
     meB = await me(jarB);
-    check('(6) Tertunda: dana A langsung dipotong (8.100.000 − 510.000 = 7.590.000)', approx(meA.citizen.usd, 7590000), `usd=${meA.citizen.usd}`);
+    check('(6) Tertunda: dana A langsung dipotong (8.140.000 − 505.000 = 7.635.000)', approx(meA.citizen.usd, 7635000), `usd=${meA.citizen.usd}`);
     check('(6) Tertunda: B BELUM bertambah (13.150.000)', approx(meB.citizen.usd, 13150000), `usd=${meB.citizen.usd}`);
     // Kurs B berubah SEBELUM pencairan: 0,5 → 1,0.
     db.prepare('UPDATE regions SET exchange_rate = 1 WHERE id = ?').run(homeB);
@@ -292,13 +292,13 @@ async function main() {
     // ---------- (7) Kurs bergerak → nilai Rp bergerak, lokal diam ----------
     db.prepare('UPDATE regions SET exchange_rate = 1 WHERE id = ?').run(homeA);
     meA = await me(jarA);
-    check('(7) Kurs turun 2 → 1: lokal tetap 7.590.000, nilai Rp menyusut 15.180.000 → 7.590.000',
-      approx(meA.citizen.usd, 7590000) && approx(meA.regionCurrency.balanceRp, 7590000),
+    check('(7) Kurs turun 2 → 1: lokal tetap 7.635.000, nilai Rp menyusut 15.180.000 → 7.635.000',
+      approx(meA.citizen.usd, 7635000) && approx(meA.regionCurrency.balanceRp, 7635000),
       `local=${meA.citizen.usd} rp=${meA.regionCurrency.balanceRp}`);
     db.prepare('UPDATE regions SET exchange_rate = 3 WHERE id = ?').run(homeA);
     meA = await me(jarA);
-    check('(7) Kurs naik 1 → 3: lokal tetap 7.590.000, nilai Rp naik → 22.770.000',
-      approx(meA.citizen.usd, 7590000) && approx(meA.regionCurrency.balanceRp, 22770000),
+    check('(7) Kurs naik 1 → 3: lokal tetap 7.635.000, nilai Rp naik → 22.905.000',
+      approx(meA.citizen.usd, 7635000) && approx(meA.regionCurrency.balanceRp, 22905000),
       `local=${meA.citizen.usd} rp=${meA.regionCurrency.balanceRp}`);
     db.prepare('UPDATE regions SET exchange_rate = 2 WHERE id = ?').run(homeA);
 
@@ -312,7 +312,7 @@ async function main() {
       d1.status === 200 && approx(d1.data.interest, 2) && approx(d1.data.interestLocal, 18300) && approx(d1.data.amountLocal, 1830000),
       `status=${d1.status} ${JSON.stringify(d1.data)}`);
     meA = await me(jarA);
-    check('(8) Deposito: saldo A dipotong (7.590.000 − 1.830.000 = 5.760.000)', approx(meA.citizen.usd, 5760000), `usd=${meA.citizen.usd}`);
+    check('(8) Deposito: saldo A dipotong (7.635.000 − 1.830.000 = 5.805.000)', approx(meA.citizen.usd, 5805000), `usd=${meA.citizen.usd}`);
     const myDeps = await api(jarA, '/api/deposit');
     const depRow = (myDeps.data.deposits || []).find((x) => x.id === d1.data.id);
     check('(8) GET /api/deposit: amountLocal 1.830.000 + interestLocal 18.300 + amountRp 3.660.000 + curCode',
@@ -324,44 +324,44 @@ async function main() {
       await api(jarA, '/api/me'); // picu maybeTick -> processDueDeposits
       await sleep(500);
       meA = await me(jarA);
-      check('(8) Jatuh tempo + tick: pokok + bunga kembali lokal (5.760.000 + 1.848.300 = 7.608.300)',
-        approx(meA.citizen.usd, 7608300), `usd=${meA.citizen.usd}`);
+      check('(8) Jatuh tempo + tick: pokok + bunga kembali lokal (5.805.000 + 1.848.300 = 7.653.300)',
+        approx(meA.citizen.usd, 7653300), `usd=${meA.citizen.usd}`);
       const myDeps2 = await api(jarA, '/api/deposit');
       check('(8) Deposito jatuh tempo berstatus matured',
         (myDeps2.data.deposits || []).some((x) => x.id === d1.data.id && x.status === 'matured'),
         JSON.stringify((myDeps2.data.deposits || []).map((x) => [x.id, x.status])));
     } else {
-      check('(8) Jatuh tempo + tick: pokok + bunga kembali lokal (5.760.000 + 1.848.300 = 7.608.300)', false, 'deposito gagal dibuat — lewati');
+      check('(8) Jatuh tempo + tick: pokok + bunga kembali lokal (5.805.000 + 1.848.300 = 7.653.300)', false, 'deposito gagal dibuat — lewati');
       check('(8) Deposito jatuh tempo berstatus matured', false, 'deposito gagal dibuat — lewati');
     }
 
     // ---------- (9) Pindah kewarganegaraan: saldo dikonversi, Rp tetap ----------
     db.prepare('UPDATE citizens SET region_id = ? WHERE id = ?').run(homeB, idA); // simulasi tiba di wilayah B
     const mv = await api(jarA, '/api/regions/move', { region_id: homeB });
-    check('(9) Pindah ke wilayah B: ok, balanceLocal 15.216.600 (7.608.300 × 2 ÷ 1,0), balanceRp tetap 15.216.600',
-      mv.status === 200 && approx(mv.data.balanceLocal, 15216600) && approx(mv.data.balanceRp, 15216600)
+    check('(9) Pindah ke wilayah B: ok, balanceLocal 15.306.600 (7.653.300 × 2 ÷ 1,0), balanceRp tetap 15.306.600',
+      mv.status === 200 && approx(mv.data.balanceLocal, 15306600) && approx(mv.data.balanceRp, 15306600)
       && mv.data.currency?.code === codeB,
       `status=${mv.status} ${JSON.stringify(mv.data)}`);
     meA = await me(jarA);
-    check('(9) /api/me setelah pindah: kode mata uang = kode wilayah B, saldo lokal 15.216.600',
-      meA.regionCurrency?.code === codeB && approx(meA.citizen.usd, 15216600),
+    check('(9) /api/me setelah pindah: kode mata uang = kode wilayah B, saldo lokal 15.306.600',
+      meA.regionCurrency?.code === codeB && approx(meA.citizen.usd, 15306600),
       `code=${meA.regionCurrency?.code} usd=${meA.citizen.usd}`);
 
     // ---------- (10) DOM dashboard: dompet lokal + ≈ Rp ----------
     const domA = track(await bootDom(BASE + '/#/dashboard', jarA));
     const dashTxt = await waitFor(() => {
       const t = domA.window.document.body.textContent || '';
-      return t.includes(codeB) && t.includes('15.216.600') ? t : null;
+      return t.includes(codeB) && t.includes('15.306.600') ? t : null;
     });
     check('(10) DOM #/dashboard: dompet menampilkan saldo lokal + kode mata uang daerah',
-      !!dashTxt && dashTxt.includes('15.216.600') && dashTxt.includes(codeB),
+      !!dashTxt && dashTxt.includes('15.306.600') && dashTxt.includes(codeB),
       dashTxt ? dashTxt.slice(0, 200) : 'dompet tidak muncul');
     check('(10) DOM #/dashboard: ada acuan "≈ Rp" di samping saldo lokal',
-      !!dashTxt && dashTxt.includes('≈ Rp15.216.600'),
+      !!dashTxt && dashTxt.includes('≈ Rp15.306.600'),
       'acuan Rp tidak ditemukan');
     const hudA = domA.window.document.querySelector('#hud-usd')?.textContent || '';
     check('(10) DOM header: pill #hud-usd = kode + saldo lokal',
-      hudA === codeB + '15.216.600', `pill=${hudA} harap=${codeB + '15.216.600'}`);
+      hudA === codeB + '15.306.600', `pill=${hudA} harap=${codeB + '15.306.600'}`);
 
     // ---------- (11) Fallback Rp tanpa wilayah ----------
     db.prepare('UPDATE citizens SET home_region_id = 9999 WHERE id = ?').run(idA);
@@ -373,8 +373,8 @@ async function main() {
       const el = domF.window.document.querySelector('#hud-usd');
       return el && el.textContent.includes('Rp') ? el.textContent : null;
     });
-    check('(11) DOM header fallback: pill menampilkan Rupiah polos (Rp15.216.600)',
-      hudF === 'Rp15.216.600', `pill=${hudF}`);
+    check('(11) DOM header fallback: pill menampilkan Rupiah polos (Rp15.306.600)',
+      hudF === 'Rp15.306.600', `pill=${hudF}`);
     // Kembalikan domisili A supaya sensus + DOM berikutnya konsisten.
     db.prepare('UPDATE citizens SET home_region_id = ? WHERE id = ?').run(homeB, idA);
 
@@ -382,8 +382,8 @@ async function main() {
     const census = await (await jarA('/api/census')).json();
     const richA = (census.richest || []).find((x) => x.username === 'warga_uang_a');
     const richB = (census.richest || []).find((x) => x.username === 'warga_uang_b');
-    check('(12) /api/census TERKAYA: A tampil 15.216.600 + kode wilayah B',
-      richA && approx(richA.usd, 15216600) && richA.curCode === codeB,
+    check('(12) /api/census TERKAYA: A tampil 15.306.600 + kode wilayah B',
+      richA && approx(richA.usd, 15306600) && richA.curCode === codeB,
       JSON.stringify(richA));
     check('(12) /api/census TERKAYA: B tampil 14.150.000 + kode wilayah B',
       richB && approx(richB.usd, 14150000) && richB.curCode === codeB,
@@ -397,7 +397,7 @@ async function main() {
       return t.includes('TERKAYA') && t.includes(codeB) ? t : null;
     });
     check('(12) DOM #/census: TERKAYA menampilkan saldo lokal + kode mata uang daerah',
-      !!censusTxt && censusTxt.includes('15.216.600') && censusTxt.includes(codeB),
+      !!censusTxt && censusTxt.includes('15.306.600') && censusTxt.includes(codeB),
       censusTxt ? censusTxt.slice(censusTxt.indexOf('TERKAYA'), censusTxt.indexOf('TERKAYA') + 150) : 'panel tidak muncul');
 
     db.close();

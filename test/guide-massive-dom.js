@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Buku Panduan masif v6.0.25 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma data):
-//   (1) #/book memuat database 250 panduan + 17 kategori + penghitung.
+//   (1) #/book memuat database 251 panduan + 17 kategori + penghitung.
 //   (2) Kotak pencarian memfilter live (judul + isi); chip kategori memfilter.
 //   (3) Entri bisa dibuka/tutup (details/summary); tautan halaman terkait ada.
 //   (4) Panel Tutorial + Riwayat Update tetap ada dan berfungsi.
@@ -209,7 +209,7 @@ async function main() {
 
     // (9) Data mentah: file guide-data.js termuat (const top-level = binding
     // global leksikal, BUKAN properti window — cek lewat eval di konteks window).
-    check('GUIDE_DATA termuat (250 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
+    check('GUIDE_DATA termuat (251 entri)', window.eval('typeof GUIDE_DATA') === 'object' && window.eval('GUIDE_DATA.length') === EXPECTED_ENTRIES, `len=${window.eval('GUIDE_DATA.length')}`);
     check('GUIDE_CATEGORIES termuat (17 kategori)', window.eval('typeof GUIDE_CATEGORIES') === 'object' && window.eval('GUIDE_CATEGORIES.length') === 17, `len=${window.eval('GUIDE_CATEGORIES.length')}`);
   } catch (e) {
     console.error('[guide-massive-dom] ERROR:', e);

@@ -21,7 +21,7 @@
 //       ucapan selesai (dipanggil langsung karena tidak ada tombol mulai
 //       bila tidak ada pekerjaan tersisa);
 //   (8) Bahasa Inggris: CTA overlay "Finish Your Chronicle";
-//   (9) Statis: entri panduan harian-15 ada (total 250); kunci i18n
+//   (9) Statis: entri panduan harian-15 ada (total 251); kunci i18n
 //       dash.kronikGuide.* ada di kamus id + en; CSS panduan ada;
 //       halaman #/chronicle punya tombol "Selesaikan Kronikmu" saat
 //       masih ada pekerjaan tersisa.
@@ -145,8 +145,8 @@ async function main() {
     // (9a) Statis: panduan + i18n + CSS + kode mesin panduan.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan harian-15 'Panduan Panah Kronik' ada (total 250 entri)",
-      guideText.includes("id: 'harian-15'") && guideCount === 250, `count=${guideCount}`);
+    check("Panduan harian-15 'Panduan Panah Kronik' ada (total 251 entri)",
+      guideText.includes("id: 'harian-15'") && guideCount === 251, `count=${guideCount}`);
     const i18nText = await (await fetch(BASE + '/js/i18n.js')).text();
     const idBlock = i18nText.slice(i18nText.indexOf('id: {'), i18nText.indexOf('en: {'));
     const enBlock = i18nText.slice(i18nText.indexOf('en: {'));
