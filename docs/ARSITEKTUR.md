@@ -2202,12 +2202,17 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
 - **Solusi:** semua resource tes bisa diatur lewat env — helper
   `test/test-env.js` (satu-satunya tempat logika env berada; file tes hanya
   memanggil `testPort(base)` / `testDbPath(path)` / `pgDatabaseUrl()`).
-  `TEST_LANE=N` (0–99) menurunkan: offset port = N×100 (stride 100; blok
-  port satu full suite = 3456–3475), suffix path SQLite = `-laneN`, database
+  `TEST_LANE=N` (0–99) menurunkan: offset port = N×200 (stride 200; blok
+  port satu full suite = 3456–3563), suffix path SQLite = `-laneN`, database
   Postgres = `parlementer_test_laneN`. Default (tanpa env) = nilai lama
   persis (backward compatible). Override eksplisit (menang atas turunan):
   `TEST_PORT_OFFSET`, `TEST_DB_SUFFIX`, `TEST_PG_DB`, `TEST_E2E_PORT`,
   `TEST_E2E_DB`, `DATABASE_URL` (sudah ada, menang untuk pg).
+  Stride 200 (bukan 100 lagi sejak v7.0.80, pipeline/test-parallel):
+  rentang port dasar suite = 3456–3563 (108 port) > stride 100, jadi
+  stride lama membuat 41 port bentrok antar-lane berdampingan — stride 200
+  terverifikasi nol bentrok lintas-lane 0–99 (termasuk geseran
+  forbidden-port +20; lihat catatan di test/test-env.js).
 - **Setup sekali (superuser Postgres lokal):**
   `CREATE DATABASE parlementer_test_lane1 OWNER parlementer_test;`
   (dan lane2, dst.). Tanpa DB lane, pg-verify/pg-concurrency lane itu gagal
@@ -2224,6 +2229,23 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   berbeda (resource disjoint by construction) — pengecualian ini dipakai
   pertama kali untuk proof v5.7.9. JANGAN menjalankan dua run dengan
   TEST_LANE yang sama tanpa flock (port + DB + path SQLite-nya sama persis).
+- **Wrapper lane (v7.0.80, 3 Des 2026 — pipeline/test-parallel):**
+  `scripts/test-lane.sh` memilih TEST_LANE bebas otomatis (flock per-lane
+  di `/tmp/parl-test-lanes/lane-N.lock`, dipegang selama perintah jalan;
+  lane yang dipakai run lain TIDAK direbut — dialihkan ke lane bebas lain),
+  fallback ke flock global `/tmp/parl-test.lock` (lane 0) bila semua lane
+  1–20 penuh atau bila diminta `--global`; lane 0 selalu di bawah flock
+  global. Mencetak lane + perintah persis + waktu mulai/selesai. Pakai:
+  `scripts/test-lane.sh node test/e2e.js`,
+  `scripts/test-lane.sh bash scripts/run-fullsuite.sh`,
+  `scripts/test-lane.sh --lane 5 -- node test/modal-dom.js`,
+  `TEST_LANE=3 scripts/test-lane.sh node test/chat-dom.js`.
+  `scripts/run-fullsuite.sh` menjalankan full suite lokal dalam satu lane
+  (pg-test + e2e + semua `*-dom.js` + xp-rollback + ssl-warning + health +
+  no-ads-in-test-mode; pg-verify/pg-concurrency dilewati lokal karena butuh
+  Postgres 16 sungguhan — dicover CI; tanpa TEST_LANE ia memakai flock
+  global sendiri). Jangan panggil dua run dengan TEST_LANE sama tanpa flock,
+  dan jangan kill proses tes agen lain / hapus lock yang pemegangnya hidup.
 - **Proof v5.7.9** (28 Nov 2026, script
   `hidden_files/v579-fullsuite-lane.sh`; log /tmp tidak permanen, angka
   ringkas di sini): **3× full suite HIJAU pada kode final** — lane 1
@@ -2257,6 +2279,41 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   Jumlah checks tetap sama. **Catatan untuk v5.7.10 (usul MP-only):**
   bila cek MP disisipkan SEBELUM cek negara di usul UU, dua ekspektasi
   400 pasca-buka di e2e [6b] harus disesuaikan.
+- **Audit isolasi penuh (v7.0.80, 3 Des 2026 — pipeline/test-parallel,
+  branch `pipeline/test-parallel`, commit 5fd40808):** mekanisme lane
+  SUDAH ada tapi 90 dari 134 file tes yang men-spawn server masih
+  melewatinya — port (`const PORT = 34xx/35xx`) + path SQLite
+  (`/tmp/parlementer-*.db`) hardcoded, termasuk e2e.js (3456 +
+  `/tmp/parlementer-e2e.db`) dan semua suite yang antre di flock 3 Des
+  18:00 WIB (fix93/fix94/drawer/shares/census). Semuanya dikonversi ke
+  `testPort()`/`testDbPath()` (tanpa ubah asersi; 93 file tes diubah: 90
+  suite + `test-env.js` + 2 header flock; incl. `nama-negara-check.mjs` +
+  certDir push-notif; `node --check` lolos di semua file ubahan;
+  EXPECTED_VERSION tetap 7.0.80). Audit juga menemukan cacat di helper sendiri: stride 100 <
+  rentang base 108 port → 41 port bentrok antar-lane berdampingan
+  (tentang-developer 3561 lane N vs ui-batch2 3461 lane N+1;
+  gaji-perusahaan 3545 lane 5 yang digeser forbidden-port 4045→4065 vs
+  jobs-region 3465 lane 6) — stride diubah 100 → 200, terverifikasi nol
+  bentrok lintas-lane 0–99 dengan `testPort()` nyata (85 base incl.
+  ads-dom PORT2). Yang TIDAK bocor / tidak diubah: `pg-test.js` +
+  `xp-rollback.js` (pg-mem in-process), `ssl-warning.mjs` (cek config
+  murni), `migrate-*.mjs` + `race-ensure-elections.mjs` (baca DATABASE_PATH
+  dari parent — parent kini meneruskan path yang sudah dilane-kan),
+  `scripts/loadtest.mjs` + `scripts/recovery-test.mjs` (bukan full suite).
+- **Proof paralel v7.0.80 (3 Des 2026, 24 suite `*-dom.js`, log
+  /tmp/parl-pipeline-measure.log + /tmp/parl-measure/):** paralel 2×
+  (lane 90 + 91 bersamaan, 11:55:00–11:59:01 UTC) — A 12 suite 232 dtk,
+  B 12 suite 241 dtk, **24/24 hijau, wall 241 dtk**; serial 1 lane
+  (lane 90, 11:59:04–12:06:01 UTC) — A 193 dtk + B 224 dtk = **wall
+  417 dtk, 24/24 hijau**. Speedup **1,73×** (ideal 2×; selisih =
+  kontensi CPU 2 run bersamaan + tes agen lain yang jalan di bawah
+  flock global saat itu). Bukti isolasi: 13 file DB `-lane90.db` + 12
+  file `-lane91.db` di /tmp (disjoint), port lane 90 di kisaran 21xxx
+  (base+18000), nol EADDRINUSE/gagal-listen. Caveat: geseran
+  forbidden-port +20 menimbulkan 10 tabrakan INTRA-lane (mis. base
+  3459 vs 3479 di lane 1 → sama-sama 3679) — tidak berpengaruh karena
+  suite dalam satu lane jalan berurutan; hanya relevan bila dua suite
+  dipaksa bersamaan di lane yang sama, yang memang dilarang.
 - **Merge v5.7.8** (28 Nov 2026, agen merge #2): branch v579-test-parallel
   di-merge ke master v5.7.7 (Lane 11) menjadi v5.7.8 — penyesuaian catatan di
   atas SUDAH dilakukan di merge ini: e2e [6b] memakai skenario kunci
