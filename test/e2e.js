@@ -80,6 +80,24 @@ class Client {
 }
 
 async function main() {
+  // PENJAGA server-stale (PR #16): bila port SUDAH menjawab /api/world
+  // SEBELUM kita spawn, itu server yatim dari run lama — gagal cepat
+  // dengan pesan jelas, JANGAN lanjut bicara ke server yang salah.
+  // Tanpa penjaga ini: DB di-unlink, spawn gagal (EADDRINUSE), tapi
+  // probe kesiapan tetap dijawab server lama — tes jalan melawan DB
+  // lama/kotor lalu crash "no such table: citizens" padahal kode benar
+  // (kena 2×: e2e PR #16 lane 1 + e2e jeda-minum, 3 Des 2026).
+  try {
+    const r = await fetch(BASE + '/api/world', { signal: AbortSignal.timeout(2000) });
+    if (r.ok) {
+      console.error(`[e2e] GAGAL: server lama masih jalan di port ${PORT} (menjawab /api/world) — matikan dulu server yatim itu via PID-nya (JANGAN pkill massal "node server.js", itu membunuh server lane lain), lalu jalankan lagi.`);
+      process.exit(1);
+    }
+  } catch (e) {
+    if (e?.name !== 'AbortError' && e?.cause?.code !== 'ECONNREFUSED' && !String(e).includes('fetch failed')) throw e;
+    // Port bebas (ECONNREFUSED/timeout) — lanjut seperti biasa.
+  }
+
   try { fs.unlinkSync(DB_PATH); } catch {}
   try { fs.unlinkSync(DB_PATH + '-wal'); } catch {}
   try { fs.unlinkSync(DB_PATH + '-shm'); } catch {}
