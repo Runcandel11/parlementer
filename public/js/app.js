@@ -115,15 +115,27 @@ const lastBestPrice = new Map();
 // Mengembalikan HTML sel harga papan: harga polos, atau harga + panah
 // ▲/▼ dan % perubahan dengan class price-up / price-down (kedip 0,6 dtk
 // via CSS; panah aria-hidden — screen reader cukup membaca harganya).
+// Teks Harga Terbaik di papan + pita pasar (bug #93): nilai API
+// adalah USD acuan untuk scope lokal (emas untuk global) — tampilkan
+// seperti harga lain di halaman pasar (money() di marketPage): lokal =
+// mata uang daerah pemain, global = emas. Sebelumnya fmt() mentah →
+// 0,01 USD tampil "0,01" di Pasar Lokal padahal penawaran termurahnya
+// 183 KTRp (kasus cs-19: 112,35 RRp). Perbandingan naik/turun di
+// boardPriceHtml/tickerItemHtml tetap memakai nilai mentah (rasio tidak
+// berubah oleh konversi).
+function marketBestText(scope, v) {
+  if (v == null) return '—';
+  return scope === 'global' ? fmt(v, 2) + ' emas' : (ME.regionCurrency ? fmtLocal(v, ME.regionCurrency) : fmtRp(v));
+}
 function boardPriceHtml(scope, c) {
   if (c.best == null) return '<span class="board-price">—</span>';
   const key = scope + ':' + c.id;
   const prev = lastBestPrice.get(key);
   lastBestPrice.set(key, c.best);
-  if (prev == null || prev === c.best) return `<span class="board-price">${fmt(c.best, 2)}</span>`;
+  if (prev == null || prev === c.best) return `<span class="board-price">${marketBestText(scope, c.best)}</span>`;
   const pct = Math.abs((c.best - prev) / prev * 100);
   const up = c.best > prev;
-  return `<span class="board-price price-flash ${up ? 'price-up' : 'price-down'}">${fmt(c.best, 2)} <span class="price-delta" aria-hidden="true">${up ? '▲' : '▼'} ${fmt(pct, 1)}%</span></span>`;
+  return `<span class="board-price price-flash ${up ? 'price-up' : 'price-down'}">${marketBestText(scope, c.best)} <span class="price-delta" aria-hidden="true">${up ? '▲' : '▼'} ${fmt(pct, 1)}%</span></span>`;
 }
 
 // Harga terbaik terakhir yang dilihat pita berjalan pasar, per
@@ -140,7 +152,7 @@ function tickerItemHtml(scope, c) {
   const delta = (prev == null || prev === c.best) ? ''
     : (() => { const pct = Math.abs((c.best - prev) / prev * 100); const up = c.best > prev;
       return ` <span class="ticker-delta ${up ? 'ticker-up' : 'ticker-down'}" aria-hidden="true">${up ? '▲' : '▼'} ${fmt(pct, 1)}%</span>`; })();
-  return `<span class="ticker-item"><span class="ticker-name">${esc(c.name)}</span> <span class="ticker-price">${fmt(c.best, 2)}</span>${delta}</span>`;
+  return `<span class="ticker-item"><span class="ticker-name">${esc(c.name)}</span> <span class="ticker-price">${marketBestText(scope, c.best)}</span>${delta}</span>`;
 }
 // Pita harga berjalan di atas papan pasar: nama + harga terbaik tiap
 // komoditas yang punya penawaran. Isi digandakan 2× supaya animasi CSS

@@ -19,7 +19,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3547;
 const DB_PATH = '/tmp/parlementer-anti-ganda-dom.db';
-const EXPECTED_VERSION = '7.0.88';
+const EXPECTED_VERSION = '7.0.89';
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -101,7 +101,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.88', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.89', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const dbVer = new DatabaseSync(DB_PATH).prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 69 setelah migrasi', dbVer?.value === '69', `schema=${dbVer?.value}`);
 
