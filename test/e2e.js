@@ -4928,6 +4928,14 @@ async function main() {
   check('Visit kunci tidak dikenal tetap 400', r.status === 400, `status=${r.status}`);
   r = await LV.post('/api/chronicle/visit', { key: 'map' });
   check("Visit 'map' tetap 200", r.status === 200 && r.data.ok, `status=${r.status}`);
+  // 'explore' (ganti 'travel' Babak 2, 3 Des 2026 — saran Khangkoeng):
+  // cukup buka peta, tidak lagi mengharuskan bepergian ke wilayah lain.
+  r = await LV.post('/api/chronicle/visit', { key: 'explore' });
+  check("Visit 'explore' 200", r.status === 200 && r.data.ok, `status=${r.status}`);
+  r = await LV.get('/api/chronicle');
+  const chr2 = (r.data.chapters || []).find((x) => x.chapter === 2);
+  check("Visit 'explore' menandai tugas Babak 2 selesai (tanpa travel)", chr2?.tasks.find((t) => t.key === 'explore')?.done === true, JSON.stringify(chr2));
+  check('Babak 2 tidak lagi punya tugas travel', !chr2?.tasks.some((t) => t.key === 'travel'), JSON.stringify(chr2));
   // 'market' menandai market done (Babak I).
   r = await LV.post('/api/chronicle/visit', { key: 'market' });
   check("Visit 'market' 200", r.status === 200 && r.data.ok, `status=${r.status}`);

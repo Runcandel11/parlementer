@@ -989,7 +989,7 @@ export const CHRONICLE = [
   {
     chapter: 2, title: 'Warga Aktif', reward: 25,
     tasks: [
-      { key: 'travel', label: 'Bepergian ke wilayah lain' },
+      { key: 'explore', label: 'Lihat peta dunia dan wilayah lain' },
       { key: 'buy', label: 'Beli sesuatu di pasar' },
       { key: 'sell', label: 'Pasang penawaran jual' },
       { key: 'chat5', label: 'Tulis 5 pesan obrolan' },

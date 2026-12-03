@@ -25,10 +25,9 @@
 //       dash.kronikGuide.* ada di kamus id + en; CSS panduan ada;
 //       halaman #/chronicle punya tombol "Selesaikan Kronikmu" saat
 //       masih ada pekerjaan tersisa.
-//   (11) TRAVEL (#83): panduan tugas 'travel' (Babak II pertama) TIDAK
-//       menyerah dengan "Mungkin syaratnya belum terpenuhi" — panduan
-//       memilih dulu wilayah lain di peta, lalu panah menunjuk tombol
-//       BEPERGIAN [data-travel] di panel wilayah itu.
+//   (11) EXPLORE (ganti 'travel' 3 Des 2026, saran Khangkoeng): panduan
+//       tugas 'explore' (Babak II pertama) menunjuk peta besar di #/map —
+//       tidak lagi mengharuskan bepergian ke wilayah lain, cukup melihat peta.
 // Murni tampilan + navigasi — suite ini tidak mengubah aturan/tugas/hadiah Kronik.
 // Jalankan: node test/kronik-panduan-dom.js
 import { spawn } from 'node:child_process';
@@ -43,9 +42,9 @@ const DB_PATH = '/tmp/parlementer-kronik-panduan-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
 const EXPECTED_VERSION = '7.0.83';
 const ALL_TASK_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country',
-  'travel', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
+  'explore', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
 const CH1_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country'];
-const CH2_KEYS = ['travel', 'buy', 'sell', 'chat5'];
+const CH2_KEYS = ['explore', 'buy', 'sell', 'chat5'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -154,7 +153,7 @@ async function main() {
       'dash.kronikGuide.next', 'dash.kronikGuide.done', 'dash.kronikGuide.claimStep',
       'dash.kronikGuide.taskDone', 'dash.kronikGuide.passiveLevel5', 'dash.kronikGuide.passiveLaw',
       'dash.kronikGuide.passiveVote', 'dash.kronikGuide.passiveAttack', 'dash.kronikGuide.passiveFront',
-      'dash.kronikGuide.notFound', 'dash.kronikGuide.notFoundTravel', 'dash.kronikGuide.allSkipped'];
+      'dash.kronikGuide.notFound', 'dash.kronikGuide.allSkipped'];
     const missingKeys = guideKeys.filter((k) => !idBlock.includes(`'${k}':`) || !enBlock.includes(`'${k}':`));
     check(`i18n: ${guideKeys.length} kunci dash.kronikGuide.* ada di kamus id + en`, missingKeys.length === 0, missingKeys.join(','));
     const cssText = await (await fetch(BASE + '/css/style.css')).text();
@@ -314,8 +313,9 @@ async function main() {
     check('EN: CTA overlay "Finish Your Chronicle"',
       !!ovEn && (ctaEn?.textContent || '').includes('Finish Your Chronicle'), ctaEn?.textContent || '');
 
-    // (11) TRAVEL (#83): panduan tugas 'travel' memilih wilayah lain dulu,
-    // lalu menunjuk tombol BEPERGIAN — bukan gelembung "syarat belum terpenuhi".
+    // (11) EXPLORE (ganti 'travel' 3 Des 2026, saran Khangkoeng): panduan
+    // tugas 'explore' (Babak 2) menunjuk peta besar di #/map — tidak lagi
+    // mengharuskan bepergian ke wilayah lain, cukup melihat peta.
     const jarC = makeJar(BASE);
     const rc3 = await api(jarC, '/api/auth/register', { email: 'domKroPc@test.local', password: 'rahasia123', username: 'warga_kro_pc' });
     check('Daftar warga_kro_pc (API)', rc3.status === 200 && rc3.data.ok, `status=${rc3.status}`);
@@ -325,27 +325,28 @@ async function main() {
     for (const k of CH1_KEYS) dbC.prepare('INSERT OR IGNORE INTO chronicle_done (citizen_id, ckey, done_at) VALUES (?,?,?)').run(citizenC, k, Date.now());
     dbC.close();
     const rcC1 = await api(jarC, '/api/chronicle/claim', { chapter: 1 });
-    check('Setup travel: klaim hadiah Babak 1 (8/8) via API', rcC1.status === 200 && rcC1.data.ok, `status=${rcC1.status}`);
+    check('Setup explore: klaim hadiah Babak 1 (8/8) via API', rcC1.status === 200 && rcC1.data.ok, `status=${rcC1.status}`);
     const domC = track(await bootDom(BASE + '/#/dashboard', jarC));
     const docC = domC.window.document;
     const ovC = await waitFor(() => docC.querySelector('#kronik-overlay'));
-    check('Setup travel: overlay tampil (Babak 2 aktif, tugas travel pertama)', !!ovC);
+    check('Setup explore: overlay tampil (Babak 2 aktif, tugas explore pertama)', !!ovC);
     docC.querySelector('#kronik-overlay [data-kronik-guide]')?.click();
-    const bubbleTravel = await waitFor(() => {
+    // Satu snapshot konsisten (gelembung + target + hash) dalam satu
+    // waitFor: begitu peta dimuat, kunjungan 'explore' langsung tercatat
+    // dan poller panduan (2 detik) akan lanjut ke tugas berikutnya — jadi
+    // ketiga fakta harus dibaca selagi langkah 'explore' masih aktif.
+    const snapExplore = await waitFor(() => {
       const t = guideBubbleText(domC);
-      return t.includes('Bepergian ke wilayah lain') ? t : null;
+      const tgt = docC.querySelector('#big-map.kronik-guide-target');
+      if (t.includes('Lihat peta dunia dan wilayah lain') && tgt && domC.window.location.hash === '#/map') return { t, tgt };
+      return null;
     }, 12000);
-    check('Panduan travel: gelembung "Babak II · Bepergian ke wilayah lain"',
-      !!bubbleTravel, bubbleTravel?.slice(0, 100) || '');
-    check('Panduan travel: TIDAK ada pesan "Mungkin syaratnya belum terpenuhi"',
+    check('Panduan explore: gelembung "Babak II · Lihat peta dunia dan wilayah lain"',
+      !!snapExplore, snapExplore?.t?.slice(0, 100) || '');
+    check('Panduan explore: navigasi ke #/map + panah menunjuk peta besar [#big-map]',
+      !!snapExplore?.tgt && domC.window.location.hash === '#/map', `hash=${domC.window.location.hash}`);
+    check('Panduan explore: TIDAK ada pesan "Mungkin syaratnya belum terpenuhi"',
       !(guideBubbleText(domC) || '').includes('Mungkin syaratnya belum terpenuhi'));
-    const travelTarget = await waitFor(() => docC.querySelector('[data-travel].kronik-guide-target'), 20000);
-    check('Panduan travel: navigasi ke #/regions + panah menunjuk tombol BEPERGIAN [data-travel]',
-      !!travelTarget && domC.window.location.hash === '#/regions', `hash=${domC.window.location.hash}`);
-    const selC = docC.querySelector('.map-region-g.selected');
-    const mineC = docC.querySelector('.map-you')?.dataset.regionId;
-    check('Panduan travel: wilayah LAIN terpilih di peta (bukan wilayah sendiri)',
-      !!selC && selC.dataset.regionId !== mineC, `selected=${selC?.dataset.regionId} mine=${mineC}`);
   } finally {
     for (const d of doms) { try { d.window.close(); } catch {} }
     stop();
