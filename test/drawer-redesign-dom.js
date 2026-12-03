@@ -240,6 +240,36 @@ async function main() {
     check('footer drawer: .drawer-footer saudara SETELAH #drawer-nav (di luar area scroll)',
       (() => { const kids = [...document.querySelectorAll('#drawer > *')]; const navI = kids.findIndex((el) => el.id === 'drawer-nav'); const footI = kids.findIndex((el) => el.classList.contains('drawer-footer')); return navI >= 0 && footI > navI; })());
 
+    // --- (7) Drawer bisa di-collapse di desktop (bug #95) ---
+    // JonMoxley (laptop Firefox): drawer tidak bisa ditutup di desktop,
+    // tidak ada ikon menu — CSS >=900px menyembunyikan #btn-menu dan
+    // .drawer-close, drawer jadi sidebar permanen tanpa jalan keluar.
+    check('desktop: hamburger #btn-menu TIDAK disembunyikan CSS di >=900px',
+      !css.includes('.drawer-close, #btn-menu { display: none; }'));
+    check('desktop: aturan collapse ada (#app.drawer-collapsed 1 kolom)',
+      css.includes('#app.drawer-collapsed { grid-template-columns: 1fr; }'));
+    check('desktop: drawer collapse geser keluar (translateX(-105%))',
+      css.includes('#app.drawer-collapsed .drawer { transform: translateX(-105%); }'));
+    check('desktop: konten pindah ke kolom 1 saat collapse',
+      css.includes('#app.drawer-collapsed #page { grid-column: 1; }'));
+    // Perilaku: jsdom pretendToBeVisual lebar 1024 (>=900) → klik
+    // hamburger toggle collapse dan tersimpan di localStorage.
+    const appEl = document.querySelector('#app');
+    const btnMenu = document.querySelector('#btn-menu');
+    check('desktop: #btn-menu ada di DOM', !!btnMenu);
+    btnMenu.click();
+    await sleep(300);
+    check('desktop: klik hamburger collapse drawer (class drawer-collapsed di #app)',
+      appEl.classList.contains('drawer-collapsed'));
+    check('desktop: collapse tersimpan di localStorage',
+      dom.window.localStorage.getItem('parlementer_drawer_collapsed') === '1');
+    btnMenu.click();
+    await sleep(300);
+    check('desktop: klik lagi membuka drawer (class hilang)',
+      !appEl.classList.contains('drawer-collapsed'));
+    check('desktop: localStorage ter-update (0)',
+      dom.window.localStorage.getItem('parlementer_drawer_collapsed') === '0');
+
     // --- Fungsi utuh: pindah route dari drawer tetap jalan ---
     dom.window.location.hash = '#/ads';
     await sleep(1500);
