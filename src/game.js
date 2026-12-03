@@ -1231,14 +1231,99 @@ export const SHOP_PACKAGES = [
   { id: 'pemula', name: 'PAKET PEMULA', tagline: 'Langkah pertama ke lingkaran dalam.', price: 15000, was: 17000, save: 'HEMAT 12%', premiumMonths: 1, gold: 1000 },
   { id: 'deluxe', name: 'PAKET DELUXE', tagline: 'Satu musim keistimewaan dengan emas berlimpah.', price: 50000, was: 58000, save: 'HEMAT 14%', premiumMonths: 6, gold: 5000, best: true },
   { id: 'ultimate', name: 'PAKET ULTIMATE', tagline: 'Setahun penuh di puncak — tingkat negarawan.', price: 100000, was: 125000, save: 'HEMAT 20%', premiumMonths: 12, gold: 20000 },
+  // --- Katalog diperbanyak (v7.0.83, perintah pemilik 3 Des 2026: SEMUA) ---
+  // Tiga tier baru mengisi celah harga pola yang sama (premium + emas):
+  // WARGA di bawah PEMULA, PERINTIS di antara PEMULA–DELUXE, BANGSAWAN
+  // di antara DELUXE–ULTIMATE. DELUXE tetap 'best'.
+  { id: 'warga', name: 'PAKET WARGA', tagline: 'Paling ringan — Premium sebulan + sekantong emas.', price: 10000, was: 12000, save: 'HEMAT 17%', premiumMonths: 1, gold: 500 },
+  { id: 'perintis', name: 'PAKET PERINTIS', tagline: 'Tiga bulan keistimewaan untuk para perintis.', price: 25000, was: 29000, save: 'HEMAT 14%', premiumMonths: 3, gold: 2500 },
+  { id: 'bangsawan', name: 'PAKET BANGSAWAN', tagline: 'Sembilan bulan di kalangan atas — emas berlimpah.', price: 75000, was: 88000, save: 'HEMAT 15%', premiumMonths: 9, gold: 12000 },
 ];
 export const SHOP_PREMIUM = [
   { months: 1, price: 5000, perMonth: 5000 },
   { months: 3, price: 15000, perMonth: 5000 },
   { months: 6, price: 25000, perMonth: 4167 },
   { months: 12, price: 45000, perMonth: 3750 },
+  // --- Katalog diperbanyak (v7.0.83, usulan tim) ---
+  // Durasi sela yang belum ada: 2 bulan (di bawah 3 bulan) + 9 bulan
+  // (di bawah 12 bulan). Dipenuhi lewat POST /api/shop/fulfill — BUKAN
+  // lewat /api/admin/premium (yang hanya mengizinkan 1/3/6/12 bulan).
+  { months: 2, price: 9000, perMonth: 4500 },
+  { months: 9, price: 35000, perMonth: 3889 },
 ];
 export const PREMIUM_PERKS = 'Batas energi +20, jatah roti 25/hari, kerja otomatis 24 jam, +1 slot konvoi, dan namamu berwarna Premium di chat.';
+
+// --- Boost level/XP + paket emas (v7.0.83, perintah pemilik 3 Des 2026) ---
+// ATURAN PEMILIK (3 Des 17:46 WIB): produk boost MENTOK LEVEL 10 —
+// boost TIDAK BOLEH menaikkan pemain di atas Level 10. Efek boost yang
+// melewati ambang Level 10 DIPOTONG tepat di ambang itu (level 10, xp 0);
+// pemain yang sudah Level >= 10 DITOLAK saat pemenuhan (400, tanpa efek,
+// tanpa catatan leaderboard). Selebihnya pemain hubungi admin manual
+// lewat WA seperti alur top-up. Aturan ini ditegakkan di pemenuhan
+// (POST /api/shop/fulfill) + fungsi murni boostXpResult/boostLevelResult
+// di bawah — bukan di tampilan.
+export const SHOP_BOOST_MAX_LEVEL = 10;
+// kind: 'boost-xp' (xp instan, bisa dibeli berulang — tiap pembelian
+// menambah progres XP, tetap mentok Level 10) atau 'boost-level'
+// (naik N level, SEKALI beli per akun — once: true, dicatat di
+// shop_purchases). XP pembelian TIDAK digandakan pengali level rendah
+// (xpMultForLevel) dan TIDAK memicu emas level-up / payout referral /
+// kronik — yang dibeli = yang didapat, sama seperti set-level Brutal
+// Mode (POST /api/shop/brutal-mode, agen lain; BUKAN bagian katalog ini
+// dan TIDAK ada di registry ini).
+export const SHOP_BOOSTS = [
+  { id: 'xp-1000', kind: 'boost-xp', name: 'XP INSTAN +1.000', tagline: 'Seribu XP langsung — tanpa grinding, tanpa menunggu shift.', price: 10000, xp: 1000 },
+  { id: 'naik-1-level', kind: 'boost-level', name: 'NAIK 1 LEVEL', tagline: 'Naik satu tingkat seketika — sekali beli per akun.', price: 25000, levels: 1, once: true },
+  { id: 'lompat-3-level', kind: 'boost-level', name: 'LOMPAT 3 LEVEL', tagline: 'Lompat tiga tingkat sekaligus — sekali beli per akun.', price: 50000, levels: 3, once: true },
+];
+// --- Paket emas murni (v7.0.83, usulan tim) ---
+// Emas saja, tanpa Premium — untuk pemain yang Premium-nya masih panjang
+// tapi butuh emas. Harga mengikuti nilai emas paket yang ada (PAKET
+// PEMULA: 1000 emas ≈ Rp10.000 sesudah dikurangi Premium 1 bulan Rp5.000).
+export const SHOP_GOLD_PACKS = [
+  { id: 'emas-1000', kind: 'gold', name: 'PAKET EMAS 1.000', tagline: 'Seribu emas langsung ke kantongmu.', price: 10000, gold: 1000 },
+  { id: 'emas-5000', kind: 'gold', name: 'PAKET EMAS 5.000', tagline: 'Lima ribu emas — cukup untuk banyak hal.', price: 35000, gold: 5000 },
+  { id: 'emas-15000', kind: 'gold', name: 'PAKET EMAS 15.000', tagline: 'Lima belas ribu emas — brankas penuh seketika.', price: 90000, gold: 15000 },
+];
+// --- Registry pemenuhan top-up (v7.0.83) ---
+// SATU sumber kebenaran untuk POST /api/shop/fulfill (admin-only) +
+// panel admin #/admin: semua produk top-up uang asli (paket, durasi
+// Premium, boost, paket emas) — kecuali Brutal Mode yang punya endpoint
+// sendiri (POST /api/shop/brutal-mode, agen lain; fulfill MENOLAK
+// product_id 'brutal-mode' dengan pesan pengarah ke endpoint itu).
+// kind: 'package' | 'premium' | 'boost-xp' | 'boost-level' | 'gold'.
+export const SHOP_TOPUP_PRODUCTS = [
+  ...SHOP_PACKAGES.map((p) => ({ id: p.id, kind: 'package', name: p.name, price: p.price, premiumMonths: p.premiumMonths, gold: p.gold })),
+  ...SHOP_PREMIUM.map((p) => ({ id: `premium-${p.months}bulan`, kind: 'premium', name: `PREMIUM ${p.months} BULAN`, price: p.price, premiumMonths: p.months, gold: 0 })),
+  ...SHOP_BOOSTS.map((b) => ({ ...b })),
+  ...SHOP_GOLD_PACKS.map((g) => ({ ...g })),
+];
+export function shopTopupProduct(id) {
+  return SHOP_TOPUP_PRODUCTS.find((p) => p.id === id) || null;
+}
+// Hitung hasil XP instan dengan ATURAN MENTOK LEVEL 10 (fungsi murni —
+// dipakai pemenuhan + tes). XP berjalan melewati ambang level*100 per
+// level (xpForLevel); bila menyentuh Level 10, berhenti tepat di sana
+// (level 10, xp 0) dan sisanya hangus (capped: true, xpApplied < xp).
+export function boostXpResult(level, xp, amount) {
+  let lv = Math.max(1, Math.floor(Number(level) || 1));
+  let x = Math.max(0, Math.floor(Number(xp) || 0));
+  let remaining = Math.max(0, Math.floor(Number(amount) || 0));
+  let applied = 0;
+  while (remaining > 0 && lv < SHOP_BOOST_MAX_LEVEL) {
+    const need = xpForLevel(lv) - x;
+    if (remaining >= need) { remaining -= need; applied += need; lv += 1; x = 0; }
+    else { x += remaining; applied += remaining; remaining = 0; }
+  }
+  if (lv >= SHOP_BOOST_MAX_LEVEL) { lv = SHOP_BOOST_MAX_LEVEL; x = 0; }
+  return { level: lv, xp: x, xpApplied: applied, xpWasted: Math.max(0, Math.floor(Number(amount) || 0)) - applied, capped: lv >= SHOP_BOOST_MAX_LEVEL && remaining > 0 };
+}
+// Hitung hasil naik-N-level dengan ATURAN MENTOK LEVEL 10 (fungsi murni).
+export function boostLevelResult(level, levels) {
+  const from = Math.max(1, Math.floor(Number(level) || 1));
+  const to = Math.min(SHOP_BOOST_MAX_LEVEL, from + Math.max(0, Math.floor(Number(levels) || 0)));
+  return { level: to, levelsGained: to - from, capped: from + Math.max(0, Math.floor(Number(levels) || 0)) > SHOP_BOOST_MAX_LEVEL };
+}
 
 // --- Jatah roti harian (v4.5.0, perintah pemilik 28 Nov 2026) ---
 // Non-Premium 10 roti/hari; Premium 25 roti/hari. Satu sumber kebenaran

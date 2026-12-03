@@ -141,8 +141,13 @@ Satu akun = satu warga. Satu dunia dipakai semua pemain.
   terbedakan dari pengumuman update game.
 - **ID pemain:** setiap pemain punya ID publik `PL-000001` dst. (dari id
   database), tampil di Profil dan panel Admin.
-- **Toko:** harga rupiah — Premium 1 bln Rp5.000, 3 bln Rp15.000, 6 bln Rp25.000,
-  12 bln Rp45.000; Paket Pemula Rp15.000, Deluxe Rp50.000, Ultimate Rp100.000.
+- **Toko:** harga rupiah — Premium 1 bln Rp5.000, 2 bln Rp9.000, 3 bln Rp15.000,
+  6 bln Rp25.000, 9 bln Rp35.000, 12 bln Rp45.000; Paket Pemula Rp15.000, Deluxe
+  Rp50.000, Ultimate Rp100.000, Warga Rp10.000, Perintis Rp25.000, Bangsawan
+  Rp75.000; Boost XP +1.000 Rp10.000, Naik 1 Level Rp25.000, Lompat 3 Level
+  Rp50.000 (boost mentok Level 10, boost level sekali-beli per akun); Paket Emas
+  1.000 Rp10.000, 5.000 Rp35.000, 15.000 Rp90.000. Pemenuhan admin lewat
+  `POST /api/shop/fulfill` (satu endpoint, tercatat di Leaderboard Top Up).
   Semua tombol beli mengarah ke WhatsApp https://wa.me/6285220743283
   (top-up manual via WA).
 - **Daily tick:** dunia maju 1 hari tiap tengah malam (pasokan harian, produksi
