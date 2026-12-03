@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3473;
 const DB_PATH = '/tmp/parlementer-conversion-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.83';
+const EXPECTED_VERSION = '7.0.84';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -100,7 +100,7 @@ async function main() {
   try {
     await sleep(1200);
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.83', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.84', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // (1) Tag Google di HTML statis.
     const html = await (await fetch(BASE + '/')).text();
     // AdSense di-strip dari SAJIAN mode tes (crash jsdom, lihat src/app.js)

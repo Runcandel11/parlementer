@@ -4016,6 +4016,7 @@ ROUTES.settings = async () => {
     <div class="kv"><span class="k">Nama warga</span><span class="v">${esc(c.username)}</span></div>
     <div class="kv"><span class="k">${t('settings.account.premium')}</span><span class="v">${c.isPremium ? t('settings.account.premium.on', { d: fmtDate(c.premium_until) }) : t('settings.account.premium.off')}</span></div>
     <button class="btn-danger" id="btn-logout" style="margin-top:12px">${t('settings.account.logout')}</button>
+    ${accountChangePanels()}
   </div>`);
   // Pemilih bahasa di Pengaturan (i18n v6.0.38): tombol di .lang-switch-inline.
   $$('.lang-switch-inline [data-lang]').forEach((b) => { b.onclick = () => setLang(b.dataset.lang); });
@@ -4024,6 +4025,7 @@ ROUTES.settings = async () => {
     try { await post('/api/profile/bio', { bio: $('#set-bio').value }); toast(t('settings.toast.bio')); }
     catch (e) { toast(e.message); }
   };
+  bindAccountChange();
   $$('[data-unblock]').forEach((b) => b.onclick = async () => {
     try { await post('/api/chat/unblock', { citizen_id: Number(b.dataset.unblock) }); toast(t('settings.toast.unblock')); route(); }
     catch (e) { toast(e.message); }
