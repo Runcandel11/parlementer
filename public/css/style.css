@@ -317,8 +317,15 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 @media (min-width: 900px) {
   .drawer { transform: none; }
   .drawer-overlay { display: none; }
-  .drawer-close, #btn-menu { display: none; }
+  .drawer-close { display: none; }
   #app { display: grid; grid-template-columns: 300px 1fr; }
+  /* Drawer bisa di-collapse di desktop (bug #95, JonMoxley/Firefox):
+     hamburger (#btn-menu) TIDAK lagi disembunyikan — ia toggle collapse.
+     Saat collapse, drawer geser keluar dan konten memakai lebar penuh. */
+  #app.drawer-collapsed { grid-template-columns: 1fr; }
+  #app.drawer-collapsed .drawer { transform: translateX(-105%); }
+  #app.drawer-collapsed #page { grid-column: 1; }
+  #app.drawer-collapsed .energy-bar { grid-column: 1; }
   .hud { grid-column: 1 / -1; }
   #page { grid-column: 2; }
   .energy-bar { grid-column: 2; }

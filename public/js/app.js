@@ -1570,6 +1570,21 @@ function updateWarBanner() {
 function openDrawer() { $('#drawer').classList.add('open'); $('#drawer-overlay').classList.add('open'); }
 function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer-overlay').classList.remove('open'); }
 
+// Drawer desktop bisa di-collapse (bug #95): di layar lebar (>=900px)
+// drawer adalah sidebar permanen dan hamburger disembunyikan CSS —
+// pemain tidak bisa menutupnya (JonMoxley, laptop Firefox, tidak bisa
+// menyelesaikan Kronik karena drawer menutupi kiri layar). Hamburger kini
+// toggle: di desktop collapse/expand sidebar (disimpan di localStorage),
+// di HP tetap membuka drawer seperti dulu.
+function toggleDrawer() {
+  if (window.innerWidth >= 900) {
+    const collapsed = document.getElementById('app').classList.toggle('drawer-collapsed');
+    try { localStorage.setItem('parlementer_drawer_collapsed', collapsed ? '1' : '0'); } catch (e) {}
+  } else {
+    openDrawer();
+  }
+}
+
 // Pasokan harian (rombak UI): peti di HUD menggantikan tombol AMBIL PASOKAN
 // lama — POST /api/claim, lalu segarkan HUD + halaman.
 async function claimDaily() {
@@ -1584,7 +1599,9 @@ async function showApp() {
   $('#app').hidden = false;
   await refreshMe(); // dulu, supaya buildNav tahu apakah warga ini admin
   buildNav();
-  $('#btn-menu').onclick = openDrawer;
+  $('#btn-menu').onclick = toggleDrawer;
+  // Pulihkan collapse drawer desktop dari sesi sebelumnya (bug #95).
+  try { if (localStorage.getItem('parlementer_drawer_collapsed') === '1' && window.innerWidth >= 900) $('#app').classList.add('drawer-collapsed'); } catch (e) {}
   $('#drawer-close').onclick = closeDrawer;
   $('#drawer-overlay').onclick = closeDrawer;
   $('#btn-chat').onclick = () => { location.hash = '#/chat'; };

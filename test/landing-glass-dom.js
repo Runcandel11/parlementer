@@ -130,7 +130,11 @@ async function main() {
     }
 
     // --- v5.2.0: verifikasi Google AdSense (akun bos sudah ada, pub-2013457230013617) ---
-    check('AdSense: script verifikasi ada di <head> HTML (client ca-pub-2013457230013617)', html.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2013457230013617') && html.includes('crossorigin="anonymous"'));
+    // AdSense di-strip/diganti stub di SAJIAN mode tes (crash jsdom, lihat
+    // src/app.js) — tag aslinya diperiksa di FILE mentah (bukan sajian),
+    // pola yang sama seperti test/conversion-dom.js.
+    const fileHtml = fs.readFileSync(ROOT + 'public/index.html', 'utf8');
+    check('AdSense: script verifikasi ada di <head> HTML (client ca-pub-2013457230013617, file mentah)', fileHtml.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2013457230013617') && fileHtml.includes('crossorigin="anonymous"'));
     const adsTxtRes = await fetch(BASE + '/ads.txt');
     const adsTxt = await adsTxtRes.text();
     check('AdSense: /ads.txt tersaji 200', adsTxtRes.status === 200, `status=${adsTxtRes.status}`);
@@ -141,9 +145,9 @@ async function main() {
     check("gtag: gtag('config', 'AW-18546219743') ada", html.includes("gtag('config', 'AW-18546219743')"));
     check("gtag: dataLayer + gtag('js', new Date()) diinisialisasi", html.includes('window.dataLayer = window.dataLayer || []') && html.includes("gtag('js', new Date())"));
     check("gtag: event conversion 'Tayangan halaman' dengan send_to yang benar", html.includes("gtag('event', 'conversion', {'send_to': 'AW-18546219743/_HfVCK6Mg8EdEN-1w4tF'})"));
-    check('gtag: tag Google terletak SETELAH script AdSense (AdSense tidak rusak/tergeser)',
-      html.indexOf('pagead2.googlesyndication.com') !== -1 && html.indexOf('googletagmanager.com/gtag/js') > html.indexOf('pagead2.googlesyndication.com'),
-      `adsense@${html.indexOf('pagead2.googlesyndication.com')} gtag@${html.indexOf('googletagmanager.com/gtag/js')}`);
+    check('gtag: tag Google terletak SETELAH script AdSense (AdSense tidak rusak/tergeser, file mentah)',
+      fileHtml.indexOf('pagead2.googlesyndication.com') !== -1 && fileHtml.indexOf('googletagmanager.com/gtag/js') > fileHtml.indexOf('pagead2.googlesyndication.com'),
+      `adsense@${fileHtml.indexOf('pagead2.googlesyndication.com')} gtag@${fileHtml.indexOf('googletagmanager.com/gtag/js')}`);
     check('gtag: semua tag tracking ada di dalam <head> (sebelum </head>)',
       html.indexOf('googletagmanager.com/gtag/js') < html.indexOf('</head>') && html.indexOf("_HfVCK6Mg8EdEN-1w4tF") < html.indexOf('</head>'));
 
