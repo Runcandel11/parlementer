@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-drawer-redesign-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.81';
+const EXPECTED_VERSION = '7.0.82';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -116,7 +116,7 @@ async function main() {
 
     // --- (1) Versi + skema ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.81', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.82', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 60 (mata uang daerah + transfer bank, dari src/db.js)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 69'));
 
@@ -239,6 +239,36 @@ async function main() {
       (document.querySelector('#drawer-version')?.textContent || '').includes('Parlementer'));
     check('footer drawer: .drawer-footer saudara SETELAH #drawer-nav (di luar area scroll)',
       (() => { const kids = [...document.querySelectorAll('#drawer > *')]; const navI = kids.findIndex((el) => el.id === 'drawer-nav'); const footI = kids.findIndex((el) => el.classList.contains('drawer-footer')); return navI >= 0 && footI > navI; })());
+
+    // --- (7) Drawer bisa di-collapse di desktop (bug #95) ---
+    // JonMoxley (laptop Firefox): drawer tidak bisa ditutup di desktop,
+    // tidak ada ikon menu — CSS >=900px menyembunyikan #btn-menu dan
+    // .drawer-close, drawer jadi sidebar permanen tanpa jalan keluar.
+    check('desktop: hamburger #btn-menu TIDAK disembunyikan CSS di >=900px',
+      !css.includes('.drawer-close, #btn-menu { display: none; }'));
+    check('desktop: aturan collapse ada (#app.drawer-collapsed 1 kolom)',
+      css.includes('#app.drawer-collapsed { grid-template-columns: 1fr; }'));
+    check('desktop: drawer collapse geser keluar (translateX(-105%))',
+      css.includes('#app.drawer-collapsed .drawer { transform: translateX(-105%); }'));
+    check('desktop: konten pindah ke kolom 1 saat collapse',
+      css.includes('#app.drawer-collapsed #page { grid-column: 1; }'));
+    // Perilaku: jsdom pretendToBeVisual lebar 1024 (>=900) → klik
+    // hamburger toggle collapse dan tersimpan di localStorage.
+    const appEl = document.querySelector('#app');
+    const btnMenu = document.querySelector('#btn-menu');
+    check('desktop: #btn-menu ada di DOM', !!btnMenu);
+    btnMenu.click();
+    await sleep(300);
+    check('desktop: klik hamburger collapse drawer (class drawer-collapsed di #app)',
+      appEl.classList.contains('drawer-collapsed'));
+    check('desktop: collapse tersimpan di localStorage',
+      dom.window.localStorage.getItem('parlementer_drawer_collapsed') === '1');
+    btnMenu.click();
+    await sleep(300);
+    check('desktop: klik lagi membuka drawer (class hilang)',
+      !appEl.classList.contains('drawer-collapsed'));
+    check('desktop: localStorage ter-update (0)',
+      dom.window.localStorage.getItem('parlementer_drawer_collapsed') === '0');
 
     // --- Fungsi utuh: pindah route dari drawer tetap jalan ---
     dom.window.location.hash = '#/ads';

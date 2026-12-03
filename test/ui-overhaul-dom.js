@@ -32,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3508;
 const DB_PATH = '/tmp/parlementer-ui-overhaul-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.81';
+const EXPECTED_VERSION = '7.0.82';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -69,7 +69,7 @@ async function main() {
 
     // --- (1) Versi ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.81', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.82', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 60 (mata uang daerah + transfer bank, dari src/db.js)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 69'));
 

@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3462;
 const DB_PATH = '/tmp/parlementer-landing-glass-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.81';
+const EXPECTED_VERSION = '7.0.82';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -113,7 +113,7 @@ async function main() {
     check('landing: 3 badge bawah ada', html.includes('GRATIS DIMAINKAN') && html.includes('DIMAINKAN DI BROWSER') && html.includes('SEMUA BISA DIDAPAT DENGAN BERMAIN'));
     check('landing: label OPEN BETA tampil (status game saat ini)', html.includes('OPEN BETA'));
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.81 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.82 (publik, tanpa login)', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- v5.1.0: kartu preview link (OG) + favicon/logo ---
     check('OG: og:title judul baru (Dunia yang Berjalan oleh Para Pemain)', html.includes('og:title" content="Parlementer — Dunia yang Berjalan oleh Para Pemain'));
     check('OG: og:description tagline Bahasa Indonesia', html.includes('og:description" content="Bekerja, berdagang, memilih, memerintah, hingga berperang'));
@@ -130,7 +130,11 @@ async function main() {
     }
 
     // --- v5.2.0: verifikasi Google AdSense (akun bos sudah ada, pub-2013457230013617) ---
-    check('AdSense: script verifikasi ada di <head> HTML (client ca-pub-2013457230013617)', html.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2013457230013617') && html.includes('crossorigin="anonymous"'));
+    // AdSense di-strip/diganti stub di SAJIAN mode tes (crash jsdom, lihat
+    // src/app.js) — tag aslinya diperiksa di FILE mentah (bukan sajian),
+    // pola yang sama seperti test/conversion-dom.js.
+    const fileHtml = fs.readFileSync(ROOT + 'public/index.html', 'utf8');
+    check('AdSense: script verifikasi ada di <head> HTML (client ca-pub-2013457230013617, file mentah)', fileHtml.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2013457230013617') && fileHtml.includes('crossorigin="anonymous"'));
     const adsTxtRes = await fetch(BASE + '/ads.txt');
     const adsTxt = await adsTxtRes.text();
     check('AdSense: /ads.txt tersaji 200', adsTxtRes.status === 200, `status=${adsTxtRes.status}`);
@@ -141,9 +145,9 @@ async function main() {
     check("gtag: gtag('config', 'AW-18546219743') ada", html.includes("gtag('config', 'AW-18546219743')"));
     check("gtag: dataLayer + gtag('js', new Date()) diinisialisasi", html.includes('window.dataLayer = window.dataLayer || []') && html.includes("gtag('js', new Date())"));
     check("gtag: event conversion 'Tayangan halaman' dengan send_to yang benar", html.includes("gtag('event', 'conversion', {'send_to': 'AW-18546219743/_HfVCK6Mg8EdEN-1w4tF'})"));
-    check('gtag: tag Google terletak SETELAH script AdSense (AdSense tidak rusak/tergeser)',
-      html.indexOf('pagead2.googlesyndication.com') !== -1 && html.indexOf('googletagmanager.com/gtag/js') > html.indexOf('pagead2.googlesyndication.com'),
-      `adsense@${html.indexOf('pagead2.googlesyndication.com')} gtag@${html.indexOf('googletagmanager.com/gtag/js')}`);
+    check('gtag: tag Google terletak SETELAH script AdSense (AdSense tidak rusak/tergeser, file mentah)',
+      fileHtml.indexOf('pagead2.googlesyndication.com') !== -1 && fileHtml.indexOf('googletagmanager.com/gtag/js') > fileHtml.indexOf('pagead2.googlesyndication.com'),
+      `adsense@${fileHtml.indexOf('pagead2.googlesyndication.com')} gtag@${fileHtml.indexOf('googletagmanager.com/gtag/js')}`);
     check('gtag: semua tag tracking ada di dalam <head> (sebelum </head>)',
       html.indexOf('googletagmanager.com/gtag/js') < html.indexOf('</head>') && html.indexOf("_HfVCK6Mg8EdEN-1w4tF") < html.indexOf('</head>'));
 

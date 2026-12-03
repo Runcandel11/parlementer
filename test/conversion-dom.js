@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3473;
 const DB_PATH = '/tmp/parlementer-conversion-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.81';
+const EXPECTED_VERSION = '7.0.82';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -100,15 +100,18 @@ async function main() {
   try {
     await sleep(1200);
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.81', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.82', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // (1) Tag Google di HTML statis.
     const html = await (await fetch(BASE + '/')).text();
+    // AdSense di-strip dari SAJIAN mode tes (crash jsdom, lihat src/app.js)
+    // — keberadaan + urutannya diperiksa di FILE mentah (produksi utuh).
+    const fileHtml = fs.readFileSync(ROOT + 'public/index.html', 'utf8');
     check("gtag: script gtag.js AW-18546219743 ada di <head>", html.includes('https://www.googletagmanager.com/gtag/js?id=AW-18546219743'));
     check("gtag: gtag('config', 'AW-18546219743') ada", html.includes("gtag('config', 'AW-18546219743')"));
     check("gtag: event conversion 'Tayangan halaman' send_to benar", html.includes("gtag('event', 'conversion', {'send_to': 'AW-18546219743/_HfVCK6Mg8EdEN-1w4tF'})"));
     check('gtag: tag Google SETELAH script AdSense (AdSense tidak rusak)',
-      html.indexOf('googletagmanager.com/gtag/js') > html.indexOf('pagead2.googlesyndication.com'));
-    check('AdSense: script verifikasi masih ada di <head>', html.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2013457230013617'));
+      fileHtml.indexOf('googletagmanager.com/gtag/js') > fileHtml.indexOf('pagead2.googlesyndication.com'));
+    check('AdSense: script verifikasi masih ada di <head> (file mentah)', fileHtml.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2013457230013617'));
 
     // (2) dataLayer setelah boot: config + conversion page-view.
     const jar = makeJar();
