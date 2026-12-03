@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Parlementer — Simulasi Geopolitik Online</title>
-<meta name="description" content="Parlementer: hidup sebagai warga, bekerja, berdagang, berpolitik, berperang, dan menulis berita. 100% online, tanpa bot.">
+<meta name="description" content="Parlementer — game online buatan Khalid Talal Muhammad Zain Al-Ghunaim, developer Parlementer dan CEO Civitas Interactive. Hidup sebagai warga, bekerja, berdagang, berpolitik, berperang — 100% pemain asli, tanpa bot.">
 <!-- Verifikasi Monetag (29 Nov 2026) — JANGAN DIHAPUS, dibutuhkan agar Multitag berfungsi. -->
 <meta name="monetag" content="4027f5d844656331cbbdf3017ef33322">
 <!-- Tag Monetag TIDAK lagi statis di sini (v6.0.10): dimuat dinamis dari
@@ -46,8 +46,17 @@
   "creator": [
     {
       "@type": "Person",
+      "@id": "https://parlementer.my.id/#/tentang#khalid",
       "name": "Khalid Talal Muhammad Zain Al-Ghunaim",
-      "jobTitle": "CEO & Pengembang"
+      "alternateName": "Khalid",
+      "jobTitle": "CEO & Pengembang",
+      "image": "https://parlementer.my.id/img/khalid-developer-parlementer-ceo-civitas-interactive-square.jpg",
+      "url": "https://parlementer.my.id/#/tentang",
+      "worksFor": {
+        "@type": "Organization",
+        "name": "Civitas Interactive"
+      },
+      "knowsAbout": ["Game Development", "Indie Game Development", "Pengembangan Game Indonesia", "Game Design", "Parlementer"]
     },
     {
       "@type": "Person",
@@ -60,6 +69,43 @@
     "name": "Khalid Talal Muhammad Zain Al-Ghunaim",
     "jobTitle": "CEO & Pengembang"
   }
+}
+</script>
+<!-- JSON-LD: siapa developer Parlementer + studio di baliknya — supaya
+     pencarian "developer Parlementer" / "CEO Civitas Interactive"
+     menampilkan foto + nama bos. Foto profil = square, foto halaman = 4:5. -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": "https://parlementer.my.id/#/tentang#khalid",
+      "name": "Khalid Talal Muhammad Zain Al-Ghunaim",
+      "alternateName": "Khalid",
+      "jobTitle": ["Game Developer", "CEO", "Founder", "Indie Game Developer", "Game Designer"],
+      "description": "Khalid adalah developer Parlementer — game simulasi geopolitik online dengan 100% pemain asli — dan CEO & Founder Civitas Interactive, studio game Indonesia di balik Parlementer.",
+      "image": [
+        "https://parlementer.my.id/img/khalid-developer-parlementer-ceo-civitas-interactive-square.jpg",
+        "https://parlementer.my.id/img/khalid-developer-parlementer-ceo-civitas-interactive-4x5.jpg"
+      ],
+      "url": "https://parlementer.my.id/#/tentang",
+      "sameAs": [
+        "https://www.instagram.com/nn_chlnt1",
+        "https://parlementer.my.id/"
+      ],
+      "worksFor": { "@id": "https://parlementer.my.id/#civitas" },
+      "knowsAbout": ["Game Development", "Indie Game Development", "Pengembangan Game Indonesia", "Game Design", "Parlementer", "CEO", "Founder", "Civitas Interactive"]
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://parlementer.my.id/#civitas",
+      "name": "Civitas Interactive",
+      "url": "https://parlementer.my.id/",
+      "description": "Civitas Interactive adalah studio game independen dari Indonesia, pembuat game simulasi geopolitik online Parlementer.",
+      "founder": { "@id": "https://parlementer.my.id/#/tentang#khalid" }
+    }
+  ]
 }
 </script>
 <!-- Verifikasi Google AdSense (28 Nov 2026, akun bos sudah ada — Publisher ID
@@ -275,6 +321,7 @@
     <p class="landing-footer-name">PARLEMENTER</p>
     <p class="landing-footer-desc" data-i18n="landing.footer.desc">Dunia berkelanjutan berisi negara-negara nyata — dikerjakan, diperdagangkan, diperintah dan diperebutkan sepenuhnya oleh para pemainnya.</p>
     <p class="landing-footer-social"><a href="https://discord.gg/JN78FBpsGF" target="_blank" rel="noopener">💬 Discord</a></p>
+    <p class="landing-footer-social"><a href="#/tentang" data-i18n="tentang.link">👤 Tentang Developer</a></p>
     <p class="landing-footer-credits">Dibuat oleh Civitas Interactive — Khalid Talal Muhammad Zain Al-Ghunaim (CEO &amp; Pengembang) &amp; Angelica (Asisten Developer)</p>
     <p class="landing-footer-version" id="landing-footer-version">Parlementer</p>
   </footer>
@@ -375,6 +422,7 @@
     <div class="drawer-footer">
       <div id="drawer-version" class="drawer-version">Parlementer</div>
       <div id="drawer-credits" class="drawer-version">Dibuat oleh Civitas Interactive — Khalid Talal Muhammad Zain Al-Ghunaim (CEO &amp; Pengembang) &amp; Angelica (Asisten Developer)</div>
+      <div class="drawer-version"><a href="#/tentang" data-i18n="tentang.link">👤 Tentang Developer</a></div>
     </div>
   </nav>
   <div id="drawer-overlay" class="drawer-overlay"></div>
@@ -538,6 +586,7 @@
 <script src="/js/admin-level.min.js" defer></script>
 <script src="/js/admin-bulk-ban.min.js" defer></script>
 <script src="/js/shares-ui.min.js" defer></script>
+<script src="/js/about-developer.min.js" defer></script>
 <script src="/js/bank-menu.min.js" defer></script>
 <script src="/js/bank-transfer.min.js" defer></script>
 <script src="/js/anti-ganda.min.js" defer></script>
