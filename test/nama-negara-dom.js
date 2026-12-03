@@ -30,7 +30,7 @@ const PORT = 3542;
 const DB_PATH = '/tmp/parlementer-nama-negara-dom.db';
 const MIGRATE_DB = '/tmp/parlementer-nama-negara-migrate.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.83';
+const EXPECTED_VERSION = '7.0.85';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -138,7 +138,7 @@ async function main() {
 
     // ---------- (1) Versi + panduan ----------
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.83', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.85', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check('Panduan total 251 (bertambah 1: ekonomi-28 bank pemain v2)', guideCount === 251, `count=${guideCount}`);
