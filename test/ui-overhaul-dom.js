@@ -1,27 +1,31 @@
-// Parlementer — tes DOM UI overhaul v7.0.0 (jsdom + server sungguhan).
-// Membuktikan, dari file yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 7.0.3 (tanpa migrasi skema);
-//   (2) Seksi v7 di CSS: token kaca (--glass-bg-strong, --glass-blur)
-//       + radius modern 16px;
-//   (3) Glass di chrome: HUD / nav bawah / drawer blur 8px, overlay
-//       modal blur 8px; kartu/panel/modal bayangan kaca;
-//   (4) Tombol emas glass-gold: gradasi 5 stop + kilau atas ::before
-//       + sapuan ::after .38 (aturan EFEKTIF = yang terakhir di file);
-//   (5) Ikon glass: .hud-icon/.crate-btn, .nav-item .ico, .bn-ico;
-//   (6) Chat glass: kolom + gelembung + input; input fokus emas.
-//       v7.0.1 (lag-kompresi): gelembung, ikon kecil, input, chip, tombol
-//       hantu, dan pill TIDAK LAGI pakai backdrop-filter — tampilannya
-//       tetap kaca lewat gradasi + border + shadow (lihat seksi (9)).
+// Parlementer — tes DOM tema brand Early Modern Industrial (jsdom +
+// server sungguhan). Pengganti tes UI overhaul v7.0.0: sejak tema brand
+// TanMalaka (3 Des 2026) situs memakai kanvas kertas krem, masthead/
+// nav marun oxblood, garis ochre, teks tinta — sistem kaca gelap v7
+// (backdrop-filter blur, gradasi emas, kilau) SUDAH DICABUT dengan
+// sengaja. Tes ini membuktikan, dari file yang benar-benar disajikan
+// server:
+//   (1) /api/world melaporkan versi 7.0.84 (tanpa migrasi skema);
+//   (2) Token brand panduan ada (--paper, --brand-maroon,
+//       --metal-ochre, --ink) + radius tegas 4px + font self-host
+//       (EB Garamond / Roboto Condensed / Cabin di public/fonts/);
+//   (3) Chrome marun datar: HUD / nav bawah / drawer marun oxblood,
+//       tanpa backdrop-filter; kartu/panel/modal parchment datar;
+//   (4) Tombol primary marun datar: tanpa gradasi emas, tanpa kilau
+//       atas ::before, tanpa sapuan ::after (aturan EFEKTIF = yang
+//       terakhir di file);
+//   (5) Ikon HUD/crate + drawer + nav bawah: parchment/marun datar;
+//   (6) Chat parchment: kolom + gelembung + input; input fokus ochre.
 //   (7) Logo baru: /logo.svg disajikan (emblem P emas-kaca), dipakai
 //       favicon + landing + loading + auth + footer; PNG 512/192/64
 //       tetap ada (apple-touch-icon tetap PNG);
-//   (8) Halaman kunci tetap render + animasi lama TIDAK dihapus
-//       (goldShine 3.5s masih ada; blur 8px dasar masih ada).
-//   (9) Lag-kompresi v7.0.1: blur hanya di permukaan besar/chrome;
-//       HP (<=560px) menurunkan token --glass-blur jadi 8px; preload
-//       latar dibatasi 3 inti + latar halaman saat ini di SEMUA kondisi
-//       (website-ringan fase 1 — dulu hanya 3 inti di layar kecil).
-// Catatan jujur: jsdom tidak merender visual sungguhan — "kaca"
+//   (8) Halaman kunci tetap render + animasi kilau emas SUDAH
+//       dihapus (goldShine tidak lagi dipakai tombol; keyframes lama
+//       boleh tersisa tak terpakai di file, yang dicek adalah aturan
+//       efektif tombol);
+//   (9) Tanpa blur: TIDAK ADA backdrop-filter di aturan efektif
+//       chrome/panel/chat/toast/landing; HP (<=560px) tetap ada.
+// Catatan jujur: jsdom tidak merender visual sungguhan — tema
 // dibuktikan lewat nilai CSS-nya. Periksa visual akhir di browser
 // sungguhan (desktop + HP) sebelum dianggap selesai.
 // Jalankan: node test/ui-overhaul-dom.js
@@ -73,63 +77,72 @@ async function main() {
     check('skema 60 (mata uang daerah + transfer bank, dari src/db.js)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 69'));
 
-    // --- (2) CSS + token v7 ---
+    // --- (2) CSS + token brand ---
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
-    check('seksi v7.0.0 ada di CSS', css.includes('v7.0.0 — UI OVERHAUL'));
-    check('token kaca kuat --glass-bg-strong ada', css.includes('--glass-bg-strong:'));
-    check('token blur kaca --glass-blur ada', css.includes('--glass-blur: blur(8px) saturate(1.35);'));
-    check('radius modern 16px (v7)', css.includes('--radius: 16px;'));
+    check('seksi tema brand ada di CSS', css.includes('EARLY MODERN INDUSTRIAL'));
+    check('token kertas --paper ada (#EDD8BC)', css.includes('--paper: #EDD8BC;'));
+    check('token marun --brand-maroon ada (#7D1C1B)', css.includes('--brand-maroon: #7D1C1B;'));
+    check('token ochre --metal-ochre ada (#CC9F5F)', css.includes('--metal-ochre: #CC9F5F;'));
+    check('token tinta --ink ada (#191410)', css.includes('--ink: #191410;'));
+    check('token kaca dinonaktifkan (--glass-blur: none)', css.includes('--glass-blur: none;'));
+    check('radius tegas 4px (brand)', css.includes('--radius: 4px;'));
+    check('font self-host: @font-face EB Garamond', css.includes("@font-face { font-family: 'EB Garamond';"));
+    check('font self-host: @font-face Roboto Condensed', css.includes("@font-face { font-family: 'Roboto Condensed';"));
+    check('font self-host: @font-face Cabin', css.includes("@font-face { font-family: 'Cabin';"));
+    check('font lama Oswald/Barlow SUDAH tidak dipakai di CSS', !css.includes("'Oswald'") && !css.includes("'Barlow"));
+    for (const f of ['/fonts/cabin-latin.woff2', '/fonts/eb-garamond-700-latin.woff2', '/fonts/roboto-condensed-latin.woff2']) {
+      const r = await fetch(BASE + f);
+      check(`font woff2 disajikan: ${f}`, r.status === 200 && (r.headers.get('content-type') || '').includes('font/woff2'), `status=${r.status}`);
+    }
+    const htmlFont = await (await fetch(BASE + '/')).text();
+    check('Google Fonts TIDAK lagi dimuat di index.html', !htmlFont.includes('fonts.googleapis.com'));
 
-    // --- (3) Glass di chrome ---
-    check('HUD: blur 8px + saturate', lastRule(css, '.hud').includes('backdrop-filter: blur(8px) saturate(1.4);'));
-    check('nav bawah: blur 8px + saturate', lastRule(css, '.bottom-nav').includes('backdrop-filter: blur(8px) saturate(1.4);'));
-    check('drawer: blur 8px + saturate', lastRule(css, '.drawer').includes('backdrop-filter: blur(8px) saturate(1.4);'));
-    check('overlay modal: blur 8px', lastRule(css, '.modal-overlay').includes('backdrop-filter: blur(8px) saturate(1.2);'));
-    check('kartu/panel/modal: bayangan kaca', css.includes('.panel, .card, .modal-card, .auth-card, .offer-card, .popover-card { box-shadow: var(--glass-shadow); }'));
+    // --- (3) Chrome marun datar ---
+    check('HUD: marun oxblood datar (efektif)', lastRule(css, '.hud').includes('background: var(--brand-maroon);'));
+    check('HUD: TANPA backdrop-filter (efektif)', !lastRule(css, '.hud').includes('backdrop-filter'));
+    check('nav bawah: marun oxblood datar (efektif)', lastRule(css, '.bottom-nav').includes('background: var(--brand-maroon);'));
+    check('nav bawah: TANPA backdrop-filter (efektif)', !lastRule(css, '.bottom-nav').includes('backdrop-filter'));
+    check('drawer: marun oxblood datar (efektif)', lastRule(css, '.drawer').includes('background: var(--brand-maroon);'));
+    check('drawer: TANPA backdrop-filter (efektif)', !lastRule(css, '.drawer').includes('backdrop-filter'));
+    check('overlay modal: gelap tinta, TANPA blur (efektif)', lastRule(css, '.modal-overlay').includes('background: rgba(25, 20, 16, .65);') && !lastRule(css, '.modal-overlay').includes('backdrop-filter'));
+    check('kartu/panel/modal: bayangan datar 2px', css.includes('.panel, .card, .modal-card, .auth-card, .offer-card, .popover-card {') && lastRule(css, '.panel, .card, .modal-card, .auth-card, .offer-card, .popover-card').includes('box-shadow: 2px 2px 0 var(--shadow);'));
 
-    // --- (4) Tombol emas glass-gold (efektif) ---
-    check('tombol emas: gradasi glass-gold 5 stop',
-      css.includes('background: linear-gradient(180deg, #ffe9a8 0%, #f7cd62 26%, #f2c14e 52%, #d9a441 78%, #c08a2e 100%);'));
-    check('tombol emas: highlight dalam (inset)',
-      css.includes('inset 0 1px 0 rgba(255,255,255,.65)'));
-    check('tombol emas: kilau atas ::before ada',
-      css.includes('.btn-gold::before {') && css.includes('rgba(255,255,255,.55)'));
+    // --- (4) Tombol primary marun datar (efektif) ---
+    check('tombol primary: marun datar (efektif)',
+      lastRule(css, '.btn-gold').includes('background: var(--brand-maroon);'));
+    check('tombol primary: teks parchment (efektif)',
+      lastRule(css, '.btn-gold').includes('color: var(--paper-light);'));
+    check('tombol primary: TANPA gradasi emas 5 stop (efektif)',
+      !lastRule(css, '.btn-gold').includes('linear-gradient(180deg, #ffe9a8'));
+    check('tombol primary: kilau atas ::before dimatikan (efektif)',
+      lastRule(css, '.btn-gold::before, .btn-gold::after').includes('display: none;'));
     const afterAll = [...css.matchAll(/\.btn-gold::after\s*\{([\s\S]*?)\}/g)];
     const afterLast = afterAll.length ? afterAll[afterAll.length - 1][1] : '';
-    check('tombol emas: sapuan ::after .38 (efektif)',
-      afterLast.includes('rgba(255,255,255,.38)'));
+    check('tombol primary: sapuan ::after TIDAK ada lagi (efektif)',
+      !afterLast.includes('goldShine') && !afterLast.includes('rgba(255,255,255,.38)'));
 
-    // --- (5) Ikon glass ---
-    // v7.0.1 (lag-kompresi): .hud-icon/.crate-btn TIDAK LAGI pakai
-    // backdrop-filter — ikon kecil berulang; kaca tetap lewat gradasi +
-    // border + shadow. Aturan EFEKTIF = kemunculan terakhir di CSS.
-    check('ikon HUD/crate: kaca TANPA backdrop-filter (lag-kompresi)',
-      lastRule(css, '.hud-icon, .crate-btn').includes('background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.04));')
-      && lastRule(css, '.hud-icon, .crate-btn').includes('border: 1px solid rgba(255,255,255,.18);')
+    // --- (5) Ikon datar ---
+    check('ikon HUD/crate: parchment datar TANPA backdrop-filter (efektif)',
+      lastRule(css, '.hud-icon, .crate-btn').includes('background: var(--paper-light);')
+      && lastRule(css, '.hud-icon, .crate-btn').includes('color: var(--brand-maroon);')
       && !lastRule(css, '.hud-icon, .crate-btn').includes('backdrop-filter'));
-    check('ikon drawer: chip kaca .nav-item .ico', css.includes('.nav-item .ico {'));
-    check('ikon nav bawah: chip kaca .bn-ico', css.includes('.bottom-nav .bn-ico {'));
-    // v7.0.1: selektor v7 ".bottom-nav .bn-item.active .bn-ico" salah ketik
-    // (kelas .bn-item tidak ada) dan sudah dihapus; yang benar
-    // ".bottom-nav-item.active .bn-ico".
-    check('ikon nav bawah aktif: bingkai emas', css.includes('.bottom-nav-item.active .bn-ico {'));
+    check('ikon drawer: chip .nav-item .ico ada', css.includes('.nav-item .ico {'));
+    check('ikon nav bawah: chip .bn-ico ada', css.includes('.bottom-nav .bn-ico {'));
+    check('ikon nav bawah aktif: bingkai marun', css.includes('.bottom-nav-item.active .bn-ico {'));
 
-    // --- (6) Chat + input glass ---
-    check('kolom chat: kaca kuat + blur', lastRule(css, '.chat-column').includes('backdrop-filter: var(--glass-blur);'));
-    // v7.0.1 (lag-kompresi): gelembung TIDAK LAGI pakai backdrop-filter —
-    // sampai 200 gelembung di dalam container yang di-scroll adalah
-    // penyebab utama lag. Kaca tetap lewat gradasi + border + shadow.
-    check('gelembung chat: kaca TANPA backdrop-filter (lag-kompresi)',
-      lastRule(css, '.msg-bubble').includes('background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));')
-      && lastRule(css, '.msg-bubble').includes('border: 1px solid rgba(255,255,255,.1);')
+    // --- (6) Chat parchment ---
+    check('kolom chat: parchment datar TANPA blur (efektif)', lastRule(css, '.chat-column').includes('background: var(--paper-light);') && !lastRule(css, '.chat-column').includes('backdrop-filter'));
+    check('gelembung chat: kertas TANPA backdrop-filter (efektif)',
+      lastRule(css, '.msg-bubble').includes('background: var(--paper);')
+      && lastRule(css, '.msg-bubble').includes('border: 1px solid var(--shadow);')
       && !lastRule(css, '.msg-bubble').includes('backdrop-filter'));
-    check('input chat: kaca + blur 8px', lastRule(css, '.chat-input').includes('backdrop-filter: blur(8px) saturate(1.3);'));
-    check('input fokus: bingkai emas', css.includes('border-color: rgba(242,193,78,.6);'));
-    check('toast: kaca + blur 8px', lastRule(css, '.toast').includes('backdrop-filter: blur(8px) saturate(1.3);'));
-    check('panel CS: kaca kuat', lastRule(css, '.cs-panel').includes('backdrop-filter: var(--glass-blur);'));
-    check('kartu statistik landing: kaca', lastRule(css, '.landing-stat').includes('backdrop-filter: blur(8px) saturate(1.3);'));
+    check('input chat: parchment TANPA blur (efektif)', lastRule(css, '.chat-input').includes('background: var(--paper-light);') && !lastRule(css, '.chat-input').includes('backdrop-filter'));
+    check('input fokus: bingkai ochre', css.includes('border-color: var(--metal-ochre);'));
+    check('toast: tinta + parchment, TANPA blur (efektif)', lastRule(css, '.toast').includes('background: var(--ink);') && !lastRule(css, '.toast').includes('backdrop-filter'));
+    check('panel CS: parchment TANPA blur (efektif)', lastRule(css, '.cs-panel').includes('background: var(--paper-light);') && !lastRule(css, '.cs-panel').includes('backdrop-filter'));
+    check('kartu statistik landing: parchment TANPA blur (efektif)', lastRule(css, '.landing-stat').includes('background: var(--paper-light);') && !lastRule(css, '.landing-stat').includes('backdrop-filter'));
 
     // --- (7) Logo baru ---
     const svgRes = await fetch(BASE + '/logo.svg');
@@ -150,33 +163,32 @@ async function main() {
       check(`PNG logo disajikan: ${png}`, r.status === 200);
     }
 
-    // --- (8) Halaman kunci tetap render + animasi lama utuh ---
+    // --- (8) Halaman kunci tetap render + kilau emas SUDAH dihapus ---
     check('halaman utama memuat landing + HUD',
       html.includes('id="landing-page"') && html.includes('class="hud"'));
     const appRes = await fetch(BASE + '/js/app.js');
     const appJs = await appRes.text();
     check('app.js disajikan (200)', appRes.status === 200 && appJs.length > 50000, `bytes=${appJs.length}`);
-    check('animasi lama TIDAK dihapus: keyframes goldShine ada', css.includes('@keyframes goldShine'));
-    check('animasi lama TIDAK dihapus: sapuan 3.5s ada', css.includes('animation: goldShine 3.5s ease-in-out infinite;'));
-    check('kontrak kaca lama utuh: blur 8px masih ada di CSS', css.includes('blur(8px)'));
+    check('kilau emas SUDAH dihapus: tombol efektif TIDAK pakai goldShine',
+      !lastRule(css, '.btn-gold::after').includes('goldShine'));
+    check('kilau emas SUDAH dihapus: aturan efektif tombol tanpa animasi sapuan',
+      !lastRule(css, '.btn-gold::after').includes('animation:'));
+    check('peta brand: laut kertas (efektif)', lastRule(css, '.map-ocean').includes('fill: var(--paper);'));
+    check('peta brand: wilayah isian shadow, garis tinta',
+      css.includes('.map-region { fill: var(--shadow); stroke: var(--ink); }'));
 
-    // --- (9) Lag-kompresi v7.0.1: blur mahal dicabut dari elemen kecil/berulang ---
-    // Gelembung (200x), input, chip, tombol hantu, ikon kecil, dan pill
-    // tidak lagi mem-blur backdrop-nya sendiri; chrome tetap + permukaan
-    // besar tetap pakai token --glass-blur (8px di semua layar, v7.0.41).
-    // (Catatan: .map-overlay di luar seksi v7 masih pakai blur(8px) —
-    // satu panel peta, bukan elemen berulang di dalam scroll.)
-    check('lag-kompresi: input form TANPA backdrop-filter (aturan v7)',
+    // --- (9) Tanpa blur: aturan efektif TIDAK pakai backdrop-filter ---
+    check('tanpa blur: input form TANPA backdrop-filter (aturan brand)',
       !lastRule(css, 'input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="search"], input[type="tel"], input[type="url"], select, textarea').includes('backdrop-filter'));
-    check('lag-kompresi: chip TANPA backdrop-filter',
+    check('tanpa blur: chip TANPA backdrop-filter',
       !lastRule(css, '.chip').includes('backdrop-filter'));
-    check('lag-kompresi: TIDAK ada lagi backdrop-filter blur(10px) (hantu/ikon/pill)',
-      !css.includes('backdrop-filter: blur(10px) saturate(1.3);'));
-    check('lag-kompresi: HP <=560px menurunkan token --glass-blur jadi 8px',
-      css.includes('@media (max-width: 560px)') && css.includes('--glass-blur: blur(8px) saturate(1.25);'));
-    check('lag-kompresi: chrome tetap berkaca (HUD 18px, modal 8px)',
-      lastRule(css, '.hud').includes('backdrop-filter: blur(8px) saturate(1.4);')
-      && lastRule(css, '.modal-overlay').includes('backdrop-filter: blur(8px) saturate(1.2);'));
+    check('tanpa blur: token --glass-blur = none (efektif)',
+      css.includes('--glass-blur: none;'));
+    check('tanpa blur: chrome TANPA backdrop-filter (HUD 18px, modal 8px dulu)',
+      !lastRule(css, '.hud').includes('backdrop-filter')
+      && !lastRule(css, '.modal-overlay').includes('backdrop-filter')
+      && !lastRule(css, '.drawer').includes('backdrop-filter')
+      && !lastRule(css, '.bottom-nav').includes('backdrop-filter'));
     // v7.0.54 (website-ringan fase 1): preload TIDAK LAGI dibatasi
     // hanya di layar kecil — sekarang 3 inti + latar halaman saat ini
     // di SEMUA kondisi (dulu desktop/4g memuat semua 12 latar).

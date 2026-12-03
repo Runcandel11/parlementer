@@ -1,28 +1,22 @@
-// Parlementer — tes DOM kilau tombol emas (v6.0.13, Lane 13).
+// Parlementer — tes DOM tombol primary datar (tema brand, 3 Des 2026).
+// Pengganti tes kilau tombol emas (v6.0.13): sejak tema brand TanMalaka
+// ("Early Modern Industrial") tombol primary adalah MARUN DATAR —
+// kilau emas (pita sapuan goldShine, kilau atas ::before, gradasi
+// 5 stop) SUDAH DICABUT dengan sengaja. Aturan kilau lama masih
+// tersisa sebagai teks di file (seksi v7 tidak dihapus), tapi aturan
+// EFEKTIF (kemunculan terakhir) di seksi brand menimpanya.
 // Membuktikan, dari file yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 7.0.3;
-//   (2) .btn-gold diposisikan relatif + overflow hidden supaya pita
-//       kilau terpotong rapi di dalam tombol (pola shine sweep:
-//       Shopify community + Effect.Labs "Shine Sweep");
-//   (3) ::after membawa pita gradasi putih miring (105deg, 38% putih
-//       sejak v7.0.0, lebar 45%, skewX -20deg) yang digerakkan pakai
-//       transform (lapisan GPU, bukan left) — tidak memicu layout tiap
-//       frame; ::before (baru v7) memberi kilau atas statis;
-//   (4) Animasi goldShine 3.5s: sapuan masuk 0%→25% lalu istirahat
-//   (4) Animasi goldShine 3.5s: sapuan masuk 0%→25% lalu istirahat
-//       sampai 100%, jadi kilau terasa sesekali, bukan berkedip terus;
-//   (5) Tombol nonaktif tidak berkilau; prefers-reduced-motion
-//       mematikan kilau;
-//   (6) Perilaku lama tombol emas tidak berubah: umpan balik tekan
-//       (scale .96 saat :active) + bayangan hover tetap ada.
-//   (7) v7.0.0 (UI overhaul): gradasi dasar jadi glass-gold 5 stop
-//       (#ffe9a8 → #c08a2e) + highlight dalam (inset) + sapuan lebih
-//       terang (.38). Aturan dasar lama MASIH ada di file CSS tapi
-//       ditimpa seksi v7 di akhir file — tes ini menegaskan nilai
-//       EFEKTIF (aturan terakhir), bukan nilai dasar yang sudah mati.
+//   (1) /api/world melaporkan versi 7.0.84;
+//   (2) .btn-gold tetap position relative + overflow hidden;
+//   (3) ::after EFEKTIF dimatikan (display none, tanpa goldShine);
+//   (4) ::before EFEKTIF dimatikan (tanpa kilau atas putih);
+//   (5) Tombol nonaktif + reduced-motion tetap aman;
+//   (6) Perilaku tombol utuh: umpan balik tekan (scale .96 saat
+//       :active) + hover marun gelap + latar marun datar (tanpa
+//       gradasi emas, tanpa highlight inset putih).
 // Catatan jujur: jsdom tidak menjalankan animasi sungguhan, jadi
-// "kilau" dibuktikan lewat nilai CSS-nya (keyframes, durasi, aturan
-// reduced-motion). Periksa visual akhir tetap di HP pemilik.
+// tema dibuktikan lewat nilai CSS-nya. Periksa visual akhir tetap
+// di HP pemilik.
 // Jalankan: node test/gold-shine-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -65,40 +59,30 @@ async function main() {
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
 
-    // --- (2) .btn-gold siap menampung pita kilau ---
+    // --- (2) .btn-gold tetap relatif + overflow hidden (struktur utuh) ---
     check('.btn-gold: position relative (jangkar ::after)',
       /\.btn-gold\s*\{[^}]*position:\s*relative;/.test(css));
-    check('.btn-gold: overflow hidden (pita terpotong di dalam tombol)',
+    check('.btn-gold: overflow hidden (isi terpotong di dalam tombol)',
       /\.btn-gold\s*\{[^}]*overflow:\s*hidden;/.test(css));
 
-    // --- (3) Pita kilau di ::after ---
-    // Aturan dasar membawa struktur pita; seksi v7 di akhir CSS hanya
-    // menimpa background (alpha .28 → .38). Nilai EFEKTIF = aturan terakhir.
+    // --- (3) Pita kilau di ::after SUDAH DIMATIKAN (efektif) ---
+    // Aturan dasar + v7 membawa struktur pita; seksi brand di akhir
+    // CSS menimpanya dengan display: none. Nilai EFEKTIF = aturan
+    // terakhir.
     const afterAll = [...css.matchAll(/\.btn-gold::after\s*\{([\s\S]*?)\}/g)];
     check('aturan .btn-gold::after ada', afterAll.length > 0);
-    const afterBody = afterAll.length ? afterAll[0][1] : '';
     const afterLast = afterAll.length ? afterAll[afterAll.length - 1][1] : '';
-    check('pita: gradasi 105deg transparan–putih 38%–transparan (v7, efektif)',
-      afterLast.includes('linear-gradient(105deg, transparent, rgba(255,255,255,.38) 50%, transparent)'));
-    check('pita: lebar 45% dari tombol', afterBody.includes('width: 45%;'));
-    check('pita: miring skewX(-20deg)', afterBody.includes('skewX(-20deg)'));
-    check('pita: pointer-events none (tidak menghalangi klik)',
-      afterBody.includes('pointer-events: none;'));
-    check('pita: digerakkan pakai transform (GPU), bukan left',
-      afterBody.includes('transform: translateX(-220%) skewX(-20deg);') && !afterBody.includes('left: -'));
-    check('pita: animasi goldShine 3.5s ease-in-out infinite',
-      afterBody.includes('animation: goldShine 3.5s ease-in-out infinite;'));
+    check('pita kilau: DIMATIKAN di aturan efektif (display none)',
+      afterLast.includes('display: none;'));
+    check('pita kilau: TIDAK ada lagi animasi goldShine (efektif)',
+      !afterLast.includes('goldShine'));
+    check('pita kilau: TIDAK ada lagi gradasi putih .38 (efektif)',
+      !afterLast.includes('rgba(255,255,255,.38)'));
 
-    // --- (4) Keyframes: sapu 0%→25%, istirahat sampai 100% ---
-    const kf = css.match(/@keyframes goldShine\s*\{([\s\S]*?)\n\}/);
-    check('keyframes goldShine ada', !!kf);
-    const kfBody = kf ? kf[1] : '';
-    check('keyframes: 0% pita di luar kiri (-220%)',
-      /0%\s*\{\s*transform:\s*translateX\(-220%\) skewX\(-20deg\);/.test(kfBody));
-    check('keyframes: 25% pita sudah di luar kanan (480%)',
-      /25%\s*\{\s*transform:\s*translateX\(480%\) skewX\(-20deg\);/.test(kfBody));
-    check('keyframes: 100% tetap di kanan (istirahat, bukan balik)',
-      /100%\s*\{\s*transform:\s*translateX\(480%\) skewX\(-20deg\);/.test(kfBody));
+    // --- (4) Keyframes lama boleh tersisa tak terpakai, tapi TIDAK
+    // dipakai lagi oleh aturan efektif tombol. ---
+    check('keyframes goldShine TIDAK dipakai aturan efektif tombol',
+      !afterLast.includes('goldShine'));
 
     // --- (5) Nonaktif + reduced motion ---
     check('tombol nonaktif tidak berkilau',
@@ -108,25 +92,28 @@ async function main() {
     check('reduced-motion: kilau dimatikan',
       rmAll.includes('.btn-gold::after { animation: none; }'));
 
-    // --- (6) Perilaku lama tombol emas utuh ---
+    // --- (6) Perilaku tombol utuh, tampilan marun datar ---
     check('umpan balik tekan tetap ada (scale .96 saat :active)',
       css.includes(':active { transform: scale(.96); }'));
-    check('bayangan hover tombol emas v7 (lebih dalam + highlight)',
-      css.includes('.btn-gold:hover {') &&
-      css.includes('box-shadow: 0 10px 28px rgba(217,164,65,.55), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -2px 0 rgba(120,80,10,.35);'));
-    check('tombol emas v7: gradasi glass-gold 5 stop (efektif)',
-      css.includes('background: linear-gradient(180deg, #ffe9a8 0%, #f7cd62 26%, #f2c14e 52%, #d9a441 78%, #c08a2e 100%);'));
-    check('tombol emas v7: highlight dalam (inset) di bayangan',
-      css.includes('inset 0 1px 0 rgba(255,255,255,.65)'));
+    check('tombol primary: latar marun datar (efektif)',
+      /\.btn-gold\s*\{[^}]*background:\s*var\(--brand-maroon\);/.test(css));
+    check('tombol primary: hover marun gelap (rust)',
+      css.includes('.btn-gold:hover { background: var(--brand-rust);'));
+    check('tombol primary: TANPA gradasi emas 5 stop (efektif)',
+      !afterLast.includes('#ffe9a8') && !/\.btn-gold\s*\{[^}]*linear-gradient\(180deg, #ffe9a8/.test(css.split('EARLY MODERN INDUSTRIAL')[1] || ''));
+    check('tombol primary: TANPA highlight dalam putih (efektif)',
+      !/\.btn-gold\s*\{[^}]*inset 0 1px 0 rgba\(255,255,255/.test(css.split('EARLY MODERN INDUSTRIAL')[1] || ''));
 
-    // --- (7) Kilau atas statis ::before (baru v7) ---
-    const before = css.match(/\.btn-gold::before\s*\{([\s\S]*?)\}/);
-    check('aturan .btn-gold::before ada (kilau atas v7)', !!before);
-    const beforeBody = before ? before[1] : '';
-    check('kilau atas: gradasi putih .55 → transparan',
-      beforeBody.includes('linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,0))'));
-    check('kilau atas: tidak menghalangi klik (pointer-events none)',
-      beforeBody.includes('pointer-events: none;'));
+    // --- (7) Kilau atas ::before SUDAH DIMATIKAN (efektif) ---
+    // Aturan brand memakai selektor gabungan
+    // ".btn-gold::before, .btn-gold::after { display: none; }" —
+    // regex ::before biasa tidak cocok karena ada koma, jadi dicek
+    // langsung teks aturan gabungannya (kemunculan terakhir
+    // .btn-gold::before di file).
+    const combinedIdx = css.indexOf('.btn-gold::before, .btn-gold::after { display: none; }');
+    check('kilau atas ::before: DIMATIKAN di aturan efektif (display none)', combinedIdx !== -1);
+    check('kilau atas: TIDAK ada aturan ::before lagi setelah penonaktifan',
+      combinedIdx !== -1 && !css.slice(combinedIdx + 1).includes('.btn-gold::before {'));
   } finally {
     stop();
   }

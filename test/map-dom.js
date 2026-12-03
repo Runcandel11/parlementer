@@ -13,7 +13,8 @@
 //       (bukan lebar SVG lagi); zoom ≥1.5 memberi kelas .map-zoomed.
 //   (6) WARNA NEGARA: setelah 2 wilayah diberi negara (lewat DB),
 //       keduanya kehilangan kelas free + "?" dan memakai warna negara
-//       deterministik (#d43d2a untuk negara id 1), label nama negara
+//       deterministik (#CC9F5F ochre untuk negara id 1 — palet brand
+//       Early Modern Industrial), label nama negara
 //       tampil; 15 wilayah lain tetap abu-abu + "?".
 //   (8) KAMERA (v5.7.5): roda mouse zoom, drag = pan (translate),
 //       pinch 2 jari = zoom, klik tepat setelah drag diabaikan.
@@ -110,7 +111,16 @@ async function main() {
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   let dom = null;
   try {
-    await sleep(1200);
+    // Tunggu server siap (polling /api/world, maks ~10 dtk) — sleep
+    // tetap 1,2 dtk terbukti rapuh saat VM sibuk (startup > 1,2 dtk,
+    // fetch pertama ECONNREFUSED; pola yang sama dipakai
+    // ui-overhaul-dom.js). Bukan perubahan perilaku, hanya ketahanan tes.
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      try { const r = await fetch(BASE + '/api/world'); up = r.status === 200; } catch { await sleep(250); }
+    }
+    check('server menyala dan /api/world merespons', up);
+    if (!up) { console.log('[map-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'domPeta@test.local', password: 'rahasia123', username: 'warga_peta' });
@@ -261,7 +271,7 @@ check('Peta: kolom Cari wilayah ada (placeholder)', document.querySelector('#map
     check('Warna negara: Jakarta TIDAK lagi kelas free', !!jktG2 && !jktG2.classList.contains('free'));
     check('Warna negara: Jawa Barat TIDAK lagi kelas free', !!jabarG2 && !jabarG2.classList.contains('free'));
     const jktFill = document.querySelector('.map-region-g[data-name="jakarta"] .map-region')?.getAttribute('style') || '';
-    check('Warna negara: Jakarta memakai warna negara #d43d2a (id 1)', jktFill.includes('#d43d2a'), jktFill);
+    check('Warna negara: Jakarta memakai warna brand #CC9F5F (id 1, ochre)', jktFill.includes('#CC9F5F'), jktFill);
     check('Warna negara: tanda "?" Jakarta hilang', !jktG2?.querySelector('.map-q'));
     check('Warna negara: tanda "?" Jawa Barat hilang', !jabarG2?.querySelector('.map-q'));
     check('Warna negara: 15 wilayah lain tetap "?"', document.querySelectorAll('.map-q').length === 15, `n=${document.querySelectorAll('.map-q').length}`);

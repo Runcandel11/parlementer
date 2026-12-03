@@ -131,13 +131,13 @@ async function main() {
     check('peta ikon app.js memuat bell (baru, untuk lonceng HUD)',
       fs.readFileSync(ROOT + 'public/js/app.js', 'utf8').includes("bell: '<path d=\"M18 9.5a6 6"));
 
-    // --- (3) Ikon aktif + garis kilau nav bawah ---
-    check('ikon aktif berkilau emas (selektor benar .bottom-nav-item.active .bn-ico svg)',
-      css.includes('.nav-item.active .ico svg, .bottom-nav-item.active .bn-ico svg { filter: drop-shadow(0 0 6px rgba(242,193,78,.55)); }'));
+    // --- (3) Ikon aktif + garis nav bawah (tema brand: tanpa glow) ---
+    check('ikon aktif TANPA glow emas (efektif, tema brand)',
+      !lastRule(css, '.nav-item.active .ico svg, .bottom-nav-item.active .bn-ico svg').includes('drop-shadow'));
     check('selektor salah ketik v7 ".bottom-nav .bn-item.active .bn-ico" TIDAK ada sebagai aturan',
       !/\.bottom-nav\s+\.bn-item\.active\s+\.bn-ico\s*\{/.test(css));
-    check('nav bawah: garis kilau emas ::before',
-      lastRule(css, '.bottom-nav::before').includes('linear-gradient(90deg, transparent, rgba(255,233,168,.85)'));
+    check('nav bawah: garis ochre datar ::before (efektif)',
+      lastRule(css, '.bottom-nav::before').includes('background: var(--metal-ochre);'));
 
     // --- (4) Footer drawer (v7.0.22): nav yang scroll, footer sibling tetap ---
     check('drawer: kolom flex (footer bisa terdorong ke bawah)',
@@ -148,26 +148,26 @@ async function main() {
       lastRule(css, '#drawer-nav').includes('flex: 1 1 auto') && lastRule(css, '#drawer-nav').includes('min-height: 0') && lastRule(css, '#drawer-nav').includes('overflow-y: auto'));
     check('footer drawer: BUKAN sticky lagi (tanpa position sticky / margin-top auto)',
       !lastRule(css, '.drawer-footer').includes('position: sticky') && !lastRule(css, '.drawer-footer').includes('margin-top: auto') && lastRule(css, '.drawer-footer').includes('flex: none'));
-    check('footer drawer: blok glass-gold + border emas',
-      lastRule(css, '.drawer-footer').includes('rgba(26,18,6,.92)') && lastRule(css, '.drawer-footer').includes('rgba(242,193,78,.35)'));
-    check('footer drawer: sapuan kilau drawerSheen 5 dtk',
-      css.includes('@keyframes drawerSheen') && lastRule(css, '.drawer-footer::after').includes('animation: drawerSheen 5s ease-in-out infinite;'));
-    check('#drawer-version: teks gradasi emas (background-clip text)',
-      lastRule(css, '.drawer-footer #drawer-version').includes('background-clip: text') && lastRule(css, '.drawer-footer #drawer-version').includes('linear-gradient(180deg, #ffe9a8, #f2c14e 45%, #d9a441)'));
+    check('footer drawer: blok rust + border bronze (efektif, tema brand)',
+      lastRule(css, '.drawer-footer').includes('background: var(--brand-rust);') && lastRule(css, '.drawer-footer').includes('border-top: 1px solid var(--metal-bronze);'));
+    check('footer drawer: sapuan kilau drawerSheen SUDAH dimatikan (efektif)',
+      !lastRule(css, '.drawer-footer::after').includes('drawerSheen'));
+    check('#drawer-version: teks cream datar, TANPA gradasi emas (efektif)',
+      lastRule(css, '.drawer-footer #drawer-version').includes('-webkit-text-fill-color: var(--cream-dim);') && !lastRule(css, '.drawer-footer #drawer-version').includes('linear-gradient(180deg, #ffe9a8'));
 
-    // --- (5) Badge level header ---
-    check('badge: hexagon emas metalik 5 stop (bukan emas datar)',
-      lastRule(css, '.hud-shield::before').includes('linear-gradient(160deg, #ffe9a8, #f2c14e 30%, #d9a441 55%, #a97a24 78%, #c08a2e)'));
-    check('badge: sorot diagonal di isi kaca',
-      lastRule(css, '.hud-shield::after').includes('rgba(255,255,255,.22)'));
-    check('badge: glow emas di sekeliling hexagon',
-      lastRule(css, '.hud-shield').includes('drop-shadow(0 0 14px rgba(242,193,78,.28))'));
-    check('badge: angka level ber-glow emas',
-      lastRule(css, '.hud-shield-big').includes('text-shadow: 0 1px 0 rgba(0,0,0,.65), 0 0 12px rgba(242,193,78,.4);'));
-    check('pil XP: gradasi emas + border terang + glow',
-      lastRule(css, '.hud-shield-badge').includes('linear-gradient(180deg, #ffe9a8, #f2c14e 55%, #d9a441)'));
-    check('pil XP: sapuan kilau goldShine 3.5 dtk',
-      lastRule(css, '.hud-shield-badge::after').includes('animation: goldShine 3.5s ease-in-out infinite;'));
+    // --- (5) Badge level header (tema brand: datar, tanpa kilau/glow) ---
+    check('badge: hexagon luar ochre datar (efektif)',
+      lastRule(css, '.hud-shield::before').includes('background: var(--metal-ochre);'));
+    check('badge: hexagon dalam rust datar, TANPA sorot putih (efektif)',
+      lastRule(css, '.hud-shield::after').includes('background: var(--brand-rust);'));
+    check('badge: TANPA glow emas di sekeliling hexagon (efektif)',
+      !lastRule(css, '.hud-shield').includes('drop-shadow'));
+    check('badge: angka level parchment, TANPA glow (efektif)',
+      lastRule(css, '.hud-shield-big').includes('color: var(--paper-light);') && lastRule(css, '.hud-shield-big').includes('text-shadow: none;'));
+    check('pil XP: ochre datar (efektif)',
+      lastRule(css, '.hud-shield-badge').includes('background: var(--metal-ochre);'));
+    check('pil XP: sapuan kilau goldShine SUDAH dimatikan (efektif)',
+      lastRule(css, '.hud-shield-badge::after').includes('display: none;'));
 
     // --- (6) Reduced motion ---
     check('reduced-motion: kilau footer + pil XP dimatikan',

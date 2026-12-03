@@ -1,15 +1,18 @@
-// Parlementer — tes DOM kurangi blur kaca v7.0.41 (jsdom + server sungguhan).
+// Parlementer — tes DOM tema brand: blur DICABUT TOTAL (jsdom +
+// server sungguhan). Pengganti tes kurangi-blur v7.0.41: sejak tema
+// brand TanMalaka (3 Des 2026) situs TIDAK LAGI memakai backdrop-
+// filter di mana pun — permukaan datar parchment, tanpa kaca/blur/
+// glow. Aturan blur lama masih tersisa sebagai teks di file (seksi
+// v7 tidak dihapus), tapi aturan EFEKTIF (kemunculan terakhir) di
+// seksi brand menimpanya dengan backdrop-filter: none.
 // Membuktikan, dari file CSS yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 7.0.48, skema 60 (CSS saja,
+//   (1) /api/world melaporkan versi 7.0.84, skema 69 (CSS saja,
 //       tanpa migrasi);
-//   (2) Kaca TIDAK dihapus: backdrop-filter masih ada di banyak tempat;
-//   (3) TIDAK ADA blur() backdrop-filter yang melebihi 8px di seluruh
-//       CSS (dulu 18/16/14/12/10px) — token --glass-blur dasar 16px ->
-//       8px, override HP 10px -> 8px;
-//   (4) saturate(...) dibiarkan apa adanya (1.4/1.35/1.3/1.25/1.2);
-//   (5) Yang sudah <= 8px tidak diubah (map-overlay 8px, lang-switch 6px);
-//   (6) Halaman landing tetap render dengan CSS baru.
-// Catatan jujur: jsdom tidak merender visual sungguhan — "kaca"
+//   (2) Token --glass-blur = none (efektif);
+//   (3) TIDAK ADA backdrop-filter di aturan efektif chrome/panel/
+//       chat/toast/landing/peta;
+//   (4) Halaman landing tetap render dengan CSS baru.
+// Catatan jujur: jsdom tidak merender visual sungguhan — tema
 // dibuktikan lewat nilai CSS-nya. Periksa visual akhir di browser
 // sungguhan (desktop + HP) sebelum dianggap selesai.
 // Jalankan: node test/kurangi-blur-dom.js
@@ -64,54 +67,40 @@ async function main() {
     check('skema tetap 59 (CSS saja, tanpa migrasi)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 69'));
 
-    // --- (2)-(5) CSS yang disajikan server ---
+    // --- (2)-(3) CSS yang disajikan server: blur dicabut total ---
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
+    check('seksi tema brand ada di CSS', css.includes('EARLY MODERN INDUSTRIAL'));
 
-    const backdropCount = (css.match(/backdrop-filter:/g) || []).length;
-    check('kaca TIDAK dihapus: backdrop-filter masih ada di banyak tempat',
-      backdropCount >= 10, `kemunculan=${backdropCount}`);
+    check('token --glass-blur = none (efektif)', css.includes('--glass-blur: none;'));
+    check('seksi brand mencabut backdrop-filter (backdrop-filter: none)',
+      css.includes('backdrop-filter: none;'));
 
-    const blurs = [...css.matchAll(/blur\(([\d.]+)px\)/g)].map((m) => parseFloat(m[1]));
-    const maxBlur = blurs.length ? Math.max(...blurs) : 0;
-    check('blur maksimum di seluruh CSS <= 8px', blurs.length > 0 && maxBlur <= 8,
-      `jumlah=${blurs.length}, maks=${maxBlur}px`);
-    check('tidak ada blur 9px-30px di CSS',
-      !blurs.some((n) => n > 8 && n <= 30));
-
-    check('token --glass-blur dasar: blur(8px) saturate(1.35)',
-      css.includes('--glass-blur: blur(8px) saturate(1.35);'));
-    check('token --glass-blur HP (<=560px): blur(8px) saturate(1.25)',
-      css.includes('@media (max-width: 560px)') && css.includes('--glass-blur: blur(8px) saturate(1.25);'));
-
-    check('HUD (efektif): blur(8px) saturate(1.4)',
-      lastRule(css, '.hud').includes('backdrop-filter: blur(8px) saturate(1.4);'));
-    check('nav bawah (efektif): blur(8px) saturate(1.4)',
-      lastRule(css, '.bottom-nav').includes('backdrop-filter: blur(8px) saturate(1.4);'));
-    check('drawer (efektif): blur(8px) saturate(1.4)',
-      lastRule(css, '.drawer').includes('backdrop-filter: blur(8px) saturate(1.4);'));
-    check('overlay modal tetap: blur(8px) saturate(1.2)',
-      lastRule(css, '.modal-overlay').includes('backdrop-filter: blur(8px) saturate(1.2);'));
-    check('input chat: blur(8px) saturate(1.3)',
-      lastRule(css, '.chat-input').includes('backdrop-filter: blur(8px) saturate(1.3);'));
-    check('toast: blur(8px) saturate(1.3)',
-      lastRule(css, '.toast').includes('backdrop-filter: blur(8px) saturate(1.3);'));
-    check('kartu statistik landing: blur(8px) saturate(1.3)',
-      lastRule(css, '.landing-stat').includes('backdrop-filter: blur(8px) saturate(1.3);'));
-    check('panel/kartu dasar: blur(8px)',
-      css.includes('backdrop-filter: blur(8px);'));
-    // lastRule('.map-overlay') tidak bisa dipakai: kemunculan TERAKHIR
-    // selector itu ada di @media (.map-toolbar .map-overlay, tanpa blur).
-    // Pakai aturan dasar (awal baris) sebagai gantinya.
-    const mapOverlayBase = (css.match(/^\.map-overlay \{([^}]*)\}/m) || [])[1] || '';
-    check('yang sudah <= 8px tidak diubah (map-overlay 8px, lang-switch 6px)',
-      mapOverlayBase.includes('backdrop-filter: blur(8px);')
-      && css.includes('.lang-switch {') && css.includes('backdrop-filter: blur(6px);'));
-    check('saturate dibiarkan apa adanya (1.4/1.35/1.3/1.25/1.2 masih ada)',
-      css.includes('saturate(1.4)') && css.includes('saturate(1.35)')
-      && css.includes('saturate(1.3)') && css.includes('saturate(1.25)')
-      && css.includes('saturate(1.2)'));
+    check('HUD (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.hud').includes('backdrop-filter'));
+    check('nav bawah (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.bottom-nav').includes('backdrop-filter'));
+    check('drawer (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.drawer').includes('backdrop-filter'));
+    check('overlay modal (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.modal-overlay').includes('backdrop-filter'));
+    check('input chat (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.chat-input').includes('backdrop-filter'));
+    check('toast (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.toast').includes('backdrop-filter'));
+    check('kartu statistik landing (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.landing-stat').includes('backdrop-filter'));
+    check('kolom chat (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.chat-column').includes('backdrop-filter'));
+    check('panel/kartu dasar (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.panel, .card, .modal-card, .auth-card, .offer-card, .popover-card').includes('backdrop-filter'));
+    check('overlay peta (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.map-overlay').includes('backdrop-filter'));
+    check('lang-switch (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.lang-switch').includes('backdrop-filter'));
+    check('gelembung chat (efektif): TANPA backdrop-filter',
+      !lastRule(css, '.msg-bubble').includes('backdrop-filter'));
 
     // --- (6) Halaman tetap render dengan CSS baru ---
     const html = await (await fetch(BASE + '/')).text();
@@ -129,8 +118,8 @@ async function main() {
     await sleep(1500);
     check('landing tetap render (hero ada) dengan CSS baru',
       !!dom.window.document.querySelector('#landing-hero'));
-    check('HUD memakai backdrop-filter (kaca) di CSS',
-      /\.hud \{[^}]*backdrop-filter/.test(css));
+    check('HUD TIDAK memakai backdrop-filter (aturan efektif)',
+      !lastRule(css, '.hud').includes('backdrop-filter'));
   } finally {
     stop();
     if (dom) dom.window.close();

@@ -83,7 +83,16 @@ async function main() {
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   let dom = null;
   try {
-    await sleep(1200);
+    // Tunggu server siap (polling /api/world, maks ~10 dtk) — sleep
+    // tetap 1,2 dtk terbukti rapuh saat VM sibuk (startup > 1,2 dtk,
+    // fetch pertama ECONNREFUSED; pola yang sama dipakai
+    // ui-overhaul-dom.js). Bukan perubahan perilaku, hanya ketahanan tes.
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      try { const r = await fetch(BASE + '/api/world'); up = r.status === 200; } catch { await sleep(250); }
+    }
+    check('server menyala dan /api/world merespons', up);
+    if (!up) { console.log('[ui-fluid-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'domFluid@test.local', password: 'rahasia123', username: 'warga_fluid' });
@@ -110,7 +119,7 @@ async function main() {
     check('CSS: overlay peta (.map-overlay) ada', css.includes('.map-overlay { position: absolute;'));
     check('CSS: @keyframes warPulse ada (lapisan Perang)', css.includes('@keyframes warPulse'));
     check('CSS: panel peta full-bleed (margin -14px)', css.includes('margin-left: -14px'));
-    check('CSS: laut gelap (#070b14)', css.includes('.map-ocean { fill: #070b14; }'));
+    check('CSS: laut kertas (tema brand, var(--paper))', css.includes('.map-ocean { fill: var(--paper); }'));
 
     // --- (3) REDUCED MOTION (gabung semua blok @media multi-baris) ---
     const rmBlocks = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/g)].map((m) => m[0]).join('\n');
