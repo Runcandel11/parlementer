@@ -41,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3520;
 const DB_PATH = '/tmp/parlementer-kronik-panduan-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.82';
+const EXPECTED_VERSION = '7.0.83';
 const ALL_TASK_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country',
   'travel', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
 const CH1_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country'];
@@ -140,7 +140,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.82', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.83', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9a) Statis: panduan + i18n + CSS + kode mesin panduan.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
