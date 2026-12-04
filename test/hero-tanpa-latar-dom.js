@@ -97,12 +97,14 @@ async function main() {
     check('API /api/world: versi 8.0.15', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (1) Cache-busting: semua aset lokal ber-?v= versi yang sama ---
+    // 15 aset (dulu 14 — tambah captcha.min.js, bot defense bagian 2).
     const indexHtml = await (await fetch(BASE + '/')).text();
     const versioned = (indexHtml.match(/\?v=8.0.15/g) || []).length;
-    check('index.html: 14 aset lokal ber-?v=8.0.15', versioned === 14, `ditemukan ${versioned}`);
+    check('index.html: 15 aset lokal ber-?v=8.0.15', versioned === 15, `ditemukan ${versioned}`);
     check('index.html: app.min.js ber-?v=8.0.15', indexHtml.includes('/js/app.min.js?v=8.0.15'));
     check('index.html: style.min.css ber-?v=8.0.15', indexHtml.includes('/css/style.min.css?v=8.0.15'));
     check('index.html: i18n.min.js ber-?v=8.0.15', indexHtml.includes('/js/i18n.min.js?v=8.0.15'));
+    check('index.html: captcha.min.js ber-?v=8.0.15', indexHtml.includes('/js/captcha.min.js?v=8.0.15'));
 
     // --- (2) Aturan .page-hero di CSS ter-minify ---
     const css = await (await fetch(BASE + '/css/style.min.css')).text();
