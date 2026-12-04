@@ -10839,6 +10839,20 @@ async function main() {
   const db104 = new DatabaseSync(DB_PATH);
   const meB104 = (await B104.get('/api/me')).data.citizen;
   const bbId = meB104.id;
+  // Flake (v8.0.21, Lane 8 — dibawa ke branch ini supaya CI #44 tidak
+  // gugur oleh undian wilayah): seksi-seksi sebelum [104] meninggalkan
+  // pemilu parlemen OPEN di sejumlah negara (force-open via DB, mis. [90])
+  // — bila wilayah acak B104 jatuh di negara itu, guard mustVote memblokir
+  // SEMUA mutasi (403) dan seluruh [104] gagal (20 cek; 2 run CI #44
+  // 18:43 + 18:53 WIB). Jepit B104 ke wilayah yang negaranya TIDAK punya
+  // pemilu OPEN (termasuk wilayah merdeka) supaya [104] menguji Bahan
+  // Bangunan, bukan undian wilayah.
+  const safeRegion104 = db104.prepare(`
+    SELECT r.id FROM regions r
+    WHERE NOT EXISTS (SELECT 1 FROM elections e WHERE e.country_id = r.country_id AND e.status = 'open')
+    ORDER BY r.id LIMIT 1`).get();
+  check('[104] (a) B104 dijepit ke wilayah tanpa pemilu OPEN', !!safeRegion104, `region=${safeRegion104?.id}`);
+  if (safeRegion104) db104.prepare('UPDATE citizens SET home_region_id = ?, region_id = ? WHERE id = ?').run(safeRegion104.id, safeRegion104.id, bbId);
   db104.prepare('UPDATE citizens SET gold = 100000 WHERE id = ?').run(bbId);
   const com104 = (nm) => db104.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
   const besi104 = com104('Besi Mentah');
