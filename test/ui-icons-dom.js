@@ -96,9 +96,10 @@ async function main() {
     dom = new JSDOM(html);
     const document = dom.window.document;
     // v7.0.54 (website-ringan fase 2): index.html memuat stylesheet
-    // MINIFY (style.min.css) — bukan style.css lagi.
+    // MINIFY (style.min.css) — bukan style.css lagi. Bug #100: href kini
+    // ber-?v=VERSION (cache-busting) — cocokkan awalan saja.
     check('HTML memakai stylesheet /css/style.min.css',
-      !!document.querySelector('link[href="/css/style.min.css"]'));
+      !!document.querySelector('link[href^="/css/style.min.css"]'));
     const hud = document.querySelector('header.hud');
     const side = hud?.querySelector('.hud-side');
     const sideIds = side ? [...side.children].map((el) => el.id) : [];
