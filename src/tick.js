@@ -750,7 +750,7 @@ export async function activateDeclaredWars() {
 
 let ticking = false;
 
-// (v8.0.21, Lane 8 — maybeTick hemat query): gabungkan SEMUA cek "ada yang
+// (v8.0.29, Lane 8 — maybeTick hemat query): gabungkan SEMUA cek "ada yang
 // jatuh tempo?" menjadi SATU query (9 subquery skalar) sebelum menjalankan
 // sub-tick apa pun. Sebelumnya maybeTick — yang dipanggil di SETIAP request
 // /api/ (src/app.js) — menjalankan ~10 query berurutan walau tidak ada yang
@@ -800,7 +800,7 @@ export async function maybeTick() {
   if (ticking) return;
   ticking = true;
   try {
-    // (v8.0.21) Satu query gabungan dulu (dueFlags) — sub-tick hanya jalan
+    // (v8.0.29) Satu query gabungan dulu (dueFlags) — sub-tick hanya jalan
     // bila ada yang jatuh tempo (lihat dueFlags di atas).
     const f = await dueFlags();
     if (f.tickDue) await runDailyTick();
