@@ -1013,6 +1013,12 @@ button.food-card:disabled { cursor: default; }
   .shop-banner { margin: -14px -14px 10px; }
   .stat-num { font-size: 24px; }
   .row > * { min-width: 120px; }
+  /* Bug #106 — panel TERKAYA Sensus di HP: nilai "◈ emas · mata uang
+     daerah" sangat panjang; .leader-val yang nowrap + flex:none merampas
+     seluruh lebar baris sampai nama pemain tinggal ~20px (tidak kelihatan,
+     tidak bisa diklik). Di layar sempit, biarkan nilai mengecil + membungkus
+     dua baris rata kanan, dengan lebar maks supaya nama tetap punya ruang. */
+  .census-richest .leader-val { flex: 0 1 auto; min-width: 0; max-width: 45%; white-space: normal; text-align: right; font-size: 16px; line-height: 1.3; }
 }
 
 /* ---------- UI batch 2 ala Parlamentum: peta mini, leaderboard, kartu wilayah ---------- */
