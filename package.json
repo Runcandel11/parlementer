@@ -85,6 +85,7 @@
     "test:loading-retry": "node test/loading-retry-dom.js",
     "test:health": "node test/health.js",
     "test:public-announcements": "node test/public-announcements.js",
+    "test:rate-limit-retry-after": "node test/rate-limit-retry-after.js",
     "test:load": "node scripts/loadtest.mjs",
     "test:recovery": "node scripts/recovery-test.mjs",
     "test:gold-delta": "node test/gold-delta-dom.js",

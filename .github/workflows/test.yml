@@ -191,5 +191,7 @@ jobs:
         run: npm run test:health
       - name: public-announcements (GET /api/public/announcements)
         run: npm run test:public-announcements
+      - name: rate-limit-retry-after (header Retry-After di 429)
+        run: npm run test:rate-limit-retry-after
       - name: no-ads-in-test-mode (skrip iklan tidak disajikan di mode tes)
         run: npm run test:no-ads

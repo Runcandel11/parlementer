@@ -89,7 +89,10 @@ export function registerAdmin(app) {
     if (req.method === 'POST') {
       try {
         const lim = await checkRateLimit('admin-grant:' + req.userId, 120, 60 * 60 * 1000);
-        if (!lim.allowed) return res.status(429).json({ error: 'Terlalu banyak aksi admin. Coba lagi nanti.' });
+        if (!lim.allowed) {
+          res.setHeader('Retry-After', String(lim.retryAfterSec ?? 3600));
+          return res.status(429).json({ error: 'Terlalu banyak aksi admin. Coba lagi nanti.' });
+        }
       } catch (e) {
         console.error('[rate-limit] admin gagal:', e.message);
       }

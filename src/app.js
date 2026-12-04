@@ -121,7 +121,9 @@ export function createApp() {
     next();
   });
 
-  // Rate limit sederhana untuk auth (30 req/menit per IP).
+  // Rate limit sederhana untuk auth (30 req/menit per IP). Bila menolak,
+  // sertakan header Retry-After (v8.0.44): detik sampai hit tertua keluar
+  // dari jendela 60 detik — klien bisa mundur teratur, bukan menebak.
   const authHits = new Map();
   app.use('/api/auth/', (req, res, next) => {
     const ip = req.ip || 'unknown';
@@ -129,7 +131,10 @@ export function createApp() {
     const hits = (authHits.get(ip) || []).filter((t) => now - t < 60_000);
     hits.push(now);
     authHits.set(ip, hits);
-    if (hits.length > 30) return res.status(429).json({ error: 'Terlalu banyak percobaan. Tunggu sebentar.' });
+    if (hits.length > 30) {
+      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((hits[0] + 60_000 - now) / 1000))));
+      return res.status(429).json({ error: 'Terlalu banyak percobaan. Tunggu sebentar.' });
+    }
     next();
   });
 
@@ -393,6 +398,12 @@ export function createApp() {
     console.error('[error]', err);
     const status = err.status || 500;
     if (status >= 500) return res.status(status).json({ error: 'Terjadi kesalahan server.' });
+    // 429 yang dilempar route (mis. klaim premium: batas harian / jeda)
+    // membawa err.retryAfter (detik) — teruskan sebagai header Retry-After
+    // (v8.0.44), sama seperti penolakan limiter di rate-limit.js + app.js.
+    if (status === 429 && Number.isFinite(err.retryAfter) && err.retryAfter > 0) {
+      res.setHeader('Retry-After', String(Math.ceil(err.retryAfter)));
+    }
     res.status(status).json({ error: err.message || 'Terjadi kesalahan.' });
   });
 

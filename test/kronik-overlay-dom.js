@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3513);
 const DB_PATH = testDbPath('/tmp/parlementer-kronik-overlay-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.43';
+const EXPECTED_VERSION = '8.0.44';
 // Semua kunci tugas Kronik (Babak 1–5, 20 tugas) — untuk menandai selesai via DB.
 const ALL_TASK_KEYS = ['claim', 'job', 'shift', 'train', 'eat', 'map', 'market', 'country',
   'explore', 'buy', 'sell', 'chat5', 'company', 'fx', 'level5', 'party', 'law', 'vote', 'attack', 'article'];
@@ -123,7 +123,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.43', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.44', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar(BASE);
     const ra = await api(jarA, '/api/auth/register', { email: 'domKroA@test.local', password: 'rahasia123', username: 'warga_kro_a' });

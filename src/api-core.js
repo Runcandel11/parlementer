@@ -1053,11 +1053,11 @@ export function registerCore(app) {
       await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [req.citizen.id]);
       const dayStart = Date.parse(todayStr(new Date(now)) + 'T00:00:00.000Z');
       const rows = await t.sql('SELECT granted_at FROM ad_rewards WHERE citizen_id = ? AND kind = ? AND granted_at >= ? ORDER BY granted_at DESC', [req.citizen.id, def.rewardKind, dayStart]);
-      if (rows.length >= PREMIUM_CLAIM_DAILY_CAP) throw Object.assign(new Error('Batas klaim harian tercapai (5×/hari untuk hadiah ini). Kembali besok.'), { status: 429 });
+      if (rows.length >= PREMIUM_CLAIM_DAILY_CAP) throw Object.assign(new Error('Batas klaim harian tercapai (5×/hari untuk hadiah ini). Kembali besok.'), { status: 429, retryAfter: Math.max(1, Math.ceil((dayStart + DAY_MS - now) / 1000)) });
       const last = rows.length ? Number(rows[0].granted_at) : 0;
       if (last && now - last < PREMIUM_CLAIM_COOLDOWN_MS) {
         const waitMin = Math.ceil((last + PREMIUM_CLAIM_COOLDOWN_MS - now) / 60000);
-        throw Object.assign(new Error(`Masih jeda klaim — bisa klaim lagi dalam ${waitMin} menit.`), { status: 429 });
+        throw Object.assign(new Error(`Masih jeda klaim — bisa klaim lagi dalam ${waitMin} menit.`), { status: 429, retryAfter: Math.max(1, Math.ceil((last + PREMIUM_CLAIM_COOLDOWN_MS - now) / 1000)) });
       }
       await t.run('UPDATE citizens SET gold = gold + ? WHERE id = ?', [def.gold, req.citizen.id]);
       await t.run('INSERT INTO ad_rewards (citizen_id, gold, granted_at, kind) VALUES (?,?,?,?)', [req.citizen.id, def.gold, now, def.rewardKind]);

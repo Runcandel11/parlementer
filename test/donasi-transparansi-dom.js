@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3501);
 const DB_PATH = testDbPath('/tmp/parlementer-donasi-transparansi.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.43';
+const EXPECTED_VERSION = '8.0.44';
 // UA browser sungguhan (Chrome desktop) — dipakai untuk membuktikan pop-up
 // HANYA nonaktif di mode tes (jsdom), bukan di browser biasa.
 const REAL_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -122,7 +122,7 @@ async function main() {
 
     // (0) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.43', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.44', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // Pemain biasa + admin; keduanya pemain "returning" (tutorial selesai,
     // pengumuman sudah dibaca) supaya pop-up donasi jadi satu-satunya modal

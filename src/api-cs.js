@@ -41,7 +41,10 @@ export async function csStaffOnly(req, res, next) {
 async function staffPostLimit(req, res, next) {
   try {
     const lim = await checkRateLimit('cs-staff:' + req.userId, 120, 60 * 60 * 1000);
-    if (!lim.allowed) return res.status(429).json({ error: 'Terlalu banyak aksi. Coba lagi nanti.' });
+    if (!lim.allowed) {
+      res.setHeader('Retry-After', String(lim.retryAfterSec ?? 3600));
+      return res.status(429).json({ error: 'Terlalu banyak aksi. Coba lagi nanti.' });
+    }
   } catch (e) {
     console.error('[rate-limit] cs gagal:', e.message);
   }
