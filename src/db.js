@@ -1914,7 +1914,7 @@ const INITDB_LOCK_KEY = 2026112701;
 // mengizinkan 'navy' / Armada Laut) + hapus komoditas 'Bahan Bakar' dari
 // COMMODITIES (seed hanya menambah yang belum ada — baris lama di DB live
 // tetap ada tapi tanpa stok/sumber, tidak merugikan siapa pun).
-const SCHEMA_VERSION = 70;
+const SCHEMA_VERSION = 71;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {

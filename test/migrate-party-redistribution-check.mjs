@@ -50,7 +50,7 @@ async function resetParties() {
 try {
   await initDb();
   const ver = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Skema: schema_version = 70', ver?.value === '70', `value=${ver?.value}`);
+  check('Skema: schema_version = 71', ver?.value === '71', `value=${ver?.value}`);
   const flag0 = await one("SELECT value FROM db_meta WHERE key = 'party_redistribution_done'");
   check('Flag migrasi sudah ditulis initDb (DB segar, tanpa partai → no-op)', !!flag0, `flag=${flag0?.value}`);
 
@@ -149,7 +149,7 @@ try {
   await run("UPDATE db_meta SET value = '62' WHERE key = 'schema_version'");
   await initDb();
   const verD = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Migrasi D: initDb ulang menulis kembali skema 70', verD?.value === '70', `value=${verD?.value}`);
+  check('Migrasi D: initDb ulang menulis kembali skema 71', verD?.value === '71', `value=${verD?.value}`);
   const afterD2 = await sql("SELECT party_id, COUNT(*) AS n FROM party_members WHERE role IN ('leader','secretary','member') GROUP BY party_id ORDER BY party_id");
   check('Migrasi D: initDb ulang tidak memindah siapa pun (flag menahan)', JSON.stringify(beforeD) === JSON.stringify(afterD2));
 } catch (e) {
