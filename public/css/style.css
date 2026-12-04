@@ -799,6 +799,10 @@ a.btn-gold { display: inline-block; text-decoration: none; }
    bisa ditutup lewat tombol ✕ di panel-head. */
 .election-overlay { border: 1px solid var(--gold); background: linear-gradient(90deg, #2a1e05, #191307); }
 .election-overlay h3 { color: var(--gold-bright); }
+/* Chat dulu sebelum main (v8.0.11): banner akun belum aktif — tampil di
+   semua halaman (dirender page()) sampai pesan global pertama terkirim. */
+.chat-gate-banner { border: 1px solid var(--gold); background: linear-gradient(90deg, #2a1e05, #191307); color: var(--text); border-radius: 8px; padding: 10px 12px; margin: 10px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chat-gate-banner b { color: var(--gold-bright); }
 /* Overlay Kronik di dashboard (v6.0.40): kartu menonjol di atas dashboard
    saat masih ada babak yang belum selesai/diklaim — border emas + latar
    gelap keemasan, pola yang sama dengan overlay pemilu. Panel biasa di

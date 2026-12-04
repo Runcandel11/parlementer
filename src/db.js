@@ -395,6 +395,10 @@ CREATE TABLE IF NOT EXISTS citizens (
   credit_score INTEGER NOT NULL DEFAULT 100,
   credit_updated_at BIGINT NOT NULL DEFAULT 0,
   last_seen_at BIGINT NOT NULL DEFAULT 0,
+  -- Chat dulu sebelum main (v8.0.11): jam pesan global pertama yang
+  -- mengaktifkan akun (epoch ms; 0 = belum terdaftar). Pemain lama
+  -- di-grandfather oleh migrasi migrateChatVerified (diisi created_at).
+  chat_verified_at BIGINT NOT NULL DEFAULT 0,
   -- Notifikasi push (v5.7.5): jam terakhir pengingat offline dikirim
   -- (epoch ms; 0 = belum pernah) — cooldown maks 1 pengingat/hari.
   last_offline_notif_at BIGINT NOT NULL DEFAULT 0,
@@ -1786,6 +1790,7 @@ export async function initDb() {
     await migratePlayerBanks(t);
     await migrateNavyUnit(t);
     await migrateShopPurchases(t);
+    await migrateChatVerified(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1918,7 +1923,9 @@ const INITDB_LOCK_KEY = 2026112701;
 // v8.0.5 (fix bug #101): 71 = 70 + citizens.last_drink_at (kolom jeda minum).
 // v8.0.8 (katalog shop): 72 = 71 + shop_purchases (jejak pemenuhan top-up +
 // guard sekali-beli boost).
-const SCHEMA_VERSION = 72;
+// v8.0.11 (chat dulu sebelum main): 73 = 72 + citizens.chat_verified_at
+// (penanda akun terdaftar — 0 = belum, epoch ms pesan global pertama).
+const SCHEMA_VERSION = 73;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3967,6 +3974,30 @@ export async function migrateShopPurchases(t) {
 )`);
   }
   await t.exec('CREATE INDEX IF NOT EXISTS idx_shop_purchases_user_product ON shop_purchases(user_id, product_id, created_at DESC)');
+  return { ok: true };
+}
+
+// ---------- CHAT DULU SEBELUM MAIN (v8.0.11, skema 72 -> 73) ----------
+// Penanda akun terdaftar: citizens.chat_verified_at (epoch ms pesan
+// global pertama; 0 = belum terdaftar). Pola migrateOnlineColumns
+// (addCol idempotent, pg-mem-safe). Pemain LAMA di-grandfather:
+// semua warga yang sudah ada saat migrasi jalan dianggap terdaftar
+// sejak mereka dibuat (chat_verified_at = created_at) — hanya akun
+// yang dibuat SETELAH migrasi yang wajib chat sekali. Tanpa backfill
+// ini 2.300+ pemain lama akan terkunci dari semua aksi game.
+// Idempotent: kolom yang sudah ada tidak disentuh; backfill hanya
+// menyentuh baris yang masih 0, jadi initDb ulang tidak mengubah apa-apa.
+export async function migrateChatVerified(t) {
+  const addCol = async (table, col, ddl) => {
+    if (isPg) {
+      await t.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
+    } else {
+      const cols = await t.sql(`PRAGMA table_info(${table})`);
+      if (!cols.some((c) => c.name === col)) await t.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  await addCol('citizens', 'chat_verified_at', 'BIGINT NOT NULL DEFAULT 0');
+  await t.run('UPDATE citizens SET chat_verified_at = created_at WHERE chat_verified_at = 0 AND created_at > 0');
   return { ok: true };
 }
 export async function migrateV5710ParliamentFirstElection(t) {

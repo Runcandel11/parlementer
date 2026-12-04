@@ -41,6 +41,16 @@
 //   CREATE DATABASE parlementer_test_lane1 OWNER parlementer_test;
 //   CREATE DATABASE parlementer_test_lane2 OWNER parlementer_test;
 
+// Chat dulu sebelum main (v8.0.11): gate server (src/app.js) dimatikan
+// untuk SEMUA suite tes — ~150 file mendaftar lalu langsung beraksi, dan
+// mengubah semuanya jadi "chat dulu" tidak sepadan (193 situs daftar di
+// e2e.js saja). Di produksi variabel ini TIDAK PERNAH disetel, jadi gate
+// selalu aktif di live. Perilaku gate yang sebenarnya dibuktikan
+// test/chat-gate-dom.js yang menghapus variabel ini sebelum menyalakan
+// servernya. Flag /api/me (chatVerified) + banner klien TIDAK dimatikan
+// di sini — keduanya tetap jalan di tes (hanya pemblokiran mutasi yang off).
+process.env.CHAT_GATE_OFF = '1';
+
 function parseIntEnv(name, { min = null, max = null } = {}) {
   const raw = process.env[name];
   if (raw === undefined || raw === '') return null;
