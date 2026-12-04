@@ -7926,7 +7926,7 @@ ROUTES.parliament = async () => {
     }).join('') : '<p class="muted">Belum ada undang-undang. Jadilah pengusul pertama!</p>'}
   </div>
   <div class="panel"><h3>⚔️ MOSI PERANG</h3>
-    <p class="muted small">Hanya anggota parlemen yang bisa mengusulkan. Usulkan perang antar-negara ke wilayah negara lain. Voting parlemen 3 hari · lolos bila YA > 50% suara yang masuk · biaya 5 emas. Tidak bisa menyerang negara sekutu. Menang perang = wilayah target DIJAJAH.</p>
+    <p class="muted small">Hanya anggota parlemen yang bisa mengusulkan. Usulkan perang antar-negara ke wilayah negara lain. Voting parlemen 5 jam · lolos bila YA > 50% suara yang masuk · biaya 5 emas. Tidak bisa menyerang negara sekutu. Menang perang = wilayah target DIJAJAH.</p>
     ${d.directWarAllowed ? '<p class="teal-text small">Parlemen masih kosong (0 kursi) — Presiden bisa mendeklarasikan perang langsung di halaman Negara (perang aktif 24 jam lagi). Begitu ada MP yang duduk, jalur itu tertutup.</p>' : ''}
     <label>SERANG WILAYAH<select id="war-motion-region">
       ${(regionsData.regions || []).filter((r) => r.country_id && d.country && r.country_id !== d.country.id && !r.occupied_by).map((r) => `<option value="${r.id}">${esc(r.name)} — ${esc(r.country_name)}</option>`).join('')}
@@ -8018,7 +8018,7 @@ ROUTES.parliament = async () => {
     catch (e) { toast(e.message); }
   });
   $('#btn-war-motion')?.addEventListener('click', async () => {
-    try { await post('/api/parliament/war-motion', { region_id: Number($('#war-motion-region').value) }); toast('Mosi perang diusulkan! Voting 3 hari.'); route(); }
+    try { await post('/api/parliament/war-motion', { region_id: Number($('#war-motion-region').value) }); toast('Mosi perang diusulkan! Voting 5 jam.'); route(); }
     catch (e) { toast(e.message); }
   });
   $('#btn-name-motion')?.addEventListener('click', async () => {
