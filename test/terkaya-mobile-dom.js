@@ -7,7 +7,7 @@
 // dua baris rata kanan (max-width 45%) supaya nama tetap punya ruang.
 //
 // Membuktikan:
-//   (1) /api/world melaporkan versi 8.0.27;
+//   (1) /api/world melaporkan versi 8.0.28;
 //   (2) /api/census richest berisi 3 pemain kaya (nama panjang, angka besar)
 //       dengan urutan yang benar;
 //   (3) UI #/census: panel TERKAYA memakai class census-richest;
@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3548);
 const DB_PATH = testDbPath('/tmp/parlementer-terkaya-mobile-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.27';
+const EXPECTED_VERSION = '8.0.28';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -131,7 +131,7 @@ async function main() {
     check('server menyala dan halaman utama 200', up);
     if (!up) { console.log('[terkaya-mobile-dom] server tidak menyala'); failed++; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.27', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.28', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftarkan 3 pemain kaya (nama panjang, angka besar seperti live) ---
     const jar = makeJar();
@@ -203,6 +203,13 @@ async function main() {
     check('style.css: aturan mobile membatasi lebar nilai (max-width: 45%) supaya nama punya ruang', capped);
     const inMobileBlock = /@media\s*\(max-width:\s*560px\)\s*\{[\s\S]*?\.census-richest\s+\.leader-val/.test(css);
     check('style.css: aturan hanya berlaku di layar sempit (dalam @media max-width: 560px)', inMobileBlock);
+    // REGRESI #106 (Vincent 5 Des 05:11 WIB): aturan nilai saja tidak cukup —
+    // nama tetap nowrap + ellipsis ("VincentPanjan…") di 360px. Nama wajib
+    // membungkus 2 baris penuh (white-space: normal, tanpa ellipsis).
+    const nameRule = /\.census-richest\s+\.leader-name\s*\{[^}]*white-space:\s*normal[^}]*\}/.test(css);
+    check('style.css: aturan mobile .census-richest .leader-name membungkus (white-space: normal)', nameRule);
+    const nameNoEllipsis = /\.census-richest\s+\.leader-name\s*\{[^}]*overflow:\s*visible[^}]*\}/.test(css);
+    check('style.css: aturan mobile .census-richest .leader-name tanpa ellipsis (overflow: visible)', nameNoEllipsis);
     const minCss = fs.readFileSync(new URL('../public/css/style.min.css', import.meta.url), 'utf8');
     check('style.min.css: hasil build segar memuat census-richest', minCss.includes('census-richest'));
 
