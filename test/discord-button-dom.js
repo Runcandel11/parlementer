@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3551);
 const DB_PATH = testDbPath('/tmp/parlementer-discord-button-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.9';
+const EXPECTED_VERSION = '8.0.10';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -123,7 +123,7 @@ async function main() {
 
     // --- (1) Versi + skema (tanpa bump di branch ini) ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.9', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.10', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 66 (migrasi produksi-tier)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 72'));
     // --- (2) HTML statis: tombol ada, tepat setelah #btn-cs ---
     const htmlRes = await fetch(BASE + '/');
