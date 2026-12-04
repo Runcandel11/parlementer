@@ -49,6 +49,8 @@
 // test/chat-gate-dom.js yang menghapus variabel ini sebelum menyalakan
 // servernya. Flag /api/me (chatVerified) + banner klien TIDAK dimatikan
 // di sini — keduanya tetap jalan di tes (hanya pemblokiran mutasi yang off).
+// v8.0.13: kunci menu + redirect rute klien MENGIKUTI flag ini lewat field
+// /api/me chatGateEnforced — di suite lain gate-off, klien tidak mengunci.
 process.env.CHAT_GATE_OFF = '1';
 
 function parseIntEnv(name, { min = null, max = null } = {}) {

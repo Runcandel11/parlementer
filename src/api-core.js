@@ -733,6 +733,12 @@ export function registerCore(app) {
       // dianggap terdaftar (akun staf, bukan pemain baru) — selaras
       // dengan pengecualian admin di penjaga chat pertama (src/app.js).
       chatVerified: Number(c.chat_verified_at || 0) > 0 || !!c.is_admin,
+      // Chat-gate kunci menu (v8.0.13): klien mengunci menu + mengalihkan
+      // rute bila gate AKTIF. Field ini mengikuti CHAT_GATE_OFF (hanya tes
+      // — lihat test/test-env.js): di suite lain gate-off, klien tidak boleh
+      // mengunci (suite lama mendaftar lalu langsung beraksi); di produksi
+      // variabel itu tidak pernah disetel, jadi gate selalu aktif di live.
+      chatGateEnforced: process.env.CHAT_GATE_OFF !== '1',
       // Pemilu wajib (v7.0.31): pemilu OPEN negara pemain yang belum ia
       // pilih dan bisa ia pilih — null bila tidak ada kewajiban. Klien
       // memakai ini untuk route guard (arahkan ke #/elections).
@@ -1093,7 +1099,7 @@ export function registerCore(app) {
   // habis → klik tetap tercatat (gold 0), tanpa emas.
   app.get('/s/:code', r(async (req, res) => {
     const code = String(req.params.code || '').trim();
-    const owner = code ? await one('SELECT id, user_id FROM citizens WHERE share_code = ?', [code]) : null;
+    const owner = code ? await one('SELECT c.id, c.user_id, c.chat_verified_at, u.is_admin FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.share_code = ?', [code]) : null;
     if (!owner) return res.status(404).send('Link tidak ditemukan.');
     // Klik sendiri: sesi login milik pemilik link → jangan hitung.
     const uid = getUserIdFromReq(req);
@@ -1105,7 +1111,12 @@ export function registerCore(app) {
       const counted = await t.one(
         'SELECT COUNT(*) AS n FROM share_clicks WHERE owner_id = ? AND day = ? AND gold_given > 0',
         [owner.id, day]);
-      const gold = Number(counted.n) < SHARE_MAX_CLICKS_PER_DAY ? SHARE_GOLD_PER_CLICK : 0;
+      // Chat-gate (v8.0.13): pemilik link yang belum chat 1× tidak mendapat
+      // emas dari klik share — hadiah gameplay dilarang sebelum aktivasi.
+      // Jalur GET /s/:code ini publik di luar /api/, jadi lolos penjaga
+      // gate di src/app.js; dijaga di sini. Ikuti CHAT_GATE_OFF (hanya tes).
+      const shareGateLocked = process.env.CHAT_GATE_OFF !== '1' && Number(owner.chat_verified_at || 0) === 0 && !owner.is_admin;
+      const gold = shareGateLocked ? 0 : (Number(counted.n) < SHARE_MAX_CLICKS_PER_DAY ? SHARE_GOLD_PER_CLICK : 0);
       const insertSql = isPg
         ? 'INSERT INTO share_clicks (owner_id, ip, day, gold_given, created_at) VALUES (?,?,?,?,?) ON CONFLICT (owner_id, ip, day) DO NOTHING'
         : 'INSERT OR IGNORE INTO share_clicks (owner_id, ip, day, gold_given, created_at) VALUES (?,?,?,?,?)';
@@ -1143,7 +1154,10 @@ export function registerCore(app) {
           const dupRow = await t.one('SELECT COUNT(*) AS n FROM ambassador_clicks WHERE citizen_id = ? AND ip_hash = ? AND day = ? AND valid = 1', [owner.id, ipHash, day]);
           if (Number(dupRow?.n || 0) >= 1) invalidReason = 'duplikat-hari-ini';
         }
-        const valid = invalidReason ? 0 : 1;
+        // Chat-gate (v8.0.13): pemilik link yang belum chat 1× tidak
+        // mendapat Rp ambassador dari klik (sama seperti emas di atas).
+        let valid = invalidReason ? 0 : 1;
+        if (valid && shareGateLocked) { valid = 0; invalidReason = 'belum-chat'; }
         await t.run('INSERT INTO ambassador_clicks (citizen_id, ip_hash, day, valid, reason, created_at) VALUES (?,?,?,?,?,?)', [owner.id, ipHash, day, valid, invalidReason, now]);
         if (valid) await t.run('UPDATE citizens SET ambassador_rp = ambassador_rp + ? WHERE id = ?', [ambassadorClickRp(amb), owner.id]);
       }

@@ -306,6 +306,10 @@ a.nav-item { text-decoration: none; }
 a.btn-gold { display: inline-block; text-decoration: none; }
 .nav-item .ico { color: var(--gold); font-size: 18px; width: 26px; height: 26px; flex: none; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
 .nav-item.active { background: linear-gradient(90deg, rgba(217,164,65,.25), rgba(217,164,65,.06)); color: var(--gold-bright); }
+/* Chat-gate kunci menu (v8.0.13): item terkunci tampak redup + tak bisa diklik. */
+.nav-item.locked, .bottom-nav-item.locked { opacity: .45; }
+.nav-item.locked { cursor: not-allowed; }
+.bottom-nav-item.locked { cursor: not-allowed; }
 .nav-item:hover { background: #111a2c; }
 @media (min-width: 900px) {
   .drawer { transform: none; }

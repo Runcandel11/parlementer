@@ -1512,6 +1512,13 @@ const BOTTOM_NAV = [
 ];
 
 function buildNav() {
+  // Chat-gate kunci menu (v8.0.13): akun belum terverifikasi hanya boleh
+  // Chat (+ Buku, baca pengumuman) dan keluar. Item lain tampil terkunci
+  // (disabled + class locked). Tanpa sesi (ME null): tidak dikunci
+  // (layar login yang berlaku). Admin tidak pernah kena (lihat
+  // chatGateLocked — chatVerified selalu true untuk admin).
+  const gateLocked = chatGateLocked();
+  const gateOpen = (slug) => slug === 'chat' || slug === 'book';
   const adminGroup = ME?.citizen?.is_admin ? `
     <div class="nav-group">${t('nav.group.admin')}</div>
     <div class="nav-grid"><button class="nav-item" data-route="admin" type="button"><span class="ico">${navIcon('shieldStar')}</span>${t('nav.admin')}</button></div>` : '';
@@ -1522,19 +1529,26 @@ function buildNav() {
     <div class="nav-grid"><button class="nav-item" data-route="admin/cs" type="button"><span class="ico">${navIcon('headset')}</span>${t('nav.cs')}</button></div>` : '';
   $('#drawer-nav').innerHTML = NAV.map((g) => `
     <div class="nav-group">${t(g.group)}</div>
-    <div class="nav-grid">${g.items.map(([slug, label, ico, href]) => href ? `
-      <a class="nav-item" href="${href}" target="_blank" rel="noopener noreferrer">
+    <div class="nav-grid">${g.items.map(([slug, label, ico, href]) => {
+      const locked = gateLocked && !gateOpen(slug);
+      return href ? `
+      <a class="nav-item${locked ? ' locked' : ''}" href="${href}" target="_blank" rel="noopener noreferrer"${locked ? ' aria-disabled="true" tabindex="-1"' : ''}>
         <span class="ico">${navIcon(ico)}</span>${t(label)}
       </a>` : `
-      <button class="nav-item" data-route="${slug}" type="button">
+      <button class="nav-item${locked ? ' locked' : ''}" data-route="${slug}" type="button"${locked ? ' disabled' : ''}>
         <span class="ico">${navIcon(ico)}</span>${t(label)}
-      </button>`).join('')}</div>`).join('') + adminGroup + csGroup + `
+      </button>`; }).join('')}</div>`).join('') + adminGroup + csGroup + `
     <div class="nav-group">${t('nav.group.account')}</div>
     <div class="nav-grid">
-      <button class="nav-item" data-route="settings" type="button"><span class="ico">${navIcon('gear')}</span>${t('nav.settings')}</button>
+      <button class="nav-item${gateLocked ? ' locked' : ''}" data-route="settings" type="button"${gateLocked ? ' disabled' : ''}><span class="ico">${navIcon('gear')}</span>${t('nav.settings')}</button>
       <button class="nav-item" id="nav-logout" type="button"><span class="ico">${navIcon('exit')}</span>${t('nav.logout')}</button>
     </div>
     <div id="drawer-war"></div>`;
+  // Tautan luar yang terkunci (Discord/Unduh APK): cegah kliknya — tombol
+  // <button> yang disabled sudah tidak bisa diklik, tapi <a> butuh guard.
+  $$('#drawer-nav .nav-item.locked[href]').forEach((a) => {
+    a.addEventListener('click', (e) => { e.preventDefault(); toast('🔒 Akunmu belum aktif — kirim 1 pesan di chat global dulu.'); });
+  });
   $$('#drawer-nav .nav-item[data-route]').forEach((b) => {
     b.onclick = () => { closeDrawer(); location.hash = '#/' + b.dataset.route; };
   });
@@ -1543,10 +1557,12 @@ function buildNav() {
   // Bottom navigation HP: 5 tab utama + tombol Menu (buka drawer).
   const bn = $('#bottom-nav');
   if (bn) {
-    bn.innerHTML = BOTTOM_NAV.map(([slug, label, ico]) => `
-      <button class="bottom-nav-item" data-route="${slug}" type="button" aria-label="${t(label)}">
+    bn.innerHTML = BOTTOM_NAV.map(([slug, label, ico]) => {
+      const locked = gateLocked && slug !== 'chat';
+      return `
+      <button class="bottom-nav-item${locked ? ' locked' : ''}" data-route="${slug}" type="button" aria-label="${t(label)}"${locked ? ' disabled' : ''}>
         <span class="bn-ico" aria-hidden="true">${navIcon(ico)}</span><span class="bn-label">${t(label)}</span>
-      </button>`).join('') + `
+      </button>`; }).join('') + `
       <button class="bottom-nav-item" id="bottom-nav-menu" type="button" aria-label="${t('nav.menu')}">
         <span class="bn-ico" aria-hidden="true">${navIcon('menu')}</span><span class="bn-label">${t('nav.menu')}</span>
       </button>`;
@@ -1555,6 +1571,12 @@ function buildNav() {
     });
     $('#bottom-nav-menu').onclick = openDrawer;
   }
+  // Tandai tab aktif mengikuti route saat ini — dipakai juga saat menu
+  // dibangun ulang sesudah aktivasi chat-gate (tanpa ini tab aktif hilang
+  // sampai pindah halaman berikutnya).
+  const cur = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/')[0];
+  $$('#drawer-nav .nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === cur));
+  $$('#bottom-nav .bottom-nav-item').forEach((b) => b.classList.toggle('active', b.dataset.route === cur));
 }
 
 // Banner perang di bawah menu (gaya Parlamentum): HANYA bila /api/me
@@ -1696,7 +1718,12 @@ async function showApp() {
 
 async function refreshMe() {
   try {
+    const wasGateLocked = chatGateLocked();
     ME = await api('/api/me');
+    // Chat-gate kunci menu (v8.0.13): begitu akun aktif (pesan global
+    // pertama terkirim → refreshMe() dipanggil handler kirim chat),
+    // bangun ulang menu supaya kunci langsung terbuka tanpa reload.
+    if (wasGateLocked && !chatGateLocked()) { try { buildNav(); } catch {} }
     // Tag iklan Monetag (v6.0.10): dimuat sekali setelah status Premium
     // diketahui — pemain adsFree tidak pernah memuat tag.
     maybeLoadMonetag();
@@ -2092,6 +2119,16 @@ function restoreScrollY(y) {
     catch { window.scrollTo(0, y); }
   } catch { /* abaikan */ }
 }
+// Chat-gate kunci menu (v8.0.13, fix prioritas pemilik 4 Des 18:09 WIB):
+// akun belum terverifikasi (belum kirim 1 pesan global) hanya boleh di
+// #/chat (+ #/book baca pengumuman, #/reset-password bila dipaksa ganti
+// password) — menu lain terkunci + rutenya dialihkan paksa ke #/chat.
+// Gate aktif kecuali server menyatakan CHAT_GATE_OFF (hanya tes — field
+// ME.chatGateEnforced dari /api/me; default aktif bila field tak ada,
+// supaya produksi selalu terkunci). Admin tidak pernah kena: /api/me
+// selalu mengembalikan chatVerified true untuk admin.
+function chatGateLocked() { return ME?.chatVerified === false && ME?.chatGateEnforced !== false; }
+
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
   stopMonetagBannerWatch(); // v6.0.7: hentikan pengamat iklan banner #/ads
@@ -2148,6 +2185,15 @@ function route() {
     toast(t('mustVote.toast'));
     location.hash = '#/elections';
     slug = 'elections';
+  }
+  // Chat-gate kunci menu (v8.0.13): akun belum terverifikasi yang membuka
+  // rute apa pun selain chat/buku langsung dilempar ke #/chat — pola sama
+  // seperti penjaga pemilu wajib di atas (backstop untuk semua jalur
+  // navigasi: menu, data-goto, maupun hash yang diketik manual).
+  if (chatGateLocked() && !['chat', 'book', 'reset-password'].includes(slug)) {
+    toast('🔒 Akunmu belum aktif — kirim 1 pesan di chat global dulu.');
+    location.hash = '#/chat';
+    slug = 'chat';
   }
   // v7.0.46 (fix #80): render ulang halaman yang sama (mis. habis klik
   // kerja/makan/latih → refreshMe() + route()) harus kembali ke posisi
