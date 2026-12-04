@@ -119,6 +119,13 @@ async function main() {
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   const doms = [];
   const db = new DatabaseSync(DB_PATH);
+  // (v8.0.29, PR #51) Koneksi tes menulis langsung ke DB yang sama dengan
+  // server yang sedang jalan (WAL). Server menahan kunci tulis saat
+  // maybeTick/tick berjalan — di runner CI yang lambat, kunci itu bisa
+  // bertahan lebih dari busy_timeout bawaan (5 dtk) sehingga UPDATE tes
+  // gagal "database is locked" (3× gagal beruntun di CI PR #51, lokal
+  // selalu hijau 70/70). Naikkan ke 30 dtk: tulis tes menunggu, bukan gagal.
+  db.exec('PRAGMA busy_timeout = 30000;');
 
   try {
     let up = false;
