@@ -1786,6 +1786,12 @@ async function refreshMe() {
 // perubahan cepat tidak menumpuk; aria-hidden karena teks #hud-gold
 // sudah memuat nilai akhirnya.
 let lastGold = null;
+// (v8.0.21 — Indikator regenerasi energi, Lane 3; dihidupkan kembali dari
+// v5.7.25 yang hilang saat reset 15 lane 5 Des 00:05 WIB): jejak energi
+// terakhir untuk toast "Energi penuh!" — SEKALI per siklus pengisian
+// (lihat renderHUD). null = belum ada pembacaan.
+let lastEnergy = null;
+let lastEnergyCap = null;
 function showGoldDelta(delta) {
   if (!delta) return;
   if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1893,6 +1899,30 @@ function renderHUD() {
   const filled = Math.round((c.energy / cap) * 10);
   segs.innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('');
   $('#energy-num').textContent = c.energy + '/' + cap;
+  // (v8.0.21 — Indikator regenerasi energi): tooltip bilah HUD + toast
+  // SEKALI saat energi mencapai penuh selagi dashboard terbuka.
+  // Toast hanya pada transisi belum-penuh → penuh (lastEnergy dicatat tiap
+  // renderHUD; muat pertama tidak men-toast; setelah penuh, refresh
+  // berikutnya tidak men-toast lagi sampai energi terpakai lalu penuh
+  // kembali). Toast ini MENIMPA toast aksi yang sedang tampil (mis. makan
+  // roti sampai penuh) — "Energi penuh!" adalah kabar utamanya; jumlah
+  // gain tetap tercatat di riwayat aktivitas. Dashboard terbuka = hash
+  // kosong / #/dashboard (route() memakai aturan yang sama).
+  const energyNum = $('#energy-num');
+  energyNum.title = energyRegenLabel(c);
+  const wasFull = lastEnergy !== null && lastEnergy >= (lastEnergyCap || 100);
+  const slug = (location.hash || '').replace(/^#\/?/, '').split('/')[0] || 'dashboard';
+  // Hanya bila ADA pembacaan sebelumnya (lastEnergy !== null): muat pertama
+  // dengan energi penuh BUKAN transisi — pemain yang kembali dengan energi
+  // penuh tidak boleh langsung disambut toast ini.
+  if (lastEnergy !== null && !wasFull && c.energy >= cap && slug === 'dashboard') toast('⚡ Energi penuh!');
+  lastEnergy = c.energy; lastEnergyCap = cap;
+  // Label regen di blok ENERGI dashboard ikut diperbarui tiap refreshMe
+  // (tanpa route() ulang — label hidup di #page, sedangkan refreshMe
+  // hanya me-render HUD; tanpanya label membeku di nilai saat halaman
+  // dibuka dan estimasi tidak pernah bergerak mengikuti regen).
+  const regenLabel = document.querySelector('.energy-regen-label');
+  if (regenLabel) regenLabel.textContent = energyRegenLabel(c);
   const badge = (id, n) => { const el = $(id); el.hidden = !n; el.textContent = n > 99 ? '99+' : n; };
   badge('#badge-notif', ME.unread);
   badge('#badge-chat', ME.unreadDm);
@@ -2035,6 +2065,23 @@ function showPopover(title, big, bodyHtml) {
   $('#popover-backdrop').addEventListener('click', (e) => { if (e.target.id === 'popover-backdrop') closePopover(); });
 }
 function closePopover() { const root = $('#popover-root'); if (root) root.innerHTML = ''; }
+// (v8.0.21 — Indikator regenerasi energi, Lane 3; dihidupkan kembali dari
+// v5.7.25 pasca-reset lane, kini memakai laju server): laju regen dari
+// /api/me (c.regenPerMin — 2 tanpa RS, 2,2 dengan RS Lapangan aktif,
+// v6.0.32; bukan lagi angka 2 yang di-hardcode seperti v5.7.25).
+// Estimasi menit sampai penuh = ceil((cap − energi) / laju); null bila
+// sudah penuh. Murni tampilan.
+function energyMinutesToFull(energy, cap, rate) {
+  if (energy >= cap) return null;
+  const r = rate > 0 ? rate : 2;
+  return Math.ceil((cap - energy) / r);
+}
+function energyRegenLabel(c) {
+  const cap = c.energyCap || 100;
+  if (c.energy >= cap) return t('dash.energy.full');
+  const rate = c.regenPerMin || 2;
+  return t('dash.energy.regen', { r: String(rate).replace('.', ','), m: energyMinutesToFull(c.energy, cap, rate) });
+}
 function showEnergyPopover() {
   const c = ME.citizen;
   const cap = c.energyCap || 100;
@@ -2053,6 +2100,7 @@ function showEnergyPopover() {
       <div class="pop-row"><span>Energi maksimum</span><span class="v">${cap}</span></div>
       ${bonus > 0 ? `<div class="pop-row"><span>Bonus batas (Premium / RS Lapangan)</span><span class="v teal">+${bonus}</span></div>` : ''}
       <div class="pop-row"><span>Energi sekarang</span><span class="v">${c.energy} / ${cap}</span></div>
+      ${c.energy < cap ? `<div class="pop-row"><span>Penuh dalam</span><span class="v">±${energyMinutesToFull(c.energy, cap, rate)} mnt</span></div>` : ''}
     </div>
     <p class="pop-note">${c.energy >= cap ? 'Penuh — gunakan untuk bekerja.' : `Pulih otomatis +${rateTxt}/menit sampai batas maksimum, termasuk saat kamu offline.`} Energi maksimum ${cap}, ditambah 5 per level.</p>`);
 }
@@ -3081,7 +3129,7 @@ ROUTES.dashboard = async () => {
     <button class="stat-block stat-block-btn" type="button" data-popover="energy" aria-label="Lihat rincian regenerasi energi">
       <span class="stat-head"><span class="lbl">${t('dash.energy')}</span><span class="big-num">${c.energy}<small>/${cap}</small></span></span>
       <span class="bar thick"><i style="width:${Math.min(100, c.energy / cap * 100)}%"></i></span>
-      <span class="teal-text">${c.energy >= cap ? t('dash.energy.full') : t('dash.energy.eat')}</span>
+      <span class="teal-text energy-regen-label">${energyRegenLabel(c)}</span>
     </button>
     <button class="stat-block stat-block-btn" type="button" data-popover="fatigue" aria-label="Lihat rincian kelelahan">
       <span class="stat-head"><span class="lbl">${t('dash.fatigue')}</span><span class="muted">${fmt(fatigue)} · energi hari ini ${fmt(c.energy_spent_today || 0)}</span></span>

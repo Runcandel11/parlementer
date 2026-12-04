@@ -76,6 +76,7 @@
     "test:backgrounds": "node test/backgrounds-dom.js",
     "test:skeleton": "node test/skeleton-dom.js",
     "test:economy-tabs": "node test/economy-tabs-dom.js",
+    "test:energy-regen": "node test/energy-regen-dom.js",
     "test:vote-ip": "node test/vote-ip-dom.js",
     "test:anti-ganda": "node test/anti-ganda-dom.js",
     "test:compression": "node test/compression.js",
