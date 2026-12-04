@@ -1148,7 +1148,7 @@ async function main() {
   console.log('\n[19] Toko: endpoint shop + data paket');
   r = await A.get('/api/shop');
   check('GET /api/shop 200 (butuh login)', r.status === 200 && Array.isArray(r.data.packages));
-  check('Toko punya 3 paket + 4 pilihan premium', r.data.packages?.length === 3 && r.data.premium?.length === 4);
+  check('Toko punya 6 paket + 6 pilihan premium + 3 boost + 3 paket emas', r.data.packages?.length === 6 && r.data.premium?.length === 6 && r.data.boosts?.length === 3 && r.data.goldPacks?.length === 3);
   const deluxe = r.data.packages.find((p) => p.id === 'deluxe');
   check('Paket Deluxe: best, Rp50.000, HEMAT 14%', deluxe?.best === true && deluxe?.price === 50000 && deluxe?.save === 'HEMAT 14%');
   check('waUrl top-up mengarah ke nomor admin', (r.data.waUrl || '').startsWith('https://wa.me/6285220743283'));
@@ -6979,7 +6979,7 @@ async function main() {
   const cols64 = db64.prepare('PRAGMA table_info(citizens)').all().map((col) => col.name);
   check('Migrasi: kolom citizens.energy_frac_milli ada', cols64.includes('energy_frac_milli'), cols64.join(','));
   const ver64 = db64.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('Skema 71 setelah migrasi', Number(ver64?.value) === 71, `schema=${ver64?.value}`);
+  check('Skema 72 setelah migrasi', Number(ver64?.value) === 72, `schema=${ver64?.value}`);
 
   db64.close();
   // [67] Transparansi donasi (v6.0.34): pop-up 3 jam (aturan klien — dicek
@@ -9917,7 +9917,7 @@ async function main() {
     guide96.includes("id: 'perusahaan-16'") && (guide96.match(/\{ id: '[^']+', cat: '/g) || []).length === 252,
     `total=${(guide96.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const ver96 = db96.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('[96] (g) Skema 71 setelah migrasi', Number(ver96?.value) === 71, `schema=${ver96?.value}`);
+  check('[96] (g) Skema 72 setelah migrasi', Number(ver96?.value) === 72, `schema=${ver96?.value}`);
 
   db96.close();
 
@@ -10351,7 +10351,7 @@ async function main() {
     guide98.includes("id: 'ekonomi-26'") && (guide98.match(/\{ id: '[^']+', cat: '/g) || []).length === 252,
     `total=${(guide98.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const ver98 = db98.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('[98] (j) Skema 71 setelah migrasi', Number(ver98?.value) === 71, `schema=${ver98?.value}`);
+  check('[98] (j) Skema 72 setelah migrasi', Number(ver98?.value) === 72, `schema=${ver98?.value}`);
 
   console.log('\n[99] v7.0.70 — Admin Atur Level Pemain');
   // Admin SEGAR (ADM99, bukan ADM): rate limit admin 120 POST/jam per admin —
@@ -10373,7 +10373,7 @@ async function main() {
   const w99 = (await AL99.get('/api/world')).data;
   check('[99] (a) /api/world: versi 8.0.9', w99.version === EXPECTED_VERSION, `version=${w99.version}`);
   const ver99 = db99.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('[99] (a) Skema tetap 67', Number(ver99?.value) === 71, `schema=${ver99?.value}`);
+  check('[99] (a) Skema tetap 67', Number(ver99?.value) === 72, `schema=${ver99?.value}`);
 
   // (b) Admin naikkan 3 → 25 (tanpa emas level-up; jejak audit + notifikasi).
   r = await ADM99.post(`/api/admin/users/${alId}/level`, { level: 25 });
@@ -10552,7 +10552,7 @@ async function main() {
     guide100.includes("id: 'ekonomi-27'") && (guide100.match(/\{ id: '[^']+', cat: '/g) || []).length === 252,
     `total=${(guide100.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const ver100 = db100.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('[100] (g) Skema 71 setelah migrasi', Number(ver100?.value) === 71, `schema=${ver100?.value}`);
+  check('[100] (g) Skema 72 setelah migrasi', Number(ver100?.value) === 72, `schema=${ver100?.value}`);
   db100.close();
   db98.close();
 
@@ -10742,7 +10742,7 @@ async function main() {
   const w101 = (await (await fetch(BASE + '/api/world')).json());
   check('[101] (h) /api/world: versi 8.0.9', w101.version === EXPECTED_VERSION, `version=${w101.version}`);
   const ver101 = db101.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('[101] (h) Skema 71 setelah migrasi', Number(ver101?.value) === 71, `schema=${ver101?.value}`);
+  check('[101] (h) Skema 72 setelah migrasi', Number(ver101?.value) === 72, `schema=${ver101?.value}`);
   const guide101 = await (await fetch(BASE + '/js/guide-data.js')).text();
   check("[101] (h) Panduan ekonomi-28 'Paket bank v2' ada (total 252)",
     guide101.includes("id: 'ekonomi-28'") && (guide101.match(/\{ id: '[^']+', cat: '/g) || []).length === 252,
@@ -10846,7 +10846,7 @@ async function main() {
   const w102 = (await ADM.get('/api/world')).data;
   check('[102] (f) /api/world: versi 8.0.9', w102.version === EXPECTED_VERSION, `version=${w102.version}`);
   const ver102 = db102.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('[102] (f) Skema 71 setelah migrasi', Number(ver102?.value) === 71, `schema=${ver102?.value}`);
+  check('[102] (f) Skema 72 setelah migrasi', Number(ver102?.value) === 72, `schema=${ver102?.value}`);
   db102.close();
 
   console.log('\n[104] v7.0.81 — Kegunaan Bahan Bangunan (perintah pemilik 3 Des 2026 17:59 WIB)');
@@ -10952,7 +10952,7 @@ async function main() {
   const w104 = (await B104.get('/api/world')).data;
   check('[104] (g) /api/world: versi 8.0.9', w104.version === EXPECTED_VERSION, `version=${w104.version}`);
   const ver104 = db104.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-  check('[104] (g) Skema 71 (migrasi komoditas mati)', Number(ver104?.value) === 71, `schema=${ver104?.value}`);
+  check('[104] (g) Skema 72 (migrasi komoditas mati)', Number(ver104?.value) === 72, `schema=${ver104?.value}`);
   db104.close();
 
 

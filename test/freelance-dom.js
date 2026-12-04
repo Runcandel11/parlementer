@@ -129,8 +129,8 @@ async function main() {
     const db = new DatabaseSync(DB_PATH);
     check('Skema 69: tabel ambassador_applications ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='ambassador_applications'").get().n === 1);
-    check('Skema 71: db_meta schema_version = 71',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '71',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
+    check('Skema 72: db_meta schema_version = 72',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '72',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
 
     // --- (2) Apply: validasi + pending ---
     r = await api(jarA, '/api/freelance', undefined, 'GET');

@@ -126,7 +126,7 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 8.0.9', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema tetap 67: db_meta schema_version = 71', schemaRow?.value === '71', `schema=${schemaRow?.value}`);
+    check('Skema tetap 67: db_meta schema_version = 72', schemaRow?.value === '72', `schema=${schemaRow?.value}`);
 
     // (2) Daftar admin + pemain biasa.
     const jarA = makeJar(BASE);

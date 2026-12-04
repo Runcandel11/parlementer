@@ -102,7 +102,7 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 8.0.9', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const dbVer = new DatabaseSync(DB_PATH).prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 71 setelah migrasi', dbVer?.value === '71', `schema=${dbVer?.value}`);
+    check('Skema 72 setelah migrasi', dbVer?.value === '72', `schema=${dbVer?.value}`);
 
     // --- (1)+(2) Registrasi ganda: IP sama & device sama ditolak ---
     const jar1 = makeJar();

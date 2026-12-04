@@ -117,8 +117,8 @@ async function main() {
     check('API /api/world: versi 8.0.9', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 71: db_meta schema_version = 71',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '71',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
+    check('Skema 72: db_meta schema_version = 72',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '72',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
 
     // --- (2) ref_usd seed: harga Rupiah ÷ 18300, bukan angka Rupiah mentah ---
     const refBensin = db.prepare("SELECT ref_usd, ref_gold FROM commodities WHERE name = 'Bensin'").get();

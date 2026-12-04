@@ -122,7 +122,7 @@ async function main() {
   const appJs = fs.readFileSync(ROOT + 'public/js/app.js', 'utf8');
   check('app.js DIBEKUKAN: tidak ada wiring tentang-developer di app.js (tanpa ROUTES.tentang / about-developer)',
     !appJs.includes('ROUTES.tentang') && !appJs.includes('about-developer'));
-  check('skema 69 (merge bank v2: 68 bank v2 + 67 anti-ganda; SEO tanpa migrasi baru)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 71'));
+  check('skema 69 (merge bank v2: 68 bank v2 + 67 anti-ganda; SEO tanpa migrasi baru)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 72'));
 
   console.log('[tentang-developer-dom] Menyalakan server di port ' + PORT + ' ...');
   const server = spawn('node', ['server.js'], {
