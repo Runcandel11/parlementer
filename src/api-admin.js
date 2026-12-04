@@ -117,6 +117,9 @@ export function registerAdmin(app) {
   // SQL-nya tetap sama di SQLite (e2e) dan Postgres (live) tanpa fungsi
   // tanggal khusus DB;
   // premium aktif = premium_until > sekarang; banned = is_banned = 1;
+  // aktif hari ini / 7 hari (v8.0.37) = last_seen_at >= awal hari ini
+  // (UTC) / awal 6 hari lalu, akun banned tidak dihitung (lihat komentar
+  // DAU/WAU di bawah);
   // total emas/Rupiah = SUM(citizens.gold/usd); pemain per wilayah =
   // COUNT(citizens) per regions.name lewat region_id SAAT INI (LEFT JOIN
   // supaya wilayah kosong tetap tampil 0 — grafik batang butuh semua
@@ -161,12 +164,44 @@ export function registerAdmin(app) {
       const idx = Math.floor((Number(r.created_at) - weekStart) / 86400000);
       if (idx >= 0 && idx < 7) newByDay[idx].count++;
     }
+    // Aktif harian/mingguan — DAU/WAU (v8.0.37, Lane 15, re-implementasi
+    // bersih dari master: pekerjaan Lane 15 v6.0.6 yang sama hilang saat
+    // reset 15 lane ke master v8.0.20, 5 Des 2026). Definisi mengikuti
+    // standar industri (AccelByte AIS,
+    // https://docs.accelbyte.io/gaming-services/services/ais/ais-metrics/ —
+    // "Daily Active Users = pemain aktif hari itu", "Weekly Active Users
+    // = aktif hari itu dan 6 hari sebelumnya, 7 hari total"; Unity
+    // Analytics,
+    // https://learn.unity.com/tutorial/create-and-interpret-basic-analytics-reports
+    // — "WAU = pemain aktif dalam 7 hari terakhir dari hari tertentu"):
+    // DAU = last_seen_at >= awal hari ini (UTC) — dayStart yang sama
+    // dengan "Baru Hari Ini" + newByDay; WAU = last_seen_at >= awal 6
+    // hari lalu — weekStart yang sama dengan tren 7 hari. "Aktif" =
+    // heartbeat /api/me pernah menyentuh last_seen_at dalam jendela itu
+    // — pemain yang baru mendaftar tapi belum pernah membuka game
+    // (last_seen_at 0) TIDAK terhitung; akun banned tidak dihitung
+    // (definisi yang sama dengan penghitung online countOnline() +
+    // daftar "Tidak aktif" di api-core.js). Pola query sama dengan
+    // countOnline() (JOIN users … WHERE last_seen_at >= ? AND
+    // is_banned = 0). Catatan: DAU panel ini memakai awal hari UTC
+    // seperti statistik lain di panel ini, sedangkan activeToday di
+    // /api/world + /api/me memakai awal hari WIB (countActiveToday di
+    // api-core.js) — keduanya "aktif hari ini", batas harinya saja
+    // berbeda (UTC vs WIB). Hanya-baca, tanpa migrasi skema.
+    const dauRow = await one(
+      `SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id
+       WHERE c.last_seen_at >= ? AND u.is_banned = 0`, [dayStart]);
+    const wauRow = await one(
+      `SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id
+       WHERE c.last_seen_at >= ? AND u.is_banned = 0`, [weekStart]);
     res.json({
       day: todayStr(),
       totalPlayers: Number(totalRow.n),
       newToday: Number(newRow.n),
       banned: Number(bannedRow.n),
       premiumActive: Number(premRow.n),
+      activeToday: Number(dauRow.n),
+      active7d: Number(wauRow.n),
       premiumSoldToday: Number(salesToday.n),
       premiumDaysSoldToday: Number(salesToday.days),
       premiumGoldToday: Number(salesToday.gold),
