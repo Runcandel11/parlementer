@@ -1643,6 +1643,24 @@ body {
 .discord-float svg { width: 26px; height: 26px; }
 .discord-float:hover, .discord-float:focus-visible { filter: brightness(1.12); }
 .discord-float:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+/* ---------- Tombol "Kembali ke Atas" (v8.0.23, Lane 3) ----------
+   Tab mengambang ketiga di tepi kanan, di bawah tab Discord:
+   top calc(50% + 81px) = bawah Discord (50% + 29px + 46px) + celah
+   6px — ukuran/gaya tab sama (46px, radius kiri 12px, tepi kanan),
+   tema emas seperti tab CS. Tersembunyi bawaan (opacity/visibility);
+   .show (ditempel public/js/back-to-top.js saat scrollY > 600px)
+   memunculkannya dengan geser halus. Hanya transform + opacity (GPU);
+   diam bila prefers-reduced-motion / mode hemat (transisi dimatikan
+   aturan global). Tidak menutupi bottom nav / energy-bar / mini-player
+   (tengah layar, jauh dari bawah). */
+.btn-top { position: fixed; right: 0; top: calc(50% + 81px); z-index: 45; width: 46px; height: 46px; border-radius: 12px 0 0 12px; border: 1px solid var(--gold-dim); border-right: none; background: linear-gradient(180deg, var(--gold-bright), var(--gold)); color: #1a1206; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: -4px 0 16px rgba(0,0,0,.45); opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(8px); transition: opacity .2s ease, transform .2s ease, visibility .2s; }
+.btn-top svg { width: 24px; height: 24px; }
+.btn-top.show { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); }
+.btn-top:hover, .btn-top:focus-visible { filter: brightness(1.12); }
+.btn-top:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .btn-top { transition: none; }
+}
 .cs-float .badge { top: -7px; right: 4px; }
 .cs-panel { position: fixed; right: 52px; top: 12px; bottom: 12px; z-index: 65; width: min(340px, calc(100vw - 64px)); background: #0d1526; border: 1px solid var(--gold-dim); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.6); display: flex; flex-direction: column; overflow: hidden; }
 .cs-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--gold-bright); }

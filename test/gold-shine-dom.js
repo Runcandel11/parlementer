@@ -4,7 +4,7 @@
 // KEMBALI emas — gradasi 5 stop + kilau atas ::before + pita sapuan
 // goldShine 3,5 dtk di ::after, persis seperti semula (v7).
 // Membuktikan, dari file yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 8.0.40;
+//   (1) /api/world melaporkan versi 8.0.41;
 //   (2) .btn-gold tetap position relative + overflow hidden;
 //   (3) ::after EFEKTIF: pita sapuan goldShine AKTIF (bukan display none);
 //   (4) ::before EFEKTIF: kilau atas putih AKTIF;
@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3481);
 const DB_PATH = testDbPath('/tmp/parlementer-gold-shine-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.40';
+const EXPECTED_VERSION = '8.0.41';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -59,7 +59,7 @@ async function main() {
     if (!up) { console.log('[gold-shine-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.40', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.41', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
