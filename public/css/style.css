@@ -793,6 +793,29 @@ button.tutorial-dot.done { cursor: pointer; }
   .ticker-track { animation: none; }
   .ticker-tape { overflow-x: auto; }
 }
+/* Panel "Pergerakan Terbesar" di pasar (v8.0.21 — poles Lane 2):
+   3 komoditas paling naik + 3 paling turun vs harga pertama sesi ini
+   (pola "Top Gainers / Top Losers" bursa — Deepvue Top Movers,
+   FI Handbook, Money365); hijau naik / merah turun, sama seperti
+   Price Flash + pita. Daftar statis tanpa animasi (tidak ada yang
+   dimatikan untuk prefers-reduced-motion). Panel disembunyikan bila
+   belum ada yang bergerak. */
+.movers-panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel2); padding: 12px 14px; margin-bottom: 12px; }
+.movers-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.movers-head h3 { margin: 0; font-size: 15px; }
+.movers-note { font-size: 12px; color: var(--muted2); }
+.movers-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .movers-grid { grid-template-columns: 1fr; } }
+.movers-col-title { margin: 0 0 6px; font-size: 13px; letter-spacing: .03em; }
+.movers-row { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.movers-rank { color: var(--muted2); font-size: 12px; min-width: 12px; }
+.movers-name { font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.movers-price { font-variant-numeric: tabular-nums; color: var(--gold-bright); font-weight: 700; white-space: nowrap; }
+.movers-pct { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.movers-pct.movers-up { color: #4ade80; }
+.movers-pct.movers-down { color: #f87171; }
+.movers-col-title.movers-up { color: #4ade80; }
+.movers-col-title.movers-down { color: #f87171; }
 .board-count { font-size: 17px; text-align: right; color: var(--text); min-width: 34px; }
 .board-chev { color: var(--muted2); font-size: 16px; text-align: right; }
 .board-row.sel { background: rgba(217,164,65,.07); }
