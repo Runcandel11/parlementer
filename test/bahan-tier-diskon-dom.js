@@ -17,7 +17,7 @@
 //   (8) Bonus shift ikut substitusi: Dapur stok 5× Gandum T2 → bonus 10× Makanan;
 //   (9) TIDAK berlaku untuk naik tingkat: upgrade dengan bahan T2 saja → 400;
 //  (10) Teks input produksi (API + halaman #/companies) menyebut substitusi;
-//  (11) Entri panduan ekonomi-21 ada di #/book (total 255).
+//  (11) Entri panduan ekonomi-21 ada di #/book (total 256).
 // Jalankan: node test/bahan-tier-diskon-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3521);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-tier-diskon-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.35';
+const EXPECTED_VERSION = '8.0.36';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -112,7 +112,7 @@ async function main() {
 
     // (1) Versi.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.35', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.36', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Helper murni (tanpa server).
     check('tierSubstitutionValue: T+1=2, T+2=4, T+3=8, setingkat=1',
@@ -298,7 +298,7 @@ async function main() {
     const bookTxt = domBook.window.document.body.textContent || '';
     check('#/book: entri ekonomi-21 "Bahan tingkat atas = produksi lebih murah" tampil',
       bookTxt.includes('Bahan tingkat atas = produksi lebih murah'), bookTxt.slice(0, 120));
-    check('#/book: penghitung 255 panduan', bookTxt.includes('255 panduan'), bookTxt.slice(0, 200));
+    check('#/book: penghitung 256 panduan', bookTxt.includes('256 panduan'), bookTxt.slice(0, 200));
     domCo = await bootDom(BASE + '/#/companies', jarO);
     const coTxt = await waitFor(() => {
       const t = domCo.window.document.body.textContent || '';
