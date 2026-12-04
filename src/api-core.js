@@ -11,6 +11,7 @@ import {
   requireCredit, creditScoreSettled,
 } from './util.js';
 import { normalizeDevice, checkRegistrationSignals, recordLoginSignals, DUPLICATE_REJECT_MESSAGE } from './api-antiganda.js';
+import { adminOnly, logAction, notifyCitizen } from './api-admin.js';
 import { dbRateLimit } from './rate-limit.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote, goldFxMidRate, ensureKtp } from './api-civic.js';
 import { requireNotJailed } from './api-law.js';
@@ -21,7 +22,7 @@ import {
   xpForLevel, levelUpGoldFor, isDoubleXpHour, xpGainForShiftEnergy, xpMultForLevel, shiftSalary, fatigueMult, trainCost, trainCostDiscounted, trainCooldownMs, trainSpeedMult, regionTrainSpeedMult, formatCooldownMs, foodEnergy,
   energyCapFor, energyRegenPerMin, DAILY_MISSIONS, dailyMissionsFor, FIXED_DAILY_MISSIONS, DAILY_CLAIM, claimStreakGold, CHRONICLE, travelMinutesFor, MOVE_COOLDOWN_MS, REGION_COORDS,
   ACHIEVEMENTS, achievementProgress, COMPANY_TYPES, RESOURCE_PRODUCTS,
-  PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, CONVOY_BUILDINGS, convoySlotsFor, nextConvoySlotLevel,
+  PRODUCTION_INPUT, productionInputText, companyProduct, shiftBonusText, SHIFT_BONUS_DAILY_MULT, SHOP_PACKAGES, SHOP_PREMIUM, PREMIUM_PERKS, SHOP_BOOSTS, SHOP_GOLD_PACKS, SHOP_TOPUP_PRODUCTS, shopTopupProduct, SHOP_BOOST_MAX_LEVEL, boostXpResult, boostLevelResult, CONVOY_BUILDINGS, convoySlotsFor, nextConvoySlotLevel,
   FACTORY_PRODUCTS, COMPANY_MAX_LEVEL, companyLevelOf, companyProductionTierOf, companyUpgradeCost, companyFoundingCost, COMPANY_UPGRADE_GOLD, COMPANY_BUILD_MATERIALS, COMPANY_BUILD_MATERIAL_PER_LEVEL, companyBuildMaterials, tieredName, tieredRef, companyDailyOutput, productionInputsForLevel, productionInputsForProduct, substitutableValue, planTierSubstitution,
   ENERGY_DRINK_NAME, ENERGY_DRINK_PRICE_GOLD, ENERGY_DRINK_ENERGY, ENERGY_DRINK_COOLDOWN_MS,
   FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME, fuelUnitsForMinutes, carTravelMinutes, regionIslandOf,
@@ -3813,7 +3814,7 @@ export function registerCore(app) {
 
   // ---------- TOKO & DUNIA ----------
   app.get('/api/shop', authRequired, r(async (req, res) => {
-    res.json({ packages: SHOP_PACKAGES, premium: SHOP_PREMIUM, perks: PREMIUM_PERKS, waUrl: WA_TOPUP_URL });
+    res.json({ packages: SHOP_PACKAGES, premium: SHOP_PREMIUM, perks: PREMIUM_PERKS, boosts: SHOP_BOOSTS, goldPacks: SHOP_GOLD_PACKS, topupProducts: SHOP_TOPUP_PRODUCTS.map((p) => ({ id: p.id, kind: p.kind, name: p.name, price: p.price })), boostMaxLevel: SHOP_BOOST_MAX_LEVEL, waUrl: WA_TOPUP_URL });
   }));
 
   // ---------- BELI PREMIUM PAKAI EMAS (v6.0.10) ----------
@@ -3843,6 +3844,95 @@ export function registerCore(app) {
       return { until };
     });
     res.json({ ok: true, days, goldPaid: cost, premium_until: result.until });
+  }));
+
+  // ---------- PEMENUHAN TOP-UP KATALOG (v7.0.83, perintah pemilik 3 Des 2026: SEMUA) ----------
+  // SATU endpoint umum untuk SEMUA produk top-up uang asli di registry
+  // SHOP_TOPUP_PRODUCTS (paket, durasi Premium, boost level/XP, paket
+  // emas) — kecuali Brutal Mode yang punya endpoint sendiri
+  // (POST /api/shop/brutal-mode, agen lain; product_id 'brutal-mode'
+  // DITOLAK di sini dengan pesan pengarah, bukan diduplikasi).
+  // Alur yang sama seperti pemenuhan Brutal Mode: pemain pesan lewat
+  // WhatsApp di #/shop (QRIS, manual — sama seperti paket Premium),
+  // ADMIN memverifikasi pembayaran lalu memenuhi lewat endpoint ini
+  // (tombol "Penuhi Top-Up" di kartu pemain #/admin). Endpoint ini
+  // ADMIN-ONLY — bila pemain bisa memanggilnya langsung, semua produk
+  // toko jadi gratis. Efek + catatan leaderboard top-up + jejak
+  // shop_purchases + log admin + notifikasi ke pemain, dalam SATU
+  // transaksi dengan perubahan efek — tidak bisa setengah jalan.
+  // ATURAN MENTOK LEVEL 10 (pemilik, 3 Des 17:46 WIB): produk boost
+  // TIDAK BOLEH menaikkan pemain di atas Level 10 — efek yang melewati
+  // ambang dipotong tepat di Level 10 (xp 0), dan pemain yang sudah
+  // Level >= 10 ditolak 400 (tanpa efek, tanpa catatan). Efek boost
+  // TIDAK memberi emas level-up / payout referral / kronik (pola
+  // Brutal Mode): yang dibeli = yang didapat. Produk boost-level
+  // (once: true) SEKALI beli per akun — dicek di shop_purchases di
+  // dalam transaksi sesudah kunci baris warga (forUpdate), jadi dua
+  // pemenuhan paralel untuk pemain yang sama hanya satu yang lolos.
+  app.post('/api/shop/fulfill', authRequired, adminOnly, r(async (req, res) => {
+    const targetUserId = Number(req.body?.user_id);
+    const productId = String(req.body?.product_id || '').trim();
+    if (productId === 'brutal-mode') return res.status(400).json({ error: 'Brutal Mode dipenuhi lewat POST /api/shop/brutal-mode, bukan endpoint ini.' });
+    if (!Number.isSafeInteger(targetUserId) || targetUserId < 1) return res.status(404).json({ error: 'Pemain tidak ditemukan.' });
+    const product = shopTopupProduct(productId);
+    if (!product) return res.status(404).json({ error: 'Produk toko tidak ditemukan.' });
+    const target = await one('SELECT u.id AS user_id, u.username, u.premium_until, c.id AS citizen_id, c.level, c.xp, c.gold FROM users u JOIN citizens c ON c.user_id = u.id WHERE u.id = ?', [targetUserId]);
+    if (!target) return res.status(404).json({ error: 'Pemain tidak ditemukan.' });
+    const now = Date.now();
+    const result = await tx(async (t) => {
+      const c = await t.one(forUpdate('SELECT * FROM citizens WHERE id = ?'), [target.citizen_id]);
+      if (!c) throw Object.assign(new Error('Pemain tidak ditemukan.'), { status: 404 });
+      if (product.once) {
+        const bought = await t.one('SELECT id FROM shop_purchases WHERE user_id = ? AND product_id = ?', [target.user_id, product.id]);
+        if (bought) throw Object.assign(new Error(`${product.name} hanya bisa dibeli sekali per akun — pemain ini sudah pernah membelinya.`), { status: 400 });
+      }
+      const oldLevel = Number(c.level);
+      const oldGold = Number(c.gold);
+      let effect = '';
+      let premiumUntil = Number(target.premium_until) || 0;
+      let level = oldLevel;
+      let xp = Number(c.xp) || 0;
+      let gold = oldGold;
+      if (product.kind === 'package' || product.kind === 'premium') {
+        const months = Number(product.premiumMonths) || 0;
+        if (months > 0) {
+          premiumUntil = Math.max(now, premiumUntil) + months * 30 * DAY_MS;
+          await t.run('UPDATE users SET premium_until = ? WHERE id = ?', [premiumUntil, target.user_id]);
+          await t.run("INSERT INTO premium_sales (user_id, days, gold_paid, kind, created_at) VALUES (?,?,0,'manual',?)", [target.user_id, months * 30, now]);
+        }
+        if (Number(product.gold) > 0) {
+          gold = oldGold + Number(product.gold);
+          await t.run('UPDATE citizens SET gold = ? WHERE id = ?', [gold, c.id]);
+        }
+        effect = months > 0 && Number(product.gold) > 0
+          ? `Premium ${months} bulan + ${Number(product.gold)} emas`
+          : months > 0 ? `Premium ${months} bulan` : `${Number(product.gold)} emas`;
+      } else if (product.kind === 'gold') {
+        gold = oldGold + Number(product.gold);
+        await t.run('UPDATE citizens SET gold = ? WHERE id = ?', [gold, c.id]);
+        effect = `${Number(product.gold)} emas`;
+      } else if (product.kind === 'boost-xp') {
+        if (oldLevel >= SHOP_BOOST_MAX_LEVEL) throw Object.assign(new Error(`Pemain sudah Level ${oldLevel} — produk boost mentok Level ${SHOP_BOOST_MAX_LEVEL} dan tidak bisa menaikkan pemain di atas itu.`), { status: 400 });
+        const r2 = boostXpResult(oldLevel, xp, Number(product.xp));
+        level = r2.level; xp = r2.xp;
+        await t.run('UPDATE citizens SET level = ?, xp = ? WHERE id = ?', [level, xp, c.id]);
+        effect = `+${r2.xpApplied} XP (Level ${oldLevel} → ${level}${r2.capped ? ', mentok Level 10' : ''})`;
+      } else if (product.kind === 'boost-level') {
+        if (oldLevel >= SHOP_BOOST_MAX_LEVEL) throw Object.assign(new Error(`Pemain sudah Level ${oldLevel} — produk boost mentok Level ${SHOP_BOOST_MAX_LEVEL} dan tidak bisa menaikkan pemain di atas itu.`), { status: 400 });
+        const r2 = boostLevelResult(oldLevel, Number(product.levels));
+        level = r2.level; xp = 0;
+        await t.run('UPDATE citizens SET level = ?, xp = 0 WHERE id = ?', [level, c.id]);
+        effect = `Level ${oldLevel} → ${level} (+${r2.levelsGained} level${r2.capped ? ', mentok Level 10' : ''})`;
+      } else {
+        throw Object.assign(new Error('Jenis produk tidak dikenal.'), { status: 400 });
+      }
+      await t.run('INSERT INTO shop_purchases (user_id, product_id, price_rp, created_at) VALUES (?,?,?,?)', [target.user_id, product.id, product.price, now]);
+      await t.run('INSERT INTO leaderboards (kind, name, amount_rp, note, created_at, updated_at) VALUES (?,?,?,?,?,?)', ['topup', target.username, product.price, `${product.name} — ${effect}`, now, now]);
+      await logAction(t, req.userId, target.user_id, 'shop_fulfill', `Top-up ${product.name} (Rp${product.price}) dipenuhi: ${effect}`);
+      await notifyCitizen(t, c.id, '🛍️ Pembelianmu diterima!', `Pembelian ${product.name} diterima — ${effect}. Terima kasih sudah mendukung Parlementer!`);
+      return { oldLevel, oldGold, level, xp, gold, premiumUntil, effect };
+    });
+    res.json({ ok: true, user_id: target.user_id, product_id: product.id, name: product.name, price: product.price, kind: product.kind, effect: result.effect, old_level: result.oldLevel, level: result.level, xp: result.xp, gold: result.gold, premium_until: result.premiumUntil });
   }));
 
   // ---------- KESEHATAN API (v5.7.14, inovasi backend Lane 1) ----------

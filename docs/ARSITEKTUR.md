@@ -59,6 +59,18 @@ Ditulis di Tahap 7 (v4.1.0, 28 Nov 2026). Perilaku game yang lengkap ada di
 - **Toko resmi** (Premium + paket) dibayar via WhatsApp pemilik; admin
   memenuhi pembelian manual lewat panel grant. Admin TIDAK punya toko
   sendiri. Notifikasi membedakan **PEMBELIAN** dari **HADIAH**.
+- **Katalog toko diperbanyak (v7.0.83, perintah pemilik 3 Des 2026:
+  SEMUA):** 6 paket (WARGA Rp10.000, PERINTIS Rp25.000, BANGSAWAN
+  Rp75.000 di samping 3 lama) + Premium 2 bln Rp9.000 / 9 bln Rp35.000 +
+  3 boost (XP +1.000 Rp10.000; NAIK 1 LEVEL Rp25.000, LOMPAT 3 LEVEL
+  Rp50.000 — sekali-beli) + 3 paket emas (1.000/5.000/15.000 emas).
+  Pemenuhan SATU endpoint admin `POST /api/shop/fulfill {user_id,
+  product_id}` (registry `SHOP_TOPUP_PRODUCTS` di `game.js`; Brutal Mode
+  tetap endpoint sendiri `/api/shop/brutal-mode`); efek + leaderboard
+  top-up + jejak `shop_purchases` + log admin + notifikasi dalam satu
+  transaksi (skema 69 → 70). **Aturan pemilik: boost MENTOK LEVEL 10**
+  — efek dipotong tepat di Level 10, pemain Level ≥ 10 ditolak; boost
+  tanpa emas level-up / payout referral / kronik.
 - **Energi:** pulih +2/menit (lazy dari waktu berlalu, jadi pemain offline
   ikut pulih). Batas = `energyCapFor(level, premium, convoy)`:
   `100 + 5×(level−1) + 20 Premium + 10 RS Lapangan`.

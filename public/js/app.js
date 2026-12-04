@@ -4095,6 +4095,10 @@ ROUTES.admin = async (q) => {
       <button class="btn-gold btn-sm" data-act="energy">⚡ Isi Energi</button>
     </div>
     <div class="row">
+      <select class="adm-shop-product" style="flex:1"><option value="">— pilih produk top-up —</option></select>
+      <button class="btn-gold btn-sm" data-act="shop-fulfill" type="button">🛍️ Penuhi Top-Up</button>
+    </div>
+    <div class="row">
       <select class="adm-title-preset" style="flex:1"><option value="">— preset gelar —</option>${TITLE_PRESETS.map((t) => `<option${p.title === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <input class="adm-title" maxlength="30" placeholder="Gelar bebas (cth: Sultan 1)" value="${esc(p.title || '')}" style="flex:1">
       <button class="btn-gold btn-sm" data-act="title-set">Beri Gelar</button>
@@ -4119,6 +4123,14 @@ ROUTES.admin = async (q) => {
     try { await post(path, body); toast('Aksi admin berhasil.'); await refreshMe(); route(); }
     catch (e) { toast(e.message); }
   };
+  // v7.0.83: isi dropdown produk top-up (POST /api/shop/fulfill) dari
+  // GET /api/shop — satu sumber kebenaran dengan katalog #/shop, supaya
+  // admin selalu memenuhi produk yang memang dijual (bukan daftar statis
+  // yang bisa basi). Gagal muat = dropdown tetap kosong + tombol menolak.
+  api('/api/shop').then((s) => {
+    const opts = (s.topupProducts || []).map((p) => `<option value="${esc(p.id)}">${esc(p.name)} — ${fmtIDR(p.price)}</option>`).join('');
+    $$('#page .adm-shop-product').forEach((sel) => { sel.innerHTML = '<option value="">— pilih produk top-up —</option>' + opts; });
+  }).catch(() => {});
   $$('#page [data-player]').forEach((panel) => {
     const uid = Number(panel.dataset.player);
     const kind = () => panel.querySelector('.adm-kind').value;
@@ -4136,6 +4148,17 @@ ROUTES.admin = async (q) => {
           tier: Number(panel.querySelector('.adm-tier').value), qty: Number(panel.querySelector('.adm-qty').value), kind: kind(),
         });
         if (act === 'energy') return runAct('/api/admin/energy', { user_id: uid, kind: kind() });
+        if (act === 'shop-fulfill') {
+          // v7.0.83: penuhi produk top-up katalog (paket / Premium /
+          // boost / paket emas) — pemain membayar via WhatsApp/QRIS,
+          // admin memverifikasi lalu memenuhi lewat POST /api/shop/fulfill.
+          const sel = panel.querySelector('.adm-shop-product');
+          const pid = sel?.value || '';
+          const pname = sel?.selectedOptions?.[0]?.textContent || pid;
+          if (!pid) { toast('Pilih produk top-up dulu.'); return; }
+          if (!confirm(`Penuhi ${pname} untuk pemain ini? Pastikan pembayaran sudah terverifikasi (WhatsApp/QRIS). Efek + catatan Leaderboard Top Up langsung diterapkan.`)) return;
+          return runAct('/api/shop/fulfill', { user_id: uid, product_id: pid });
+        }
         if (act === 'title-set') {
           const preset = panel.querySelector('.adm-title-preset').value;
           const free = panel.querySelector('.adm-title').value.trim();
@@ -8978,6 +9001,27 @@ ROUTES.shop = async () => {
     <p><span class="was-price">${fmtIDR(p.was)}</span> <span class="teal-text">hemat ${fmtIDR(p.was - p.price)}</span></p>
     <div class="row"><a class="btn-gold" style="flex:1;text-align:center;text-decoration:none" href="${wa(p.name + ' ' + fmtIDR(p.price))}" target="_blank" rel="noopener">🎁 &nbsp; AMBIL PAKETNYA</a></div>
   </div>`).join('')}
+  ${(s.boosts || []).length ? `
+  <div class="panel" style="border-color:#7c2d12">
+    <h3 style="color:#fb923c">⚡ BOOST LEVEL &amp; XP — MENTOK LEVEL ${s.boostMaxLevel || 10}</h3>
+    <p class="muted small">Naik level / XP instan — dipenuhi admin setelah pembayaran via WhatsApp terverifikasi, seperti paket lainnya. <b>Boost tidak bisa menaikkan pemain di atas Level ${s.boostMaxLevel || 10}</b>: efek yang melewati ambang dipotong tepat di Level ${s.boostMaxLevel || 10}, dan pemain yang sudah Level ${s.boostMaxLevel || 10} tidak bisa membeli boost lagi.</p>
+    ${(s.boosts || []).map((b) => `
+      <div class="card"><div class="panel-head"><h4>${esc(b.name)}</h4><span class="price-big" style="font-size:28px">${fmtIDR(b.price)}</span></div>
+      <p class="muted" style="font-style:italic">${esc(b.tagline)}</p>
+      <div class="kv"><span class="k">${b.kind === 'boost-xp' ? '⚡ Efek' : '🎯 Efek'}</span><span class="v"><b>${b.kind === 'boost-xp' ? '+' + fmt(b.xp) + ' XP langsung' : 'Naik ' + b.levels + ' level seketika'}</b></span></div>
+      ${b.once ? '<div class="kv"><span class="k">🔒 Batas</span><span class="v">Sekali beli per akun</span></div>' : ''}
+      <a class="btn-gold" style="display:block;text-align:center;text-decoration:none" href="${wa(b.name + ' ' + fmtIDR(b.price))}" target="_blank" rel="noopener">⚡ &nbsp; AMBIL BOOST</a></div>`).join('')}
+  </div>` : ''}
+  ${(s.goldPacks || []).length ? `
+  <div class="panel" style="border-color:#8a6d1b">
+    <h3 style="color:#ffd866">🪙 PAKET EMAS — TANPA PREMIUM</h3>
+    <p class="muted small">Emas saja, tanpa Premium — untuk yang Premium-nya masih panjang tapi butuh emas. Dipenuhi admin setelah pembayaran via WhatsApp terverifikasi.</p>
+    ${(s.goldPacks || []).map((g) => `
+      <div class="card"><div class="panel-head"><h4>${esc(g.name)}</h4><span class="price-big" style="font-size:28px">${fmtIDR(g.price)}</span></div>
+      <p class="muted" style="font-style:italic">${esc(g.tagline)}</p>
+      <div class="kv"><span class="k">🪙 Efek</span><span class="v"><b>${fmt(g.gold)} emas</b></span></div>
+      <a class="btn-gold" style="display:block;text-align:center;text-decoration:none" href="${wa(g.name + ' ' + fmtIDR(g.price))}" target="_blank" rel="noopener">🪙 &nbsp; AMBIL EMAS</a></div>`).join('')}
+  </div>` : ''}
   <div class="panel" style="border-color:#3b2f6b">
     <h3 style="color:#c4b5fd">💎 AULA PARA PATRON — PREMIUM</h3>
     <p>${esc(s.perks)} Setiap paket ditambahkan ke sisa waktumu.</p>

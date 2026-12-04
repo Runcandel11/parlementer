@@ -41,7 +41,7 @@ try {
   // ---------- 1. DB segar ----------
   await initDb();
   const ver0 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('DB segar: schema_version = 71', ver0?.value === '71', `value=${ver0?.value}`);
+  check('DB segar: schema_version = 72', ver0?.value === '72', `value=${ver0?.value}`);
   const ddl0 = await one("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'military_units'");
   check('DB segar: CHECK military_units memuat navy', /'navy'/.test(ddl0?.sql || ''), ddl0?.sql || '');
   const c1 = await mkCitizen(1); const c2 = await mkCitizen(2); const c3 = await mkCitizen(3); const c4 = await mkCitizen(4);
@@ -70,7 +70,7 @@ try {
   // initDb ulang = persis jalur boot server live.
   await initDb();
   const ver1 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Setelah initDb: schema_version = 71', ver1?.value === '71', `value=${ver1?.value}`);
+  check('Setelah initDb: schema_version = 72', ver1?.value === '72', `value=${ver1?.value}`);
   const ddl1 = await one("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'military_units'");
   check('Setelah initDb: CHECK baru memuat navy', /'navy'/.test(ddl1?.sql || ''), ddl1?.sql || '');
   const after = await one('SELECT * FROM military_units WHERE id = 77');
@@ -83,7 +83,7 @@ try {
   // ---------- 3. Idempotent ----------
   await initDb();
   const ver2 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: initDb ke-3 tetap skema 71', ver2?.value === '71', `value=${ver2?.value}`);
+  check('Idempotent: initDb ke-3 tetap skema 72', ver2?.value === '72', `value=${ver2?.value}`);
   const after2 = await one('SELECT qty FROM military_units WHERE id = 77');
   check('Idempotent: baris lama tetap utuh setelah initDb ke-3', after2?.qty === 5, `qty=${after2?.qty}`);
   check('Idempotent: navy masih bisa di-insert', await tryInsert('navy', c9));
