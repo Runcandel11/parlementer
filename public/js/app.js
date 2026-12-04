@@ -1251,6 +1251,7 @@ function showAuth() {
         username: String(fd.get('username') || '').trim(), ref: String(fd.get('ref') || '').trim() || undefined,
         admin_code: String(fd.get('admin_code') || '').trim() || undefined,
         ...(typeof getDeviceInfo === 'function' ? getDeviceInfo() : {}),
+        ...(typeof getCaptchaFields === 'function' ? getCaptchaFields() : {}),
       });
       // Ingat Login (v5.7.17): akun baru langsung tersimpan seperti login.
       saveRememberedLogin(regEmail, regPassword);
@@ -1261,7 +1262,13 @@ function showAuth() {
       // polos: action-nya sudah dibuat pemilik dan punya label sendiri.
       firePendaftaranConversion();
       showApp();
-    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    } catch (ex) {
+      err.textContent = ex.message; err.hidden = false;
+      // CAPTCHA sekali pakai: token yang baru dicoba sudah hangus di
+      // server — minta gambar baru supaya percobaan berikut tidak memakai
+      // token mati.
+      if (typeof refreshCaptcha === 'function') refreshCaptcha();
+    }
   };
   // Lupa Password (v5.5.0): tanpa layanan email — pemain minta reset,
   // cek status persetujuan admin, lalu masuk sekali pakai.
@@ -1374,6 +1381,9 @@ function switchAuthTab(which) {
   $('#form-login').hidden = which !== 'login';
   $('#form-register').hidden = which !== 'register';
   $('#form-forgot').hidden = which !== 'forgot';
+  // CAPTCHA gambar (bot defense bagian 2): tiap kali tab daftar dibuka,
+  // minta tantangan baru (token sekali pakai, kedaluwarsa 5 menit).
+  if (which === 'register' && typeof refreshCaptcha === 'function') refreshCaptcha();
 }
 
 async function logout() {

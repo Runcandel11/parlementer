@@ -40,7 +40,7 @@ try {
   // ---------- 1. DB segar ----------
   await initDb();
   const ver0 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('DB segar: schema_version = 74', ver0?.value === '74', `value=${ver0?.value}`);
+  check('DB segar: schema_version = 75', ver0?.value === '75', `value=${ver0?.value}`);
   check('DB segar: kolom citizens.chat_verified_at ada', await hasChatVerifiedCol());
 
   // ---------- 2. Simulasi DB live v8.0.11 (skema 72, kolom belum ada) ----------
@@ -58,7 +58,7 @@ try {
   // initDb ulang = persis jalur boot server live.
   await initDb();
   const ver1 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Setelah initDb: schema_version = 74', ver1?.value === '74', `value=${ver1?.value}`);
+  check('Setelah initDb: schema_version = 75', ver1?.value === '75', `value=${ver1?.value}`);
   check('Setelah initDb: kolom chat_verified_at ADA (migrasi jalan di DB lama)', await hasChatVerifiedCol());
   const old = await one('SELECT chat_verified_at, created_at FROM citizens WHERE user_id = ?', [u.id]);
   check('Reset v8.0.12: warga lama kembali belum terdaftar (chat_verified_at = 0, bukan created_at)',
@@ -76,7 +76,7 @@ try {
   // ---------- 4. Idempotent ----------
   await initDb();
   const ver2 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: initDb ke-3 tetap skema 74', ver2?.value === '74', `value=${ver2?.value}`);
+  check('Idempotent: initDb ke-3 tetap skema 75', ver2?.value === '75', `value=${ver2?.value}`);
   const old2 = await one('SELECT chat_verified_at FROM citizens WHERE user_id = ?', [u.id]);
   check('Idempotent: warga lama tetap 0 (tidak terdaftar ulang)', Number(old2?.chat_verified_at) === 0, `chat_verified_at=${old2?.chat_verified_at}`);
 } catch (e) {

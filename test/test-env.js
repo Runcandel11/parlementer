@@ -53,6 +53,15 @@
 // /api/me chatGateEnforced — di suite lain gate-off, klien tidak mengunci.
 process.env.CHAT_GATE_OFF = '1';
 
+// CAPTCHA gambar registrasi (bot defense bagian 2, v8.0.16): validasi
+// dilewati untuk SEMUA suite tes — ~150 file mendaftar lewat API tanpa
+// CAPTCHA (pola yang sama seperti CHAT_GATE_OFF di atas). Di produksi
+// variabel ini TIDAK PERNAH disetel, jadi CAPTCHA selalu aktif di live.
+// Perilaku CAPTCHA yang sebenarnya dibuktikan test/bot-defense-2-dom.js
+// yang menghapus variabel ini + menyalakan server dengan
+// CAPTCHA_TEST_MODE=1 sebelum menjalankan cek-ceknya.
+process.env.CAPTCHA_OFF = '1';
+
 function parseIntEnv(name, { min = null, max = null } = {}) {
   const raw = process.env[name];
   if (raw === undefined || raw === '') return null;

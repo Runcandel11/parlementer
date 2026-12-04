@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3536);
 const DB_PATH = testDbPath('/tmp/parlementer-kurangi-blur-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.15';
+const EXPECTED_VERSION = '8.0.16';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -64,9 +64,9 @@ async function main() {
 
     // --- (1) Versi + skema ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.16', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema tetap 59 (CSS saja, tanpa migrasi)',
-      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 74'));
+      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 75'));
 
     // --- (2)-(3) CSS yang disajikan server: blur dicabut total ---
     const cssRes = await fetch(BASE + '/css/style.css');

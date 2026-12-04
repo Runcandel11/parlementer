@@ -10,7 +10,8 @@ import {
   isHeicDataUrl, HEIC_ERROR_MESSAGE, RP_PER_USD, clientIp,
   requireCredit, creditScoreSettled,
 } from './util.js';
-import { normalizeDevice, checkRegistrationSignals, recordLoginSignals, DUPLICATE_REJECT_MESSAGE } from './api-antiganda.js';
+import { createCaptcha, verifyCaptcha } from './captcha.js';
+import { normalizeDevice, checkRegistrationSignals, recordLoginSignals, checkBlocklist, DUPLICATE_REJECT_MESSAGE, BLOCKLIST_REJECT_MESSAGE, IP_LIMIT_REJECT_MESSAGE } from './api-antiganda.js';
 import { adminOnly, logAction, notifyCitizen } from './api-admin.js';
 import { dbRateLimit } from './rate-limit.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote, goldFxMidRate, ensureKtp } from './api-civic.js';
@@ -321,8 +322,36 @@ export function registerCore(app) {
     message: 'Terlalu banyak pendaftaran dari alamat ini. Coba lagi besok.',
   });
 
+  // CAPTCHA gambar registrasi (bot defense bagian 2): tantangan baru —
+  // gambar PNG + token sekali pakai (jawaban hanya disimpan ter-hash di
+  // server, kedaluwarsa 5 menit). Klien menampilkan gambarnya lalu
+  // mengirim token + jawaban bersama data daftar. Tanpa kunci eksternal.
+  app.get('/api/auth/captcha', r(async (req, res) => {
+    res.json(createCaptcha());
+  }));
+
   app.post('/api/auth/register', registerRateLimit, r(async (req, res) => {
     const { email, password, username, ref, admin_code } = req.body || {};
+    // Honeypot (bot defense bagian 2): input tersembunyi "website" — bila
+    // terisi, ini bot; tolak diam-diam dengan pesan generik (tanpa bocor
+    // alasan). Manusia tidak pernah melihat/mengisi field ini.
+    if (typeof (req.body || {}).website === 'string' && (req.body.website || '').trim() !== '') {
+      return res.status(400).json({ error: 'Pendaftaran gagal. Coba lagi.' });
+    }
+    // CAPTCHA gambar (bot defense bagian 2): wajib di registrasi, kecuali
+    // di tes (CAPTCHA_OFF=1, lihat test/test-env.js). Dicek SEBELUM cek
+    // email/nama unik supaya bot tidak bisa memakai register untuk
+    // enumerasi email/nama. Token sekali pakai — verifyCaptcha menghapusnya
+    // apa pun hasilnya, jadi satu tantangan tidak bisa dipakai dua kali.
+    if (process.env.CAPTCHA_OFF !== '1') {
+      const { captchaToken, captchaAnswer } = req.body || {};
+      if (!captchaToken || !captchaAnswer) {
+        return res.status(400).json({ error: 'Kode CAPTCHA wajib diisi. Ketik kode pada gambar.' });
+      }
+      if (!verifyCaptcha(captchaToken, captchaAnswer)) {
+        return res.status(400).json({ error: 'Kode CAPTCHA salah atau sudah kedaluwarsa. Minta gambar baru.' });
+      }
+    }
     if (!isValidEmail(email)) return res.status(400).json({ error: 'Format email tidak valid.' });
     if (!password || password.length < 6) return res.status(400).json({ error: 'Password minimal 6 karakter.' });
     if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) return res.status(400).json({ error: 'Password maksimal 72 karakter.' });
@@ -346,10 +375,15 @@ export function registerCore(app) {
     // Deteksi akun ganda (v7.0.75, 1 orang 1 akun): registrasi BARU dari
     // IP/device yang sudah terikat akun AKTIF lain ditolak — kecuali
     // registrasi admin via kode bootstrap yang valid (jalan darurat).
+    // Bot defense bagian 2: blocklist admin juga ditolak di sini (IP /
+    // perangkat / email / domain email); IP/perangkat yang di-allowlist
+    // tetap dibatasi 5 akun AKTIF (via 'ip-limit' / 'device-limit').
     const regDevice = normalizeDevice(req.body || {});
     if (!isAdmin) {
       const dup = await checkRegistrationSignals(clientIp(req), regDevice.deviceId);
-      if (dup.blocked) return res.status(403).json({ error: DUPLICATE_REJECT_MESSAGE });
+      if (dup.blocked) return res.status(403).json({ error: (dup.via === 'ip-limit' || dup.via === 'device-limit') ? IP_LIMIT_REJECT_MESSAGE : DUPLICATE_REJECT_MESSAGE });
+      const bl = await checkBlocklist(clientIp(req), regDevice.deviceId, email);
+      if (bl.blocked) return res.status(403).json({ error: BLOCKLIST_REJECT_MESSAGE });
     }
     // Referral berbasis KODE unik 8 karakter (bukan nama). Kode tidak valid
     // = diabaikan, registrasi tetap jalan normal tanpa bonus.
@@ -427,6 +461,15 @@ export function registerCore(app) {
     // pemain yang ke-ban tidak akan pernah bisa mengajukan banding.
     const ok = await verifyPassword(password, user.pass_hash);
     if (!ok) return res.status(400).json({ error: 'Password salah.' });
+    // Bot defense bagian 2: login dari IP/perangkat yang masuk blocklist
+    // admin ditolak (akun lama yang IP-nya kemudian diblokir tidak bisa
+    // masuk lagi). Kegagalan cek tidak boleh merusak login (fail-open,
+    // pola yang sama seperti pencatatan anti-ganda di bawah).
+    try {
+      const loginDevice = normalizeDevice(req.body || {});
+      const bl = await checkBlocklist(clientIp(req), loginDevice.deviceId, null);
+      if (bl.blocked) return res.status(403).json({ error: BLOCKLIST_REJECT_MESSAGE });
+    } catch (e) { console.error('[blocklist] cek login gagal:', e.message); }
     res.cookie(COOKIE_NAME, signToken(user.id, user.token_version || 0), cookieOptions());
     const citizen = await loadCitizen(user.id);
     // Deteksi akun ganda (v7.0.75): catat IP + device; bila IP/device ini
@@ -4069,18 +4112,21 @@ export function registerCore(app) {
     // v6.0.27: akun ADMIN dikecualikan dari semua daftar warga (topLevel,
     // full=level) — filter di SQL. v7.0.7: akun
     // CUSTOMER SERVICE (is_cs_agent) juga dikecualikan, pola yang sama.
+    // Bot defense bagian 2: akun TER-BAN juga dikecualikan (topLevel,
+    // full=level, dan hitungan warga wilayah / anggota partai) — bot yang
+    // di-ban tidak boleh muncul di daftar publik mana pun.
     // Daftar wilayah / partai + angka dunia adalah agregat, bukan peringkat warga.
     const topLevel = (await sql(`SELECT u.username, c.title, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
       FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 3`))
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 AND u.is_banned = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 3`))
       // Status online per warga (v4.3.0, saran LIO): tiap baris membawa
       // flag online + label siap tampil, seperti /api/profile.
       .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
-    const topRegions = await sql(`SELECT r.id, r.name, r.type, COUNT(c.id) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
-      FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id LEFT JOIN country co ON co.id = r.country_id
+    const topRegions = await sql(`SELECT r.id, r.name, r.type, COUNT(CASE WHEN u.is_banned = 0 THEN c.id END) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+      FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id LEFT JOIN users u ON u.id = c.user_id LEFT JOIN country co ON co.id = r.country_id
       GROUP BY r.id, r.name, r.type, co.name ORDER BY citizens DESC, r.name ASC LIMIT 3`);
-    const topParties = await sql(`SELECT p.id, p.name, p.tag, COUNT(pm.citizen_id) AS members
-      FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id
+    const topParties = await sql(`SELECT p.id, p.name, p.tag, COUNT(CASE WHEN u.is_banned = 0 THEN pm.citizen_id END) AS members
+      FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id LEFT JOIN citizens c ON c.id = pm.citizen_id LEFT JOIN users u ON u.id = c.user_id
       GROUP BY p.id, p.name, p.tag ORDER BY members DESC, p.name ASC LIMIT 3`);
     // Kartu wilayahku (dashboard): skor kota, peringkat, infrastruktur,
     // kapasitas, bonus sumber daya, dukungan pemberontakan aktif.
@@ -4106,15 +4152,15 @@ export function registerCore(app) {
       // gelar pemain (mis. "Pendiri") hilang dari daftar yang diperluas.
       fullList = (await sql(`SELECT u.username, c.title, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
         FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-        LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 50`))
+        LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 AND u.is_banned = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 50`))
         .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     } else if (full === 'regions') {
-      fullList = await sql(`SELECT r.id, r.name, r.type, COUNT(c.id) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
-        FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id LEFT JOIN country co ON co.id = r.country_id
+      fullList = await sql(`SELECT r.id, r.name, r.type, COUNT(CASE WHEN u.is_banned = 0 THEN c.id END) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+        FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id LEFT JOIN users u ON u.id = c.user_id LEFT JOIN country co ON co.id = r.country_id
         GROUP BY r.id, r.name, r.type, co.name ORDER BY citizens DESC, r.name ASC LIMIT 50`);
     } else if (full === 'parties') {
-      fullList = await sql(`SELECT p.id, p.name, p.tag, COUNT(pm.citizen_id) AS members
-        FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id
+      fullList = await sql(`SELECT p.id, p.name, p.tag, COUNT(CASE WHEN u.is_banned = 0 THEN pm.citizen_id END) AS members
+        FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id LEFT JOIN citizens c ON c.id = pm.citizen_id LEFT JOIN users u ON u.id = c.user_id
         GROUP BY p.id, p.name, p.tag ORDER BY members DESC, p.name ASC LIMIT 50`);
     }
     res.json({

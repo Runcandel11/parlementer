@@ -26,11 +26,25 @@
 // - Kegagalan pencatatan/deteksi TIDAK PERNAH merusak login/registrasi —
 //   pemanggil membungkus dengan try/catch (pola checkVoteIpFraud).
 import { sql, one, run, tx } from './db.js';
-import { authRequired, isDetectableIp } from './util.js';
+import { authRequired, isDetectableIp, isValidEmail } from './util.js';
 import { adminOnly, logAction } from './api-admin.js';
 
 export const DUPLICATE_REJECT_MESSAGE =
   '1 orang 1 akun — IP/perangkat ini sudah terdaftar. Hubungi admin/CS bila ini perangkat bersama (mis. keluarga serumah).';
+
+// Bot defense bagian 2 — batas keras akun AKTIF per IP/perangkat yang
+// di-allowlist (lihat checkRegistrationSignals): allowlist membebaskan dari
+// blokir 1-akun, tapi tanpa batas, satu IP bersama yang di-allowlist bisa
+// dipakai mendaftar tanpa batas. Batas 5 (bukan 1) karena bukti IP itu
+// LEMAH (CGNAT / WiFi bersama) — pemain sah di IP bersama tidak boleh
+// terblokir total. Hanya akun AKTIF (is_banned = 0) yang dihitung.
+export const MAX_ACTIVE_ACCOUNTS_PER_IP = 5;
+
+export const IP_LIMIT_REJECT_MESSAGE =
+  'Batas akun di alamat/perangkat bersama ini sudah penuh (maks 5 akun aktif). Hubungi admin/CS bila ini perangkat bersama.';
+
+export const BLOCKLIST_REJECT_MESSAGE =
+  'Alamat / perangkat / email ini diblokir. Hubungi admin/CS bila ini keliru.';
 
 // Validasi device dari body: deviceId UUID/acak 8–64 karakter
 // (huruf/angka/dash saja), deviceFp hash hex 8–64 karakter. Nilai yang
@@ -96,18 +110,67 @@ export async function recordLoginSignals(t, userId, ip, deviceId, deviceFp) {
 
 // Cek registrasi baru: IP/device sudah terikat akun AKTIF lain?
 // Kembalikan { blocked: true } bila ya (dan tidak di-allowlist).
+// TEMUAN (bot defense bagian 2, 4 Des 2026): kode v7.0.75 ini SUDAH
+// menolak akun ke-2 di IP/device yang sama (blokir 1-akun) — jadi batas
+// "5/IP" yang diminta TIDAK diterapkan sebagai pelonggaran (itu akan
+// melemahkan pertahanan live + melanggar "1 orang 1 akun"). Sebagai gantinya
+// batas 5 dipakai sebagai BATAS KERAS untuk nilai yang di-allowlist:
+// IP/perangkat yang ditandai sah boleh mendaftar sampai 5 akun AKTIF,
+// akun ke-6 tetap ditolak (via 'ip-limit' / 'device-limit').
 export async function checkRegistrationSignals(ip, deviceId) {
-  if (isDetectableIp(ip) && !(await isAllowlisted({ one }, 'ip', ip))) {
-    const row = await one(
-      `SELECT ai.user_id FROM account_ips ai JOIN users u ON u.id = ai.user_id
-       WHERE ai.ip = ? AND u.is_banned = 0 LIMIT 1`, [ip]);
+  if (isDetectableIp(ip)) {
+    if (await isAllowlisted({ one }, 'ip', ip)) {
+      const r = await one(
+        `SELECT COUNT(DISTINCT ai.user_id) AS n FROM account_ips ai JOIN users u ON u.id = ai.user_id
+         WHERE ai.ip = ? AND u.is_banned = 0`, [ip]);
+      if (Number(r?.n || 0) >= MAX_ACTIVE_ACCOUNTS_PER_IP) return { blocked: true, via: 'ip-limit' };
+    } else {
+      const row = await one(
+        `SELECT ai.user_id FROM account_ips ai JOIN users u ON u.id = ai.user_id
+         WHERE ai.ip = ? AND u.is_banned = 0 LIMIT 1`, [ip]);
+      if (row) return { blocked: true, via: 'ip' };
+    }
+  }
+  if (deviceId) {
+    if (await isAllowlisted({ one }, 'device', deviceId)) {
+      const r = await one(
+        `SELECT COUNT(DISTINCT ad.user_id) AS n FROM account_devices ad JOIN users u ON u.id = ad.user_id
+         WHERE ad.device_id = ? AND u.is_banned = 0`, [deviceId]);
+      if (Number(r?.n || 0) >= MAX_ACTIVE_ACCOUNTS_PER_IP) return { blocked: true, via: 'device-limit' };
+    } else {
+      const row = await one(
+        `SELECT ad.user_id FROM account_devices ad JOIN users u ON u.id = ad.user_id
+         WHERE ad.device_id = ? AND u.is_banned = 0 LIMIT 1`, [deviceId]);
+      if (row) return { blocked: true, via: 'device' };
+    }
+  }
+  return { blocked: false };
+}
+
+// Bot defense bagian 2 — blocklist admin (tabel admin_blocklist):
+// kind 'ip' | 'device' | 'email' (alamat lengkap, lowercase) |
+// 'email_domain' (domain setelah @, lowercase). Dipakai saat registrasi
+// (ketiga sinyal) dan saat login (IP + perangkat saja — email akun sudah
+// terikat ke akun itu sendiri). Nilai yang tidak lolos validasi diabaikan
+// oleh pemanggil (cek dilewati), bukan error.
+export async function checkBlocklist(ip, deviceId, email) {
+  if (isDetectableIp(ip)) {
+    const row = await one('SELECT id FROM admin_blocklist WHERE kind = ? AND value = ?', ['ip', ip]);
     if (row) return { blocked: true, via: 'ip' };
   }
-  if (deviceId && !(await isAllowlisted({ one }, 'device', deviceId))) {
-    const row = await one(
-      `SELECT ad.user_id FROM account_devices ad JOIN users u ON u.id = ad.user_id
-       WHERE ad.device_id = ? AND u.is_banned = 0 LIMIT 1`, [deviceId]);
+  if (deviceId) {
+    const row = await one('SELECT id FROM admin_blocklist WHERE kind = ? AND value = ?', ['device', deviceId]);
     if (row) return { blocked: true, via: 'device' };
+  }
+  if (email) {
+    const em = String(email).toLowerCase();
+    const row = await one('SELECT id FROM admin_blocklist WHERE kind = ? AND value = ?', ['email', em]);
+    if (row) return { blocked: true, via: 'email' };
+    const domain = em.split('@')[1] || '';
+    if (domain) {
+      const rowD = await one('SELECT id FROM admin_blocklist WHERE kind = ? AND value = ?', ['email_domain', domain]);
+      if (rowD) return { blocked: true, via: 'email_domain' };
+    }
   }
   return { blocked: false };
 }
@@ -218,6 +281,59 @@ export function registerAntiGanda(app) {
     await tx(async (t) => {
       await t.run('DELETE FROM duplicate_allowlist WHERE id = ?', [row.id]);
       await logAction(t, req.userId, 0, 'duplicate_allowlist_delete', `Hapus allowlist ${row.kind} ${row.value}.`);
+    });
+    res.json({ ok: true });
+  }));
+
+  // ---------- BOT DEFENSE BAGIAN 2 — BLOCKLIST (IP / perangkat / email / domain) ----------
+  // Daftar blokir yang dikelola admin. Entri ditolak saat registrasi
+  // (semua kind) dan saat login (IP + perangkat). Penolakan berlaku
+  // seketika — tidak perlu restart. Semua aksi dicatat di LOG ADMIN.
+  app.get('/api/admin/blocklist', authRequired, admin, r(async (req, res) => {
+    const rows = await sql(
+      `SELECT b.*, u.username AS created_by_name FROM admin_blocklist b
+       LEFT JOIN users u ON u.id = b.created_by ORDER BY b.created_at DESC`);
+    res.json({
+      entries: rows.map((b) => ({
+        id: b.id, kind: b.kind, value: b.value, note: b.note || '',
+        createdBy: Number(b.created_by || 0), createdByName: b.created_by_name || null,
+        createdAt: Number(b.created_at),
+      })),
+    });
+  }));
+  app.post('/api/admin/blocklist', authRequired, admin, r(async (req, res) => {
+    const kind = ['ip', 'device', 'email', 'email_domain'].includes(req.body?.kind) ? req.body.kind : '';
+    const rawValue = typeof req.body?.value === 'string' ? req.body.value.trim() : '';
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 200) : '';
+    if (!kind || !rawValue) return res.status(400).json({ error: 'Jenis (ip/perangkat/email/domain email) dan nilai wajib diisi.' });
+    let value = rawValue;
+    if (kind === 'ip' && !isDetectableIp(value)) return res.status(400).json({ error: 'IP itu tidak bisa dipakai blokir (loopback/privat).' });
+    if (kind === 'device' && !/^[A-Za-z0-9-]{8,64}$/.test(value)) return res.status(400).json({ error: 'ID perangkat tidak valid.' });
+    if (kind === 'email') {
+      if (!isValidEmail(value)) return res.status(400).json({ error: 'Format email tidak valid.' });
+      value = value.toLowerCase();
+    }
+    if (kind === 'email_domain') {
+      value = value.toLowerCase().replace(/^@/, '');
+      if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(value)) return res.status(400).json({ error: 'Domain email tidak valid.' });
+    }
+    const now = Date.now();
+    const ins = await run(
+      `INSERT INTO admin_blocklist (kind, value, note, created_by, created_at) VALUES (?,?,?,?,?)
+       ON CONFLICT (kind, value) DO UPDATE SET note = excluded.note RETURNING id`,
+      [kind, value, note, req.userId, now]);
+    await tx(async (t) => {
+      await logAction(t, req.userId, 0, 'blocklist_add',
+        `Blocklist ${kind} ${value}${note ? ` — ${note}` : ''}. Registrasi (dan login, untuk IP/perangkat) dari nilai ini ditolak.`);
+    });
+    res.json({ ok: true, id: ins.id });
+  }));
+  app.post('/api/admin/blocklist/:id/delete', authRequired, admin, r(async (req, res) => {
+    const row = await one('SELECT * FROM admin_blocklist WHERE id = ?', [Number(req.params.id)]);
+    if (!row) return res.status(404).json({ error: 'Entri blocklist tidak ditemukan.' });
+    await tx(async (t) => {
+      await t.run('DELETE FROM admin_blocklist WHERE id = ?', [row.id]);
+      await logAction(t, req.userId, 0, 'blocklist_delete', `Hapus blocklist ${row.kind} ${row.value}.`);
     });
     res.json({ ok: true });
   }));

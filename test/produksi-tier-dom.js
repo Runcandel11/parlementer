@@ -85,7 +85,7 @@ async function main() {
 
   // (1) Statis.
   const dbJs = fs.readFileSync(ROOT + 'src/db.js', 'utf8');
-  check('Statis: SCHEMA_VERSION = 74', dbJs.includes('SCHEMA_VERSION = 74'));
+  check('Statis: SCHEMA_VERSION = 75', dbJs.includes('SCHEMA_VERSION = 75'));
   check('Statis: migrateProductionTier ada', dbJs.includes('migrateProductionTier'));
   const guideJs = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
   const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];

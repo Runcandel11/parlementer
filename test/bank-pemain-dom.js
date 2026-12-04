@@ -60,7 +60,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3525);
 const DB_PATH = testDbPath('/tmp/parlementer-bank-pemain-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.15';
+const EXPECTED_VERSION = '8.0.16';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -150,9 +150,9 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.16', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 74: db_meta schema_version = 74', schemaRow?.value === '74', `schema=${schemaRow?.value}`);
+    check('Skema 75: db_meta schema_version = 75', schemaRow?.value === '75', `schema=${schemaRow?.value}`);
     for (const tbl of ['player_banks', 'bank_loans']) {
       const t = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?").get(tbl);
       check(`Skema 69: tabel ${tbl} ada`, !!t);
