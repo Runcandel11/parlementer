@@ -453,14 +453,19 @@ export function registerCore(app) {
     const { email, password } = req.body || {};
     if (!isValidEmail(email) || !password) return res.status(400).json({ error: 'Email dan password wajib diisi.' });
     const user = await one('SELECT * FROM users WHERE email = ?', [email.toLowerCase()]);
-    if (!user) return res.status(400).json({ error: 'Email belum terdaftar.' });
+    // Anti-enumerasi akun (v8.0.21, Lane 14 — OWASP Authentication Cheat
+    // Sheet): email tak terdaftar dan password salah mengembalikan pesan
+    // yang SAMA, supaya penyerang tidak bisa menebak email mana yang punya
+    // akun dari pesan error. Status 400 tetap (bukan 401) agar tidak ada
+    // sinyal baru yang bocor lewat kode status.
+    if (!user) return res.status(400).json({ error: 'Email atau kata sandi salah.' });
     // Password dicek DULU (sebelum status banned) agar status ban tidak bisa
     // ditebak tanpa password. Akun banned TETAP diberi sesi login — tapi
     // hanya untuk membuka layar banned + sistem banding; semua API game
     // diblokir middleware penjaga banned (lihat src/app.js). Tanpa sesi ini,
     // pemain yang ke-ban tidak akan pernah bisa mengajukan banding.
     const ok = await verifyPassword(password, user.pass_hash);
-    if (!ok) return res.status(400).json({ error: 'Password salah.' });
+    if (!ok) return res.status(400).json({ error: 'Email atau kata sandi salah.' });
     // Bot defense bagian 2: login dari IP/perangkat yang masuk blocklist
     // admin ditolak (akun lama yang IP-nya kemudian diblokir tidak bisa
     // masuk lagi). Kegagalan cek tidak boleh merusak login (fail-open,

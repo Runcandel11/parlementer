@@ -1144,6 +1144,32 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `login-fail:<email>` di `rate_limits` tiap boot (idempotent, fail-open).
   Batas in-memory 30/menit/IP di `src/app.js` TETAP (lapis lama, bukan
   kunci per akun — bukan yang dicabut).
+- **Pesan error login generik + meter kekuatan kata sandi (v8.0.21, 5 Des
+  2026, Lane 14 — Keamanan; poles berkelanjutan, antrean kosong;
+  implementasi ulang pekerjaan Lane 14 v5.7.19 yang hilang saat reset 15
+  lane ke master v8.0.20):** (1) Anti-enumerasi akun (OWASP
+  Authentication Cheat Sheet — pola yang sama sudah dipakai alur Lupa
+  Password v5.5.0): `POST /api/auth/login` mengembalikan pesan yang SAMA
+  — 'Email atau kata sandi salah.' — baik untuk email tak dikenal maupun
+  password salah (dulu 'Email belum terdaftar.' vs 'Password salah.'),
+  supaya penyerang tidak bisa menebak email mana yang punya akun dari
+  pesan error. Status tetap 400; urutan cek tidak berubah (password dicek
+  dulu sebelum status banned). BUKAN kunci login — tidak ada pembatasan
+  baru, tidak menyentuh token_version/rate limit (kunci per akun v5.7.16
+  tetap DICABUT selamanya, perintah bos). (2) Meter kekuatan kata sandi
+  (NIST SP 800-63B): form daftar + buat password baru menampilkan bilah +
+  label Lemah/Sedang/Baik/Kuat + saran perbaikan saat mengetik — skor dari
+  panjang (≥8/12/16) + bonus ragam ≥3 dari 4 kelas, kata sandi umum
+  (daftar lokal 12 entri) selalu Lemah; MURNI saran tampilan, TIDAK
+  memblokir submit (aturan server tetap ≥6 karakter). Modul baru
+  `public/js/password-meter.js` (dimuat sebelum `app.min.js` — `app.js`
+  dijaga di bawah ambang 10.445 baris, kini 10.419; aset lokal ber-`?v=`
+  jadi 16) + `.pw-meter` di `style.css` + div meter di form daftar
+  (`index.html`) dan route `#/reset-password` (`app.js`). Tanpa migrasi
+  skema (tetap 75). Dicek `test/password-strength-dom.js` (baru, 26 cek,
+  port 3504) + `hero-tanpa-latar-dom` 20/20 + `image-tools-dom` 35/35 +
+  `remember-login-dom` 21/21 + `password-reset-dom` 23/23 +
+  `bot-defense-2-dom` 51/51 + `pg-test` 59/59.
 - **Perayaan Naik Level v6.0.9 (29 Nov 2026, Lane 13 — Visual & Animasi,
   Emilia Novak; poles berkelanjutan, antrean kosong):** saat level warga
   NAIK (terdeteksi di `renderHUD`, pola yang sama seperti `lastGold` —

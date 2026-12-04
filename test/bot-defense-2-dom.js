@@ -44,7 +44,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3491);
 const DB_PATH = testDbPath('/tmp/parlementer-bot-defense-2-dom.db');
 const MIGRATE_DB = testDbPath('/tmp/parlementer-blocklist-migrate.db');
-const EXPECTED_VERSION = '8.0.20';
+const EXPECTED_VERSION = '8.0.21';
 const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -177,7 +177,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.20', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.21', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const dbVer = new DatabaseSync(DB_PATH).prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 75 setelah migrasi', dbVer?.value === '75', `schema=${dbVer?.value}`);
 
@@ -233,6 +233,12 @@ async function main() {
     setCitizen.run(1, 0, 2, 2, meAdmin.citizen.id);
     setCitizen.run(10, 1000, 1, 1, meWarga.citizen.id);
     setCitizen.run(50, 90000, 1, 1, meBot.citizen.id);
+    // pakai_satu (daftar §6g) lahir di wilayah ACAK (ORDER BY RANDOM di
+    // registrasi) — tanpa seed ini, (1e) flake 1/17: bila ia mendarat di
+    // wilayah 1, region 1 berisi 2 warga (warga_satu + pakai_satu) dan
+    // (1e) gagal citizens=2 (terjadi di CI PR #44). Jepit ke wilayah 3.
+    const pakaiRow = db.prepare("SELECT c.id AS id FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.username = 'pakai_satu'").get();
+    if (pakaiRow) setCitizen.run(1, 0, 3, 3, pakaiRow.id);
     const partyId = db.prepare("INSERT INTO parties (name, tag, ideology, leader_id, region_id, type, seats, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
       .get('Partai Bot', 'BOT', 'Konservatif', meWarga.citizen.id, 1, 'open', 0, now).id;
     const addMember = db.prepare('INSERT INTO party_members (party_id, citizen_id, role, region_id, joined_at) VALUES (?, ?, ?, ?, ?)');

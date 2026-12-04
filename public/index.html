@@ -127,7 +127,7 @@
 <script>
   gtag('event', 'conversion', {'send_to': 'AW-18546219743/_HfVCK6Mg8EdEN-1w4tF'});
 </script>
-<link rel="stylesheet" href="/css/style.min.css?v=8.0.20">
+<link rel="stylesheet" href="/css/style.min.css?v=8.0.21">
 </head>
 <body>
 <!-- ============ LAYAR LOADING (tampil saat cold start, sebelum JS boot) ============ -->
@@ -356,6 +356,7 @@
     <form id="form-register" class="auth-form" hidden>
       <label><span data-i18n="auth.email">EMAIL</span><input type="email" name="email" placeholder="nama@email.com" data-i18n-ph="auth.email.ph" required autocomplete="email"></label>
       <label><span data-i18n="auth.password">KATA SANDI</span><input type="password" name="password" placeholder="Minimal 6 karakter" data-i18n-ph="auth.password.ph.new" required minlength="6" autocomplete="new-password"></label>
+      <div class="pw-meter" id="register-pw-meter" aria-live="polite" hidden><div class="pw-meter-bar"><span class="pw-meter-fill"></span></div><div class="pw-meter-text"></div></div>
       <label><span data-i18n="auth.register.username">NAMA WARGA</span><input type="text" name="username" placeholder="cth: ohlahturam (3–24 karakter)" data-i18n-ph="auth.register.username.ph" required pattern="[A-Za-z0-9_]{3,24}" autocomplete="username"></label>
       <label><span data-i18n="auth.register.ref">KODE REFERAL (OPSIONAL)</span><input type="text" name="ref" placeholder="Kode referral pengajak (8 karakter)" data-i18n-ph="auth.register.ref.ph"></label>
       <label><span data-i18n="auth.register.admin">KODE ADMIN (OPSIONAL)</span><input type="text" name="admin_code" placeholder="Hanya bila kamu punya kode bootstrap admin" data-i18n-ph="auth.register.admin.ph" autocomplete="off"></label>
@@ -593,19 +594,20 @@
   stale-while-revalidate 1 hari, jadi tanpa ?v= baru, browser pemain
   bisa berhari-hari memakai JS/CSS lama (dulu: hero dashboard masih
   menampilkan foto latar terang dari JS lama yang ter-cache). -->
-<script src="/js/i18n.min.js?v=8.0.20" defer></script>
-<script src="/js/device-id.min.js?v=8.0.20" defer></script>
-<script src="/js/image-tools.min.js?v=8.0.20" defer></script>
-<script src="/js/account-change.min.js?v=8.0.20" defer></script>
-<script src="/js/app.min.js?v=8.0.20" defer></script>
-<script src="/js/inventory-ui.min.js?v=8.0.20" defer></script>
-<script src="/js/admin-level.min.js?v=8.0.20" defer></script>
-<script src="/js/admin-bulk-ban.min.js?v=8.0.20" defer></script>
-<script src="/js/shares-ui.min.js?v=8.0.20" defer></script>
-<script src="/js/about-developer.min.js?v=8.0.20" defer></script>
-<script src="/js/bank-menu.min.js?v=8.0.20" defer></script>
-<script src="/js/bank-transfer.min.js?v=8.0.20" defer></script>
-<script src="/js/anti-ganda.min.js?v=8.0.20" defer></script>
-<script src="/js/captcha.min.js?v=8.0.20" defer></script>
+<script src="/js/i18n.min.js?v=8.0.21" defer></script>
+<script src="/js/device-id.min.js?v=8.0.21" defer></script>
+<script src="/js/image-tools.min.js?v=8.0.21" defer></script>
+<script src="/js/account-change.min.js?v=8.0.21" defer></script>
+<script src="/js/password-meter.min.js?v=8.0.21" defer></script>
+<script src="/js/app.min.js?v=8.0.21" defer></script>
+<script src="/js/inventory-ui.min.js?v=8.0.21" defer></script>
+<script src="/js/admin-level.min.js?v=8.0.21" defer></script>
+<script src="/js/admin-bulk-ban.min.js?v=8.0.21" defer></script>
+<script src="/js/shares-ui.min.js?v=8.0.21" defer></script>
+<script src="/js/about-developer.min.js?v=8.0.21" defer></script>
+<script src="/js/bank-menu.min.js?v=8.0.21" defer></script>
+<script src="/js/bank-transfer.min.js?v=8.0.21" defer></script>
+<script src="/js/anti-ganda.min.js?v=8.0.21" defer></script>
+<script src="/js/captcha.min.js?v=8.0.21" defer></script>
 </body>
 </html>
