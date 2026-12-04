@@ -474,6 +474,19 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .seat-bar.full .seat-fill { background: var(--danger); }
 @media (hover: hover) { .job-card:hover { transform: translateY(-2px); border-color: var(--gold-dim); box-shadow: 0 6px 18px rgba(0,0,0,.35); } }
 @media (prefers-reduced-motion: reduce) { .job-card { animation: none; transition: none; } .seat-fill { transition: none; } }
+/* Kartu penawaran pasar (v8.0.38, Lane 13 — poles dari pola stagger
+   kartu lowongan v5.7.5): masuk berurutan (stagger 50 ms/kartu,
+   delay dibatasi 12 kartu pertama lewat --i di app.js supaya daftar
+   100 penawaran tidak butuh 5 detik untuk selesai), naik 8px + fade.
+   Hanya transform/opacity yang dianimasikan (compositor-only, 60fps);
+   fill mode `backwards` supaya kartu tidak berkedip sebelum delay-nya
+   habis dan hover tetap bekerja setelah animasi selesai. Daftar
+   di-render ulang tiap route()/selesai transaksi — jeda singkat itu
+   terbaca sebagai "daftar diperbarui", sama seperti kartu lowongan.
+   Mode hemat mematikan semua animasi lewat aturan html.hemat di bawah. */
+.offer-card { animation: cardListIn .25s cubic-bezier(0.16, 1, 0.3, 1) backwards; animation-delay: calc(var(--i, 0) * 50ms); }
+@keyframes cardListIn { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .offer-card { animation: none; } }
 .card h4 { font-family: 'Roboto Condensed', sans-serif; font-size: 18px; letter-spacing: .04em; text-transform: uppercase; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
