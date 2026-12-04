@@ -6110,10 +6110,11 @@ async function drinkToFull() {
 }
 
 // ---------- PEKERJAAN ----------
+// Urutan lowongan: modul jobs-sort.js (jobsSortQuery/jobsSortHtml/wireJobsSort).
 ROUTES.jobs = async () => {
   // Inventaris dimuat paralel (untuk stok kaleng tombol MINUM di bawah):
   // gagal dimuat = dianggap 0 kaleng, tombol tetap tampil nonaktif.
-  const [data, inv] = await Promise.all([api('/api/jobs'), api('/api/inventory').catch(() => ({ items: [] }))]);
+  const [data, inv] = await Promise.all([api('/api/jobs' + (typeof jobsSortQuery === 'function' ? jobsSortQuery() : '')), api('/api/inventory').catch(() => ({ items: [] }))]);
   const drinkQty = (inv.items || []).filter((i) => i.name === 'Minuman Energi').reduce((s, i) => s + (i.qty || 0), 0);
   const myJob = ME.job ? (data.jobs.find((j) => j.id === ME.job.id) || ME.job) : null;
   // Pisahkan lowongan menurut lokasi pemain (28 Nov 2026): yang tampil
@@ -6191,6 +6192,7 @@ ROUTES.jobs = async () => {
     ${doubleXpChip()}
     <div class="row" style="margin-top:8px"><button class="btn-gold" id="btn-drink-jobs" type="button" ${drinkQty > 0 ? '' : 'disabled'}>MINUM SAMPAI PENUH</button></div></div>`}
   <div class="panel"><h3>📍 DI WILAYAHMU${myRegionName ? ' — ' + esc(myRegionName.toUpperCase()) : ''}</h3>
+    ${typeof jobsSortHtml === 'function' ? jobsSortHtml() : ''}
     ${data.adminPayMult && data.adminPayMult !== 1 ? `<p class="muted small">Upah ADMIN saat ini ${Math.round(data.adminPayMult * 100)}% dari upah dasar (UU yang berlaku).</p>` : ''}
     ${localJobs.length ? `<div id="jobs-local-list">${localJobs.map((g, i) => jobCard(g, true, i)).join('')}</div>` : emptyState('💼', 'Belum ada lowongan di wilayahmu', 'Lowongan ADMIN dan perusahaan warga akan muncul di sini.')}
   </div>
@@ -6200,6 +6202,8 @@ ROUTES.jobs = async () => {
     <div id="jobs-other-list" hidden>${otherJobs.map((g, i) => jobCard(g, false, i)).join('')}</div>
   </div>`);
   $('#btn-shift')?.addEventListener('click', doShift);
+  // v8.0.21: ganti urutan lowongan — muat ulang daftar dari server dengan
+  if (typeof wireJobsSort === 'function') wireJobsSort();
   // Tombol MINUM di halaman Pekerjaan (perintah pemilik 3 Des 22:26 WIB):
   // handler sama dengan tombol MINUM SAMPAI PENUH di Inventaris.
   $('#btn-drink-jobs')?.addEventListener('click', drinkToFull);
