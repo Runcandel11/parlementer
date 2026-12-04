@@ -1552,7 +1552,7 @@ export function registerCore(app) {
   // dikecualikan — pola filter yang sama persis seperti admin.
   app.get('/api/census', authRequired, citizenRequired, r(async (req, res) => {
     const top = async (q, params = [], limit = 5) => sql(q, [...params, limit]);
-    // v7.0.82: harga emas DINAMIS mengikuti VALAS — kurs tengah FX
+    // v8.0.8: harga emas DINAMIS mengikuti VALAS — kurs tengah FX
     // (goldFxMidRate: (jual terbaik + beli terbaik) / 2, USD/emas, pola
     // yang sama seperti pajak kendaraan v7.0.38) × RP_PER_USD; bila belum
     // ada penawaran di salah satu sisi (mid null) → fallback
@@ -1577,7 +1577,7 @@ export function registerCore(app) {
     // fallback tampil Rupiah seperti sebelumnya.
     // v7.0.46: c.usd kini UNIT LOKAL pemain itu sendiri (bukan USD) — client
     // menampilkannya langsung (fmtMoney); ranking dihitung dari nilai
-    // Rupiah kekayaan: emas × harga dinamis VALAS (v7.0.82, fallback
+    // Rupiah kekayaan: emas × harga dinamis VALAS (v8.0.8, fallback
     // Rp183.000 bila belum ada penawaran) + lokal × kurs.
     const richestLocal = richest.map((x) => ({
       ...x,
