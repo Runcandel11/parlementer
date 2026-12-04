@@ -87,7 +87,14 @@ async function main() {
   // kursi per negara + dropdown negara + tombol Duduki/Copot kursi +
   // handler assign/remove). Penambahan fitur bugfix yang sah, sama seperti
   // PR #5; fungsi gambar tetap dipecah (cek-cek di bawah).
-  check('app.js BERKURANG setelah pecah (< 10.395 baris, dulu 10.433)', appLines < 10395, `${appLines} baris`);
+  // Ambang 10.445 (naik dari 10.395): fix bug #104 (PR #40) menambah +46
+  // baris net di app.js — kunci menu chat-gate di route() (redirect paksa
+  // ke #/chat) + buildNav() (item terkunci) + refreshMe() (buka kunci
+  // sesudah aktivasi) + helper chatGateLocked(). Penambahan fitur bugfix
+  // yang sah di inti routing/nav (tidak bisa pindah ke modul tanpa
+  // memecah route/buildNav), sama seperti PR #5/#8; fungsi gambar tetap
+  // dipecah (cek-cek di bawah).
+  check('app.js BERKURANG setelah pecah (< 10.445 baris, dulu 10.433)', appLines < 10445, `${appLines} baris`);
   const movedFns = ['profilePhotoHtml', 'imageErrorMessage', 'isHeicFile', 'loadScriptOnce', 'isJpegFile', 'diagnoseJpegFile', 'loadJpegDecoder', 'decodeJpegPureJs', 'loadLibHeif', 'decodeHeicFile', 'pixelsToCanvas', 'decodeImageSource', 'processAvatarFile', 'processCoverFile', 'processInlineImageFile'];
   const stillInApp = movedFns.filter((f) => new RegExp(`function ${f}\\(`).test(appSrc));
   check('app.js TIDAK lagi mendefinisikan fungsi gambar', stillInApp.length === 0, stillInApp.join(','));

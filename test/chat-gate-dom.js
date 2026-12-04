@@ -7,6 +7,12 @@
 // Pemain lama yang SUDAH aktivasi lewat chat sungguhan
 // (chat_verified_at > created_at) tidak kena reset.
 //
+// v8.0.13 (perintah pemilik 4 Des 18:09 WIB): menu TERKUNCI — akun belum
+// chat hanya boleh Chat (+ Buku, baca pengumuman); rute lain dialihkan
+// paksa ke #/chat, dan menu langsung terbuka sesudah aktivasi tanpa reload.
+// Lubang GET /s/:code (emas share untuk pemilik yang belum chat) ikut
+// ditutup di server (seksi h).
+//
 // PENTING: file ini TIDAK memakai gate-off dari test-env.js — variabel
 // CHAT_GATE_OFF yang disetel test-env.js dihapus di sini sebelum server
 // dinyalakan, supaya yang dites adalah perilaku gate yang sebenarnya
@@ -216,6 +222,96 @@ async function main() {
     check('(f3) D tetap terverifikasi setelah migrasi reset', r.data?.chatVerified === true, `chatVerified=${r.data?.chatVerified}`);
     r = await D.post('/api/notifications/read', {});
     check('(f4) D tetap bisa beraksi (200)', r.status === 200, `status=${r.status}`);
+
+    // ---------- (g) Kunci menu (v8.0.13): akun belum chat hanya boleh Chat/Buku ----------
+    const G = makeJar();
+    r = await G.post('/api/auth/register', { email: 'gate_g@test.local', password: 'rahasia123', username: 'gate_g' });
+    check('(g1) daftar warga G berhasil', r.status === 200 && r.data?.ok, `status=${r.status}`);
+    dom = await bootDom(G.jarFetch, '#/dashboard');
+    let redirected = false;
+    for (let i = 0; i < 40 && !redirected; i++) {
+      redirected = dom.window.location.hash === '#/chat';
+      if (!redirected) await sleep(250);
+    }
+    check('(g2) buka #/dashboard saat belum chat → dilempar ke #/chat', redirected, `hash=${dom.window.location.hash}`);
+    // Banner di halaman chat: render rute chat itu async (muat data room),
+    // jadi polling seperti (a3)/(d4) — cek langsung sesudah hash berubah
+    // bisa mendahului render dan gagal flaky di CI yang lambat.
+    let bannerAfterRedirect = null;
+    for (let i = 0; i < 40 && !bannerAfterRedirect; i++) {
+      bannerAfterRedirect = dom.window.document.querySelector('#chat-gate-banner');
+      if (!bannerAfterRedirect) await sleep(250);
+    }
+    check('(g3) banner tetap tampil di halaman chat', !!bannerAfterRedirect);
+    const q = (sel) => dom.window.document.querySelector(sel);
+    const marketBtn = q('#drawer-nav .nav-item[data-route="market"]');
+    const chatBtn = q('#drawer-nav .nav-item[data-route="chat"]');
+    const bookBtn = q('#drawer-nav .nav-item[data-route="book"]');
+    const settingsBtn = q('#drawer-nav .nav-item[data-route="settings"]');
+    const logoutBtn = q('#nav-logout');
+    check('(g4) menu Pasar terkunci (disabled)', !!marketBtn?.disabled, `disabled=${marketBtn?.disabled}`);
+    check('(g5) menu Chat tetap terbuka', !!chatBtn && !chatBtn.disabled, `disabled=${chatBtn?.disabled}`);
+    check('(g6) menu Buku tetap terbuka (baca pengumuman)', !!bookBtn && !bookBtn.disabled, `disabled=${bookBtn?.disabled}`);
+    check('(g7) menu Pengaturan terkunci', !!settingsBtn?.disabled, `disabled=${settingsBtn?.disabled}`);
+    check('(g8) tombol Keluar tetap terbuka', !!logoutBtn && !logoutBtn.disabled, `disabled=${logoutBtn?.disabled}`);
+    const bnMarket = q('#bottom-nav .bottom-nav-item[data-route="market"]');
+    const bnChat = q('#bottom-nav .bottom-nav-item[data-route="chat"]');
+    check('(g9) bottom nav Pasar terkunci, Chat terbuka', !!bnMarket?.disabled && !!bnChat && !bnChat.disabled, `market=${bnMarket?.disabled} chat=${bnChat?.disabled}`);
+    const lockedHref = q('#drawer-nav .nav-item.locked[href]');
+    check('(g10) tautan luar (Discord/Unduh) ikut terkunci', !!lockedHref, `locked-href=${!!lockedHref}`);
+    // Coba paksa buka #/jobs lewat hash — harus mental ke #/chat.
+    dom.window.location.hash = '#/jobs';
+    let bounced = false;
+    for (let i = 0; i < 40 && !bounced; i++) {
+      bounced = dom.window.location.hash === '#/chat';
+      if (!bounced) await sleep(250);
+    }
+    check('(g11) paksa buka #/jobs → mental kembali ke #/chat', bounced, `hash=${dom.window.location.hash}`);
+    // Aktivasi lewat API lalu refreshMe() di DOM yang sama — menu harus
+    // terbuka TANPA reload halaman.
+    r = await G.post('/api/chat/global', { content: 'saya sudah chat' });
+    check('(g12) 1 pesan global G → activated', r.status === 200 && r.data?.activated === true, `status=${r.status}`);
+    const canRefresh = typeof dom.window.refreshMe === 'function';
+    check('(g13) refreshMe tersedia di window', canRefresh);
+    if (canRefresh) {
+      await dom.window.refreshMe();
+      await sleep(500);
+      const marketBtn2 = q('#drawer-nav .nav-item[data-route="market"]');
+      check('(g14) sesudah aktivasi + refreshMe: menu Pasar terbuka tanpa reload', !!marketBtn2 && !marketBtn2.disabled, `disabled=${marketBtn2?.disabled}`);
+    }
+    try { dom.window.close(); } catch {}
+    dom = null;
+
+    // ---------- (h) Klik share TIDAK memberi emas ke pemilik yang belum chat (v8.0.13) ----------
+    const goldOf = (username) => {
+      const dbx = new DatabaseSync(DB_PATH);
+      const row = dbx.prepare('SELECT gold FROM citizens WHERE user_id = (SELECT id FROM users WHERE username = ?)').get(username);
+      dbx.close();
+      return Number(row?.gold || 0);
+    };
+    const E = makeJar();
+    r = await E.post('/api/auth/register', { email: 'gate_e@test.local', password: 'rahasia123', username: 'gate_e' });
+    check('(h1) daftar warga E berhasil', r.status === 200 && r.data?.ok, `status=${r.status}`);
+    r = await E.get('/api/share');
+    const codeE = r.data?.code;
+    check('(h2) E punya kode share', typeof codeE === 'string' && codeE.length > 0, `code=${codeE}`);
+    const goldE0 = goldOf('gate_e');
+    const clickE = await fetch(BASE + '/s/' + codeE, { redirect: 'manual' });
+    check('(h3) klik link share E (belum chat) → redirect', [301, 302, 303, 307, 308].includes(clickE.status), `status=${clickE.status}`);
+    check('(h4) emas E TIDAK bertambah (gate kunci share)', goldOf('gate_e') === goldE0, `emas ${goldE0} → ${goldOf('gate_e')}`);
+    // Pemilik yang SUDAH chat tetap dapat emas share seperti biasa.
+    const F = makeJar();
+    r = await F.post('/api/auth/register', { email: 'gate_f@test.local', password: 'rahasia123', username: 'gate_f' });
+    check('(h5) daftar warga F berhasil', r.status === 200 && r.data?.ok, `status=${r.status}`);
+    r = await F.post('/api/chat/global', { content: 'F sudah chat' });
+    check('(h6) F aktivasi lewat chat global', r.status === 200 && r.data?.activated === true, `status=${r.status}`);
+    r = await F.get('/api/share');
+    const codeF = r.data?.code;
+    check('(h7) F punya kode share', typeof codeF === 'string' && codeF.length > 0, `code=${codeF}`);
+    const goldF0 = goldOf('gate_f');
+    const clickF = await fetch(BASE + '/s/' + codeF, { redirect: 'manual' });
+    check('(h8) klik link share F → redirect', [301, 302, 303, 307, 308].includes(clickF.status), `status=${clickF.status}`);
+    check('(h9) emas F bertambah +10 (pemilik terverifikasi)', goldOf('gate_f') === goldF0 + 10, `emas ${goldF0} → ${goldOf('gate_f')}`);
   } finally {
     try { if (dom) dom.window.close(); } catch {}
     stop();
