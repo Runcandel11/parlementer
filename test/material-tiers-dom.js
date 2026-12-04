@@ -34,7 +34,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3487);
 const DB_PATH = testDbPath('/tmp/parlementer-material-tiers-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.94';
+const EXPECTED_VERSION = '7.0.95';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -124,7 +124,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.95', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Klien memuat UI tingkat ---
     const appJs = await (await fetch(BASE + '/js/app.js')).text();
@@ -179,13 +179,13 @@ async function main() {
     const mine = list.mine.find((c) => c.name === 'Pabrik Senjata Tiers');
     const tambang = list.mine.find((c) => c.name === 'Tambang Tiers');
     check('Pabrik baru: tingkat 1 + produk Senjata', mine?.level === 1 && mine?.product === 'Senjata' && mine?.product_label === 'Senjata', JSON.stringify({ level: mine?.level, product: mine?.product }));
-    check('Pabrik baru: biaya naik ke T2 = 50 emas + 10x bahan', mine?.upgrade_cost === 50 && mine?.upgrade_materials?.length === 4 && mine.upgrade_materials.every((m) => m.qty === 10), `upgrade_cost=${mine?.upgrade_cost} mats=${JSON.stringify(mine?.upgrade_materials)}`);
+    check('Pabrik baru: biaya naik ke T2 = 50 emas + 10x bahan', mine?.upgrade_cost === 50 && mine?.upgrade_materials?.length === 5 && mine.upgrade_materials.every((m) => m.qty === 10), `upgrade_cost=${mine?.upgrade_cost} mats=${JSON.stringify(mine?.upgrade_materials)}`);
     check('Tambang baru: tingkat 1 + produk Besi Mentah', tambang?.level === 1 && tambang?.product === 'Besi Mentah', JSON.stringify({ level: tambang?.level, product: tambang?.product }));
     check('GET /api/companies: input_text Pabrik T1 menyebut Besi Mentah', /Besi Mentah/.test(mine?.input_text || ''), mine?.input_text);
 
     const goldBefore = (await api(jarA, '/api/me', undefined, 'GET')).data.citizen.gold;
     r = await api(jarA, `/api/companies/${mine.id}/upgrade`, {});
-    check('Upgrade Pabrik → T2: 50 emas + bahan, level 2', r.status === 200 && r.data.level === 2 && r.data.cost === 50 && r.data.materials?.length === 4, `status=${r.status} level=${r.data.level} cost=${r.data.cost}`);
+    check('Upgrade Pabrik → T2: 50 emas + bahan, level 2', r.status === 200 && r.data.level === 2 && r.data.cost === 50 && r.data.materials?.length === 5, `status=${r.status} level=${r.data.level} cost=${r.data.cost}`);
     check('Upgrade Pabrik → T2: label produk Senjata T2', r.data.product_label === 'Senjata T2', `label=${r.data.product_label}`);
     check('Upgrade Pabrik → T2: biaya lanjut 50', r.data.next_cost === 50, `next_cost=${r.data.next_cost}`);
     const goldAfter2 = (await api(jarA, '/api/me', undefined, 'GET')).data.citizen.gold;

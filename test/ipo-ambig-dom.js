@@ -35,7 +35,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3549);
 const DB_PATH = testDbPath('/tmp/parlementer-ipo-ambig-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.94';
+const EXPECTED_VERSION = '7.0.95';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -141,13 +141,13 @@ async function main() {
     check('Kurs O/B/C dipatok 1', rateOf(oId) === 1 && rateOf(bId) === 1 && rateOf(cId) === 1,
       `rates=${rateOf(oId)}/${rateOf(bId)}/${rateOf(cId)}`);
     const comId = (nm) => db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik']) {
       db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(oId, comId(nm));
     }
     db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(oId, comId('Besi Mentah'));
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.95', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     r = await api(jarO, '/api/companies', { type: 'factory', name: 'Pabrik Ambig', level: 2 });
     check('Pemilik mendirikan Pabrik T2 (API)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);

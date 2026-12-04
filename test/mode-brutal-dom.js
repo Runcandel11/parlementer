@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3502);
 const DB_PATH = testDbPath('/tmp/parlementer-mode-brutal-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.94';
+const EXPECTED_VERSION = '7.0.95';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -87,7 +87,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.95', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jar = makeJar(BASE);
     const r = await api(jar, '/api/auth/register', { email: 'domBrutal@test.local', password: 'rahasia123', username: 'warga_brutal' });
@@ -161,7 +161,7 @@ async function main() {
     // perusahaan butuh bahan konstruksi 10× tiap bahan (Besi Mentah,
     // Kayu, Batu Bara, Bahan Bangunan) — siapkan dulu lewat DB seperti tes founding-tier.
     const db3 = new DatabaseSync(DB_PATH);
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik']) {
       const cid = db3.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
       if (cid) db3.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,20) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 20').run(me.citizen.id, cid);
     }

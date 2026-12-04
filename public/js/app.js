@@ -6240,9 +6240,9 @@ ROUTES.companies = async () => {
     // v6.0.31: pilih tingkat awal 1–5 saat pendirian — harga per tingkat
     // dari server (founding_costs) atau dihitung: biaya + 50×(n–1).
     // Bahan konstruksi per tingkat dari server (build_materials +
-    // build_material_per_level) atau default kuartet 10× per tingkat.
+    // build_material_per_level) atau default lima bahan 10× per tingkat.
     const foundingCosts = (t.founding_costs && t.founding_costs.length === 5 ? t.founding_costs : [1, 2, 3, 4, 5].map((n) => t.cost + 50 * (n - 1)));
-    const buildMats = (data.build_materials || ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']);
+    const buildMats = (data.build_materials || ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik']);
     const buildPer = data.build_material_per_level || 10;
     // v6.0.43 (bug #37 — DAMIANEL: tombol DIRIKAN "tidak merespons"
     // padahal emas cukup): stok bahan pemain dibaca dari inventaris dan

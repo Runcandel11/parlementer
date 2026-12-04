@@ -6,7 +6,7 @@
 //   (1) Pasar: 18 komoditas (bukan 19) — 'Bahan Bakar' tidak ada, Kapal
 //       + Elektronik tetap ada;
 //   (2) GET /api/companies: factory_products memuat Kapal + Elektronik,
-//       build_materials memuat Elektronik (kuartet);
+//       build_materials memuat Elektronik (lima bahan);
 //   (3) Mendirikan Pabrik produk Kapal / Elektronik berhasil; produk
 //       'Bahan Bakar' ditolak 400;
 //   (4) Pendirian memotong Elektronik 10× (sink Elektronik);
@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3567);
 const DB_PATH = testDbPath('/tmp/parlementer-komoditas-mati.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.83';
+const EXPECTED_VERSION = '7.0.95';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -115,7 +115,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.83', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.95', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'kapal-dom@test.local', password: 'rahasia123', username: 'warga_kapal_dom' });
@@ -152,11 +152,11 @@ async function main() {
     r = await api(jarA, '/api/companies', undefined, 'GET');
     const factoryType = (r.data.types || []).find((t) => t.type === 'factory');
     check('GET /api/companies: factory_products memuat Kapal + Elektronik', (factoryType?.factory_products || []).includes('Kapal') && (factoryType?.factory_products || []).includes('Elektronik'), JSON.stringify(factoryType?.factory_products));
-    check('GET /api/companies: build_materials kuartet (ada Elektronik)', JSON.stringify(r.data.build_materials) === '["Besi Mentah","Kayu","Batu Bara","Elektronik"]', JSON.stringify(r.data.build_materials));
+    check('GET /api/companies: build_materials lima bahan (ada Elektronik)', JSON.stringify(r.data.build_materials) === '["Besi Mentah","Kayu","Batu Bara","Bahan Bangunan","Elektronik"]', JSON.stringify(r.data.build_materials));
 
     // --- Setup: emas + bahan ---
     dbRun((db) => { db.prepare('UPDATE citizens SET gold = 10000 WHERE id = ?').run(aId); });
-    for (const [nm, qty] of [['Besi Mentah', 200], ['Kayu', 200], ['Batu Bara', 200], ['Elektronik', 200], ['Tembaga Mentah', 200]]) seedInv(nm, qty);
+    for (const [nm, qty] of [['Besi Mentah', 200], ['Kayu', 200], ['Batu Bara', 200], ['Bahan Bangunan', 200], ['Elektronik', 200], ['Tembaga Mentah', 200]]) seedInv(nm, qty);
     check('Setup: 200× tiap bahan konstruksi + Tembaga', invQty('Elektronik') === 200 && invQty('Tembaga Mentah') === 200);
 
     // --- (3) Dirikan Pabrik Kapal + Elektronik ---
