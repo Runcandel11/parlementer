@@ -29,7 +29,7 @@
 // unban mengembalikan skor ke 50).
 // Update sedang v3.1.0 = batch fitur tiket (saran LIO + Vincent, 28 Nov
 // 2026): ubah penawaran pasar; XP shift proporsional + target level
-// ratusan; XP ×2 jam 00:00–01:00 WIB; konvoi dibayar bahan (bukan emas);
+// ratusan; XP ×2 jam 16:00–20:00 WIB; konvoi dibayar bahan (bukan emas);
 // minuman energi 0,10 emas/kaleng (+1 energi); tab notifikasi; daftar
 // pemain yang diblokir; inventaris lengkap di dashboard; foto profil
 // mengikuti aspek asli galeri.
@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '7.0.93';
+export const VERSION = '7.0.94';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -311,10 +311,11 @@ export function xpGainForShift() { return 20; }
 // XP shift PROPORSIONAL dengan energi yang dipakai (tiket #22): shift
 // 50 energi -> 10 XP, shift 1 energi -> minimal 1 XP (tetap nambah, bukan
 // 0). Pembulatan floor, konsisten dengan hadiah shift. Jam ganda
-// 00:00–01:00 WIB (tiket #21): XP shift ×2.
+// 16:00–20:00 WIB (perintah pemilik 3 Des 21:06 WIB, dulu 00:00–01:00,
+// tiket #21): XP shift ×2.
 export function isDoubleXpHour(now = Date.now()) {
   const wibHour = (new Date(now).getUTCHours() + 7) % 24;
-  return wibHour === 0;
+  return wibHour >= 16 && wibHour < 20;
 }
 export function xpGainForShiftEnergy(usedEnergy, now = Date.now()) {
   const base = Math.max(1, Math.floor(xpGainForShift() * usedEnergy / 100));
