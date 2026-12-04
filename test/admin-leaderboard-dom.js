@@ -2,7 +2,7 @@
 // Membuktikan di API + UI (bukan cuma salah satu):
 //   (1) /api/stats: topLevel, ?full=level — admin DAN
 //       agen CS TIDAK muncul walau nilainya paling tinggi; pemain biasa
-//       tetap tampil berurutan. (v8.0.10: topOnline + inactive DIHAPUS dari
+//       tetap tampil berurutan. (v8.0.11: topOnline + inactive DIHAPUS dari
 //       /api/stats — panel PALING AKTIF + LAMA TIDAK AKTIF dihapus dari #/stats.)
 //   (2) /api/census: keenam daftar (terkaya, terkuat, pers, begadang,
 //       pekerja, pedagang) — admin DAN agen CS TIDAK muncul.
@@ -196,7 +196,7 @@ async function main() {
     check('stats topLevel: admin + CS absen, urutan w1 > w2',
       JSON.stringify(names(r.data.topLevel)) === JSON.stringify(['warga_satu', 'warga_dua']),
       `topLevel=${names(r.data.topLevel).join(',')}`);
-    // (v8.0.10) Panel PALING AKTIF + LAMA TIDAK AKTIF dihapus dari #/stats
+    // (v8.0.11) Panel PALING AKTIF + LAMA TIDAK AKTIF dihapus dari #/stats
     // (perintah pemilik 4 Des 2026): /api/stats tidak lagi mengembalikan
     // topOnline/inactive.
     check('stats: topOnline + inactive sudah tidak dikembalikan API',

@@ -6,7 +6,7 @@
 //       form + konfirmasi 50 emas); anggota biasa tidak melihat tombolnya;
 //   (3) Dashboard saat travel aktif: kartu rute dari -> ke + hitung mundur
 //       + progres (bar berjalan tiap detik);
-//   (4) Statistik: panel PALING AKTIF + LAMA TIDAK AKTIF DIHAPUS (v8.0.10,
+//   (4) Statistik: panel PALING AKTIF + LAMA TIDAK AKTIF DIHAPUS (v8.0.11,
 //       perintah pemilik 4 Des 2026); nama partai di leaderboard bisa
 //       diklik -> detail partai (tiket #55 LIO — dulu nama partai di
 //       leaderboard tidak bisa diklik);
@@ -204,8 +204,8 @@ async function main() {
     const domS = await bootDom(BASE + '/#/stats', jarL);
     const docS = domS.window.document;
     const txtS = () => docS.querySelector('#page')?.textContent || '';
-    check('Statistik: panel PALING AKTIF sudah dihapus (v8.0.10)', !txtS().includes('PALING AKTIF') && !docS.querySelector('#leaders-online'));
-    check('Statistik: panel LAMA TIDAK AKTIF sudah dihapus (v8.0.10)', !txtS().includes('LAMA TIDAK AKTIF') && !docS.querySelector('#leaders-inactive'));
+    check('Statistik: panel PALING AKTIF sudah dihapus (v8.0.11)', !txtS().includes('PALING AKTIF') && !docS.querySelector('#leaders-online'));
+    check('Statistik: panel LAMA TIDAK AKTIF sudah dihapus (v8.0.11)', !txtS().includes('LAMA TIDAK AKTIF') && !docS.querySelector('#leaders-inactive'));
     check('Statistik: nama partai di leaderboard bisa diklik (tiket #55)', !!docS.querySelector('[data-goto="#/parties/' + partyId + '"]'));
     docS.querySelector('[data-goto="#/parties/' + partyId + '"]').click();
     await sleep(1200);

@@ -5362,7 +5362,7 @@ async function main() {
     && meTV.travel.progress > 0 && meTV.travel.progress < 1
     && Math.abs(meTV.travel.progress - (1 - meTV.travel.remainingMs / meTV.travel.totalMs)) < 0.05,
     JSON.stringify(meTV.travel));
-  // --- (d) /api/stats: topOnline + inactive DIHAPUS (v8.0.10, perintah
+  // --- (d) /api/stats: topOnline + inactive DIHAPUS (v8.0.11, perintah
   // pemilik 4 Des 2026 — panel PALING AKTIF + LAMA TIDAK AKTIF dihapus
   // dari Statistik): API tidak lagi mengembalikan kedua field itu.
   r = await TV.get('/api/stats');
@@ -6444,7 +6444,7 @@ async function main() {
   check('stats topLevel: admin + CS absen, warga_e2e #1',
     noHidden62(r.data.topLevel) && r.data.topLevel[0]?.username === 'warga_e2e',
     `topLevel=${names62(r.data.topLevel).join(',')}`);
-  check('stats: topOnline + inactive sudah tidak dikembalikan API (v8.0.10)',
+  check('stats: topOnline + inactive sudah tidak dikembalikan API (v8.0.11)',
     r.data.topOnline === undefined && r.data.inactive === undefined,
     `topOnline=${r.data.topOnline} inactive=${r.data.inactive}`);
   r = await W62.get('/api/stats?full=level');
