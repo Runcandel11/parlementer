@@ -7475,7 +7475,7 @@ ROUTES.census = async () => {
       <div class="bar leader-bar"><i style="width:${Math.round((Number(val(x)) / (Number(val(list[0])) || 1)) * 100)}%"></i></div></div>
       <span class="leader-val">${val(x)}</span></div>`).join('') : emptyRows;
   $('#page').innerHTML = page('SENSUS DUNIA', 'Peringkat warga dari data yang ada — tanpa bot, tanpa angka palsu.', `
-  <div class="panel"><h3>💰 TERKAYA (emas + mata uang daerah)</h3>${rows(d.richest, (x) => `◈ ${fmt(x.gold)} · ${x.curCode && x.curRate ? fmtMoney(x.usd, x.curCode) : fmtIDR(x.usd)}`)}</div>
+  <div class="panel"><h3>💰 TERKAYA (emas + mata uang daerah)</h3>${d.goldPriceRp != null ? `<p class="muted small">Harga emas: ${fmtIDR(d.goldPriceRp)} / emas (${d.goldPriceSource === 'valas' ? 'kurs VALAS' : 'acuan — belum ada penawaran VALAS'})</p>` : ''}${rows(d.richest, (x) => `◈ ${fmt(x.gold)} · ${x.curCode && x.curRate ? fmtMoney(x.usd, x.curCode) : fmtIDR(x.usd)}`)}</div>
   <div class="panel"><h3>💪 TERKUAT (Kekuatan)</h3>${rows(d.strongest, (x) => `LV ${x.attr_str} · ${fmt(x.total_damage)} damage`)}</div>
   <div class="panel"><h3>📰 PALING AKTIF KORAN (pembaca)</h3>${rows(d.press, (x) => `${fmt(x.views)} pembaca · ${x.articles} artikel`)}</div>
   <div class="panel"><h3>🌙 PALING BANYAK BEGADANG (chat 00:00–04:59)</h3>${rows(d.nightOwls, (x) => `${fmt(x.n)} pesan`)}</div>
