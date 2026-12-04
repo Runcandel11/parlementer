@@ -1,7 +1,7 @@
 // API kewargaan Parlementer: negara, partai, parlemen, pemilu, perang, pers, chat, DM.
 import { sql, one, run, tx, forUpdate, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, bumpMissionValue, markChronicleDone } from './db.js';
 import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp, homeCurrencyFor, publicId, clientIp, isDetectableIp } from './util.js';
-import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, WAR_MOTION_VOTE_DAYS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_PETITION_FIRST, WAR_DECLARE_NOTICE_MS, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD, usdToLocal, localToUsd } from './game.js';
+import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, WAR_MOTION_VOTE_MS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_PETITION_FIRST, WAR_DECLARE_NOTICE_MS, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD, usdToLocal, localToUsd } from './game.js';
 import { countChatForLeaderboard, getChatLeaderboard } from './chat-leaderboard.js';
 import { requireNotJailed } from './api-law.js';
 import { countChatRoom } from './chat-missions.js';
@@ -1829,7 +1829,7 @@ export function registerCivic(app) {
   }));
 
   // ---------- MOSI PERANG + MOSI NAMA (v5.7.0) ----------
-  // Mosi perang: usulan menyerang wilayah negara lain. Voting 3 hari,
+  // Mosi perang: usulan menyerang wilayah negara lain. Voting 5 jam,
   // hanya anggota parlemen; lolos bila YA >= 31 (mayoritas 60 kursi) —
   // lalu perang antar-negara dideklarasikan (tick menutup mosi; target
   // divalidasi ulang saat itu). Satu mosi perang aktif per negara.
@@ -1862,7 +1862,7 @@ export function registerCivic(app) {
       if (!upd.changes) throw Object.assign(new Error(`Biaya pengusulan mosi perang: ${MOTION_COST_GOLD} emas.`), { status: 400 });
       const ins = await t.run(
         'INSERT INTO war_motions (proposer_id, country_id, target_country_id, region_id, status, ends_at, created_at) VALUES (?,?,?,?,\'voting\',?,?) RETURNING id',
-        [c.id, country.id, region.country_id, region.id, Date.now() + WAR_MOTION_VOTE_DAYS * DAY_MS, Date.now()]);
+        [c.id, country.id, region.country_id, region.id, Date.now() + WAR_MOTION_VOTE_MS, Date.now()]);
       return ins.id;
     });
     res.json({ ok: true, motionId });

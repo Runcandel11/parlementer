@@ -455,7 +455,7 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   `attacker_country_id` / `defender_country_id`): hanya bisa dideklarasikan
   Menteri Pertahanan (`POST /api/wars/declare`, role 'defense') atau lewat
   **mosi perang** parlemen (`POST /api/parliament/war-motion`, Level 5 +
-  5 emas, satu mosi aktif per negara, voting anggota parlemen 3 hari,
+  5 emas, satu mosi aktif per negara, voting anggota parlemen 5 jam,
   lolos bila YA > 50% dari suara yang masuk (mayoritas 51%+, `hasParliamentMajority`, v7.0.20), lalu tick mendeklarasikan
   perang dengan validasi ulang target). **Aliansi** minimal antar-negara
   (`country_alliances`, pasangan terurut a < b + UNIQUE, status

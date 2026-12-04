@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '8.0.14';
+export const VERSION = '8.0.15';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -177,6 +177,7 @@ export const PREMIUM_CLAIM_COOLDOWN_MS = 60 * 60 * 1000;
 // durasi di bawah memakai ini, bukan lagi literal 24*60*60*1000 yang
 // tersebar di banyak file.
 export const DAY_MS = 24 * 60 * 60 * 1000;
+export const HOUR_MS = 60 * 60 * 1000;
 
 // --- Status online per warga (v4.3.0, saran LIO) ---
 // Warga dianggap ONLINE bila last_seen_at (disentuh heartbeat /api/me,
@@ -1782,9 +1783,10 @@ export function hasParliamentMajority(yesVotes, noVotes) {
   if (total <= 0) return false;
   return yes * 2 > total;
 }
-// Mosi perang divoting 3 hari (seperti anggaran/pemakzulan — perang itu
-// mendesak); mosi nama negara divoting 7 hari (seperti UU).
-export const WAR_MOTION_VOTE_DAYS = 3;
+// Mosi perang divoting 5 jam (perintah pemilik 4 Des 2026 — dulu 3 hari
+// seperti anggaran/pemakzulan; keluhan Vincent: "nunggu 3 hari" terlalu
+// lama); mosi nama negara divoting 7 hari (seperti UU).
+export const WAR_MOTION_VOTE_MS = 5 * HOUR_MS;
 export const NAME_MOTION_VOTE_DAYS = 7;
 // Petisi pembuka pemilu parlemen (v5.7.0, Tugas 6): tiap wilayah di sebuah
 // negara butuh minimal 5 warga pendukung (level >= 5 + usia akun >= 3
