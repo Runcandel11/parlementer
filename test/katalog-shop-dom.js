@@ -31,6 +31,12 @@ import fs from 'node:fs';
 import pkg from 'jsdom';
 const { JSDOM } = pkg;
 import { DatabaseSync } from 'node:sqlite';
+// Chat-gate (v8.0.13): suite ini memakai warga baru yang langsung membuka
+// #/shop — tanpa gate-off dari test-env.js, kunci menu chat-gate akan
+// mengalihkan mereka ke #/chat dan panel toko tidak pernah ter-render.
+// Perilaku gate yang sebenarnya dibuktikan test/chat-gate-dom.js (yang
+// menghapus flag ini sebelum menyalakan servernya).
+import './test-env.js';
 import {
   VERSION, SHOP_PACKAGES, SHOP_PREMIUM, SHOP_BOOSTS, SHOP_GOLD_PACKS,
   SHOP_TOPUP_PRODUCTS, shopTopupProduct, SHOP_BOOST_MAX_LEVEL,
