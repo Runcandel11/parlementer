@@ -612,7 +612,7 @@ async function main() {
   check('Tick berjalan: hari dunia 1 → 2', day === 2, `day=${day}`);
   r = await A.get('/api/me');
   // Pulih penuh ke CAP level (100 di Level 1; 105 bila A naik ke Level 2
-  // karena shift di jam ganda 00:00–01:00 WIB memberi XP ×2 — v3.1.0).
+  // karena shift di jam ganda 16:00–20:00 WIB memberi XP ×2 — v3.1.0).
   check('Energi pulih penuh (ke cap level) setelah tick', r.data.citizen.energy === r.data.citizen.energyCap, `energi=${r.data.citizen.energy} cap=${r.data.citizen.energyCap}`);
   check('Populasi tetap 2 (A + B)', r.data.population === 2);
 
@@ -2869,7 +2869,11 @@ async function main() {
   check('T3 melamar ADMIN', r.status === 200 && r.data.ok);
   dbN.prepare('UPDATE citizens SET energy = 50 WHERE id = ?').run(meT3.citizen.id);
   const wibHour = (new Date().getUTCHours() + 7) % 24;
-  const expectDouble = wibHour === 0;
+  // Jam ganda = 16:00–20:00 WIB (isDoubleXpHour, src/game.js) — BUKAN
+  // 00:00 seperti asumsi lama di tes ini (jendela lama sudah ditutup;
+  // lihat ticket-dom.js). CI yang jalan 16:00–20:00 WIB gagal di sini
+  // bila ekspektasinya memakai jam 0 (bug #102 PR #34, 4 Des 2026).
+  const expectDouble = wibHour >= 16 && wibHour < 20;
   // Tahap 6: minggu Festival Rakyat memberi XP shift +50%.
   const festN = meT3.worldEvent?.key === 'festival' ? 1.5 : 1;
   const expectShiftXp = Math.round((expectDouble ? 40 : 20) * festN);
@@ -3266,7 +3270,8 @@ async function main() {
   const meBeforeO = (await M1.get('/api/me')).data.citizen;
   const xpBeforeO = meBeforeO.xp;
   const lvBeforeO = meBeforeO.level;
-  const dblFest = (new Date().getUTCHours() + 7) % 24 === 0;
+  const wibHourFest = (new Date().getUTCHours() + 7) % 24;
+  const dblFest = wibHourFest >= 16 && wibHourFest < 20; // jam ganda 16:00–20:00 WIB (isDoubleXpHour), bukan 00:00
   r = await M1.post('/api/jobs/shift');
   // Boost level 1–9 (v7.0.13): M1 masih level rendah — ×2 bila level < 10.
   const lowFest = lvBeforeO < 10 ? 2 : 1;
@@ -3274,7 +3279,7 @@ async function main() {
   check(`Festival: shift penuh XP ${expectFestXp} (+50%${lowFest > 1 ? ', level 1–9 ×2' : ''})`, r.status === 200 && r.data.xpGained === expectFestXp && r.data.festivalXp === true, `xpGained=${r.data.xpGained} festivalXp=${r.data.festivalXp}`);
   // XP tersimpan adalah progres DALAM level (addXp memutar XP saat naik
   // level) — bandingkan XP TOTAL supaya cek tidak gagal saat shift ini
-  // menaikkan level (terjadi saat jam ganda 00:00–01:00 WIB: +60 XP).
+  // menaikkan level (terjadi saat jam ganda 16:00–20:00 WIB: +60 XP).
   // (Fix dari master b52f422 — flake pra-ada, bukan dari perubahan v6.)
   const meAfterO = (await M1.get('/api/me')).data.citizen;
   const totalXpO = (lv, x) => { let t = x; for (let l = 1; l < lv; l++) t += xpForLevel(l); return t; };
@@ -8086,7 +8091,8 @@ async function main() {
   check('[78] (b) XB melamar ADMIN', r.status === 200 && r.data.ok);
   const meXB2 = (await XB.get('/api/me')).data;
   const festXB = meXB2.worldEvent?.key === 'festival' ? 1.5 : 1;
-  const dblXB = (new Date().getUTCHours() + 7) % 24 === 0;
+  const wibHourXB = (new Date().getUTCHours() + 7) % 24;
+  const dblXB = wibHourXB >= 16 && wibHourXB < 20; // jam ganda 16:00–20:00 WIB (isDoubleXpHour), bukan 00:00
   const expectXB = Math.round(20 * (dblXB ? 2 : 1) * festXB * 2);
   const db78 = new DatabaseSync(DB_PATH);
   db78.prepare('UPDATE citizens SET energy = 100 WHERE id = ?').run(meXB1.id);
