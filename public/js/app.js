@@ -1746,7 +1746,12 @@ async function refreshMe() {
     // banned yang berlaku untuk mereka).
     if (ME.mustVote && !ME.user?.is_banned) {
       const cur = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/')[0];
-      if (!['elections', 'profile', 'settings', 'reset-password'].includes(cur)) {
+      // BUG #105 (double lock, lihat route()): 'chat' dibolehkan selama
+      // akun belum terverifikasi — jangan tarik pemain keluar dari chat
+      // pertamanya; begitu terverifikasi, guard pemilu berlaku penuh.
+      const mustVoteFree = ['elections', 'profile', 'settings', 'reset-password'];
+      if (chatGateLocked()) mustVoteFree.push('chat');
+      if (!mustVoteFree.includes(cur)) {
         // (fix-ipo-beli, 2 Des 2026) Beri tahu pemain KENAPA ia dilempar:
         // tanpa toast ini lemparan diam-diam terlihat seperti bug — laporan
         // LIO/Khalid "ga bisa beli IPO": pemain mustVote tidak bisa membuka
@@ -2191,7 +2196,16 @@ function route() {
   // dibuka sampai memilih. Yang tetap boleh: pemilu, profil, pengaturan
   // (+ reset-password yang sudah dipaksa di atas). Admin/CS tidak pernah
   // punya ME.mustVote (server mengecualikan mereka di getMandatoryVote).
-  if (ME?.mustVote && !['elections', 'profile', 'settings', 'reset-password'].includes(slug)) {
+  // BUG #105 (double lock chat-gate × pemilu wajib, laporan AriAlfandi
+  // 4 Des 20:49 WIB): 'chat' ikut dibolehkan SELAMA akun belum
+  // terverifikasi — pesan global pertama adalah jalan keluar dari
+  // chat-gate, dan voting butuh akun terverifikasi (server menolak vote
+  // 403 needsChat). Tanpa pengecualian ini kedua guard saling melempar
+  // (#/chat ↔ #/elections) tanpa henti dan halaman tidak pernah render.
+  // Begitu akun terverifikasi, guard pemilu berlaku penuh lagi.
+  const mustVoteFree = ['elections', 'profile', 'settings', 'reset-password'];
+  if (chatGateLocked()) mustVoteFree.push('chat'); // BUG #105
+  if (ME?.mustVote && !mustVoteFree.includes(slug)) {
     toast(t('mustVote.toast'));
     location.hash = '#/elections';
     slug = 'elections';
