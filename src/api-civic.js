@@ -281,6 +281,32 @@ async function mpFilledCount(partyId, countryId, q = one) {
     [partyId, countryId, countryId]);
   return Number(row?.n) || 0;
 }
+// Kursi TERISI per negara untuk satu partai, SATU query (bug #98):
+// agregasi mpFilledCount() untuk SEMUA negara sekaligus — dipakai detail
+// partai supaya tidak N query berurutan (satu per negara). Semantik SAMA
+// persis dengan mpFilledCount(): anggota terhitung bila kewarganegaraannya
+// di negara itu ATAU punya penunjukan aktif di negara itu; UNION membuat
+// anggota yang memenuhi keduanya tetap terhitung sekali. Mengembalikan
+// Map(country_id → terisi); negara tanpa anggota terisi tidak ada di Map.
+async function mpFilledCounts(partyId, countryIds) {
+  if (!countryIds?.length) return new Map();
+  const ph = countryIds.map(() => '?').join(',');
+  const rows = await sql(
+    `SELECT country_id, COUNT(DISTINCT citizen_id) AS n FROM (
+       SELECT r.country_id AS country_id, pm.citizen_id AS citizen_id
+       FROM party_members pm JOIN citizens c ON c.id = pm.citizen_id
+       JOIN regions r ON r.id = c.home_region_id
+       WHERE pm.party_id = ? AND pm.role IN ('leader','secretary','member') AND r.country_id IN (${ph})
+       UNION
+       SELECT a.country_id AS country_id, a.citizen_id AS citizen_id
+       FROM party_mp_assignments a
+       JOIN party_seats ps ON ps.party_id = a.party_id AND ps.country_id = a.country_id AND ps.seats > 0
+       JOIN party_members pm ON pm.party_id = a.party_id AND pm.citizen_id = a.citizen_id AND pm.role IN ('leader','secretary','member')
+       WHERE a.party_id = ? AND a.country_id IN (${ph})
+     ) t GROUP BY country_id`,
+    [partyId, ...countryIds, partyId, ...countryIds]);
+  return new Map(rows.map((r) => [Number(r.country_id), Number(r.n) || 0]));
+}
 export async function isMpCitizen(citizen) {
   if (!citizen?.party_id) return false;
   // Kursi parlemen dihitung PER NEGARA (party_seats): anggota partai hanya
@@ -1260,23 +1286,21 @@ export function registerCivic(app) {
   // di chat, peringkat, dan daftar partai; pola privasi yang sama). Lamaran
   // pending hanya terlihat oleh ketua/sekretaris partai itu.
   app.get('/api/parties/:id', authRequired, citizenRequired, r(async (req, res) => {
-    const p = await one(
-      `SELECT p.id, p.name, p.tag, p.ideology, p.leader_id, p.region_id, p.type, p.created_at,
+    // Bug #98 (4 Des 2026): SEMUA query independen di bawah ini dijalankan
+    // PARALEL (Promise.all), bukan await berurutan. Live memakai Postgres
+    // dengan pool max 3 — tiap await berurutan mengantre koneksi pool, dan
+    // antrean itu MENUMPUK: 12 query × antrean ~0,5–1 dtk = 10–15 dtk.
+    // Responsnya TIDAK berubah — hanya urutan eksekusinya.
+    const [p, myCountry, membersRaw, myRole, seatRows, mpAssignments, regionsById] = await Promise.all([
+      one(
+        `SELECT p.id, p.name, p.tag, p.ideology, p.leader_id, p.region_id, p.type, p.created_at,
         u.username AS leader_name,
         (SELECT COUNT(*) FROM party_members WHERE party_id = p.id) AS members
        FROM parties p JOIN citizens c ON c.id = p.leader_id JOIN users u ON u.id = c.user_id WHERE p.id = ?`,
-      [req.params.id]);
-    if (!p) return res.status(404).json({ error: 'Partai tidak ditemukan.' });
-    const myCountry = await getMyCountry({ one }, req.citizen);
-    const seatsRow = await one('SELECT seats FROM party_seats WHERE party_id = ? AND country_id = ?', [p.id, myCountry?.id || -1]);
-    // is_mp (v5.7.3): anggota adalah anggota parlemen bila partainya
-    // punya kursi di parlemen NEGARANYA (kewarganegaraan = wilayah asal)
-    // — rumus yang sama seperti isMpCitizen(), per member — ATAU (fix #97)
-    // bila ketua menunjuknya mengisi satu kursi kosong partai di negara
-    // lain (mp_country_id = negara kursi yang ditunjuk, null bila tidak
-    // ditunjuk; penunjukan nonaktif bila seats negara itu 0).
-    const members = (await sql(
-      `SELECT pm.citizen_id, pm.role, pm.region_id, pm.joined_at, u.username,
+        [req.params.id]),
+      getMyCountry({ one }, req.citizen),
+      sql(
+        `SELECT pm.citizen_id, pm.role, pm.region_id, pm.joined_at, u.username,
         EXISTS (SELECT 1 FROM party_seats ps JOIN regions r2 ON r2.country_id = ps.country_id
                 WHERE ps.party_id = pm.party_id AND r2.id = c.home_region_id AND ps.seats > 0) AS is_mp_legacy,
         (SELECT a.country_id FROM party_mp_assignments a JOIN party_seats ps ON ps.party_id = a.party_id AND ps.country_id = a.country_id AND ps.seats > 0
@@ -1285,34 +1309,48 @@ export function registerCivic(app) {
        JOIN citizens c ON c.id = pm.citizen_id JOIN users u ON u.id = c.user_id
        WHERE pm.party_id = ? AND pm.role IN ('leader','secretary','member')
        ORDER BY CASE pm.role WHEN 'leader' THEN 0 WHEN 'secretary' THEN 1 ELSE 2 END, u.username`,
-      [p.id])).map((m) => { const { is_mp_legacy, ...rest } = m; return { ...rest, is_mp: !!Number(is_mp_legacy) || m.mp_country_id != null, mp_country_id: m.mp_country_id == null ? null : Number(m.mp_country_id) }; });
-    const myRole = await partyRoleOf(p.id, req.citizen.id);
-    // Kursi per negara (fix #97): kursi + terisi + sisa per negara tempat
-    // partai punya kursi — dipakai ketua untuk melihat kursi kosong yang
-    // bisa diisi lewat penunjukan. Daftar penunjukan aktif partai ini.
-    const seatRows = await sql(
-      `SELECT ps.country_id, ps.seats, COALESCE(c.name, 'Belum Dinamai') AS country_name FROM party_seats ps
+        [req.params.id]),
+      partyRoleOf(req.params.id, req.citizen.id),
+      sql(
+        `SELECT ps.country_id, ps.seats, COALESCE(c.name, 'Belum Dinamai') AS country_name FROM party_seats ps
        LEFT JOIN country c ON c.id = ps.country_id WHERE ps.party_id = ? AND ps.seats > 0 ORDER BY ps.seats DESC, country_name ASC`,
-      [p.id]);
-    const mpSeats = [];
-    for (const s of seatRows) {
-      const filled = await mpFilledCount(p.id, s.country_id);
-      mpSeats.push({ country_id: Number(s.country_id), country_name: s.country_name, seats: Number(s.seats), filled, available: Number(s.seats) - filled });
-    }
-    const mpAssignments = await sql(
-      `SELECT a.citizen_id, a.country_id, a.assigned_by, a.assigned_at, u.username, COALESCE(c.name, 'Belum Dinamai') AS country_name
+        [req.params.id]),
+      sql(
+        `SELECT a.citizen_id, a.country_id, a.assigned_by, a.assigned_at, u.username, COALESCE(c.name, 'Belum Dinamai') AS country_name
        FROM party_mp_assignments a JOIN citizens cc ON cc.id = a.citizen_id JOIN users u ON u.id = cc.user_id
        LEFT JOIN country c ON c.id = a.country_id
        WHERE a.party_id = ? AND EXISTS (SELECT 1 FROM party_seats ps WHERE ps.party_id = a.party_id AND ps.country_id = a.country_id AND ps.seats > 0)
        ORDER BY a.assigned_at`,
-      [p.id]);
-    const pending = (myRole === 'leader' || myRole === 'secretary') ? await sql(
-      `SELECT pm.citizen_id, pm.region_id, pm.joined_at, u.username FROM party_members pm
+        [req.params.id]),
+      regionNameMap(),
+    ]);
+    if (!p) return res.status(404).json({ error: 'Partai tidak ditemukan.' });
+    // is_mp (v5.7.3): anggota adalah anggota parlemen bila partainya
+    // punya kursi di parlemen NEGARANYA (kewarganegaraan = wilayah asal)
+    // — rumus yang sama seperti isMpCitizen(), per member — ATAU (fix #97)
+    // bila ketua menunjuknya mengisi satu kursi kosong partai di negara
+    // lain (mp_country_id = negara kursi yang ditunjuk, null bila tidak
+    // ditunjuk; penunjukan nonaktif bila seats negara itu 0).
+    const members = membersRaw.map((m) => { const { is_mp_legacy, ...rest } = m; return { ...rest, is_mp: !!Number(is_mp_legacy) || m.mp_country_id != null, mp_country_id: m.mp_country_id == null ? null : Number(m.mp_country_id) }; });
+    // Kursi per negara (fix #97): kursi + terisi + sisa per negara tempat
+    // partai punya kursi — dipakai ketua untuk melihat kursi kosong yang
+    // bisa diisi lewat penunjukan. Daftar penunjukan aktif partai ini.
+    // Terisi dihitung SATU query agregasi untuk semua negara (bukan loop
+    // N query berurutan — bug #98) + kursi negaraku + lamaran pending.
+    const [seatsRow, filledByCountry, pending] = await Promise.all([
+      one('SELECT seats FROM party_seats WHERE party_id = ? AND country_id = ?', [p.id, myCountry?.id || -1]),
+      mpFilledCounts(p.id, seatRows.map((s) => s.country_id)),
+      (myRole === 'leader' || myRole === 'secretary') ? sql(
+        `SELECT pm.citizen_id, pm.region_id, pm.joined_at, u.username FROM party_members pm
        JOIN citizens c ON c.id = pm.citizen_id JOIN users u ON u.id = c.user_id
        WHERE pm.party_id = ? AND pm.role = 'pending' ORDER BY pm.joined_at`,
-      [p.id]) : [];
+        [p.id]) : Promise.resolve([]),
+    ]);
+    const mpSeats = seatRows.map((s) => {
+      const filled = filledByCountry.get(Number(s.country_id)) || 0;
+      return { country_id: Number(s.country_id), country_name: s.country_name, seats: Number(s.seats), filled, available: Number(s.seats) - filled };
+    });
     // v5.7.25 — nama tampil bercabang + cabang tiap anggota/lamaran.
-    const regionsById = await regionNameMap();
     const viewerRegion = viewerRegionIdOf(req.citizen);
     const withMemberBranch = (m) => ({ ...m, ...memberBranchFields(m, p.region_id, regionsById) });
     res.json({
@@ -1617,60 +1655,76 @@ export function registerCivic(app) {
   // kewarganegaraannya — lihat getMpCountry).
   app.get('/api/parliament', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
-    const par = await parliamentStatus();
-    const country = await getMpCountry({ one }, c);
+    // Bug #98 (4 Des 2026): ~20 await BERURUTAN di sini + pool Postgres
+    // live max 3 = tiap query mengantre koneksi, antrean MENUMPUK jadi
+    // 15–20 dtk. Semua query independen kini dijalankan PARALEL
+    // (Promise.all) — respons TIDAK berubah, hanya urutan eksekusinya.
+    // Tahap 1: status parlemen + negaraku (independen satu sama lain).
+    const [par, country] = await Promise.all([parliamentStatus(), getMpCountry({ one }, c)]);
     const countryId = country?.id || -1;
-    const seats = await one('SELECT COALESCE(SUM(seats),0) AS n FROM party_seats WHERE country_id = ?', [countryId]);
-    // v5.7.3 — Diagram hemicycle parlemen: alokasi kursi PER PARTAI di
-    // negara ini (party_seats), untuk diwarnai per partai di frontend.
-    // Hanya partai yang punya kursi (> 0), urut kursi terbanyak dulu.
-    const partySeats = await sql(
-      `SELECT p.id, p.name, ps.seats FROM party_seats ps
+    // Tahap 2: semua sisanya paralel. parliamentEverSeated hanya dipanggil
+    // bila gerbang nama-langsung mungkin berlaku (short-circuit yang sama
+    // seperti dulu — tanpa ini semua pemanggil kena 1 query ekstra);
+    // nextElection hanya bila bernegara.
+    const needsEverSeated = !!country && !country.name && (country.president_id === c.id || country.founder_id === c.id);
+    const [
+      seats, partySeats, isMp, nextElectionRow, laws, myVotes,
+      budgets, myBudgetVotes, impeachments, myImpeachVotes,
+      warMotions, myWarMotionVotes, nameMotions, myNameMotionVotes, everSeated,
+    ] = await Promise.all([
+      one('SELECT COALESCE(SUM(seats),0) AS n FROM party_seats WHERE country_id = ?', [countryId]),
+      // v5.7.3 — Diagram hemicycle parlemen: alokasi kursi PER PARTAI di
+      // negara ini (party_seats), untuk diwarnai per partai di frontend.
+      // Hanya partai yang punya kursi (> 0), urut kursi terbanyak dulu.
+      sql(
+        `SELECT p.id, p.name, ps.seats FROM party_seats ps
        JOIN parties p ON p.id = ps.party_id
        WHERE ps.country_id = ? AND ps.seats > 0
        ORDER BY ps.seats DESC, p.name ASC`,
-      [countryId]);
-    const isMp = await isMpCitizen(c);
-    // Pemilu berikutnya (v5.7.5): sumber yang sama dengan /api/country.
-    const nextElectionRow = country ? await one(
-      "SELECT id, type, status, opens_at FROM elections WHERE country_id = ? AND status IN ('scheduled','open') ORDER BY opens_at ASC LIMIT 1",
-      [country.id]) : null;
-    const nextElection = nextElectionRow ? { id: nextElectionRow.id, type: nextElectionRow.type, status: nextElectionRow.status, opensAt: Number(nextElectionRow.opens_at) } : null;
-    const laws = await sql(
-      `SELECT l.*, u.username AS proposer_name FROM laws l
+        [countryId]),
+      isMpCitizen(c),
+      // Pemilu berikutnya (v5.7.5): sumber yang sama dengan /api/country.
+      country ? one(
+        "SELECT id, type, status, opens_at FROM elections WHERE country_id = ? AND status IN ('scheduled','open') ORDER BY opens_at ASC LIMIT 1",
+        [country.id]) : Promise.resolve(null),
+      sql(
+        `SELECT l.*, u.username AS proposer_name FROM laws l
        JOIN citizens cc ON cc.id = l.proposer_id JOIN users u ON u.id = cc.user_id
        WHERE l.country_id = ? ORDER BY l.created_at DESC LIMIT 20`,
-      [countryId]);
-    const myVotes = await sql('SELECT law_id, vote FROM law_votes WHERE citizen_id = ?', [c.id]);
-    // Anggaran (Tahap 5): voting + arsip, lengkap dengan suaraku.
-    const budgets = await sql(
-      `SELECT b.*, u.username AS proposer_name FROM budgets b
+        [countryId]),
+      sql('SELECT law_id, vote FROM law_votes WHERE citizen_id = ?', [c.id]),
+      // Anggaran (Tahap 5): voting + arsip, lengkap dengan suaraku.
+      sql(
+        `SELECT b.*, u.username AS proposer_name FROM budgets b
        JOIN citizens cc ON cc.id = b.proposer_id JOIN users u ON u.id = cc.user_id
        WHERE b.country_id = ? ORDER BY b.created_at DESC LIMIT 10`,
-      [countryId]);
-    const myBudgetVotes = await sql('SELECT budget_id, vote FROM budget_votes WHERE citizen_id = ?', [c.id]);
-    // Pemakzulan (Tahap 5): voting + arsip.
-    const impeachments = await sql(
-      `SELECT i.*, u.username AS proposer_name, pu.username AS president_name FROM impeachments i
+        [countryId]),
+      sql('SELECT budget_id, vote FROM budget_votes WHERE citizen_id = ?', [c.id]),
+      // Pemakzulan (Tahap 5): voting + arsip.
+      sql(
+        `SELECT i.*, u.username AS proposer_name, pu.username AS president_name FROM impeachments i
        JOIN citizens cc ON cc.id = i.proposer_id JOIN users u ON u.id = cc.user_id
        JOIN citizens pc ON pc.id = i.president_id JOIN users pu ON pu.id = pc.user_id
        WHERE i.country_id = ? ORDER BY i.created_at DESC LIMIT 10`,
-      [countryId]);
-    const myImpeachVotes = await sql('SELECT impeachment_id, vote FROM impeachment_votes WHERE citizen_id = ?', [c.id]);
-    // Mosi perang + mosi nama (v5.7.0): voting + arsip.
-    const warMotions = await sql(
-      `SELECT m.*, u.username AS proposer_name, r.name AS region_name, COALESCE(c2.name, ?) AS target_name FROM war_motions m
+        [countryId]),
+      sql('SELECT impeachment_id, vote FROM impeachment_votes WHERE citizen_id = ?', [c.id]),
+      // Mosi perang + mosi nama (v5.7.0): voting + arsip.
+      sql(
+        `SELECT m.*, u.username AS proposer_name, r.name AS region_name, COALESCE(c2.name, ?) AS target_name FROM war_motions m
        JOIN citizens cc ON cc.id = m.proposer_id JOIN users u ON u.id = cc.user_id
        JOIN regions r ON r.id = m.region_id LEFT JOIN country c2 ON c2.id = m.target_country_id
        WHERE m.country_id = ? ORDER BY m.created_at DESC LIMIT 10`,
-      [COUNTRY_NAME_PLACEHOLDER, countryId]);
-    const myWarMotionVotes = await sql('SELECT motion_id, vote FROM war_motion_votes WHERE citizen_id = ?', [c.id]);
-    const nameMotions = await sql(
-      `SELECT m.*, u.username AS proposer_name FROM name_motions m
+        [COUNTRY_NAME_PLACEHOLDER, countryId]),
+      sql('SELECT motion_id, vote FROM war_motion_votes WHERE citizen_id = ?', [c.id]),
+      sql(
+        `SELECT m.*, u.username AS proposer_name FROM name_motions m
        JOIN citizens cc ON cc.id = m.proposer_id JOIN users u ON u.id = cc.user_id
        WHERE m.country_id = ? ORDER BY m.created_at DESC LIMIT 10`,
-      [countryId]);
-    const myNameMotionVotes = await sql('SELECT motion_id, vote FROM name_motion_votes WHERE citizen_id = ?', [c.id]);
+        [countryId]),
+      sql('SELECT motion_id, vote FROM name_motion_votes WHERE citizen_id = ?', [c.id]),
+      needsEverSeated ? parliamentEverSeated(country.id) : Promise.resolve(false),
+    ]);
+    const nextElection = nextElectionRow ? { id: nextElectionRow.id, type: nextElectionRow.type, status: nextElectionRow.status, opensAt: Number(nextElectionRow.opens_at) } : null;
     // Aturan yang berlaku saat ini (Tahap 5): angka negara hasil UU yang
     // sudah disahkan — satu-satunya sumber kebenaran tarif/angka. Tanpa
     // negara: pajak 0%, upah ×1, perjalanan 1 tiket.
@@ -1680,7 +1734,7 @@ export function registerCivic(app) {
       // (nama masih kosong + parlemen belum pernah duduk) & deklarasi
       // perang langsung presiden (0 kursi terisi). UI memakai ini untuk
       // menampilkan jalur bootstrap selagi parlemen kosong.
-      directNameAllowed: !!country && !country.name && (country.president_id === c.id || country.founder_id === c.id) && !(await parliamentEverSeated(country.id)),
+      directNameAllowed: needsEverSeated && !everSeated,
       directWarAllowed: !!country && country.president_id === c.id && Number(seats.n) === 0,
       partySeats: partySeats.map((ps) => ({ id: ps.id, name: ps.name, seats: Number(ps.seats) })),
       parliamentOpen: par.open, parliamentOpensAt: par.opensAt,
