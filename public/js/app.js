@@ -6780,7 +6780,7 @@ ROUTES.map = async () => {
   const countryGroups = new Map();
   data.regions.forEach((r) => {
     if (!r.country_id) return;
-    const g = countryGroups.get(r.country_id) || { name: r.country_name, pts: [] };
+    const g = countryGroups.get(r.country_id) || { id: r.country_id, name: r.country_name, pts: [] };
     const shape = MAP_SHAPES[r.name];
     if (shape) g.pts.push(centroid(shape.poly));
     countryGroups.set(r.country_id, g);
@@ -6795,7 +6795,7 @@ ROUTES.map = async () => {
     return true;
   }).map((g) => {
     const [cx, cy] = [g.pts.reduce((s, p) => s + p[0], 0) / g.pts.length, g.pts.reduce((s, p) => s + p[1], 0) / g.pts.length];
-    return `<text class="map-country-label" x="${Math.max(70, Math.min(930, cx)).toFixed(1)}" y="${cy.toFixed(1)}">${esc(g.name.toUpperCase())}</text>`;
+    return `<text class="map-country-label${ME.country?.id && g.id === ME.country.id ? ' my-country' : ''}" data-country-id="${g.id}" x="${Math.max(70, Math.min(930, cx)).toFixed(1)}" y="${cy.toFixed(1)}">${esc(g.name.toUpperCase())}</text>`;
   }).join('');
   const mine = byId.get(data.mine);
   const mineXY = mine?.coords ? [mapX(mine.coords[1]), mapY(mine.coords[0])] : null;
@@ -6830,7 +6830,7 @@ ROUTES.map = async () => {
             ${(shape.sats || []).map(([lo, la, rad]) => `<circle class="map-region map-sat" data-region-id="${r.id}" cx="${mapX(lo).toFixed(1)}" cy="${mapY(la).toFixed(1)}" r="${(rad * MAP_PROJ.w / (MAP_PROJ.lonMax - MAP_PROJ.lonMin)).toFixed(1)}" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`}></circle>`).join('')}`
             : `<circle class="map-region" data-region-id="${r.id}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" ${free ? '' : `style="fill:${countryColor(r.country_id)}"`} tabindex="0" role="button" aria-label="${esc(r.name)}"><title>${esc(r.name)}</title></circle>`;
           const atWar = warRegionIds.has(r.id);
-          return `<g class="map-region-g ${free ? 'free' : 'owned'}${atWar ? ' map-war' : ''}" data-region-id="${r.id}" data-name="${esc(r.name.toLowerCase())}">
+          return `<g class="map-region-g ${free ? 'free' : 'owned'}${atWar ? ' map-war' : ''}${r.country_id && ME.country?.id && r.country_id === ME.country.id ? ' my-country' : ''}" data-region-id="${r.id}" data-name="${esc(r.name.toLowerCase())}">
             ${poly}
             ${free ? `<text class="map-q" x="${qx.toFixed(1)}" y="${(qy + 7).toFixed(1)}">?</text>` : ''}
             <text class="map-label" x="${Math.max(50, Math.min(950, cx)).toFixed(1)}" y="${Math.min(ly, 340).toFixed(1)}">${esc(r.name.toUpperCase())}</text>
@@ -6865,7 +6865,7 @@ ROUTES.map = async () => {
         <div class="map-layers">
           <button type="button" id="map-layer-politics" class="active">Politik</button>
           <button type="button" id="map-layer-pop">Populasi</button>
-          <button type="button" id="map-layer-war" class="active">Perang</button>
+          <button type="button" id="map-layer-war" class="active">Perang</button> <button type="button" id="map-highlight-mine"${ME.country?.id ? '' : ' disabled title="Kamu belum berkewarganegaraan — gabung atau dirikan negara dulu"'}>★ Negaraku</button>
         </div>
       </div>
     </div>
@@ -7089,7 +7089,7 @@ ROUTES.map = async () => {
   };
   layerToggle('#map-layer-politics', 'map-layer-politics');
   layerToggle('#map-layer-pop', 'map-layer-pop');
-  layerToggle('#map-layer-war', 'map-layer-war');
+  layerToggle('#map-layer-war', 'map-layer-war'); layerToggle('#map-highlight-mine', 'map-hl-mine');
   // Rute perjalanan (v5.7.5): garis putus-putus beranimasi dari wilayah
   // saat ini ke tujuan + hitung mundur yang berdetak tiap detik. Timer
   // berhenti sendiri bila SVG sudah tidak ada di halaman (pindah route).

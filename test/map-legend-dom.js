@@ -2,8 +2,8 @@
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) LEGENDA: <details id="map-legend"> tampil di bawah peta besar,
 //       ringkasan "Legenda peta", tertutup bawaan (tidak menggeser peta).
-//   (2) ISI: 6 butir — Belum bernegara, Bernegara, Sedang berperang,
-//       Lokasi saya, Wilayah terpilih, Rute perjalanan — masing-masing
+//   (2) ISI: 7 butir — Belum bernegara, Bernegara, Sedang berperang,
+//       Lokasi saya, Wilayah terpilih, Rute perjalanan, Negaraku — masing-masing
 //       dengan contoh visual (.lg-sw).
 //   (3) BUKA/TUTUP: membuka <details> menampilkan daftar; CSS berisi
 //       aturan .map-legend + .lg-sw (termasuk 2 kolom di layar ≥560px).
@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3471);
 const DB_PATH = testDbPath('/tmp/parlementer-map-legend-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.45';
+const EXPECTED_VERSION = '8.0.46';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -107,7 +107,7 @@ async function main() {
       dbSpawn.close();
     }
 
-    // --- (1)(2) LEGENDA: tampil di bawah peta, 6 butir + contoh visual ---
+    // --- (1)(2) LEGENDA: tampil di bawah peta, 7 butir + contoh visual ---
     dom = await bootDom(BASE + '/#/map', jarA);
     const { window } = dom;
     const { document } = window;
@@ -119,21 +119,21 @@ async function main() {
     check('Legenda: ringkasan "Legenda peta"', !!summary && (summary.textContent || '').includes('Legenda peta'), summary?.textContent?.trim());
     check('Legenda: tertutup bawaan (details belum open)', !!legend && legend.open === false);
     const items = [...(legend?.querySelectorAll('li') || [])];
-    check('Legenda: 6 butir', items.length === 6, `n=${items.length}`);
+    check('Legenda: 7 butir', items.length === 7, `n=${items.length}`);
     const text = items.map((li) => li.textContent || '').join(' | ');
-    for (const kata of ['Belum bernegara', 'Bernegara', 'berperang', 'Lokasi saya', 'terpilih', 'Rute perjalanan']) {
+    for (const kata of ['Belum bernegara', 'Bernegara', 'berperang', 'Lokasi saya', 'terpilih', 'Rute perjalanan', 'Negaraku']) {
       check(`Legenda: butir "${kata}" ada`, text.includes(kata));
     }
-    check('Legenda: tiap butir punya contoh visual (.lg-sw)', items.length === 6 && items.every((li) => li.querySelector('.lg-sw')));
+    check('Legenda: tiap butir punya contoh visual (.lg-sw)', items.length === 7 && items.every((li) => li.querySelector('.lg-sw')));
     const swClasses = items.map((li) => li.querySelector('.lg-sw')?.className || '');
-    for (const cls of ['lg-free', 'lg-owned', 'lg-war', 'lg-you', 'lg-selected', 'lg-route']) {
+    for (const cls of ['lg-free', 'lg-owned', 'lg-war', 'lg-you', 'lg-selected', 'lg-route', 'lg-mine']) {
       check(`Legenda: contoh visual .${cls} ada`, swClasses.some((c) => c.includes(cls)));
     }
     // --- (3) BUKA/TUTUP + CSS ---
     if (legend) {
       legend.open = true;
       check('Legenda: bisa dibuka (open = true)', legend.open === true);
-      check('Legenda: daftar tetap ada setelah dibuka', legend.querySelectorAll('li').length === 6);
+      check('Legenda: daftar tetap ada setelah dibuka', legend.querySelectorAll('li').length === 7);
       legend.open = false;
       check('Legenda: bisa ditutup lagi (open = false)', legend.open === false);
     }
