@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3503);
 const DB_PATH = testDbPath('/tmp/parlementer-ambclick-time-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.21';
+const EXPECTED_VERSION = '8.0.22';
 // Klik pada waktu TETAP (bukan Date.now) supaya string yang diharapkan
 // bisa ditulis eksplisit: 29 Nov 2026 · 13:42:07 dan 29 Nov 2026 · 09:05:33.
 const CLICK_VALID_AT = Date.parse('2026-11-29T13:42:07+07:00');
@@ -100,7 +100,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.21', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.22', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarADM = makeJar(BASE);
     let r = await api(jarADM, '/api/auth/register', { email: 'admin@ambclick.local', password: 'rahasia123', username: 'ac_admin', admin_code: 'ambclick-time-dom-bootstrap' });

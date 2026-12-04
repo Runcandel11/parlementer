@@ -43,7 +43,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3533);
 const DB_PATH = testDbPath('/tmp/parlementer-peti-header-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.21';
+const EXPECTED_VERSION = '8.0.22';
 const TODAY = new Date().toISOString().slice(0, 10);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -127,7 +127,7 @@ async function main() {
     if (!up) { console.log('[peti-header-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.21', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.22', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Pemain baru: peti terlihat + aktif + berdenyut + badge tampil.
     const jarA = makeJar();

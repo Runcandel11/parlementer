@@ -1893,6 +1893,9 @@ function renderHUD() {
   const filled = Math.round((c.energy / cap) * 10);
   segs.innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('');
   $('#energy-num').textContent = c.energy + '/' + cap;
+  // Tooltip + toast penuh + label regen — lihat updateEnergyHud() di
+  // public/js/energy-regen.js (modul terpisah, ambang app.js 10.445 baris).
+  if (typeof updateEnergyHud === 'function') updateEnergyHud(c);
   const badge = (id, n) => { const el = $(id); el.hidden = !n; el.textContent = n > 99 ? '99+' : n; };
   badge('#badge-notif', ME.unread);
   badge('#badge-chat', ME.unreadDm);
@@ -2035,6 +2038,9 @@ function showPopover(title, big, bodyHtml) {
   $('#popover-backdrop').addEventListener('click', (e) => { if (e.target.id === 'popover-backdrop') closePopover(); });
 }
 function closePopover() { const root = $('#popover-root'); if (root) root.innerHTML = ''; }
+// (v8.0.21 — Indikator regenerasi energi): energyMinutesToFull +
+// energyRegenLabel pindah ke public/js/energy-regen.js (modul terpisah —
+// ambang app.js 10.445 baris); dipanggil dari renderHUD / popover / dashboard.
 function showEnergyPopover() {
   const c = ME.citizen;
   const cap = c.energyCap || 100;
@@ -2053,6 +2059,7 @@ function showEnergyPopover() {
       <div class="pop-row"><span>Energi maksimum</span><span class="v">${cap}</span></div>
       ${bonus > 0 ? `<div class="pop-row"><span>Bonus batas (Premium / RS Lapangan)</span><span class="v teal">+${bonus}</span></div>` : ''}
       <div class="pop-row"><span>Energi sekarang</span><span class="v">${c.energy} / ${cap}</span></div>
+      ${c.energy < cap ? `<div class="pop-row"><span>Penuh dalam</span><span class="v">±${energyMinutesToFull(c.energy, cap, rate)} mnt</span></div>` : ''}
     </div>
     <p class="pop-note">${c.energy >= cap ? 'Penuh — gunakan untuk bekerja.' : `Pulih otomatis +${rateTxt}/menit sampai batas maksimum, termasuk saat kamu offline.`} Energi maksimum ${cap}, ditambah 5 per level.</p>`);
 }
@@ -3081,7 +3088,7 @@ ROUTES.dashboard = async () => {
     <button class="stat-block stat-block-btn" type="button" data-popover="energy" aria-label="Lihat rincian regenerasi energi">
       <span class="stat-head"><span class="lbl">${t('dash.energy')}</span><span class="big-num">${c.energy}<small>/${cap}</small></span></span>
       <span class="bar thick"><i style="width:${Math.min(100, c.energy / cap * 100)}%"></i></span>
-      <span class="teal-text">${c.energy >= cap ? t('dash.energy.full') : t('dash.energy.eat')}</span>
+      <span class="teal-text energy-regen-label">${energyRegenLabel(c)}</span>
     </button>
     <button class="stat-block stat-block-btn" type="button" data-popover="fatigue" aria-label="Lihat rincian kelelahan">
       <span class="stat-head"><span class="lbl">${t('dash.fatigue')}</span><span class="muted">${fmt(fatigue)} · energi hari ini ${fmt(c.energy_spent_today || 0)}</span></span>
