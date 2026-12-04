@@ -1036,6 +1036,13 @@ button.food-card:disabled { cursor: default; }
      tidak bisa diklik). Di layar sempit, biarkan nilai mengecil + membungkus
      dua baris rata kanan, dengan lebar maks supaya nama tetap punya ruang. */
   .census-richest .leader-val { flex: 0 1 auto; min-width: 0; max-width: 45%; white-space: normal; text-align: right; font-size: 16px; line-height: 1.3; }
+  /* REGRESI #106 (laporan Vincent 5 Des 05:11 WIB — "Masih sama aja pun"):
+     perbaikan di atas hanya membungkus NILAI; NAMA tetap nowrap + ellipsis
+     sehingga nama panjang (mis. VincentPanjangSekali) masih terpotong jadi
+     "VincentPanjan…" di 360px (terbukti render headless Chromium).
+     Di layar sempit, biarkan NAMA membungkus 2 baris penuh (tanpa ellipsis)
+     supaya nama lengkap kelihatan dan tetap bisa diklik. */
+  .census-richest .leader-name { white-space: normal; overflow: visible; overflow-wrap: break-word; line-height: 1.25; }
 }
 
 /* ---------- UI batch 2 ala Parlamentum: peta mini, leaderboard, kartu wilayah ---------- */
