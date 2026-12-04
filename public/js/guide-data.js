@@ -48,6 +48,10 @@ const GUIDE_DATA = [
   { id: 'mulai-09', cat: 'mulai', title: 'Status game: Open Beta', body: 'Parlementer masih Open Beta — fitur baru terus ditambah tiap hari. Bug yang kamu temukan bisa dilaporkan lewat Customer Service; yang terkonfirmasi masuk ke Daftar yang Akan Dibenarkan (#/perbaikan) supaya semua pemain bisa melihatnya.', route: '#/perbaikan' },
   { id: 'mulai-10', cat: 'mulai', title: 'Cara mencari panduan ini', body: 'Ketik kata kunci di kotak pencarian di atas (mis. "pajak", "perang", "roti") — daftar langsung menyaring judul dan isi. Ketuk chip kategori untuk melihat satu topik saja, dan ketuk judul panduan untuk membuka/menutup isinya.' },
   { id: 'mulai-11', cat: 'mulai', title: 'Ganti bahasa game (Indonesia / English)', body: 'Buka Pengaturan → seksi "🌐 Bahasa / Language", lalu ketuk Indonesia atau English — tampilan langsung berubah dan pilihanmu tersimpan di perangkat ini. Toggle bahasa juga ada di layar sebelum login (pojok kanan atas). Halaman yang belum diterjemahkan tetap tampil Bahasa Indonesia.', route: 'settings' },
+  // Chat-gate (v8.0.13): akun baru wajib chat 1× — sumber: src/api-civic.js
+  // (chat_verified_at 2911-2912), src/app.js (chatGateLocked 2145, kunci
+  // menu + redirect 2217), src/api-core.js (/api/me chatVerified 778).
+  { id: 'mulai-12', cat: 'mulai', title: 'Akun baru: kirim 1 pesan chat dulu (v8.0.13)', body: 'Akun baru wajib mengirim 1 pesan di Obrolan Global sebelum bisa main — menu lain (kerja, pasar, perusahaan, dan semuanya) terkunci sampai pesan itu terkirim; hanya Chat dan Buku Panduan yang bisa dibuka. Setelah 1 pesan terkirim, kunci langsung lepas tanpa perlu login ulang. Akun admin dikecualikan, dan akun lama yang sudah pernah chat sebelum aturan ini live tidak kena kunci.', route: '#/chat' },
 
   // --- EKONOMI & PASAR ---
   // Sumber: src/db.js COMMODITIES (1295), ADMIN_JOBS (1367);
@@ -242,6 +246,11 @@ const GUIDE_DATA = [
   { id: 'sosial-16', cat: 'sosial', title: 'Freelance: menu ambassador + apply jadi ambassador', body: 'Menu Freelance (#/freelance) adalah rumahnya Brand Ambassador — di luar panel Ambassador. Ambassador melihat link pribadinya, statistik klik valid + saldo rupiah, dan template kata-kata promo siap salin. Yang belum ambassador bisa APPLY di halaman yang sama (alasan 10–500 karakter + akun sosmed opsional); admin menyetujui atau menolak di Panel Admin. Disetujui → langsung jadi ambassador. Ditolak → diberi tahu lewat Notifikasi dan boleh apply lagi. Admin juga bisa membagikan link Freelance dengan template "cari uang dengan jadi brand ambassador".', route: '#/freelance' },
   { id: 'sosial-17', cat: 'sosial', title: 'Misi chat harian: Global 5× + Indonesia 5×', body: 'Setiap hari ada dua misi chat wajib: kirim 5 pesan di Obrolan Global dan 5 pesan di Obrolan Indonesia. Pesan dihitung bila minimal 3 kata, berjeda 30 detik dari pesan terhitung sebelumnya, dan bukan duplikat persis dalam 1 jam. Progres reset tiap 00:00 WIB; masing-masing misi memberi +10 emas saat diklaim di dashboard atau dari halaman chat. Tidak menyelesaikan kedua misi sampai 00:00 WIB → denda 20 emas sekali per hari (dipotong dari saldo, minimal 0). Pemain yang diblokir (banned) atau skor kredit di bawah 20 tidak kena denda karena memang tidak bisa chat.', route: '#/chat' },
   { id: 'sosial-18', cat: 'sosial', title: 'Leaderboard Chat: chat terbanyak dapat emas', body: 'Setiap hari, 3 pemain dengan pesan terhitung terbanyak di chat global mendapat hadiah otomatis: juara 1 = 300 emas, juara 2 = 200 emas, juara 3 = 100 emas. Periode harian, reset tiap 00:00 WIB; hadiah juara kemarin diberikan otomatis keesokan harinya + notifikasi HADIAH. Yang dihitung: pesan ≥ 5 karakter, jeda 30 detik antar pesan terhitung, teks yang sama persis dalam 1 jam tidak dihitung lagi. Tidak ada batas jumlah pesan — yang penting pesannya real, bukan spam. Admin & CS tidak masuk leaderboard; syarat juara minimal 10 pesan terhitung dalam sehari.', route: '#/chat' },
+  // Sensus emas dinamis (v8.0.8): sumber src/api-core.js GET /api/census
+  // 1616-1650 — goldPriceRp = kurs tengah VALAS × RP_PER_USD, fallback
+  // GOLD_FX_FALLBACK_RATE_USD (10 USD = Rp183.000/emas); ranking TERKAYA =
+  // emas × harga dinamis + Rupiah × kurs daerah; banned/admin/CS dikecualikan.
+  { id: 'sosial-19', cat: 'sosial', title: 'Peringkat TERKAYA: emas dinilai harga VALAS (v8.0.8)', body: 'Peringkat TERKAYA di Sensus Dunia menghitung kekayaanmu sebagai emas × harga emas saat itu, ditambah Rupiah × kurs mata uang daerahmu. Harga emasnya DINAMIS mengikuti VALAS — kurs tengah penawaran jual dan beli emas terbaik di Pasar Global; bila belum ada penawaran di salah satu sisi, dipakai harga acuan Rp183.000 per emas. Jadi peringkatmu bisa naik atau turun mengikuti pasar, bukan cuma dari saldo emasmu. Akun yang dibanned, admin, dan Customer Service tidak masuk daftar peringkat.', route: '#/census' },
 
   // --- PERS & KORAN ---
   // Sumber: src/api-civic.js (dirikan koran: 5 emas, nama 3-50 karakter,
@@ -327,6 +336,11 @@ const GUIDE_DATA = [
   { id: 'keamanan-08', cat: 'keamanan', title: 'Tier Kritis (1–19): chat terkunci', body: 'Skor 1–19 = tier Kritis. Selain koran, partai, dan pasar, kamu juga tidak bisa mengirim chat atau DM. Hanya membaca.' },
   { id: 'keamanan-09', cat: 'keamanan', title: 'Skor 0 = banned otomatis (bisa banding)', body: 'Skor kredit 0 = banned otomatis oleh sistem. Kamu bisa mengajukan banding; bila banding diterima (unban), skormu kembali ke 50 — kesempatan kedua.' },
   { id: 'keamanan-10', cat: 'keamanan', title: 'Lupa kata sandi? Reset lewat email', body: 'Kata sandi yang lupa bisa direset lewat email dari halaman login ("Lupa Kata Sandi"). Tautan reset dikirim ke email terdaftar — cek kotak masuk (dan spam) sebelum meminta ulang.' },
+  // CAPTCHA gambar (v8.0.16, bot defense bagian 2): sumber src/captcha.js
+  // (kode 6 karakter, token 5 menit sekali pakai, jawaban hanya hash
+  // SHA-256 di server); src/api-core.js (GET /api/auth/captcha 329,
+  // validasi wajib saat daftar 347-351).
+  { id: 'keamanan-11', cat: 'keamanan', title: 'CAPTCHA gambar saat daftar (v8.0.16)', body: 'Saat mendaftar, kamu diminta membaca kode 6 huruf dan angka dari sebuah gambar, lalu mengetikkannya di kolom yang tersedia. Kode dibuat acak setiap pendaftaran, berlaku 5 menit, dan hanya bisa dipakai sekali — bila salah atau kedaluwarsa, minta gambar baru lewat tombol gambar baru. CAPTCHA hanya ada di pendaftaran untuk menahan bot; login dan aktivitas lain tidak memakainya.' },
 
   // --- PENEGAKAN HUKUM (v7.0.1) ---
   // Sumber: src/game.js (LAW_JOBS, CORRUPT_*, JAIL_DURATION_MS,
