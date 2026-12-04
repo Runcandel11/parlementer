@@ -5362,36 +5362,17 @@ async function main() {
     && meTV.travel.progress > 0 && meTV.travel.progress < 1
     && Math.abs(meTV.travel.progress - (1 - meTV.travel.remainingMs / meTV.travel.totalMs)) < 0.05,
     JSON.stringify(meTV.travel));
-  // --- (d) Top 10 paling online + lama tidak aktif (dari last_seen_at) ---
-  const I1 = new Client(); const I2 = new Client();
-  I1.extraHeaders = { 'X-Forwarded-For': '127.0.0.81' };
-  I2.extraHeaders = { 'X-Forwarded-For': '127.0.0.82' };
-  r = await I1.post('/api/auth/register', { email: 'inaktif47@test.local', password: 'rahasia123', username: 'lama_tidak_aktif' });
-  check('Daftar lama_tidak_aktif', r.status === 200 && r.data.ok, `status=${r.status}`);
-  const i1Id = (await I1.get('/api/me')).data.citizen.id;
-  r = await I2.post('/api/auth/register', { email: 'aktif47@test.local', password: 'rahasia123', username: 'baru_saja_aktif' });
-  check('Daftar baru_saja_aktif', r.status === 200 && r.data.ok, `status=${r.status}`);
-  const i2Id = (await I2.get('/api/me')).data.citizen.id;
-  const i1Seen = Date.now() - 8 * 24 * 3600 * 1000;
-  db47.prepare('UPDATE citizens SET last_seen_at = ? WHERE id = ?').run(i1Seen, i1Id);
-  // I2 dipanggil /api/me PALING AKHIR supaya jadi yang paling baru terlihat.
-  await I2.get('/api/me');
-  r = await I2.get('/api/stats');
-  const now47b = Date.now();
-  const topOnline = r.data.topOnline || [];
-  const inactive = r.data.inactive || [];
-  check('Top online: array terurut last_seen_at menurun, maks 10',
-    topOnline.length <= 10 && topOnline.length > 0 && topOnline.every((x, i) => i === 0 || topOnline[i - 1].last_seen_at >= x.last_seen_at),
-    `n=${topOnline.length} top=${topOnline[0]?.username}`);
-  check('Top online: warga yang baru saja aktif ada di posisi 1', topOnline[0]?.username === 'baru_saja_aktif', `top=${topOnline[0]?.username}`);
-  check('Top online: tiap baris membawa status online + label', topOnline.every((x) => typeof x.online === 'boolean' && typeof x.last_seen_label === 'string'), `contoh=${JSON.stringify(topOnline[0])}`);
-  check('Tidak aktif: warga 8 hari lalu masuk daftar (atau daftar penuh dengan warga yang lebih lama lagi tidak aktif)',
-    inactive.some((x) => x.username === 'lama_tidak_aktif')
-    || (inactive.length === 10 && inactive.every((x) => x.last_seen_at <= i1Seen)),
-    `n=${inactive.length} ada=${inactive.some((x) => x.username === 'lama_tidak_aktif')}`);
-  check('Tidak aktif: semua baris memang >= 7 hari / belum pernah terlihat',
-    inactive.length <= 10 && inactive.every((x) => x.last_seen_at === 0 || x.last_seen_at <= now47b - 7 * 24 * 3600 * 1000),
-    `n=${inactive.length}`);
+  // --- (d) /api/stats: topOnline + inactive DIHAPUS (v8.0.10, perintah
+  // pemilik 4 Des 2026 — panel PALING AKTIF + LAMA TIDAK AKTIF dihapus
+  // dari Statistik): API tidak lagi mengembalikan kedua field itu.
+  r = await TV.get('/api/stats');
+  check('/api/stats: 200', r.status === 200, `status=${r.status}`);
+  check('stats: topOnline + inactive sudah tidak dikembalikan API',
+    r.data.topOnline === undefined && r.data.inactive === undefined,
+    `topOnline=${r.data.topOnline} inactive=${r.data.inactive}`);
+  check('stats: topLevel/topRegions/topParties tetap ada',
+    Array.isArray(r.data.topLevel) && Array.isArray(r.data.topRegions) && Array.isArray(r.data.topParties),
+    `topLevel=${(r.data.topLevel || []).length} topRegions=${(r.data.topRegions || []).length} topParties=${(r.data.topParties || []).length}`);
   // --- (e) Nominal kas negara: ringkasan dari buku kas yang sama ---
   const ctryBefore = (await R1.get('/api/country')).data;
   const sum0 = ctryBefore.treasurySummary;
@@ -6463,11 +6444,9 @@ async function main() {
   check('stats topLevel: admin + CS absen, warga_e2e #1',
     noHidden62(r.data.topLevel) && r.data.topLevel[0]?.username === 'warga_e2e',
     `topLevel=${names62(r.data.topLevel).join(',')}`);
-  check('stats topOnline: admin + CS absen, warga_e2e tetap tampil',
-    noHidden62(r.data.topOnline) && names62(r.data.topOnline).includes('warga_e2e'),
-    `topOnline=${names62(r.data.topOnline).join(',')}`);
-  check('stats inactive: admin_kedua (tak pernah online) absen',
-    noHidden62(r.data.inactive), `inactive=${names62(r.data.inactive).join(',')}`);
+  check('stats: topOnline + inactive sudah tidak dikembalikan API (v8.0.10)',
+    r.data.topOnline === undefined && r.data.inactive === undefined,
+    `topOnline=${r.data.topOnline} inactive=${r.data.inactive}`);
   r = await W62.get('/api/stats?full=level');
   check('stats ?full=level: admin + CS absen, warga_e2e #1',
     noHidden62(r.data.fullList) && r.data.fullList[0]?.username === 'warga_e2e',

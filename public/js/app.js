@@ -7465,12 +7465,6 @@ ROUTES.stats = async () => {
       <div class="leader-main"><div class="leader-name" data-goto="#/parties/${x.id}" style="cursor:pointer" title="Lihat detail partai ${esc(x.name)}">${esc(x.name)} <span class="party-tag">[${esc(x.tag)}]</span></div><div class="leader-sub">${fmt(x.members)} anggota</div>
       <div class="bar leader-bar"><i style="width:${Math.round((Number(x.members) / (Number(rows[0]?.members) || 1)) * 100)}%"></i></div></div>
       <span class="leader-val">${fmt(x.members)} <small>anggota</small></span></div>`).join('') : emptyRows;
-  // (v5.7.3) Baris warga untuk "Paling Aktif" + "Lama Tidak Aktif":
-  // nama bisa diklik → profil publik (pola yang sama seperti levelRows).
-  const onlineRows = (rows) => rows.length ? rows.map((x, i) => `
-    <div class="leader-row"><span class="leader-rank">${i + 1}</span>
-      <div class="leader-main"><div class="leader-name" data-goto="#/profile/${encodeURIComponent(x.username)}" style="cursor:pointer" title="Lihat profil ${esc(x.username)}">${esc(x.username)}${titleTag(x.title)}</div><div class="leader-sub">${esc(x.region_name)}${x.country_name ? ' · ' + esc(x.country_name) : ' · Belum Bernegara'}${x.online ? ' · <span class="online-badge">● Online</span>' : (x.last_seen_at ? ' · Terakhir online ' + ago(x.last_seen_at) : ' · Belum pernah terlihat online')}</div></div>
-      <span class="leader-val">LV ${x.level}</span></div>`).join('') : emptyRows;
   $('#page').innerHTML = page('STATISTIK', 'Angka nyata dari dunia — tanpa data palsu.', `
   <div class="panel"><h3>📜 CATATAN DUNIA — SEPANJANG MASA</h3>
     <div class="stat-grid">
@@ -7500,14 +7494,6 @@ ROUTES.stats = async () => {
   <div class="panel"><h3>🚩 PEMIMPIN TIAP DAFTAR — PARTAI TERBESAR</h3>
     <div id="leaders-parties">${partyRows(stats.topParties)}</div>
     <button class="btn-text gold" type="button" data-full="parties">LIHAT SEMUA ›</button>
-  </div>
-  <div class="panel"><h3>🟢 PALING AKTIF — 10 TERATAS</h3>
-    <p class="muted small">Diurutkan dari yang terakhir terlihat paling baru (dari data last_seen yang sudah ada — bukan penghitung sesi). "Online" = aktif dalam 5 menit terakhir.</p>
-    <div id="leaders-online">${onlineRows(stats.topOnline || [])}</div>
-  </div>
-  <div class="panel"><h3>😴 LAMA TIDAK AKTIF (≥ 7 HARI)</h3>
-    <p class="muted small">Warga yang sudah ≥ 7 hari tidak terlihat (atau belum pernah tercatat). Diurutkan dari yang paling lama tidak aktif.</p>
-    <div id="leaders-inactive">${onlineRows(stats.inactive || [])}</div>
   </div>
   <div class="panel"><h3>💱 VALAS</h3>
     <div class="kv"><span class="k">Kurs cetak</span><span class="v">1 emas = ${fmtRp(10)}</span></div>
