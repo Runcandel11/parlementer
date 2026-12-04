@@ -1,6 +1,6 @@
 // Parlementer — tes DOM Buku Panduan masif v6.0.25 (jsdom + server sungguhan).
 // Membuktikan di UI (bukan cuma data):
-//   (1) #/book memuat database 252 panduan + 17 kategori + penghitung.
+//   (1) #/book memuat database 255 panduan + 17 kategori + penghitung.
 //   (2) Kotak pencarian memfilter live (judul + isi); chip kategori memfilter.
 //   (3) Entri bisa dibuka/tutup (details/summary); tautan halaman terkait ada.
 //   (4) Panel Tutorial + Riwayat Update tetap ada dan berfungsi.
@@ -17,7 +17,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3490);
 const DB_PATH = testDbPath('/tmp/parlementer-guide-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.24';
+const EXPECTED_VERSION = '8.0.25';
 const EXPECTED_ENTRIES = 255;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -112,7 +112,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.24', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.25', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'guidedom@test.local', password: 'rahasia123', username: 'guide_dom' });
     check('Daftar pemain guide_dom (API)', r.status === 200 && r.data.ok);

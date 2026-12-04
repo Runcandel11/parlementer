@@ -22,7 +22,7 @@
 //       per hari, dibayar dari saldo pemilik; pemilik tidak dibungai;
 //   (9) Panel pemilik: penabung + pinjaman + bunga diterima/dibayar;
 //  (10) Statis: ROUTES.transfer memanggil /api/bank/list+loan+choose+repay
-//       + panduan ekonomi-25 (total 252) + i18n bank.* id+en; halaman
+//       + panduan ekonomi-25 (total 255) + i18n bank.* id+en; halaman
 //       #/transfer ter-render (DAFTAR BANK + Bank Nusantara Jaya +
 //       PINJAMAN (HUTANG)). v7.0.69: pendirian + ubah bunga PINDAH ke
 //       #/bank (public/js/bank-menu.js) — bukan lagi di ROUTES.transfer.
@@ -60,7 +60,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3525);
 const DB_PATH = testDbPath('/tmp/parlementer-bank-pemain-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.24';
+const EXPECTED_VERSION = '8.0.25';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -150,7 +150,7 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.24', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.25', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 75: db_meta schema_version = 75', schemaRow?.value === '75', `schema=${schemaRow?.value}`);
     for (const tbl of ['player_banks', 'bank_loans']) {
@@ -422,8 +422,8 @@ async function main() {
       'found/rates di bank-menu.js');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-25 ada (total 252)",
-      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 252, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-25 ada (total 255)",
+      guideJs.includes("id: 'ekonomi-25'") && guideIds.length === 255, `total=${guideIds.length}`);
     check("Statis: form pinjam kirim jumlah LOKAL (amount: amtLocal, bukan rpToUsd)",
       appText.includes('amount: amtLocal') && !/ln-amount[\s\S]{0,400}rpToUsd/.test(appText),
       'loan form lokal');
