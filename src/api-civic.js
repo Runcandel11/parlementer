@@ -1725,7 +1725,7 @@ export function registerCivic(app) {
       needsEverSeated ? parliamentEverSeated(country.id) : Promise.resolve(false),
     ]);
     const nextElection = nextElectionRow ? { id: nextElectionRow.id, type: nextElectionRow.type, status: nextElectionRow.status, opensAt: Number(nextElectionRow.opens_at) } : null;
-    // v8.0.21 — Riwayat Voting Partai (transparansi ala eRepublik: anggota
+    // v8.0.27 — Riwayat Voting Partai (transparansi ala eRepublik: anggota
     // kongres mempublikasikan catatan suaranya): per UU, berapa suara
     // Ya/Abstain/Tidak dari tiap partai. Atribusi memakai keanggotaan partai
     // SAAT INI (citizens.party_id) — law_votes tidak menyimpan partai saat

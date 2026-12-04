@@ -7906,7 +7906,7 @@ function renderHemicycle(partySeats, totalSeats, filledSeats, majority) {
     + (total - filled > 0 ? `<span class="hemi-chip"><i style="background:${HEMI_EMPTY}"></i>Kosong — ${total - filled} kursi</span>` : '');
   return `<div class="hemi-wrap"><svg class="hemi-svg" viewBox="0 0 320 185" role="img" aria-label="Diagram kursi parlemen: ${filled} dari ${total} kursi terisi">${majLine}${circles.join('')}</svg>${legend ? `<div class="hemi-legend">${legend}</div>` : ''}</div>`;
 }
-// v8.0.21 — Riwayat Voting Partai: rincian suara per partai untuk satu UU.
+// v8.0.27 — Riwayat Voting Partai: rincian suara per partai untuk satu UU.
 // rows: [{ partyId, name, yes, abstain, no }] dari /api/parliament
 // (lawPartyVotes). Fungsi murni (string HTML) supaya bisa diuji langsung
 // dari tes DOM. Referensi ide: eRepublik — anggota kongres mempublikasikan

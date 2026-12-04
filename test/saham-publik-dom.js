@@ -55,7 +55,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-saham-publik-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.26';
+const EXPECTED_VERSION = '8.0.27';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -183,7 +183,7 @@ async function main() {
 
     // --- (0) Versi + bursa kosong ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.26', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.27', world.version === EXPECTED_VERSION, `version=${world.version}`);
     r = await api(jarB, '/api/shares');
     check('GET /api/shares: batas IPO (T2+, maks publik 49%, dividen default 30%, harga acuan Rp1.000–Rp10.000.000)',
       r.status === 200 && r.data.limits?.ipoMinLevel === 2 && r.data.limits?.maxPublicPct === 49 && r.data.limits?.defaultDividendPct === 30
