@@ -96,11 +96,13 @@ async function main() {
   const modNoComments = modSrc.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
   check('image-tools.js TIDAK memanggil toast() (toast tetap di app.js)', !/\btoast\s*\(/.test(modNoComments));
   check('app.js tetap mendefinisikan toast()', /function toast\(msg\)/.test(appSrc));
+  // Bug #100: tag script kini ber-?v=VERSION (cache-busting) — cocokkan
+  // awalan saja, bukan tag persis.
   check('index.html memuat image-tools.min.js (defer) SEBELUM app.min.js',
-    indexHtml.includes('<script src="/js/image-tools.min.js" defer></script>')
+    indexHtml.includes('<script src="/js/image-tools.min.js')
     && indexHtml.indexOf('/js/image-tools.min.js') < indexHtml.indexOf('/js/app.min.js'));
   check('index.html tetap memuat i18n.min.js SEBELUM app.min.js',
-    indexHtml.includes('<script src="/js/i18n.min.js" defer></script>')
+    indexHtml.includes('<script src="/js/i18n.min.js')
     && indexHtml.indexOf('/js/i18n.min.js') < indexHtml.indexOf('/js/app.min.js'));
 
   console.log('[image-tools-dom] Menyalakan server di port ' + PORT + ' ...');

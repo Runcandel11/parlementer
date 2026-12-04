@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3507);
 const DB_PATH = testDbPath('/tmp/parlementer-lag-fix-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.2';
+const EXPECTED_VERSION = '8.0.3';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -135,15 +135,17 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.2', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9) Script utama memakai defer (v7.0.40, optimasi low-end).
     // Performa ringan: guide-data.js TIDAK lagi dimuat di boot — lazy-load
     // saat #/book (lihat loadGuideData di app.js); i18n + app tetap defer.
     const indexHtml = await (await fetch(BASE + '/')).text();
     check('index: guide-data.js TIDAK dimuat di boot (lazy-load saat #/book)', !indexHtml.includes('guide-data.js'));
-    check('index: i18n.min.js memakai defer (website-ringan fase 2)', indexHtml.includes('<script src="/js/i18n.min.js" defer>'));
-    check('index: app.min.js memakai defer (website-ringan fase 2)', indexHtml.includes('<script src="/js/app.min.js" defer>'));
+    // Bug #100: tag script kini ber-?v=VERSION (cache-busting) — regex
+    // mengizinkan query ?v= di antara nama file dan atribut defer.
+    check('index: i18n.min.js memakai defer (website-ringan fase 2)', /<script src="\/js\/i18n\.min\.js(\?[^"]*)?" defer>/.test(indexHtml));
+    check('index: app.min.js memakai defer (website-ringan fase 2)', /<script src="\/js\/app\.min\.js(\?[^"]*)?" defer>/.test(indexHtml));
 
     const jarA = makeJar(BASE);
     const jarB = makeJar(BASE);

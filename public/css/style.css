@@ -2208,6 +2208,10 @@ input[type="range"] { accent-color: var(--gold); }
 .war-banner .war-ico { background: var(--panel2); color: var(--gold-bright); border-color: var(--gold-dim); }
 .law-banner { background: var(--gold-faint); border-bottom: 1px solid var(--gold-dim); }
 .law-banner b { color: var(--gold-bright); }
+/* Bug #100: waktu "sisa 106j 29 mnt" di banner UU tidak boleh terbelah
+   ("mnt" yatim di baris sendiri di HP) — bagian waktu dibungkus
+   span.nowrap di app.js. */
+.nowrap { white-space: nowrap; }
 
 /* --- Chat: kolom + gelembung gelap solid (bukan parchment) --- */
 .chat-column { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: var(--glass-shadow); }
@@ -2318,7 +2322,13 @@ body:has(.modal:not([hidden])) #kronik-guide-layer { display: none; }
 .map-tile .mt-q { color: rgba(232, 236, 243, .45); }
 
 /* --- Hero halaman: panel gelap solid + judul emas, tanpa foto latar --- */
-.page-hero { background: var(--panel); background-image: none; border: 1px solid var(--gold-dim); border-radius: 4px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+/* Bug #100 (4 Des 2026): JS lama yang masih ter-cache di browser pemain
+   memasang inline background-image di hero (foto 'city' terang) — inline
+   style mengalahkan background-image: none biasa, dan shade penutupnya
+   sudah dihapus tema v8.0.0, jadi teks putih tidak terbaca di atas foto.
+   !important di sini mematikan latar itu di SEMUA halaman, apa pun JS
+   yang sedang ter-cache. Hero ekonomi (#/market) adalah acuannya. */
+.page-hero { background: var(--panel); background-image: none !important; border: 1px solid var(--gold-dim); border-radius: 4px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
 .page-hero-shade { display: none; }
 .page-hero-text h2 { color: var(--gold-bright); text-shadow: none; font-family: 'EB Garamond', Georgia, serif; }
 .page-hero-text .page-sub { color: var(--muted); text-shadow: none; }

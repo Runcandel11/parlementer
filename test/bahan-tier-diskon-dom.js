@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3521);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-tier-diskon-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.2';
+const EXPECTED_VERSION = '8.0.3';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -112,7 +112,7 @@ async function main() {
 
     // (1) Versi.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.2', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.3', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Helper murni (tanpa server).
     check('tierSubstitutionValue: T+1=2, T+2=4, T+3=8, setingkat=1',

@@ -1858,7 +1858,7 @@ function renderHUD() {
       const ends = laws.map((l) => Number(l.ends_at) || 0).filter((x) => x > 0);
       const nearest = ends.length ? Math.min(...ends) : 0;
       banner.hidden = false;
-      banner.innerHTML = `<b>${t('hud.laws', { n: laws.length })}</b> · ${t('hud.laws.left', { t: fmtRemaining(nearest ? nearest - Date.now() : 0) })}`;
+      banner.innerHTML = `<b>${t('hud.laws', { n: laws.length })}</b> · <span class="nowrap">${t('hud.laws.left', { t: fmtRemaining(nearest ? nearest - Date.now() : 0) })}</span>`;
     } else banner.hidden = true;
   }
   // Countdown parlemen (redesain dunia): tampil di ATAS sampai parlemen
