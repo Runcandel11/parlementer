@@ -1700,6 +1700,32 @@ export function registerCore(app) {
     const list = numberAnnouncements(rows).map((a) => ({ ...a, read: readSet.has(a.id) || a.created_at <= joinedAt }));
     res.json({ announcements: list, unreadCount: list.filter((a) => !a.read).length });
   }));
+
+  // ---------- KABAR PUBLIK (v8.0.21, inovasi backend Lane 1 — dihidupkan
+  // kembali dari v6.0.2 yang hilang saat reset 15 lane 5 Des 2026) ----------
+  // GET /api/public/announcements — umpan pengumuman update game
+  // ("Apa yang Baru") yang bisa dibaca TANPA login. Pola dispatch
+  // publik + world happenings dari API NationStates (keyless public
+  // API, tanpa akun/kunci) dan query baca-saja API Politics & War
+  // (nations, wars, trade prices — komunitas membangun tracker/bot di
+  // atasnya): komunitas bisa menampilkan kabar terbaru di Discord,
+  // landing page, atau bot tanpa akun pemain. Hanya-baca, tanpa data
+  // pemain (tanpa created_by / status baca), tanpa secret, tanpa efek
+  // samping. Nomor Update #N stabil sama seperti /api/announcements
+  // (diurutkan created_at menaik di seluruh tabel, baru dipotong limit
+  // — bukan dinomori ulang per halaman). ?limit= dibatasi 1..50
+  // (default 10; nilai tak valid → 10). Dikecualikan dari penjaga
+  // banned di src/app.js seperti /api/world + /api/health supaya
+  // selalu menjawab.
+  app.get('/api/public/announcements', r(async (req, res) => {
+    let limit = parseInt(req.query.limit, 10);
+    if (!Number.isFinite(limit) || limit < 1) limit = 10;
+    if (limit > 50) limit = 50;
+    const rows = await sql('SELECT id, title, body, created_at FROM announcements ORDER BY created_at DESC, id DESC');
+    const total = rows.length;
+    const list = numberAnnouncements(rows).slice(0, limit).map((a) => ({ id: a.id, num: a.num, title: a.title, body: a.body, created_at: a.created_at }));
+    res.json({ announcements: list, total });
+  }));
   // Daftar yang Akan Dibenarkan (v6.0.20): item yang akan ditambahkan /
   // sedang dibenarkan — hanya baca, tanpa data pemain lain. Urut: status
   // (dikerjakan dulu, antrean, selesai), lalu nomor antrean menaik.

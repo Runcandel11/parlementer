@@ -144,13 +144,15 @@ export function createApp() {
   // Penjaga akun banned: akun yang di-ban tidak bisa memakai API game apa
   // pun (klaim, latih, kerja, pasar, chat, dll.) walau sesinya masih hidup.
   // Yang dikecualikan: auth (login/logout/me), /api/me (layar banned butuh
-  // status akun), sistem banding, dan /api/world + /api/health (publik). Login akun banned
+  // status akun), sistem banding, dan /api/world + /api/health +
+  // /api/public/announcements (publik). Login akun banned
   // memang diizinkan (lihat api-core.js) agar pemain bisa membuka layar
   // banned dan mengajukan banding — tanpa sesi itu banding tidak mungkin.
   app.use('/api/', async (req, res, next) => {
     const p = req.path;
     if (p.startsWith('/auth/') || p === '/me' || p.startsWith('/appeals') ||
-        p.startsWith('/admin/appeals') || p === '/world' || p === '/health') return next();
+        p.startsWith('/admin/appeals') || p === '/world' || p === '/health' ||
+        p === '/public/announcements') return next();
     const uid = getUserIdFromReq(req);
     if (!uid) return next(); // tanpa sesi: authRequired di route yang menolak.
     try {

@@ -166,7 +166,7 @@ jobs:
         run: node scripts/run-dom-shard.mjs ${{ matrix.shard }}
 
   misc:
-    name: misc (xp-rollback + ssl + health)
+    name: misc (xp-rollback + ssl + health + public-announcements)
     runs-on: ubuntu-latest
     # Baseline Nov 2026: ~12 dtk/run. Timeout 5 mnt = lantai aman (dulu 30).
     timeout-minutes: 5
@@ -189,5 +189,7 @@ jobs:
         run: npm run test:ssl
       - name: health (GET /api/health)
         run: npm run test:health
+      - name: public-announcements (GET /api/public/announcements)
+        run: npm run test:public-announcements
       - name: no-ads-in-test-mode (skrip iklan tidak disajikan di mode tes)
         run: npm run test:no-ads

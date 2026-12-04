@@ -30,7 +30,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3544);
 const DB_PATH = testDbPath('/tmp/parlementer-inventory-dom.db');
-const EXPECTED_VERSION = '8.0.22';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '8.0.23';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
