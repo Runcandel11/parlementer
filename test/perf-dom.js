@@ -43,7 +43,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3511);
 const DB_PATH = testDbPath('/tmp/parlementer-perf-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.42';
+const EXPECTED_VERSION = '8.0.43';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -138,7 +138,7 @@ async function main() {
 
     // (0) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.42', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.43', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (1) Header cache statis.
     const appRes = await fetch(BASE + '/js/app.js');
@@ -172,10 +172,10 @@ async function main() {
     let guideOk = false;
     for (let i = 0; i < 25 && !guideOk; i++) {
       await sleep(200);
-      guideOk = guideCount() === 256;
+      guideOk = guideCount() === 259;
     }
-    check('#/book: GUIDE_DATA dimuat on-demand (256 entri)', guideOk, `n=${guideCount()}`);
-    check('#/book: 256 entri panduan ter-render', domBook.window.document.querySelectorAll('.guide-entry').length === 256, `${domBook.window.document.querySelectorAll('.guide-entry').length} entri`);
+    check('#/book: GUIDE_DATA dimuat on-demand (259 entri)', guideOk, `n=${guideCount()}`);
+    check('#/book: 259 entri panduan ter-render', domBook.window.document.querySelectorAll('.guide-entry').length === 259, `${domBook.window.document.querySelectorAll('.guide-entry').length} entri`);
     check('#/book: halaman panduan tampil (kolom cari)', !!domBook.window.document.querySelector('#guide-search'));
 
     // (3) v8.0.0: sistem latar DIHAPUS — TIDAK ADA preload di jalur
