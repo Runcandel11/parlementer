@@ -1793,6 +1793,7 @@ export async function initDb() {
     await migrateShopPurchases(t);
     await migrateChatVerified(t);
     await migrateChatVerifiedAll(t);
+    await migrateAdminBlocklist(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1898,7 +1899,7 @@ async function runDataFixups() {
 const TS_COLUMNS = ['created_at', 'expires_at', 'ends_at', 'opens_at', 'closes_at', 'joined_at', 'last_chat_at', 'last_cs_at', 'last_drink_at', 'premium_until'];
 
 // Semua nama tabel di skema — dipakai membersihkan tipe komposit yatim.
-const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'company_shares', 'share_holdings', 'share_orders', 'share_dividends', 'share_clicks', 'country', 'party_seats', 'party_mp_assignments', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'transfers', 'player_banks', 'bank_loans', 'deposits', 'account_inspections', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines', 'ktp', 'account_ips', 'account_devices', 'duplicate_flags', 'duplicate_allowlist'];
+const TABLE_NAMES = ['users', 'admin_actions', 'appeals', 'appeal_messages', 'citizens', 'regions', 'commodities', 'inventory', 'market_offers', 'market_tx', 'market_buy_orders', 'treasury_tx', 'market_flags', 'announcements', 'announcement_reads', 'fx_offers', 'fx_history', 'jobs', 'companies', 'company_stock', 'company_shares', 'share_holdings', 'share_orders', 'share_dividends', 'share_clicks', 'country', 'party_seats', 'party_mp_assignments', 'country_joins', 'country_join_votes', 'parties', 'party_members', 'laws', 'law_votes', 'budgets', 'budget_votes', 'impeachments', 'impeachment_votes', 'elections', 'election_candidates', 'election_votes', 'election_petitions', 'vote_ip_warnings', 'wars', 'war_attacks', 'war_support', 'country_alliances', 'war_motions', 'war_motion_votes', 'name_motions', 'name_motion_votes', 'military_units', 'newspapers', 'articles', 'article_reactions', 'article_views', 'article_comments', 'chat_messages', 'chat_reports', 'chat_read', 'chat_day_counts', 'chat_day_rewards', 'transfers', 'player_banks', 'bank_loans', 'deposits', 'account_inspections', 'credit_history', 'blocked', 'notifications', 'dms', 'cs_threads', 'cs_messages', 'achievements', 'convoys', 'organizations', 'org_members', 'org_pacts', 'support_tickets', 'password_resets', 'world', 'rate_limits', 'referral_pending', 'db_meta', 'mission_progress', 'mission_claims', 'chronicle_done', 'chronicle_claims', 'ad_tokens', 'ad_rewards', 'push_subscriptions', 'fix_queue', 'mod_requests', 'ambassador_clicks', 'ambassador_withdrawals', 'ambassador_applications', 'leaderboards', 'corruption_acts', 'law_requests', 'chat_room_counts', 'chat_mission_fines', 'ktp', 'account_ips', 'account_devices', 'duplicate_flags', 'duplicate_allowlist', 'admin_blocklist'];
 // Kunci advisory lock Postgres untuk initDb (satu nilai tetap; hanya dipakai di sini).
 const INITDB_LOCK_KEY = 2026112701;
 
@@ -1929,7 +1930,9 @@ const INITDB_LOCK_KEY = 2026112701;
 // (penanda akun terdaftar — 0 = belum, epoch ms pesan global pertama).
 // v8.0.12 (pemain lama juga wajib chat 1×): 74 = 73 + reset grandfathering
 // (chat_verified_at = created_at → 0 — hanya kelompok backfill v8.0.11).
-const SCHEMA_VERSION = 74;
+// v8.0.16 (bot defense bagian 2): 75 = 74 + admin_blocklist (IP /
+// perangkat / email / domain email yang diblokir admin).
+const SCHEMA_VERSION = 75;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3978,6 +3981,36 @@ export async function migrateShopPurchases(t) {
 )`);
   }
   await t.exec('CREATE INDEX IF NOT EXISTS idx_shop_purchases_user_product ON shop_purchases(user_id, product_id, created_at DESC)');
+  return { ok: true };
+}
+
+// ---------- BOT DEFENSE BAGIAN 2 (skema 74 -> 75) ----------
+// Blocklist yang dikelola admin: IP / ID perangkat / email / domain email
+// yang DITOLAK saat registrasi (dan saat login, untuk IP/perangkat).
+// Pola migrateShopPurchases (hasTable + CREATE TABLE IF NOT EXISTS,
+// id dialect-aware). Idempotent: tabel yang sudah ada tidak disentuh.
+export async function migrateAdminBlocklist(t) {
+  const hasTable = async (name) => {
+    if (isPg) {
+      const r = await t.one('SELECT 1 AS x FROM information_schema.tables WHERE table_schema = ? AND table_name = ?', ['public', name]);
+      return !!r;
+    }
+    const r = await t.one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?", [name]);
+    return !!r;
+  };
+  if (!(await hasTable('admin_blocklist'))) {
+    const id = isPg ? 'INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    await t.exec(`CREATE TABLE IF NOT EXISTS admin_blocklist (
+  id ${id},
+  kind TEXT NOT NULL,
+  value TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_by INTEGER NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  CONSTRAINT uq_admin_blocklist_kind_value UNIQUE (kind, value)
+)`);
+  }
+  await t.exec('CREATE INDEX IF NOT EXISTS idx_admin_blocklist_kind_value ON admin_blocklist(kind, value)');
   return { ok: true };
 }
 

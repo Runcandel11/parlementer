@@ -124,7 +124,7 @@ async function main() {
     check('API /api/world: versi 8.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // (1b) Skema 64: tabel transfers ada + db_meta = 63.
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 74: db_meta schema_version = 74', schemaRow?.value === '74', `schema=${schemaRow?.value}`);
+    check('Skema 75: db_meta schema_version = 75', schemaRow?.value === '75', `schema=${schemaRow?.value}`);
     const trTable = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'transfers'").get();
     check('Skema 66: tabel transfers ada', !!trTable);
     // (2) Daftar bank + batas harian.

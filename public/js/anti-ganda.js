@@ -5,6 +5,8 @@
 // fmtDate, ago) seperti modul shares-ui.js / inventory-ui.js.
 async function renderAdminDuplicates() {
   const data = await api('/api/admin/duplicates');
+  const blData = await api('/api/admin/blocklist');
+  const blocklist = blData.entries || [];
   const clusters = [...(data.ipClusters || []), ...(data.deviceClusters || [])];
   const flags = data.flags || [];
   const allowlist = data.allowlist || [];
@@ -46,6 +48,18 @@ async function renderAdminDuplicates() {
       <small class="muted">oleh ${esc(a.createdByName || ('admin #' + a.createdBy))} · ${fmtDate(a.createdAt)}</small></span>
       <span class="v"><button class="btn-ghost btn-sm" data-delallow="${a.id}">Hapus</button></span></div>`).join('')
       : '<p class="muted">Allowlist masih kosong.</p>'}
+  </div>
+  <div class="panel"><h3>🚫 DAFTAR BLOKIR (BLOCKLIST) — BOT DEFENSE</h3>
+    <p class="muted small">IP / perangkat / email / domain email di sini DITOLAK saat registrasi (IP + perangkat juga ditolak saat login). Berlaku seketika, tanpa restart. Hati-hati: blokir IP bersama (CGNAT) bisa kena pemain sah — pakai catatan yang jelas.</p>
+    <div class="row"><select id="bl-kind" style="max-width:150px"><option value="ip">🌐 IP</option><option value="device">📱 Perangkat</option><option value="email">✉️ Email</option><option value="email_domain">📧 Domain email</option></select>
+    <input id="bl-value" placeholder="Nilai IP / ID perangkat / email / domain" style="flex:2">
+    <input id="bl-note" placeholder="Catatan (mis. farm bot share-link)" style="flex:2">
+    <button class="btn-gold btn-sm" id="bl-add">Tambah ke blocklist</button></div>
+    ${blocklist.length ? blocklist.map((b) => `
+      <div class="kv"><span class="k">${b.kind === 'ip' ? '🌐 IP' : b.kind === 'device' ? '📱 Perangkat' : b.kind === 'email' ? '✉️ Email' : '📧 Domain email'} <b>${esc(b.value)}</b>${b.note ? ` — ${esc(b.note)}` : ''}<br>
+      <small class="muted">oleh ${esc(b.createdByName || ('admin #' + b.createdBy))} · ${fmtDate(b.createdAt)}</small></span>
+      <span class="v"><button class="btn-ghost btn-sm" data-delblock="${b.id}">Hapus</button></span></div>`).join('')
+      : '<p class="muted">Blocklist masih kosong.</p>'}
   </div>`);
   $$('[data-allow]').forEach((b) => b.addEventListener('click', async () => {
     try {
@@ -78,6 +92,25 @@ async function renderAdminDuplicates() {
       if (!value) { toast('Isi dulu nilai IP / ID perangkat.'); return; }
       await post('/api/admin/duplicates/allowlist', { kind, value, note });
       toast('Masuk allowlist.');
+      route();
+    } catch (e) { toast(e.message); }
+  });
+  $$('[data-delblock]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      await post(`/api/admin/blocklist/${b.dataset.delblock}/delete`, {});
+      toast('Entri blocklist dihapus.');
+      route();
+    } catch (e) { toast(e.message); }
+  }));
+  const blAddBtn = $('#bl-add');
+  if (blAddBtn) blAddBtn.addEventListener('click', async () => {
+    try {
+      const kind = $('#bl-kind').value;
+      const value = $('#bl-value').value.trim();
+      const note = $('#bl-note').value.trim();
+      if (!value) { toast('Isi dulu nilainya.'); return; }
+      await post('/api/admin/blocklist', { kind, value, note });
+      toast('Masuk blocklist.');
       route();
     } catch (e) { toast(e.message); }
   });

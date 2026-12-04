@@ -192,12 +192,12 @@ async function main() {
     r = await api(jarA, '/api/world');
     check('API /api/world: versi 8.0.15', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
-    // --- (2) Skema 74 + tabel shop_purchases ---
+    // --- (2) Skema 75 + tabel shop_purchases ---
     const db = new DatabaseSync(DB_PATH);
     const verRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 74: db_meta schema_version = 74', verRow?.value === '74', `schema=${verRow?.value}`);
+    check('Skema 75: db_meta schema_version = 75', verRow?.value === '75', `schema=${verRow?.value}`);
     const tbl = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'shop_purchases'").get();
-    check('Skema 74: tabel shop_purchases ada', !!tbl);
+    check('Skema 75: tabel shop_purchases ada', !!tbl);
     db.close();
 
     // --- (1) Katalog tampil di Shop ---

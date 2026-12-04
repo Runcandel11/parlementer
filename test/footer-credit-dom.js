@@ -111,7 +111,7 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 8.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 60 (transfer bank)',
-      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 74'));
+      fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 75'));
 
     // --- (2) CSS: struktur baru footer diam ---
     const cssRes = await fetch(BASE + '/css/style.css');

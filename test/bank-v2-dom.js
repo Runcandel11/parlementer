@@ -127,7 +127,7 @@ async function main() {
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 8.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 74: db_meta schema_version = 74', schemaRow?.value === '74', `schema=${schemaRow?.value}`);
+    check('Skema 75: db_meta schema_version = 75', schemaRow?.value === '75', `schema=${schemaRow?.value}`);
     const trCols = db.prepare('PRAGMA table_info(transfers)').all().map((c) => c.name);
     check('Skema 69: transfers.speed_fee ada', trCols.includes('speed_fee'));
     check('Skema 69: transfers.speed_tier ada', trCols.includes('speed_tier'));

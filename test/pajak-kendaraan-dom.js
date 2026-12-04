@@ -113,8 +113,8 @@ async function main() {
     check('API /api/world: versi 8.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
-    check('Skema 74: db_meta schema_version = 74',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '74',
+    check('Skema 75: db_meta schema_version = 75',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '75',
       `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     const cols = db.prepare('PRAGMA table_info(citizens)').all().map((c) => c.name);
     check('Skema 69: kolom pajak kendaraan ada',      ['car_tax_until', 'plane_tax_until', 'car_tax_notified_at', 'plane_tax_notified_at'].every((c) => cols.includes(c)), cols.join(','));

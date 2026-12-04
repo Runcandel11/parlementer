@@ -116,8 +116,8 @@ async function main() {
     const db = new DatabaseSync(DB_PATH);
     check('Skema 69: tabel corruption_acts + law_requests ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('corruption_acts','law_requests')").get().n === 2);
-    check('Skema 74: db_meta schema_version = 74',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '74',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
+    check('Skema 75: db_meta schema_version = 75',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '75',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     r = await api(jar, '/api/jobs');
     const lawJobs = (r.data.jobs || []).filter((j) => j.kind === 'polisi' || j.kind === 'kpk' || j.kind === 'pajak');
     check('Ada 51 lowongan penegak hukum (17 wilayah × 3 peran)', lawJobs.length === 51, `ditemukan ${lawJobs.length}`);
