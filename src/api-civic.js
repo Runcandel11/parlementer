@@ -1725,6 +1725,36 @@ export function registerCivic(app) {
       needsEverSeated ? parliamentEverSeated(country.id) : Promise.resolve(false),
     ]);
     const nextElection = nextElectionRow ? { id: nextElectionRow.id, type: nextElectionRow.type, status: nextElectionRow.status, opensAt: Number(nextElectionRow.opens_at) } : null;
+    // v8.0.27 — Riwayat Voting Partai (transparansi ala eRepublik: anggota
+    // kongres mempublikasikan catatan suaranya): per UU, berapa suara
+    // Ya/Abstain/Tidak dari tiap partai. Atribusi memakai keanggotaan partai
+    // SAAT INI (citizens.party_id) — law_votes tidak menyimpan partai saat
+    // memilih, jadi warga yang pindah partai setelah memilih terhitung di
+    // partai barunya; pemilih tanpa partai masuk "Tanpa Partai". Hanya UU
+    // yang dikembalikan di atas (20 terbaru). Tanpa migrasi skema. Dijalankan
+    // sesudah Promise.all di atas karena butuh id UU dari `laws`.
+    let lawPartyVotes = {};
+    if (laws.length) {
+      const pvRows = await sql(
+        `SELECT lv.law_id AS law_id, COALESCE(p.id, 0) AS party_id,
+                COALESCE(p.name, 'Tanpa Partai') AS party_name,
+                SUM(CASE WHEN lv.vote = 'yes' THEN 1 ELSE 0 END) AS yes,
+                SUM(CASE WHEN lv.vote = 'abstain' THEN 1 ELSE 0 END) AS abstain,
+                SUM(CASE WHEN lv.vote = 'no' THEN 1 ELSE 0 END) AS no
+         FROM law_votes lv
+         JOIN citizens cc ON cc.id = lv.citizen_id
+         LEFT JOIN parties p ON p.id = cc.party_id
+         WHERE lv.law_id IN (${laws.map(() => '?').join(',')})
+         GROUP BY lv.law_id, p.id, p.name
+         ORDER BY lv.law_id, (yes + abstain + no) DESC, party_name ASC`,
+        laws.map((l) => l.id));
+      for (const row of pvRows) {
+        (lawPartyVotes[row.law_id] ||= []).push({
+          partyId: Number(row.party_id), name: row.party_name,
+          yes: Number(row.yes), abstain: Number(row.abstain), no: Number(row.no),
+        });
+      }
+    }
     // Aturan yang berlaku saat ini (Tahap 5): angka negara hasil UU yang
     // sudah disahkan — satu-satunya sumber kebenaran tarif/angka. Tanpa
     // negara: pajak 0%, upah ×1, perjalanan 1 tiket.
@@ -1741,6 +1771,7 @@ export function registerCivic(app) {
       nextElection,
       country: countrySummary(country),
       laws, myVotes: Object.fromEntries(myVotes.map((v) => [v.law_id, v.vote])),
+      lawPartyVotes,
       budgets, myBudgetVotes: Object.fromEntries(myBudgetVotes.map((v) => [v.budget_id, v.vote])),
       impeachments, myImpeachVotes: Object.fromEntries(myImpeachVotes.map((v) => [v.impeachment_id, v.vote])),
       warMotions, myWarMotionVotes: Object.fromEntries(myWarMotionVotes.map((v) => [v.motion_id, v.vote])),

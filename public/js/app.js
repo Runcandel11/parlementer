@@ -7979,7 +7979,7 @@ ROUTES.parliament = async () => {
       <p class="muted small">Pengusul: ${esc(l.proposer_name)} · ${esc(l.status)} ${l.status === 'voting' ? '· berakhir ' + fmtDate(l.ends_at) : ''}</p>
       <p class="small">${esc(l.content)}</p>
       <p class="muted small">Jenis: ${LAW_KIND_LABEL[l.kind] || 'UU Umum'}${valTxt}${l.status === 'executed' ? (l.effect_applied ? ' · efek diterapkan ✓' : ' · tanpa efek angka') : ''}</p>
-      <div class="kv"><span class="k">Ya ${l.yes} · Abstain ${l.abstain} · Tidak ${l.no}</span><span class="v">${total ? Math.round(l.yes / total * 100) : 0}% Ya</span></div>
+      <div class="kv"><span class="k">Ya ${l.yes} · Abstain ${l.abstain} · Tidak ${l.no}</span><span class="v">${total ? Math.round(l.yes / total * 100) : 0}% Ya</span></div>${typeof renderPartyVotes === 'function' ? renderPartyVotes(d.lawPartyVotes?.[l.id]) : ''}
       ${l.status === 'voting' ? (myVote ? `<p class="teal-text small">✓ Kamu memilih: ${myVote === 'yes' ? 'Ya' : myVote === 'abstain' ? 'Abstain' : 'Tidak'}</p>`
         : `<div class="row"><button class="btn-gold btn-sm" data-vote="${l.id}|yes">YA</button><button class="btn-ghost btn-sm" data-vote="${l.id}|abstain">ABSTAIN</button><button class="btn-danger btn-sm" data-vote="${l.id}|no">TIDAK</button></div>`) : ''}
       </div>`;

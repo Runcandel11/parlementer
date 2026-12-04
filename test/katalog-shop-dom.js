@@ -47,7 +47,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3566;
 const DB_PATH = '/tmp/parlementer-katalog-shop-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.26';
+const EXPECTED_VERSION = '8.0.27';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -190,7 +190,7 @@ async function main() {
     const eUserId = (await api(jarE, '/api/me')).data.user.id;
 
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 8.0.26', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.27', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) Skema 75 + tabel shop_purchases ---
     const db = new DatabaseSync(DB_PATH);
