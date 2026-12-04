@@ -3,8 +3,9 @@
 // menahan event loop ~100+ ms (diukur di VM dev: interval 10 ms hanya jalan
 // 2x selama satu hash), jadi login/daftar yang berbarengan membuat semua
 // request pemain lain ikut ketahan ("kadang lemot", Nov 2026).
-// Pool: 2 worker, antrean FIFO, bcryptjs yang sama (format hash $2a$ tidak
-// berubah — hash lama di DB tetap bisa diverifikasi, tanpa reset password).
+// Pool: 2 worker, antrean FIFO, bcryptjs yang sama (hash baru $2b$ sejak
+// bcryptjs 3.x — varian standar yang sama; hash lama $2a$ di DB tetap bisa
+// diverifikasi, tanpa reset password).
 // Worker dibuat malas (lazy) saat auth pertama dipakai, dan di-unref agar
 // tidak menahan proses tes/serverless. Bila worker gagal dibuat (mis.
 // lingkungan yang membatasi worker_threads), jatuh kembali ke bcryptjs di
