@@ -1,8 +1,8 @@
-// Parlementer — tes DOM kedip pindah tab (v6.0.5).
+// Parlementer — tes DOM kedip pindah tab (v8.0.0).
 // Membuktikan (di jsdom + server sungguhan) perbaikan bug pemilik
 // 29 Nov 2026 00:45 WIB: setelah v5.7.22 "UI Fluid", UI BERKEDIP tiap
 // pindah tab (dashboard/pekerjaan/pasar/obrolan/profil/menu).
-// Akar masalah (tiga lapis, semua jalan di SETIAP route):
+// Akar masalah dulu (tiga lapis, semua jalan di SETIAP route):
 //   (1) applyPageBg() memasang ulang style.backgroundImage di #page-bg
 //       tiap route — gambar 60–225 KB TIDAK di-preload, jadi tiap ganti
 //       tab latar berkedip gelap selagi gambar baru diunduh/decode.
@@ -12,19 +12,19 @@
 //       karena innerHTML dipasang ulang — seluruh halaman fade-in tiap
 //       ganti tab.
 // Perbaikan yang dibuktikan tes ini:
-//   (1) Preload semua gambar latar sekali (preloadPageBgs, setelah load
-//       pertama); applyPageBg tidak menyentuh DOM bila latar tujuan sama;
-//       bila berubah, gambar baru masuk lewat lapisan #page-bg-next yang
-//       memudar masuk (crossfade opacity) lalu dipromosikan ke #page-bg.
+//   (1) v8.0.0: lapisan (1) HILANG TOTAL — sistem latar (PAGE_BG,
+//       applyPageBg, preload, #page-bg/#page-bg-next) DICABUT; tidak
+//       ada lagi yang bisa berkedip dari latar. Tes ini membuktikan
+//       pencabutannya (statis + runtime) — bukan lagi crossfade.
 //   (2) Skeleton HANYA bila halaman lama termuat (>200 ms) — halaman
 //       lama tetap tampil selama menunggu; halaman render instan tidak
 //       pernah melihat skeleton.
 //   (3) Animasi masuk halaman hanya di render pertama sesi (#app tanpa
 //       class 'routed'); pindah tab berikutnya tanpa pageIn.
 // Batasan: jsdom tidak mengukur kedip visual (paint) — tes ini membuktikan
-// mekanismenya (DOM tidak disentuh ulang, crossfade dipakai, skeleton
-// tertunda, class 'routed' dipasang). Verifikasi visual akhir tetap di
-// browser sungguhan (parent).
+// mekanismenya (DOM tidak disentuh ulang, skeleton tertunda, class
+// 'routed' dipasang). Verifikasi visual akhir tetap di browser
+// sungguhan (parent).
 // Jalankan: node test/route-flicker-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -38,7 +38,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3480);
 const DB_PATH = testDbPath('/tmp/parlementer-route-flicker-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -76,10 +76,8 @@ async function bootDom(url, jarFetchFn) {
     pretendToBeVisual: true,
     beforeParse(window) {
       window.fetch = jarFetchFn;
-      // Mata-mata preload: jsdom mengabaikan subclass Image (new.target
-      // tidak dipakai — `new Image()` selalu mengembalikan elemen polos),
-      // jadi bungkus konstruktor + pasang accessor src per-instance yang
-      // mencatat + meneruskan ke setter asli.
+      // Mata-mata Image: mencatat semua src yang diminta — di v8 TIDAK
+      // BOLEH ada permintaan /img/backgrounds/ lagi.
       window.__imgSrcs = [];
       const RealImage = window.Image;
       const realSrcDesc = Object.getOwnPropertyDescriptor(RealImage.prototype, 'src');
@@ -115,16 +113,15 @@ async function main() {
   const appSrc = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/css/style.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
-  check('Statis: applyPageBg lewati DOM bila latar sama', /if\s*\(\s*name\s*===\s*currentBgName\s*&&\s*CURRENT_BG\s*===\s*currentBgUrl\s*\)\s*return;/.test(appSrc));
-  check('Statis: preloadPageBgs ada + new Image() per latar', /function preloadPageBgs\(\)[\s\S]*?new Image\(\)/.test(appSrc));
-  check('Statis: applyPageBg pakai lapisan #page-bg-next', /#page-bg-next/.test(appSrc) && /next\.classList\.add\('on'\)/.test(appSrc));
+  check('Statis: app.js TANPA applyPageBg (sistem latar dicabut v8)', !appSrc.includes('applyPageBg'));
+  check('Statis: app.js TANPA PAGE_BG', !appSrc.includes('PAGE_BG'));
+  check('Statis: app.js TANPA preloadPageBgs', !appSrc.includes('preloadPageBgs'));
+  check('Statis: index.html TANPA <div id="page-bg">', !indexHtml.includes('<div id="page-bg"'));
+  check('Statis: index.html TANPA <div id="page-bg-next">', !indexHtml.includes('<div id="page-bg-next"'));
+  check('Statis: CSS TANPA aturan #page-bg (hanya komentar)', !/#page-bg\s*\{/.test(css));
   check('Statis: route() tunda skeleton 200 ms + guard konten lama', /skelTimer\s*=\s*setTimeout[\s\S]*?200\)/.test(appSrc) && /prevHtml/.test(appSrc));
   check('Statis: route() pasang class routed mulai pindah tab ke-2', /appRouted/.test(appSrc) && /classList\.add\('routed'\)/.test(appSrc));
-  check('Statis: index.html punya <div id="page-bg-next">', indexHtml.includes('<div id="page-bg-next"'));
-  check('Statis: CSS #page-bg-next fixed + transisi opacity', /#page-bg-next\s*\{[^}]*position:\s*fixed;[^}]*transition:\s*opacity/.test(css));
-  check('Statis: CSS #page-bg-next.on opacity 1', /#page-bg-next\.on\s*\{\s*opacity:\s*1;/.test(css));
   check('Statis: CSS #app.routed mematikan pageIn', /#app\.routed\s+\.page\s*>\s*\*\s*\{\s*animation:\s*none;/.test(css));
-  check('Statis: reduced-motion matikan transisi #page-bg-next', /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?#page-bg-next\s*\{\s*transition:\s*none;/.test(css));
 
   // --- Server + DOM ---
   for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB_PATH + suffix); } catch {} }
@@ -142,60 +139,62 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domFlicker@test.local', password: 'rahasia123', username: 'warga_flicker' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 7.0.96', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;
     const { document } = window;
-    const bgEl = document.querySelector('#page-bg');
-    const nextEl = document.querySelector('#page-bg-next');
     const appEl = document.querySelector('#app');
-    const bgOf = () => (bgEl?.style?.backgroundImage || '');
-    const nextOf = () => (nextEl?.style?.backgroundImage || '');
+    const heroBg = () => (document.querySelector('.page-hero')?.style?.backgroundImage || '');
     const go = async (hash, waitMs = 1600) => { window.location.hash = hash; await sleep(waitMs); };
 
-    check('#page-bg ada di DOM', !!bgEl);
-    check('#page-bg-next ada di DOM', !!nextEl);
-    check('Dashboard: latar city.jpg', bgOf().includes('city.jpg'), bgOf());
+    check('#page-bg TIDAK ADA di DOM (dashboard)', !document.querySelector('#page-bg'));
+    check('#page-bg-next TIDAK ADA di DOM (dashboard)', !document.querySelector('#page-bg-next'));
+    check('Dashboard: hero tampil TANPA background-image', !!document.querySelector('.page-hero') && heroBg() === '', heroBg());
     check('Render pertama: #app BELUM punya class routed (animasi masuk jalan)', !!appEl && !appEl.classList.contains('routed'));
 
-    // --- (B) Preload v7.0.54 (website-ringan fase 1): HANYA 3 latar inti
-    // diminta sekali setelah boot (dulu semua 12) ---
+    // --- (B) TIDAK ADA permintaan gambar latar setelah boot ---
     await sleep(1200);
     const srcs = window.__imgSrcs || [];
-    const bgCore = ['city', 'market', 'night'];
-    const bgNames = ['book', 'city', 'convoy', 'factory', 'map', 'market', 'night', 'parliament', 'press', 'profile', 'shop', 'war'];
-    const missingPreload = bgCore.filter((n) => !srcs.some((s) => s.includes(`/img/backgrounds/${n}.jpg`)));
-    check('Preload: 3 latar inti diminta via new Image()', missingPreload.length === 0, missingPreload.join(',') || `${srcs.length} src tercatat`);
-    const extraPreload = bgNames.filter((n) => !bgCore.includes(n) && srcs.some((s) => s.includes(`/img/backgrounds/${n}.jpg`)));
-    check('Preload: TIDAK ada latar di luar inti yang diminta', extraPreload.length === 0, extraPreload.join(','));
+    check('Boot: TIDAK ADA Image latar yang diminta', !srcs.some((s) => s.includes('/img/backgrounds/')), `${srcs.length} src tercatat`);
+    check('Boot: __preloadedBgs TIDAK ADA', window.__preloadedBgs === undefined);
 
-    // --- (C) Latar sama (city → city): DOM latar TIDAK disentuh ---
-    let bgMutations = 0;
-    const obs = new window.MutationObserver(() => { bgMutations++; });
-    if (bgEl) obs.observe(bgEl, { attributes: true, attributeFilter: ['style'] });
+    // --- (C) Pindah tab: tanpa latar, tanpa crossfade, konten tetap tampil ---
     await go('#/notifications', 600);
-    check('Pindah dashboard → notifikasi (city→city): #page-bg-next tidak aktif', !!nextEl && !nextEl.classList.contains('on'));
-    check('Pindah dashboard → notifikasi (city→city): latar tetap city.jpg', bgOf().includes('city.jpg'), bgOf());
-    check('Pindah dashboard → notifikasi (city→city): style #page-bg tidak ditulis ulang', bgMutations === 0, `${bgMutations} mutasi`);
-    obs.disconnect();
-
-    // --- (D) Latar berubah (city → market): crossfade, bukan ganti mendadak ---
-    window.location.hash = '#/market';
-    await sleep(150);
-    check('Pasar (t=150ms): #page-bg-next aktif + market.jpg', !!nextEl && nextEl.classList.contains('on') && nextOf().includes('market.jpg'), nextOf());
-    check('Pasar (t=150ms): #page-bg masih city.jpg (latar lama di bawah fade)', bgOf().includes('city.jpg'), bgOf());
-    await sleep(800);
-    check('Pasar (t~1dtk): #page-bg sudah market.jpg (promosi selesai)', bgOf().includes('market.jpg'), bgOf());
-    check('Pasar (t~1dtk): #page-bg-next nonaktif lagi', !!nextEl && !nextEl.classList.contains('on'));
-    check('Pasar: hero market.jpg', (document.querySelector('.page-hero')?.style?.backgroundImage || '').includes('market.jpg'));
+    check('Pindah dashboard → notifikasi: TIDAK ADA #page-bg', !document.querySelector('#page-bg'));
+    check('Pindah dashboard → notifikasi: hero TANPA background-image', heroBg() === '', heroBg());
     check('Pindah tab ke-2: #app punya class routed (tanpa pageIn lagi)', !!appEl && appEl.classList.contains('routed'));
 
+    // --- (D) Putaran tab cepat: navigasi jalan, tanpa latar di mana pun ---
+    await go('#/market', 900);
+    check('Pasar: halaman tampil', (document.querySelector('#page')?.textContent || '').length > 100);
+    check('Pasar: TIDAK ADA #page-bg', !document.querySelector('#page-bg'));
+    await go('#/war', 900);
+    check('Perang: halaman tampil', (document.querySelector('#page')?.textContent || '').length > 100);
+    check('Perang: TIDAK ADA #page-bg', !document.querySelector('#page-bg'));
+    await go('#/map', 900);
+    check('Peta: halaman tampil', (document.querySelector('#page')?.textContent || '').length > 100);
+    check('Peta: TIDAK ADA #page-bg', !document.querySelector('#page-bg'));
+    await go('#/dashboard', 900);
+    check('Kembali ke dashboard: TIDAK ADA #page-bg', !document.querySelector('#page-bg'));
+    check('Akhir: TIDAK ADA Image latar yang diminta selama putaran tab',
+      !(window.__imgSrcs || []).some((s) => s.includes('/img/backgrounds/')));
+
     // --- (E) Skeleton: halaman lambat 150 ms TIDAK berkedip skeleton ---
+    // Catatan harness: window.fetch di sini adalah fetch Node (jar),
+    // yang MENOLAK AbortSignal jsdom ("Expected signal ... to be an
+    // instance of AbortSignal") — api() lalu mengulang percobaan TANPA
+    // sinyal, sehingga jeda buatan di bawah terhitung DUA KALI (150 ms
+    // jadi ~300 ms, 600 ms jadi ~1200 ms) dan cek (F) gagal sistematis.
+    // Di browser sungguhan sinyal dan fetch satu realm — percobaan
+    // pertama selalu berhasil. Jadi wrapper ini MEMBUANG signal sebelum
+    // meneruskan ke realFetch: jeda buatan terhitung sekali, seperti
+    // browser sungguhan.
+    const noSignalOpts = (opts) => { const { signal, ...rest } = opts || {}; return rest; };
     const realFetch = window.fetch;
     window.fetch = (url, opts) => {
-      if (String(url).includes('/api/jobs')) return sleep(150).then(() => realFetch(url, opts));
-      return realFetch(url, opts);
+      if (String(url).includes('/api/jobs')) return sleep(150).then(() => realFetch(url, noSignalOpts(opts)));
+      return realFetch(url, noSignalOpts(opts));
     };
     window.location.hash = '#/jobs';
     await sleep(100);
@@ -204,9 +203,10 @@ async function main() {
     check('Pekerjaan lambat 150ms: konten pekerjaan tampil, skeleton hilang', !document.querySelector('.skel') && (document.querySelector('#page')?.textContent || '').includes('KANTOR KETENAGAKERJAAN'));
 
     // --- (F) Skeleton: halaman SANGAT lambat (600 ms) tetap menampilkan loading ---
+    // (signal dibuang seperti di (E) — lihat catatan harness di atas.)
     window.fetch = (url, opts) => {
-      if (String(url).includes('/api/jobs')) return sleep(600).then(() => realFetch(url, opts));
-      return realFetch(url, opts);
+      if (String(url).includes('/api/jobs')) return sleep(600).then(() => realFetch(url, noSignalOpts(opts)));
+      return realFetch(url, noSignalOpts(opts));
     };
     window.location.hash = '#/dashboard';
     await sleep(1200);
@@ -216,15 +216,6 @@ async function main() {
     await sleep(800);
     check('Pekerjaan lambat 600ms: konten pekerjaan tampil, skeleton hilang', !document.querySelector('.skel') && (document.querySelector('#page')?.textContent || '').includes('KANTOR KETENAGAKERJAAN'));
     window.fetch = realFetch;
-
-    // --- (G) Putaran tab cepat: latar akhir benar, tanpa sisa crossfade ---
-    await go('#/war', 900);
-    check('Perang: latar war.jpg', bgOf().includes('war.jpg'), bgOf());
-    await go('#/map', 900);
-    check('Peta: latar map.jpg', bgOf().includes('map.jpg'), bgOf());
-    await go('#/dashboard', 900);
-    check('Kembali ke dashboard: latar city.jpg', bgOf().includes('city.jpg'), bgOf());
-    check('Akhir: #page-bg-next nonaktif (tidak ada fade nyangkut)', !!nextEl && !nextEl.classList.contains('on'));
   } finally {
     if (dom) dom.window.close();
     stop();

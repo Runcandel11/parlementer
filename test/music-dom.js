@@ -1,6 +1,6 @@
 // Parlementer — tes DOM menu Musik (v6.0.12).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) Statis: ROUTES.music ada; NAV memuat Musik; PAGE_BG memuat music;
+//   (1) Statis: ROUTES.music ada; NAV memuat Musik;
 //       TRENDING_MUSIC punya 2 kelompok (🎧 DJ / Remix, 💔 Galau) × 7 lagu,
 //       semua dengan previewUrl iTunes (bukan file penuh); batas 50 MB;
 //       TIDAK ADA endpoint /api/music (lagu tidak pernah diunggah ke server);
@@ -41,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3477);
 const DB_PATH = testDbPath('/tmp/parlementer-music-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -148,7 +148,6 @@ async function main() {
   // v7.0.1: ikon NAV kini kunci peta ICONS ('music'), bukan emoji 🎵 —
   // drawer me-render navIcon('music') sebagai SVG inline.
   check('Statis: NAV memuat Musik', appSrc.includes("['music', 'nav.music', 'music']") && i18nSrc.includes("'nav.music': 'Musik'"));
-  check('Statis: PAGE_BG memuat music: night', /music:\s*'night'/.test(appSrc));
   check("Statis: batas lagu 50 MB (MUSIC_MAX_BYTES = 50 * 1024 * 1024)", appSrc.includes('const MUSIC_MAX_BYTES = 50 * 1024 * 1024'));
   check('Statis: TIDAK ADA endpoint /api/music (tanpa upload server)', !appSrc.includes('/api/music'));
   check("Statis: IndexedDB 'parlementer_music' + store 'tracks'", appSrc.includes("const MUSIC_DB = 'parlementer_music'") && appSrc.includes("const MUSIC_STORE = 'tracks'"));
@@ -179,7 +178,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domMusic@test.local', password: 'rahasia123', username: 'warga_music' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 7.0.96', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;

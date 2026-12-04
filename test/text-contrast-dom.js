@@ -1,22 +1,20 @@
-// Parlementer — tes DOM kontras teks + latar pasar (v5.7.5).
+// Parlementer — tes DOM kontras teks + tanpa latar (v8.0.0).
+// Pengganti tes kontras tema brand (v7.0.88): sejak tema Dark Gold
+// (4 Des 2026) permukaan KEMBALI gelap, jadi teks sekunder dirender
+// TERANG lagi (muted #eef1f6 / muted2 #c9d2de) — kontras >= 4.5:1
+// terhadap panel gelap (#0e1626). Latar halaman DIHAPUS total:
+// TIDAK ADA lagi foto city.jpg/market.jpg, TIDAK ADA #page-bg,
+// hero halaman jadi panel gelap solid + judul emas.
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) Teks sekunder (--muted/--muted2) punya kontras >= 4.5:1
-//       terhadap latar panel gelap (#0e1626) — perbaikan laporan bos
-//       28 Nov 2026 21:04 WIB (screenshot HP: teks abu-abu #8b98ad/#5c6b84
-//       tidak terbaca di atas kartu kaca + foto latar, di dashboard,
-//       halaman Perang, dan ubin wilayah). Sejak tema brand Early Modern
-//       Industrial (v7.0.88): permukaan jadi parchment terang, jadi teks
-//       sekunder dirender GELAP (ink-soft #382D24) — kontras ~8:1
-//       terhadap parchment, tetap >= 4.5:1.
-//   (2) Runtime: computed color teks .muted di dashboard, .page-sub hero,
-//       dan .empty .muted di halaman Perang mendekati GELAP (ink-soft).
-//   (3) Latar Pasar BERBEDA dari dashboard: dashboard city.jpg, pasar
-//       market.jpg (URL berbeda) + overlay pasar lebih terang
-//       (#page-bg[data-bg="market"]::after, alpha lebih kecil dari overlay
-//       default) supaya bedanya kelihatan — perintah bos yang sama.
-//   (4) Lencana "?" ubin wilayah tidak menumpuk nama: .mt-q absolute di
-//       sudut kanan atas + .mt-name ubin bebas punya padding-right (ruang
-//       untuk "?"), jadi ellipsis memotong nama sebelum "?".
+//       terhadap latar panel gelap (#0e1626);
+//   (2) Runtime: computed color teks .muted di dashboard, .page-sub
+//       hero, dan .empty .muted di halaman Perang mendekati TERANG;
+//   (3) TIDAK ADA latar: #page-bg tidak ada di DOM, hero tanpa
+//       background-image, di semua halaman (dashboard, perang, pasar);
+//   (4) Lencana "?" ubin wilayah tidak menumpuk nama: .mt-q absolute
+//       di sudut kanan atas + .mt-name ubin bebas punya padding-right
+//       (ruang untuk "?"), jadi ellipsis memotong nama sebelum "?".
 // Jalankan: node test/text-contrast-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -28,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3477);
 const DB_PATH = testDbPath('/tmp/parlementer-text-contrast-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -104,16 +102,12 @@ async function main() {
   const cMuted2 = muted2 ? contrast(muted2, '#0e1626') : 0;
   check('Statis: --muted kontras >= 4.5:1 terhadap panel gelap', cMuted >= 4.5, `${muted} vs #0e1626 = ${cMuted.toFixed(1)}:1`);
   check('Statis: --muted2 kontras >= 4.5:1 terhadap panel gelap', cMuted2 >= 4.5, `${muted2} vs #0e1626 = ${cMuted2.toFixed(1)}:1`);
-  check('Statis: .page-hero-text .page-sub putih (#ffffff)',
-    /\.page-hero-text\s+\.page-sub\s*\{[^}]*color:\s*#ffffff;/.test(css));
-  const mkt = (css.match(/#page-bg\[data-bg="market"\]::after\s*\{([^}]*)\}/) || [])[1] || '';
-  check('Statis: overlay khusus pasar ada (#page-bg[data-bg="market"]::after)', !!mkt, mkt.slice(0, 60));
-  if (mkt) {
-    const alphas = [...mkt.matchAll(/rgba\(7,11,20,([\d.]+)\)/g)].map((m) => Number(m[1]));
-    check('Statis: overlay pasar LEBIH TERANG dari overlay default (.86/.70/.84)',
-      alphas.length === 3 && alphas[0] < 0.86 && alphas[1] < 0.7 && alphas[2] < 0.84,
-      `alpha pasar=${alphas.join('/')}`);
-  }
+  check('Statis: --muted TERANG (bukan ink-soft tema brand)',
+    muted !== '#382D24' && muted !== '#382d24', muted || '');
+  check('Statis: TIDAK ADA aturan #page-bg di CSS (hanya komentar)',
+    !/#page-bg\s*\{/.test(css) && !/#page-bg-next\s*\{/.test(css));
+  check('Statis: TIDAK ADA keyframes ambient-drift',
+    !css.includes('@keyframes ambient-drift'));
   check('Statis: .map-tile.free .mt-name punya padding-right (ruang untuk "?")',
     /\.map-tile\.free\s+\.mt-name\s*\{[^}]*padding-right:\s*16px;/.test(css));
   check('Statis: .mt-q diperkecil (font-size 18px, bukan 22px)',
@@ -135,27 +129,32 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domKontras@test.local', password: 'rahasia123', username: 'warga_kontras' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 7.0.96', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     dom = await bootDom(BASE + '/#/dashboard', jarA);
     const { window } = dom;
     const { document } = window;
     const cs = (el) => (el ? window.getComputedStyle(el) : null);
-    const bgEl = document.querySelector('#page-bg');
-    const bgOf = () => (bgEl?.style?.backgroundImage || '');
+    const hero = document.querySelector('.page-hero');
+    const heroBg = () => (hero?.style?.backgroundImage || '');
 
-    // --- (2) Runtime: teks sekunder dashboard GELAP (tema brand) ---
+    // --- (2) Runtime: teks sekunder dashboard TERANG (tema gelap v8) ---
+    // --muted #eef1f6 = rgb(238, 241, 246); --muted2 #c9d2de = rgb(201, 210, 222).
     const heroSub = document.querySelector('.page-hero-text .page-sub');
-    check('Dashboard: sub hero (.page-sub) computed gelap (tema brand)',
-      cs(heroSub)?.color === 'rgb(56, 45, 36)', cs(heroSub)?.color || '(tidak ada)');
+    check('Dashboard: sub hero (.page-sub) computed terang (tema gelap)',
+      cs(heroSub)?.color === 'rgb(238, 241, 246)', cs(heroSub)?.color || '(tidak ada)');
     const starterMuted = document.querySelector('#dash-starter .muted');
-    check('Dashboard: teks sekunder starter (.muted) computed gelap (tema brand)',
-      cs(starterMuted)?.color === 'rgb(56, 45, 36)', cs(starterMuted)?.color || '(tidak ada)');
+    check('Dashboard: teks sekunder starter (.muted) computed terang (tema gelap)',
+      cs(starterMuted)?.color === 'rgb(238, 241, 246)', cs(starterMuted)?.color || '(tidak ada)');
     const kvK = document.querySelector('#dash-starter .kv .k');
-    check('Dashboard: deskripsi langkah (.kv .k) computed gelap (tema brand)',
-      cs(kvK)?.color === 'rgb(56, 45, 36)', cs(kvK)?.color || '(tidak ada)');
-    check('Dashboard: latar city.jpg', bgOf().includes('city.jpg'), bgOf());
-    check('Dashboard: #page-bg data-bg=city', bgEl?.dataset?.bg === 'city', bgEl?.dataset?.bg || '');
+    check('Dashboard: deskripsi langkah (.kv .k) computed terang (tema gelap)',
+      cs(kvK)?.color === 'rgb(201, 210, 222)', cs(kvK)?.color || '(tidak ada)');
+
+    // --- (3) Runtime: TIDAK ADA latar di mana pun ---
+    check('Dashboard: TIDAK ADA elemen #page-bg di DOM', !document.querySelector('#page-bg'));
+    check('Dashboard: TIDAK ADA elemen #page-bg-next di DOM', !document.querySelector('#page-bg-next'));
+    check('Dashboard: hero tampil TANPA background-image', !!hero && heroBg() === '', heroBg());
+    check('Dashboard: hero berpanel gelap (bukan foto)', !!hero);
 
     // --- (4) Ubin wilayah: "?" tidak menumpuk nama ---
     let tile = null;
@@ -169,8 +168,8 @@ async function main() {
         !!q && cs(q)?.position === 'absolute' && cs(q)?.right === '6px', `position=${cs(q)?.position} right=${cs(q)?.right} font=${cs(q)?.fontSize}`);
       check('Ubin bebas: nama punya padding-right 16px (ruang untuk "?")',
         cs(nm)?.paddingRight === '16px', `padding-right=${cs(nm)?.paddingRight}`);
-      check('Ubin bebas: label "Belum Bernegara" (.mt-sub) computed gelap (tema brand)',
-        cs(sub)?.color === 'rgb(92, 74, 56)', cs(sub)?.color || '(tidak ada)');
+      check('Ubin bebas: label "Belum Bernegara" (.mt-sub) computed terang (tema gelap)',
+        cs(sub)?.color === 'rgb(201, 210, 222)', cs(sub)?.color || '(tidak ada)');
     }
 
     const go = async (hash) => {
@@ -178,21 +177,20 @@ async function main() {
       await sleep(1600);
     };
 
-    // --- (2) Runtime: halaman Perang (teks GELAP, tema brand) ---
+    // --- (2) Runtime: halaman Perang (teks TERANG, tema gelap) ---
     await go('#/war');
     const warSub = document.querySelector('.page-hero-text .page-sub');
-    check('Perang: sub hero (.page-sub) computed gelap (tema brand)',
-      cs(warSub)?.color === 'rgb(56, 45, 36)', cs(warSub)?.color || '(tidak ada)');
+    check('Perang: sub hero (.page-sub) computed terang (tema gelap)',
+      cs(warSub)?.color === 'rgb(238, 241, 246)', cs(warSub)?.color || '(tidak ada)');
     const warEmpty = document.querySelector('.empty .muted');
-    check('Perang: penjelasan "tidak ada perang aktif" (.empty .muted) computed gelap (tema brand)',
-      cs(warEmpty)?.color === 'rgb(56, 45, 36)', cs(warEmpty)?.color || '(tidak ada)');
+    check('Perang: penjelasan "tidak ada perang aktif" (.empty .muted) computed terang (tema gelap)',
+      cs(warEmpty)?.color === 'rgb(238, 241, 246)', cs(warEmpty)?.color || '(tidak ada)');
+    check('Perang: hero TANPA background-image', (document.querySelector('.page-hero')?.style?.backgroundImage || '') === '');
 
-    // --- (3) Runtime: latar Pasar berbeda dari dashboard ---
+    // --- (3) Runtime: Pasar juga tanpa latar ---
     await go('#/market');
-    check('Pasar: latar market.jpg (beda dari dashboard city.jpg)',
-      bgOf().includes('market.jpg'), bgOf());
-    check('Pasar: #page-bg data-bg=market (overlay terang aktif)',
-      bgEl?.dataset?.bg === 'market', bgEl?.dataset?.bg || '');
+    check('Pasar: TIDAK ADA #page-bg di DOM', !document.querySelector('#page-bg'));
+    check('Pasar: hero TANPA background-image', (document.querySelector('.page-hero')?.style?.backgroundImage || '') === '');
   } finally {
     if (dom) dom.window.close();
     stop();
