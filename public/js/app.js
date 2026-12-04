@@ -9418,6 +9418,15 @@ async function viewMonetagBannerAd(banner) {
   const resetCountdown = () => {
     clearInterval(watch.timer); watch.timer = null;
     watch.counting = false; watch.token = null; watch.adEl = null;
+    // (bug #102, 4 Des 2026 — laporan AriAlfandi "ga bisa klaim padahal
+    // dah muncul"): reset SEBELUMNYA tidak menyentuh tombol klaim. Bila
+    // hitungan 10 detik sudah selesai (tombol AKTIF, interval sudah
+    // berhenti) lalu iklan ditutup, observer tetap memanggil reset ini —
+    // token dibatalkan tapi tombol tetap aktif. Kliknya mengirim
+    // { token: null } → server 400 "Token banner tidak valid." Jadi
+    // reset SELALU menonaktifkan tombol + melepas handler-nya; iklan
+    // baru yang tampil nanti memasang hitungan + handler baru.
+    if (btn) { btn.disabled = true; btn.onclick = null; }
     if (status) status.textContent = 'Iklan ditutup — menunggu iklan Monetag tampil lagi…';
   };
 
@@ -9435,6 +9444,13 @@ async function viewMonetagBannerAd(banner) {
     if (status) status.textContent = `Iklan Monetag terlihat — hadiah bisa diklaim dalam ${left} detik…`;
     if (btn) btn.onclick = async () => {
       btn.disabled = true;
+      // Pertahanan lapis kedua (bug #102): bila token sudah dibatalkan
+      // (iklan ditutup) sebelum klik sempat diproses, jangan kirim klaim
+      // token kosong ke server — beri pesan yang jelas.
+      if (!watch.token) {
+        toast('Iklan sudah tidak tampil — tunggu iklan baru muncul, lalu klaim lagi.');
+        return;
+      }
       try {
         const r = await post('/api/ads/banner/reward', { token: watch.token });
         toast(`Hadiah banner diterima: +${r.reward.gold} emas!`);
