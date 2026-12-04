@@ -234,8 +234,15 @@ async function main() {
       if (!redirected) await sleep(250);
     }
     check('(g2) buka #/dashboard saat belum chat → dilempar ke #/chat', redirected, `hash=${dom.window.location.hash}`);
-    banner = dom.window.document.querySelector('#chat-gate-banner');
-    check('(g3) banner tetap tampil di halaman chat', !!banner);
+    // Banner di halaman chat: render rute chat itu async (muat data room),
+    // jadi polling seperti (a3)/(d4) — cek langsung sesudah hash berubah
+    // bisa mendahului render dan gagal flaky di CI yang lambat.
+    let bannerAfterRedirect = null;
+    for (let i = 0; i < 40 && !bannerAfterRedirect; i++) {
+      bannerAfterRedirect = dom.window.document.querySelector('#chat-gate-banner');
+      if (!bannerAfterRedirect) await sleep(250);
+    }
+    check('(g3) banner tetap tampil di halaman chat', !!bannerAfterRedirect);
     const q = (sel) => dom.window.document.querySelector(sel);
     const marketBtn = q('#drawer-nav .nav-item[data-route="market"]');
     const chatBtn = q('#drawer-nav .nav-item[data-route="chat"]');
