@@ -7906,24 +7906,6 @@ function renderHemicycle(partySeats, totalSeats, filledSeats, majority) {
     + (total - filled > 0 ? `<span class="hemi-chip"><i style="background:${HEMI_EMPTY}"></i>Kosong — ${total - filled} kursi</span>` : '');
   return `<div class="hemi-wrap"><svg class="hemi-svg" viewBox="0 0 320 185" role="img" aria-label="Diagram kursi parlemen: ${filled} dari ${total} kursi terisi">${majLine}${circles.join('')}</svg>${legend ? `<div class="hemi-legend">${legend}</div>` : ''}</div>`;
 }
-// v8.0.27 — Riwayat Voting Partai: rincian suara per partai untuk satu UU.
-// rows: [{ partyId, name, yes, abstain, no }] dari /api/parliament
-// (lawPartyVotes). Fungsi murni (string HTML) supaya bisa diuji langsung
-// dari tes DOM. Referensi ide: eRepublik — anggota kongres mempublikasikan
-// catatan suara mereka (https://www.erepublik.com/en/article/847496);
-// di Parlementer rincian ini dihitung server dari law_votes, jadi selalu
-// jujur dari data nyata. Mengembalikan '' bila belum ada suara.
-function renderPartyVotes(rows) {
-  if (!Array.isArray(rows) || !rows.length) return '';
-  const total = rows.reduce((s, r) => s + (Number(r.yes) || 0) + (Number(r.abstain) || 0) + (Number(r.no) || 0), 0);
-  if (!total) return '';
-  const body = rows.map((r) => {
-    const t = (Number(r.yes) || 0) + (Number(r.abstain) || 0) + (Number(r.no) || 0);
-    const yesPct = t ? Math.round((Number(r.yes) || 0) / t * 100) : 0;
-    return `<div class="kv"><span class="k">${esc(r.name)}</span><span class="v">Ya ${Number(r.yes) || 0} · Abstain ${Number(r.abstain) || 0} · Tidak ${Number(r.no) || 0} (${yesPct}% Ya)</span></div>`;
-  }).join('');
-  return `<details class="party-votes small"><summary>📊 Suara per partai (${total} suara)</summary>${body}<p class="muted small">Dikelompokkan menurut partai anggota parlemen saat ini.</p></details>`;
-}
 ROUTES.parliament = async () => {
   const d = await api('/api/parliament');
   // Parlemen TERKUNCI sampai dibuka 28 Nov 2026 20:00 WIB (redesain dunia): tampilkan
@@ -7997,8 +7979,7 @@ ROUTES.parliament = async () => {
       <p class="muted small">Pengusul: ${esc(l.proposer_name)} · ${esc(l.status)} ${l.status === 'voting' ? '· berakhir ' + fmtDate(l.ends_at) : ''}</p>
       <p class="small">${esc(l.content)}</p>
       <p class="muted small">Jenis: ${LAW_KIND_LABEL[l.kind] || 'UU Umum'}${valTxt}${l.status === 'executed' ? (l.effect_applied ? ' · efek diterapkan ✓' : ' · tanpa efek angka') : ''}</p>
-      <div class="kv"><span class="k">Ya ${l.yes} · Abstain ${l.abstain} · Tidak ${l.no}</span><span class="v">${total ? Math.round(l.yes / total * 100) : 0}% Ya</span></div>
-      ${renderPartyVotes(d.lawPartyVotes?.[l.id])}
+      <div class="kv"><span class="k">Ya ${l.yes} · Abstain ${l.abstain} · Tidak ${l.no}</span><span class="v">${total ? Math.round(l.yes / total * 100) : 0}% Ya</span></div>${typeof renderPartyVotes === 'function' ? renderPartyVotes(d.lawPartyVotes?.[l.id]) : ''}
       ${l.status === 'voting' ? (myVote ? `<p class="teal-text small">✓ Kamu memilih: ${myVote === 'yes' ? 'Ya' : myVote === 'abstain' ? 'Abstain' : 'Tidak'}</p>`
         : `<div class="row"><button class="btn-gold btn-sm" data-vote="${l.id}|yes">YA</button><button class="btn-ghost btn-sm" data-vote="${l.id}|abstain">ABSTAIN</button><button class="btn-danger btn-sm" data-vote="${l.id}|no">TIDAK</button></div>`) : ''}
       </div>`;
