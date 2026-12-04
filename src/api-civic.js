@@ -598,6 +598,37 @@ export async function warDamageBonus(t, citizenId, country) {
   return { mult, labels };
 }
 
+// Pratinjau serangan perang (v8.0.21, Lane 6 — Perang & Dagang): SATU rumus
+// kerusakan dipakai serangan nyata (POST /api/wars/:id/attack) DAN pratinjau
+// (GET /api/wars/:id/preview) supaya angka yang ditampilkan sebelum menyerang
+// PERSIS sama dengan kerusakan yang dicatat sesudah menyerang. Hanya baca —
+// tidak memotong energi/amunisi, tidak mencatat serangan. Urutan pengali
+// dipertahankan sama seperti attack lama: dasar → Pos Militer +10% → bonus
+// Tahap 5 (anggaran/mobilisasi/pakta/ideologi/event) → pengali pasukan.
+export async function computeWarAttackDamage(citizen, war, { ammo, tier, energy }) {
+  const useAmmo = ammo === 'Drone' ? 'Drone' : 'Senjata';
+  const home = citizen.home_region_id === war.region_id;
+  const baseDamage = warDamage(citizen.attr_str, useAmmo, tier, energy, home);
+  let damage = baseDamage;
+  const appliedBonuses = [];
+  const buildings = await convoyBuildings(citizen.id);
+  if (buildings.has('military')) { damage = warDamageWithBonus(damage); appliedBonuses.push('Pos Militer +10%'); }
+  const country = await getMyCountry({ one }, citizen);
+  const bonus = await warDamageBonus({ one }, citizen.id, country);
+  appliedBonuses.push(...bonus.labels);
+  if (home) appliedBonuses.push(`Wilayah asal +${Math.round((WAR_HOME_BONUS_MULT - 1) * 100)}%`);
+  damage = Math.round(damage * bonus.mult);
+  const myPower = await militaryPowerOf(citizen.id);
+  const milMult = unitDamageMult(myPower);
+  if (myPower > 0) appliedBonuses.push(`Pasukan +${Math.round((milMult - 1) * 100)}%`);
+  damage = Math.round(damage * milMult);
+  return {
+    damage, baseDamage, bonuses: appliedBonuses,
+    breakdown: { base: baseDamage, tier, tierMult: Math.round((1 + 0.15 * (tier - 1)) * 100) / 100, energy, energyMult: Math.round((1 + 0.02 * (energy - WAR_ATTACK_ENERGY_MIN)) * 100) / 100, ammo: useAmmo, home, homeMult: home ? WAR_HOME_BONUS_MULT : 1 },
+    militaryPower: myPower, militaryMult: Math.round(milMult * 100) / 100,
+  };
+}
+
 export function registerCivic(app) {
   const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -2321,6 +2352,36 @@ export function registerCivic(app) {
     res.json({ war, fighters, feed, totals, atFront, myRegion: req.citizen.region_id, bonuses: bonus.labels, militaryPower: myPower, militaryMult: Math.round(milMult * 100) / 100, mobilizationActive: Number(country?.mobilization_until) > Date.now(), budgetWarActive: budgetActive(country) === 'war', myAmmo, myEnergy: me?.energy ?? 0, homeBonus: req.citizen.home_region_id === war.region_id, energyMin: WAR_ATTACK_ENERGY_MIN, energyMax: WAR_ATTACK_ENERGY_MAX });
   }));
 
+  // Pratinjau serangan perang (v8.0.21, Lane 6 — Perang & Dagang): kerusakan
+  // yang AKAN ditimbulkan + apakah serangan bisa dilakukan — tanpa memotong
+  // apa pun (energi/amunisi utuh, tidak ada baris war_attacks). Dipakai
+  // halaman perang supaya pemain tahu hasilnya sebelum memilih menghabiskan
+  // energi + amunisi. Validasi parameter sama seperti attack; perang harus
+  // aktif (404 bila tidak ada/tidak aktif). Stok/energi/posisi hanya
+  // dilaporkan lewat canAttack + reasons, bukan ditolak — pemain boleh
+  // melihat pratinjau sebelum bepergian ke garis depan.
+  app.get('/api/wars/:id/preview', authRequired, citizenRequired, r(async (req, res) => {
+    const war = await one("SELECT * FROM wars WHERE id = ? AND status = 'active'", [req.params.id]);
+    if (!war) return res.status(404).json({ error: 'Tidak ada perang aktif di sini.' });
+    const ammo = req.query.ammo === 'Drone' ? 'Drone' : 'Senjata';
+    const tier = req.query.tier === undefined ? 1 : Number(req.query.tier);
+    if (!Number.isInteger(tier) || tier < 1 || tier > 5) return res.status(400).json({ error: 'Tier senjata harus 1–5.' });
+    const energy = req.query.energy === undefined ? WAR_ATTACK_ENERGY_MIN : Number(req.query.energy);
+    if (!Number.isInteger(energy) || energy < WAR_ATTACK_ENERGY_MIN || energy > WAR_ATTACK_ENERGY_MAX) return res.status(400).json({ error: `Energi serangan harus ${WAR_ATTACK_ENERGY_MIN}–${WAR_ATTACK_ENERGY_MAX}.` });
+    const c = await loadCitizen(req.userId);
+    const preview = await computeWarAttackDamage(c, war, { ammo, tier, energy });
+    const com = await one('SELECT id FROM commodities WHERE name = ?', [ammo]);
+    const stock = com ? await one('SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?', [c.id, com.id, tier]) : null;
+    const ammoQty = Number(stock?.qty || 0);
+    const atFront = c.region_id === war.region_id;
+    const hasEnergy = c.energy >= energy;
+    const reasons = [];
+    if (!atFront) reasons.push('Kamu harus berada di wilayah perang untuk menyerang.');
+    if (ammoQty < 1) reasons.push(`Tidak ada ${ammo} tier ${tier} di inventaris.`);
+    if (!hasEnergy) reasons.push(`Butuh ${energy} energi untuk menyerang.`);
+    res.json({ ok: true, ...preview, ammo, tier, energy, atFront, ammoQty, hasAmmo: ammoQty > 0, hasEnergy, canAttack: reasons.length === 0, reasons });
+  }));
+
   // ---------- PERANG ANTAR-NEGARA (v5.7.0) ----------
   // Deklarasi perang HANYA oleh Menteri Pertahanan (Kemenhan) — jalur
   // kedua adalah mosi parlemen (lihat /api/parliament/war-motion).
@@ -2393,29 +2454,11 @@ export function registerCivic(app) {
     const useEnergy = energy === undefined || energy === null ? WAR_ATTACK_ENERGY_MIN : Number(energy);
     if (!Number.isInteger(useEnergy) || useEnergy < WAR_ATTACK_ENERGY_MIN || useEnergy > WAR_ATTACK_ENERGY_MAX) return res.status(400).json({ error: `Energi serangan harus ${WAR_ATTACK_ENERGY_MIN}–${WAR_ATTACK_ENERGY_MAX}.` });
     const com = await one('SELECT id FROM commodities WHERE name = ?', [useAmmo]);
-    const home = c.home_region_id === war.region_id;
-    const baseDamage = warDamage(c.attr_str, useAmmo, useTier, useEnergy, home);
-    let damage = baseDamage;
-    // Bonus konvoi (Tahap 3, BUG-7): Pos Militer aktif -> kerusakan +10%.
-    const buildings = await convoyBuildings(c.id);
-    if (buildings.has('military')) damage = warDamageWithBonus(damage);
-    // Bonus Tahap 5: anggaran perang, mobilisasi, pakta pertahanan,
-    // ideologi Nasionalisme. Dihitung SEBELUM tx (hanya baca; nilai dipakai
-    // di dalam tx apa adanya).
-    const country = await getMyCountry({ one }, c);
-    const bonus = await warDamageBonus({ one }, c.id, country);
-    const appliedBonuses = [];
-    if (buildings.has('military')) appliedBonuses.push('Pos Militer +10%');
-    appliedBonuses.push(...bonus.labels);
-    if (home) appliedBonuses.push(`Wilayah asal +${Math.round((WAR_HOME_BONUS_MULT - 1) * 100)}%`);
-    damage = Math.round(damage * bonus.mult);
-    // Kekuatan militer (Tahap 6): unit yang direkrut memperkuat serangan —
-    // pengali ×1,00–1,50 dari total kekuatan (maks 100). Dihitung SEBELUM
-    // tx (hanya baca; nilai dipakai di dalam tx apa adanya).
-    const myPower = await militaryPowerOf(c.id);
-    const milMult = unitDamageMult(myPower);
-    if (myPower > 0) appliedBonuses.push(`Pasukan +${Math.round((milMult - 1) * 100)}%`);
-    damage = Math.round(damage * milMult);
+    // v8.0.21: rumus kerusakan dipakai bersama pratinjau (computeWarAttackDamage
+    // di atas) supaya angka pratinjau = angka serangan nyata.
+    const preview = await computeWarAttackDamage(c, war, { ammo: useAmmo, tier: useTier, energy: useEnergy });
+    const damage = preview.damage;
+    const appliedBonuses = preview.bonuses;
     // Atomik: kunci baris warga, baca amunisi segar di dalam tx, potong
     // energi + amunisi + catat serangan + update skor + progres misi — semua
     // dari nilai yang dikunci (dulu misi dihitung dari objek basi di luar tx).
@@ -2438,7 +2481,7 @@ export function registerCivic(app) {
       // sudah ditambah di UPDATE di atas. Kolom JSON-nya sudah dihapus.
     });
     await chronicleDone(c, 'attack');
-    res.json({ ok: true, damage, bonuses: appliedBonuses, breakdown: { base: baseDamage, tier: useTier, tierMult: Math.round((1 + 0.15 * (useTier - 1)) * 100) / 100, energy: useEnergy, energyMult: Math.round((1 + 0.02 * (useEnergy - WAR_ATTACK_ENERGY_MIN)) * 100) / 100, ammo: useAmmo, home, homeMult: home ? WAR_HOME_BONUS_MULT : 1 }, energyUsed: useEnergy, tierUsed: useTier });
+    res.json({ ok: true, damage, bonuses: appliedBonuses, breakdown: preview.breakdown, energyUsed: useEnergy, tierUsed: useTier });
   }));
 
   // ---------- PERS ----------

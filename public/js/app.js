@@ -8280,7 +8280,7 @@ ROUTES.war = async (id) => {
             <label style="flex:1">SENJATA<select id="attack-ammo"><option value="Senjata">Senjata</option><option value="Drone">Drone (×1,5)</option></select></label>
             <label style="flex:1">TIER<select id="attack-tier"><option value="1">Tier 1</option><option value="2">Tier 2 (+15%)</option><option value="3">Tier 3 (+30%)</option><option value="4">Tier 4 (+45%)</option><option value="5">Tier 5 (+60%)</option></select></label>
             <label style="flex:1">ENERGI<select id="attack-energy"><option value="10">10 energi</option><option value="20">20 energi (+20%)</option><option value="30">30 energi (+40%)</option><option value="40">40 energi (+60%)</option><option value="50">50 energi (+80%)</option></select></label>
-          </div>
+          </div><p id="attack-preview" class="muted small">Menghitung pratinjau kerusakan…</p>
           <div class="row">
             <button class="btn-gold" data-attack="attacker">SERANG SEBAGAI PENYERANG 🔥</button>
             <button class="btn-ghost" data-attack="defender">BELAH SEBAGAI PEMBELA 🛡️</button>
@@ -8305,7 +8305,7 @@ ROUTES.war = async (id) => {
       const energy = Number($('#attack-energy')?.value || 10);
       try { const r = await post(`/api/wars/${w.id}/attack`, { side, ammo, tier, energy }); toast(`Seranganmu menimbulkan ${r.damage} kerusakan! (tier ${r.tierUsed}, ${r.energyUsed} energi)${r.bonuses?.length ? ' (' + r.bonuses.join(', ') + ')' : ''}`); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
-    });
+    }); if (window.WarPreview) window.WarPreview.wire(w.id); // v8.0.21 pratinjau kerusakan perang.
     return;
   }
   const data = await api('/api/wars');
