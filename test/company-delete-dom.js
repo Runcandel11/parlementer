@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3517);
 const DB_PATH = testDbPath('/tmp/parlementer-company-delete-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.92';
+const EXPECTED_VERSION = '7.0.93';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -93,7 +93,7 @@ async function main() {
     if (!up) { console.log('[company-delete-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.92', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.93', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Daftarkan pemilik + karyawan; siapkan emas + bahan konstruksi ---
     const jarA = makeJar(BASE);
@@ -106,7 +106,7 @@ async function main() {
     const aId = db.prepare("SELECT c.id FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.username = 'warga_hapus'").get().id;
     const bId = db.prepare("SELECT c.id FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.username = 'warga_kerja'").get().id;
     db.prepare('UPDATE citizens SET gold = 500 WHERE id = ?').run(aId);
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
       const cid = db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
       if (cid) db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(aId, cid);
     }

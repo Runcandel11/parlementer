@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3521);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-tier-diskon-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.92';
+const EXPECTED_VERSION = '7.0.93';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -112,7 +112,7 @@ async function main() {
 
     // (1) Versi.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.92', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.93', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Helper murni (tanpa server).
     check('tierSubstitutionValue: T+1=2, T+2=4, T+3=8, setingkat=1',
@@ -161,9 +161,9 @@ async function main() {
     const stockQty = (companyId, commodityId, tier) => db.prepare(
       'SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?').get(companyId, commodityId, tier)?.qty || 0;
     const jobIdFor = (companyId) => db.prepare('SELECT id FROM jobs WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId)?.id;
-    // Emas + bahan pendirian (10× Besi/Kayu/Batu Bara T1 per pendirian).
+    // Emas + bahan pendirian (10× Besi/Kayu/Batu Bara/Bahan Bangunan T1 per pendirian).
     db.prepare('UPDATE citizens SET gold = 100000 WHERE id = ?').run(oId);
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) setInv(oId, comId(nm), 1, 1000);
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) setInv(oId, comId(nm), 1, 1000);
     const besiId = comId('Besi Mentah');
     const gandumId = comId('Gandum Mentah');
     const minyakId = comId('Minyak Mentah');
@@ -278,7 +278,7 @@ async function main() {
     check('Shift Dapur F: stok Gandum T2 habis (5 → 0)', stockQty(dapurF, gandumId, 2) === 0, `stokT2=${stockQty(dapurF, gandumId, 2)}`);
 
     // (9) TIDAK berlaku untuk naik tingkat: bahan T2 saja → 400.
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
       db.prepare('UPDATE inventory SET qty = 0 WHERE citizen_id = ? AND commodity_id = ? AND tier = 1').run(oId, comId(nm));
       setInv(oId, comId(nm), 2, 100);
     }

@@ -15,7 +15,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3456);
 const DB_PATH = testDbPath('/tmp/parlementer-e2e.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.92';
+const EXPECTED_VERSION = '7.0.93';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
@@ -40,9 +40,10 @@ function check(name, cond, detail = '') {
 function eq(a, b, eps = 0.001) { return Math.abs(a - b) < eps; }
 
 // v6.0.31: pendirian/upgrade perusahaan butuh bahan konstruksi
-// (10x Besi Mentah + 10x Kayu + 10x Batu Bara T1 per tingkat).
+// (10x Besi Mentah + 10x Kayu + 10x Batu Bara + 10x Bahan Bangunan T1
+// per tingkat; Bahan Bangunan masuk sejak v7.0.81).
 function seedBuildMaterials(db, citizenId, qty) {
-  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
     const row = db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm);
     if (!row) throw new Error('commodity tidak ada: ' + nm);
     db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,?) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + ?').run(citizenId, row.id, qty, qty);
@@ -1416,6 +1417,10 @@ async function main() {
   const pabrikTesId = r.data.companyId;
   const stockQty = (companyId, commodityId) => db4.prepare('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ?').get(companyId, commodityId)?.qty || 0;
   setInv(cId, besiId, 25);
+  // v7.0.81: seedBuildMaterials kini ikut memberi 100× Bahan Bangunan
+  // (kuartet) — nol-kan dulu supaya cek produksi tetap 10/12 (dulu
+  // inventaris Bahan Bangunan mulai dari 0).
+  setInv(cId, bahanId, 0);
   // v4.6.0: produksi mengambil dari STOK perusahaan — isi stok dulu.
   r = await C.post(`/api/companies/${pabrikTesId}/stock`, { commodity: 'Besi Mentah', qty: 25 });
   check('Stok Pabrik Tes: 25 Besi masuk stok', r.status === 200 && r.data.stock?.[0]?.qty === 25, `status=${r.status} ${r.data.error || ''}`);
@@ -5393,7 +5398,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.92', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.93', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
@@ -6472,10 +6477,12 @@ async function main() {
   give59(besi59.id, 3, 200);
   give59(gandum59.id, 2, 100);
   // v6.0.31: bahan konstruksi — 5 pendirian + 8 upgrade = 130 tiap bahan.
-  const kayu59 = com59('Kayu'); const batu59 = com59('Batu Bara');
+  // v7.0.81: kuartet — Bahan Bangunan ikut disiapkan 200×.
+  const kayu59 = com59('Kayu'); const batu59 = com59('Batu Bara'); const bahan59 = com59('Bahan Bangunan');
   give59(besi59.id, 1, 200);
   give59(kayu59.id, 1, 200);
   give59(batu59.id, 1, 200);
+  give59(bahan59.id, 1, 200);
   const inv59 = (cid, tier) => db59.prepare('SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?').get(mtId, cid, tier)?.qty || 0;
   const stock59 = (coId, cid, tier) => db59.prepare('SELECT qty FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier = ?').get(coId, cid, tier)?.qty || 0;
   const jobId59 = (coId) => db59.prepare('SELECT id FROM jobs WHERE company_id = ? ORDER BY id LIMIT 1').get(coId)?.id;
@@ -6840,7 +6847,7 @@ async function main() {
   check('Upgrade Berat T2 → T3: 50 emas FLAT + 10x bahan', r.status === 200 && r.data.level === 3 && r.data.cost === 50 && r.data.materials?.every((m) => m.qty === 10), `status=${r.status} level=${r.data.level} cost=${r.data.cost}`);
   const co60 = (await FT.get('/api/companies')).data.companies;
   const tambang60 = co60.find((x) => x.id === tambang60Id);
-  check('GET: Tambang T1 upgrade_cost 50 + upgrade_materials 10x', tambang60?.upgrade_cost === 50 && tambang60?.upgrade_materials?.length === 3 && tambang60.upgrade_materials.every((m) => m.qty === 10), `cost=${tambang60?.upgrade_cost}`);
+  check('GET: Tambang T1 upgrade_cost 50 + upgrade_materials 10x', tambang60?.upgrade_cost === 50 && tambang60?.upgrade_materials?.length === 4 && tambang60.upgrade_materials.every((m) => m.qty === 10), `cost=${tambang60?.upgrade_cost}`);
   check('Bahan terpotong atomik: Besi T1 200 → 110 (20+50+10+10)', inv60(besi60, 1) === 110, `Besi T1=${inv60(besi60, 1)}`);
   db60.close();
   // [65] RS Lapangan menaikkan regen +10% (v6.0.32): 2,2/menit dengan RS
@@ -7197,7 +7204,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.92', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.93', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
@@ -7567,7 +7574,7 @@ async function main() {
     check(`[73] Daftar w73_${suffix}`, rr.status === 200 && rr.data.ok, `status=${rr.status}`);
     const id = (await C.get('/api/me')).data.citizen.id;
     db73.prepare('UPDATE citizens SET gold = 500 WHERE id = ?').run(id);
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
       const cid = db73.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
       if (cid) db73.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(id, cid);
     }
@@ -8280,7 +8287,7 @@ async function main() {
   check('[80] (e) Klaim Babak 1 kedua kali ditolak (sudah diklaim)', r.status === 400, `status=${r.status}`);
   // (f) Versi dunia 7.0.48.
   const w79 = await (await fetch(BASE + '/api/world')).json();
-  check('[80] (f) /api/world: versi 7.0.92', w79.version === EXPECTED_VERSION, `version=${w79.version}`);
+  check('[80] (f) /api/world: versi 7.0.93', w79.version === EXPECTED_VERSION, `version=${w79.version}`);
 
   console.log('\n[81] v7.0.16 — Bahan tingkat atas = produksi lebih murah (1× T+1 = 2× setingkat)');
   // (a) Tick Pabrik T1 stok 0× T1 + 5× Besi T2 → +5 Bahan Bangunan (nilai 10, 2/unit).
@@ -8374,7 +8381,7 @@ async function main() {
     inv80(tdId, makanan80, 1) === makananBefore80 + 10 && stock80(dapur80, gandum80, 2) === 0,
     `makanan=${inv80(tdId, makanan80, 1)} stokT2=${stock80(dapur80, gandum80, 2)}`);
   // (e) TIDAK berlaku untuk naik tingkat: bahan T2 saja → 400.
-  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
     db80.prepare('UPDATE inventory SET qty = 0 WHERE citizen_id = ? AND commodity_id = ? AND tier = 1').run(tdId, com80(nm));
     setInv80(tdId, com80(nm), 2, 100);
   }
@@ -8475,7 +8482,7 @@ async function main() {
     guide82.includes("id: 'ekonomi-22'") && (guide82.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
     `total=${(guide82.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const world82 = await (await fetch(BASE + '/api/world')).json();
-  check('[82] (e) /api/world: versi 7.0.92', world82.version === EXPECTED_VERSION, `version=${world82.version}`);
+  check('[82] (e) /api/world: versi 7.0.93', world82.version === EXPECTED_VERSION, `version=${world82.version}`);
 
   console.log('\n[83] v7.0.31 — Pemilu Wajib (belum memilih tidak bisa main)');
   // Deterministik soal wilayah merdeka: jumlah wilayah merdeka saat [83]
@@ -8636,7 +8643,7 @@ async function main() {
     'guard ada');
   // (j) Versi dunia 7.0.48.
   const w80 = await (await fetch(BASE + '/api/world')).json();
-  check('[83] (j) /api/world: versi 7.0.92', w80.version === EXPECTED_VERSION, `version=${w80.version}`);
+  check('[83] (j) /api/world: versi 7.0.93', w80.version === EXPECTED_VERSION, `version=${w80.version}`);
 
 
   db82.close();
@@ -8764,7 +8771,7 @@ async function main() {
     guide84.includes("id: 'ekonomi-23'") && (guide84.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
     `total=${(guide84.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w84 = await (await fetch(BASE + '/api/world')).json();
-  check('[84] (h) /api/world: versi 7.0.92', w84.version === EXPECTED_VERSION, `version=${w84.version}`);
+  check('[84] (h) /api/world: versi 7.0.93', w84.version === EXPECTED_VERSION, `version=${w84.version}`);
 
   db84.close();
 
@@ -8953,7 +8960,7 @@ async function main() {
     guide86.includes("id: 'ekonomi-24'") && (guide86.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
     `total=${(guide86.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w86 = await (await fetch(BASE + '/api/world')).json();
-  check('[86] (j) /api/world: versi 7.0.92', w86.version === EXPECTED_VERSION, `version=${w86.version}`);
+  check('[86] (j) /api/world: versi 7.0.93', w86.version === EXPECTED_VERSION, `version=${w86.version}`);
 
   db86.close();
 
@@ -8978,7 +8985,7 @@ async function main() {
   };
   const V87 = await mk87('pajak', '127.0.0.87');
   const W87 = (await V87.C.get('/api/world')).data;
-  check('[87] /api/world: versi 7.0.92', W87.version === EXPECTED_VERSION, `version=${W87.version}`);
+  check('[87] /api/world: versi 7.0.93', W87.version === EXPECTED_VERSION, `version=${W87.version}`);
 
   // (a) Beli kendaraan: minggu pertama pajak sudah termasuk.
   const tBuy87 = Date.now();
@@ -9213,7 +9220,7 @@ async function main() {
   check('[88] (f) Periksa PL tidak ada: 404', r.status === 404, `status=${r.status}`);
   // (g) Versi.
   const w88 = await (await fetch(BASE + '/api/world')).json();
-  check('[88] (g) /api/world: versi 7.0.92', w88.version === EXPECTED_VERSION, `version=${w88.version}`);
+  check('[88] (g) /api/world: versi 7.0.93', w88.version === EXPECTED_VERSION, `version=${w88.version}`);
 
   // [89] v7.0.48 — Sensus: TERKAYA tampil dalam mata uang daerah pemain.
   console.log('\n[89] v7.0.48 — Sensus TERKAYA dalam mata uang daerah masing-masing pemain');
@@ -9236,7 +9243,7 @@ async function main() {
   const K89b = await mk89('jbr', '127.0.0.89', 8000000, jbr89.id);
   const K89c = await mk89('non', '127.0.0.90', 7000000, 9999);
   const W89 = (await K89a.C.get('/api/world')).data;
-  check('[89] /api/world: versi 7.0.92', W89.version === EXPECTED_VERSION, `version=${W89.version}`);
+  check('[89] /api/world: versi 7.0.93', W89.version === EXPECTED_VERSION, `version=${W89.version}`);
 
   r = await K89a.C.get('/api/census');
   check('[89] GET /api/census: 200 + 6 ranking', r.status === 200
@@ -9439,7 +9446,7 @@ async function main() {
     guide90.includes("id: 'politik-19'") && (guide90.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
     `total=${(guide90.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w90 = await (await fetch(BASE + '/api/world')).json();
-  check('[90] (h) /api/world: versi 7.0.92', w90.version === EXPECTED_VERSION, `version=${w90.version}`);
+  check('[90] (h) /api/world: versi 7.0.93', w90.version === EXPECTED_VERSION, `version=${w90.version}`);
 
 
   console.log('\n[91] v7.0.48 — Uang daerah sebagai mata uang pegangan: saldo lokal, transfer via Rp, pindah konversi, kurs bergerak');
@@ -9687,7 +9694,7 @@ async function main() {
   const me95 = (await G95.get('/api/me')).data.citizen;
   db95.prepare('UPDATE regions SET exchange_rate = 1.734 WHERE id = ?').run(jabar95.id);
   db95.prepare('UPDATE citizens SET home_region_id = ?, region_id = ?, usd = ?, gold = 500 WHERE id = ?').run(jabar95.id, jabar95.id, 671000000, me95.id);
-  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara']) {
+  for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
     const cid = db95.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
     if (cid) db95.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(me95.id, cid);
   }
@@ -9989,7 +9996,7 @@ async function main() {
     guide97.includes("id: 'ekonomi-25'") && (guide97.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
     `total=${(guide97.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w97 = await (await fetch(BASE + '/api/world')).json();
-  check('[97] (f) /api/world: versi 7.0.92', w97.version === EXPECTED_VERSION, `version=${w97.version}`);
+  check('[97] (f) /api/world: versi 7.0.93', w97.version === EXPECTED_VERSION, `version=${w97.version}`);
 
   // (g) Limit 10× kekayaan: pemain kaya bisa pinjam besar — 50.000.000 lokal
   // (= 5000 USD) jauh di atas batas LAMA (level 10 × Rp500.000 ≈ 273 USD),
@@ -10307,7 +10314,7 @@ async function main() {
   const alId = meAL0.user.id;
   db99.prepare('UPDATE citizens SET level = 3, xp = 150, gold = 777 WHERE id = ?').run(meAL0.citizen.id);
   const w99 = (await AL99.get('/api/world')).data;
-  check('[99] (a) /api/world: versi 7.0.92', w99.version === EXPECTED_VERSION, `version=${w99.version}`);
+  check('[99] (a) /api/world: versi 7.0.93', w99.version === EXPECTED_VERSION, `version=${w99.version}`);
   const ver99 = db99.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
   check('[99] (a) Skema tetap 67', Number(ver99?.value) === 69, `schema=${ver99?.value}`);
 
@@ -10676,7 +10683,7 @@ async function main() {
   db101.prepare('UPDATE citizens SET gold = 100 WHERE id = ?').run(citO101.id);
   // (h) Versi + skema + panduan + statis.
   const w101 = (await (await fetch(BASE + '/api/world')).json());
-  check('[101] (h) /api/world: versi 7.0.92', w101.version === EXPECTED_VERSION, `version=${w101.version}`);
+  check('[101] (h) /api/world: versi 7.0.93', w101.version === EXPECTED_VERSION, `version=${w101.version}`);
   const ver101 = db101.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
   check('[101] (h) Skema 69 setelah migrasi', Number(ver101?.value) === 69, `schema=${ver101?.value}`);
   const guide101 = await (await fetch(BASE + '/js/guide-data.js')).text();
@@ -10780,10 +10787,114 @@ async function main() {
   check('[102] (e) Daftar ganda_k (device beda, fp SAMA) berhasil — fp bukan kunci blokir', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   // (f) Versi + skema.
   const w102 = (await ADM.get('/api/world')).data;
-  check('[102] (f) /api/world: versi 7.0.92', w102.version === EXPECTED_VERSION, `version=${w102.version}`);
+  check('[102] (f) /api/world: versi 7.0.93', w102.version === EXPECTED_VERSION, `version=${w102.version}`);
   const ver102 = db102.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
   check('[102] (f) Skema 69 setelah migrasi', Number(ver102?.value) === 69, `schema=${ver102?.value}`);
   db102.close();
+
+  console.log('\n[104] v7.0.81 — Kegunaan Bahan Bangunan (perintah pemilik 3 Des 2026 17:59 WIB)');
+  // (a) Pendirian perusahaan kini butuh Bahan Bangunan: tanpa itu → 400 + emas utuh.
+  const B104 = new Client();
+  B104.extraHeaders = { 'X-Forwarded-For': '127.0.0.211' };
+  r = await B104.post('/api/auth/register', { email: 'bahan104@test.local', password: 'rahasia123', username: 'bahan_104' });
+  check('[104] (a) Daftar bahan_104', r.status === 200 && r.data.ok, `status=${r.status}`);
+  const db104 = new DatabaseSync(DB_PATH);
+  const meB104 = (await B104.get('/api/me')).data.citizen;
+  const bbId = meB104.id;
+  db104.prepare('UPDATE citizens SET gold = 100000 WHERE id = ?').run(bbId);
+  const com104 = (nm) => db104.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
+  const besi104 = com104('Besi Mentah');
+  const kayu104 = com104('Kayu');
+  const bara104 = com104('Batu Bara');
+  const bahan104 = com104('Bahan Bangunan');
+  const gandum104 = com104('Gandum Mentah');
+  const makanan104 = com104('Makanan');
+  const setInv104 = (citizenId, commodityId, tier, qty) => db104.prepare(
+    'INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = ?'
+  ).run(citizenId, commodityId, tier, qty, qty);
+  const inv104 = (commodityId, tier = 1) => db104.prepare(
+    'SELECT qty FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?').get(bbId, commodityId, tier)?.qty || 0;
+  const gold104 = async () => (await B104.get('/api/me')).data.citizen.gold;
+  const tick104 = async () => {
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    db104.prepare('UPDATE world SET last_tick_date = ? WHERE id = 1').run(yesterday);
+    await B104.get('/api/me'); // memicu maybeTick (async)
+    await sleep(1500);
+  };
+  // Seed trio saja (10×), tanpa Bahan Bangunan.
+  setInv104(bbId, besi104, 1, 10);
+  setInv104(bbId, kayu104, 1, 10);
+  setInv104(bbId, bara104, 1, 10);
+  let goldBefore104 = await gold104();
+  r = await B104.post('/api/companies', { type: 'resource', name: 'Tambang B104', resource: 'Besi Mentah' });
+  check('[104] (a) Dirikan tanpa Bahan Bangunan → 400 + pesan bahan', r.status === 400 && /Bahan kurang/.test(r.data.error || ''), `status=${r.status} err=${r.data.error || ''}`);
+  check('[104] (a) Emas utuh setelah gagal (atomik)', (await gold104()) === goldBefore104, `emas=${await gold104()}`);
+  setInv104(bbId, bahan104, 1, 10);
+  goldBefore104 = await gold104();
+  r = await B104.post('/api/companies', { type: 'resource', name: 'Tambang B104', resource: 'Besi Mentah' });
+  check('[104] (a) Dirikan T1: 100 emas + 10× keempat bahan', r.status === 200 && r.data.cost === 100 && r.data.materials?.length === 4 && r.data.materials?.every((m) => m.qty === 10), `status=${r.status} mats=${JSON.stringify(r.data.materials)}`);
+  check('[104] (a) Emas terpotong 100', (await gold104()) === goldBefore104 - 100, `emas=${await gold104()}`);
+  check('[104] (a) Keempat bahan habis (10 → 0)', inv104(besi104) === 0 && inv104(kayu104) === 0 && inv104(bara104) === 0 && inv104(bahan104) === 0, `Besi=${inv104(besi104)} Kayu=${inv104(kayu104)} Batu=${inv104(bara104)} Bahan=${inv104(bahan104)}`);
+  const tambang104 = r.data.companyId;
+  // (b) Upgrade memotong 10× Bahan Bangunan.
+  setInv104(bbId, besi104, 1, 10); setInv104(bbId, kayu104, 1, 10); setInv104(bbId, bara104, 1, 10); setInv104(bbId, bahan104, 1, 10);
+  goldBefore104 = await gold104();
+  r = await B104.post(`/api/companies/${tambang104}/upgrade`, {});
+  check('[104] (b) Upgrade → T2: 50 emas + 10× bahan', r.status === 200 && r.data.level === 2 && r.data.cost === 50 && r.data.materials?.length === 4, `status=${r.status}`);
+  check('[104] (b) Bahan Bangunan terpotong 10× (upgrade)', inv104(bahan104) === 0, `Bahan=${inv104(bahan104)}`);
+  check('[104] (b) Emas terpotong 50', (await gold104()) === goldBefore104 - 50, `emas=${await gold104()}`);
+  // (c) Bangunan konvoi Bengkel Lapangan.
+  const cv104 = (await B104.get('/api/convoy')).data;
+  const workshop104 = (cv104.buildings || []).find((b) => b.type === 'workshop');
+  check('[104] (c) GET /api/convoy: Bengkel Lapangan ada', !!workshop104, JSON.stringify((cv104.buildings || []).map((b) => b.type)));
+  check('[104] (c) Bengkel: biaya 10× Bahan Bangunan + 20× Kayu', JSON.stringify((workshop104?.cost || []).map((c) => `${c.name}:${c.qty}`)) === '["Bahan Bangunan:10","Kayu:20"]', JSON.stringify(workshop104?.cost));
+  setInv104(bbId, bahan104, 1, 10); setInv104(bbId, kayu104, 1, 20);
+  r = await B104.post('/api/convoy/build', { building: 'workshop' });
+  check('[104] (c) Bangun Bengkel Lapangan berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  check('[104] (c) Bahan terpotong tepat (Bahan 10 → 0, Kayu 20 → 0)', inv104(bahan104) === 0 && inv104(kayu104) === 0, `Bahan=${inv104(bahan104)} Kayu=${inv104(kayu104)}`);
+  r = await B104.post('/api/convoy/build', { building: 'workshop' });
+  check('[104] (c) Bangun Bengkel kedua ditolak 400 (satu per jenis)', r.status === 400, `status=${r.status}`);
+  // (d) Tick: Bengkel saja +10% (8 → 9); + Gudang Industri menumpuk +21% (8 → 10).
+  // Dapur (Industri Ringan T1): 8 Makanan/hari dari 8 Gandum stok.
+  setInv104(bbId, besi104, 1, 10); setInv104(bbId, kayu104, 1, 10); setInv104(bbId, bara104, 1, 10); setInv104(bbId, bahan104, 1, 10);
+  r = await B104.post('/api/companies', { type: 'light', name: 'Dapur B104' });
+  check('[104] (d) Dapur didirikan', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
+  const dapur104 = r.data.companyId;
+  setInv104(bbId, gandum104, 1, 40);
+  r = await B104.post(`/api/companies/${dapur104}/stock`, { commodity: 'Gandum Mentah', qty: 40 });
+  check('[104] (d) Stok Dapur: 40 Gandum masuk', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const foodBefore104 = inv104(makanan104);
+  await tick104();
+  check('[104] (d) Tick + Bengkel saja: Makanan +9 (8 ×1,1 = 8,8 → 9)', inv104(makanan104) === foodBefore104 + 9, `sebelum=${foodBefore104} sesudah=${inv104(makanan104)}`);
+  // Tambah Gudang Industri (langsung via DB — slot Level 1 hanya 1, pola [20]).
+  const region104 = db104.prepare('SELECT region_id FROM citizens WHERE id = ?').get(bbId).region_id;
+  db104.prepare('INSERT INTO convoys (citizen_id, slot, building, region_id, expires_at, created_at) VALUES (?,?,?,?,?,?)')
+    .run(bbId, 5, 'industry', region104, Date.now() + 7 * 86400000, Date.now());
+  // (e) Pabrik tetap produksi 10× Bahan Bangunan/hari (tidak rusak).
+  setInv104(bbId, besi104, 1, 10); setInv104(bbId, kayu104, 1, 10); setInv104(bbId, bara104, 1, 10); setInv104(bbId, bahan104, 1, 10);
+  r = await B104.post('/api/companies', { type: 'factory', name: 'Pabrik B104', resource: 'Bahan Bangunan' });
+  check('[104] (e) Pabrik didirikan', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);
+  const pabrik104 = r.data.companyId;
+  setInv104(bbId, besi104, 1, 20);
+  r = await B104.post(`/api/companies/${pabrik104}/stock`, { commodity: 'Besi Mentah', qty: 20 });
+  check('[104] (e) Stok Pabrik: 20 Besi masuk', r.status === 200, `status=${r.status} ${r.data.error || ''}`);
+  const foodBefore103b = inv104(makanan104);
+  const bahanBefore104 = inv104(bahan104);
+  await tick104();
+  check('[104] (d) Tick + Bengkel + Gudang: Makanan +10 (8 ×1,21 = 9,68 → 10)', inv104(makanan104) === foodBefore103b + 10, `sebelum=${foodBefore103b} sesudah=${inv104(makanan104)}`);
+  check('[104] (e) Tick: Pabrik +10 Bahan Bangunan (20 Besi → 10 unit)', inv104(bahan104) === bahanBefore104 + 10, `sebelum=${bahanBefore104} sesudah=${inv104(bahan104)}`);
+  // (f) Pasar: Bahan Bangunan tetap bisa dijual.
+  r = await B104.post('/api/market/sell', { scope: 'global', commodity_id: bahan104, tier: 1, qty: 10, price: 1 });
+  check('[104] (f) Jual 10× Bahan Bangunan di pasar global berhasil', r.status === 200 && !!r.data.offerId, `status=${r.status} ${r.data.error || ''}`);
+  check('[104] (f) Inventaris habis sesudah jual (10 → 0)', inv104(bahan104) === 0, `Bahan=${inv104(bahan104)}`);
+  const mkt104 = (await B104.get('/api/market?scope=global')).data;
+  check('[104] (f) Penawaran tercatat di /api/market (mine)', (mkt104.mine || []).some((o) => o.commodity_name === 'Bahan Bangunan' && o.qty === 10), `mine=${JSON.stringify((mkt104.mine || []).map((o) => o.commodity_name + ':' + o.qty))}`);
+  // (g) Versi + skema.
+  const w104 = (await B104.get('/api/world')).data;
+  check('[104] (g) /api/world: versi 7.0.81', w104.version === EXPECTED_VERSION, `version=${w104.version}`);
+  const ver104 = db104.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
+  check('[104] (g) Skema tetap 69 (tanpa migrasi)', Number(ver104?.value) === 69, `schema=${ver104?.value}`);
+  db104.close();
 
 
   // [103] v7.0.81 — Fix #97: ketua partai bisa menunjuk anggota BUKAN

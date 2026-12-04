@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3500);
 const DB_PATH = testDbPath('/tmp/parlementer-rs-regen-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.92';
+const EXPECTED_VERSION = '7.0.93';
 const EXPECTED_ENTRIES = 251;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -121,7 +121,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.92', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.93', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarP = makeJar();
     let r = await api(jarP, '/api/auth/register', { email: 'rsdom@test.local', password: 'rahasia123', username: 'warga_rsdom' });

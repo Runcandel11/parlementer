@@ -2609,11 +2609,13 @@ bertahap (50 emas/tingkat), jadi tidak ada exploit.
 - **Bahan konstruksi (pemilik, 29 Nov 2026 10:55 WIB: "bangun
   perusahaan juga perlu bahan mentah"):** mendirikan perusahaan JUGA
   butuh bahan mentah dari inventaris pemain (tingkat 1): **Besi Mentah
-  ×10 + Kayu ×10 + Batu Bara ×10 PER TINGKAT** — dirikan di tingkat L
+  ×10 + Kayu ×10 + Batu Bara ×10 + Bahan Bangunan ×10 PER TINGKAT**
+  (Bahan Bangunan masuk sejak v7.0.81, perintah pemilik 3 Des 2026
+  17:59 WIB — "tambah kegunaan Bahan Bangunan") — dirikan di tingkat L
   butuh 10×L tiap bahan (T1 = 10, T5 = 50 tiap bahan); naik satu
   tingkat butuh 10 tiap bahan. Dipotong atomik bersama emas dalam satu
   transaksi — bila stok kurang, server menolak (400, pesan "Bahan
-  kurang: ...") dan **emas TIDAK ikut terpotong**. Trio bahan ini
+  kurang: ...") dan **emas TIDAK ikut terpotong**. Kuartet bahan ini
   pilihan parent sebagai bahan konstruksi; pemilik bisa minta ganti.
   Konstanta: `COMPANY_BUILD_MATERIALS`, `COMPANY_BUILD_MATERIAL_PER_LEVEL
   = 10`, helper `companyBuildMaterials(level)` (game.js).
@@ -2674,7 +2676,8 @@ ke sana karena DUA akar masalah klien (tanpa perubahan server/aturan):
    block: 'start' })` pada `#found-form` begitu form dibuka (dijaga
    `?.()` + try/catch supaya aman di jsdom).
 2. **Alasan penolakan hanya toast 3,5 detik.** Mendirikan juga butuh
-   10× Besi Mentah + 10× Kayu + 10× Batu Bara (T1) dari inventaris —
+   10× Besi Mentah + 10× Kayu + 10× Batu Bara + 10× Bahan Bangunan
+   (T1; Bahan Bangunan masuk sejak v7.0.81) dari inventaris —
    pemain baru (paket awal cuma 3× Makanan/Senjata/Tiket) PASTI gagal
    submit, dan syarat itu cuma tertulis kecil di form. Perbaikan:
    form memuat GET /api/inventory saat dibuka dan menampilkan stok
@@ -3512,3 +3515,12 @@ terhitung/hari** (bukan 20/minggu). Anti-spam lain tetap.
 - i18n: `transfer.speed/speedBorneBy/accountFee/speedFee` + `bank.feeEarned` (id + en). Panduan: `ekonomi-28` (total 250 → 251). Build: `public/js/bank-transfer.js` baru (+ `.min.js`/`.map`, didaftarkan di `package.json` build + `public/index.html`).
 - Tes: `test/bank-v2-dom.js` (baru) + e2e seksi [101] + `test/bank-pemain-dom.js` (batas bunga dicabut) + `test/transfer-bank-dom.js` + `test/deposito-bank-dom.js` (model fee/kecepatan baru) + sapu EXPECTED_VERSION 7.0.78 → 7.0.79 di semua test/, skema 67 → 69, total panduan 250 → 251.
 
+
+## Kegunaan Bahan Bangunan (v7.0.81, perintah pemilik 3 Des 2026 17:59 WIB — "tambah kegunaan Bahan Bangunan", skema tetap 69)
+- Masalah: Bahan Bangunan (Komponen, USD 17,85 / emas 0,62) praktis hanya dijual di pasar — satu-satunya pemakaian lama adalah rekrut Kendaraan Berat militer (2×/unit, dibatasi unit cap 60–150 + power cap ×1,5), jadi produksi Pabrik (10/hari) menumpuk tanpa tujuan. Kayu + Besi Mentah sudah punya sink (konstruksi perusahaan, bangunan konvoi, produksi Pabrik), Bahan Bangunan tidak.
+- (1) KONSTRUKSI PERUSAHAAN: `COMPANY_BUILD_MATERIALS` (game.js) bertambah dari trio menjadi kuartet — Besi Mentah + Kayu + Batu Bara + **Bahan Bangunan**, tetap 10× per tingkat (T1-only, tanpa substitusi tier, aturan v7.0.16). Dirikan T1 = 10× Bahan Bangunan, T5 = 50×, tiap naik tingkat = 10×. Dipotong atomik bersama emas (`takeItem` di dalam tx yang sama, `POST /api/companies` + `/upgrade`); bila kurang → 400 + emas utuh. UI sudah generik (`upgrade_materials`/`build_materials` dari server) — form + kartu PERUSAHAANKU menampilkan bahan ke-4 otomatis; fallback klien di app.js ikut diperbarui.
+- (2) BANGUNAN KONVOI BARU "Bengkel Lapangan" (`workshop`, ke-5): biaya 10× Bahan Bangunan + 20× Kayu, berdiri 7 hari, 1 slot konvoi, satu per jenis — mengikuti pola `CONVOY_BUILDINGS` persis (termasuk substitusi tier T2 = 2× T1 di GET/POST `/api/convoy`, fix #84). Efek: +10% produksi perusahaan harian, MENUMPUK dengan Gudang Industri (keduanya aktif = ×1,21, bukan +20%). `tick.js` kini menghitung bangunan produksi aktif per pemilik (`industry` + `workshop`, konstanta `PRODUCTION_BUILDINGS` di game.js) dan memakai `productionWithBonusCount(amount, count)`; `productionWithBonus(amount)` dipertahankan sebagai alias count = 1. Bonus hanya berlaku di tick harian (seperti Gudang Industri selama ini — bonus shift tidak memakai bonus ini).
+- Panduan (total tetap 251, tanpa entri baru): `perusahaan-06` (Gudang Industri + penumpukan), `perusahaan-11` (Bahan Bangunan: bahan strategis — kini juga konstruksi + Bengkel), `travel-08` (5 bangunan konvoi + resep), `travel-11` (Sekolah, Gudang, Pos Militer, Bengkel). Teks panduan perusahaan di app.js ikut diperbarui (10× Bahan Bangunan per tingkat).
+- Tanpa migrasi skema (tetap 69): tanpa tabel/kolom baru. `VERSION` 7.0.80 → 7.0.81 (`src/game.js`).
+- Tes: e2e seksi [103] (dirikan tanpa Bahan Bangunan → 400 + emas utuh; dirikan T1 memotong tepat 10× keempat bahan; upgrade memotong tepat 10× Bahan Bangunan; bangun Bengkel memotong tepat 10× Bahan Bangunan + 20× Kayu; tick: Bengkel saja 8 → 9 Makanan, Bengkel + Gudang 8 → 10; Pabrik tetap produksi 10× Bahan Bangunan/hari; jual Bahan Bangunan di pasar tetap jalan) + `test/bahan-bangunan-dom.js` (baru: build_materials kuartet, form menampilkan 10× Bahan Bangunan, halaman #/convoy menampilkan Bengkel Lapangan + resepnya) + sapu EXPECTED_VERSION 7.0.80 → 7.0.81 di semua test/ + seed bahan konstruksi trio → kuartet di semua suite yang mendirikan perusahaan.
+- YANG TIDAK DIPILIH (dicatat supaya tidak diulang): sistem crafting baru (mis. Bahan Bangunan → Elektronik) — tidak ada sistem crafting di kode sama sekali; endpoint + UI + ekonomi resep baru di luar pola yang ada, dengan risiko arbitrase harga acuan (input ref vs output ref). Bila pemilik mau crafting, itu fitur terpisah.
