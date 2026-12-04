@@ -233,6 +233,12 @@ async function main() {
     setCitizen.run(1, 0, 2, 2, meAdmin.citizen.id);
     setCitizen.run(10, 1000, 1, 1, meWarga.citizen.id);
     setCitizen.run(50, 90000, 1, 1, meBot.citizen.id);
+    // pakai_satu (daftar §6g) lahir di wilayah ACAK (ORDER BY RANDOM di
+    // registrasi) — tanpa seed ini, (1e) flake 1/17: bila ia mendarat di
+    // wilayah 1, region 1 berisi 2 warga (warga_satu + pakai_satu) dan
+    // (1e) gagal citizens=2 (terjadi di CI PR #44). Jepit ke wilayah 3.
+    const pakaiRow = db.prepare("SELECT c.id AS id FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.username = 'pakai_satu'").get();
+    if (pakaiRow) setCitizen.run(1, 0, 3, 3, pakaiRow.id);
     const partyId = db.prepare("INSERT INTO parties (name, tag, ideology, leader_id, region_id, type, seats, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
       .get('Partai Bot', 'BOT', 'Konservatif', meWarga.citizen.id, 1, 'open', 0, now).id;
     const addMember = db.prepare('INSERT INTO party_members (party_id, citizen_id, role, region_id, joined_at) VALUES (?, ?, ?, ?, ?)');
