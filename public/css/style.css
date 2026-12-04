@@ -561,6 +561,11 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .article-img { max-width: 100%; border-radius: 8px; margin: 10px 0; display: block; }
 .chat-input { position: sticky; bottom: 64px; display: flex; gap: 8px; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
 .chat-input input { flex: 1; border: none; background: transparent; }
+/* Penghitung karakter chat & DM (v8.0.45, Lane 10): "n/500" di samping
+   kolom; merah tebal saat mendekati batas (>= 450). Bukan .chat-count
+   (itu lencana jumlah belum dibaca). */
+.chat-char-count { align-self: center; flex: none; font-size: 12px; color: var(--muted2); white-space: nowrap; }
+.chat-char-count.near-limit { color: #e5484d; font-weight: 700; }
 
 /* ---------- bilah energi ---------- */
 /* Bar mengambang di bawah layar: konten halaman diberi padding-bottom besar
