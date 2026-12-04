@@ -79,11 +79,21 @@ Ditulis di Tahap 7 (v4.1.0, 28 Nov 2026). Perilaku game yang lengkap ada di
   daftar member dengan jabatan (publik — nama warga sudah tampil di chat /
   peringkat / daftar partai). Nama member bisa diklik → profil publik
   (`data-goto="#/profile/<username>"`); anggota parlemen bertanda 🏛️
-  (`is_mp` dari `party_seats` di negara wilayah asal member).
+  (`is_mp` dari `party_seats` di negara wilayah asal member — atau, fix #97
+  v7.0.81, dari penunjukan ketua ke kursi kosong partai di negara lain:
+  `party_mp_assignments`).
   Role: ketua (`leader`) | sekretaris
   (`secretary`) | anggota (`member`) | lamaran (`pending`). Hanya ketua
   yang bisa mengangkat/mencopot sekretaris; sekretaris membantu
-  menyetujui/menolak lamaran sama seperti ketua. **v5.7.3 — ketua bisa
+  menyetujui/menolak lamaran sama seperti ketua. **v7.0.81 (fix #97) — ketua bisa
+  menunjuk anggota mengisi kursi kosong partai di negara lain
+  (`POST /api/parties/:id/mp-assign`, tabel `party_mp_assignments`):** anggota
+  yang kewarganegaraannya di luar negara kursi tidak jadi MP otomatis, jadi
+  ketua menunjuknya (satu kursi per anggota, tidak melebihi `seats`, hanya yang
+  belum MP lewat jalur lama); yang ditunjuk bersidang di parlemen negara kursi
+  itu (`getMpCountry()` — usul/vote UU, mosi, pemakzulan, vote anggaran).
+  Penunjukan nonaktif otomatis bila partai kehilangan kursi di negara itu, dan
+  terhapus bila anggota keluar/di-kick/partai bubar. **v5.7.3 — ketua bisa
   mengganti nama + singkatan partai (`POST /api/parties/:id/rename`,
   biaya 50 emas per perubahan, validasi sama seperti pendirian termasuk
   keunikan, atomik, anggota lain diberi notifikasi).** **v5.7.2 — ketua bisa
@@ -638,8 +648,10 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   juga saat melihat partai orang lain. **`is_mp` per member** di
   `GET /api/parties/:id`: anggota bertanda 🏛️ "Anggota Parlemen" bila
   partainya punya kursi di parlemen NEGARANYA (rumus yang sama seperti
-  `isMpCitizen()` — `party_seats` di negara wilayah asal member); panel
-  menjelaskan bila partai memegang kursi di parlemen negaramu.
+  `isMpCitizen()` — `party_seats` di negara wilayah asal member) atau
+  ditunjuk ketua mengisi kursi kosong partai di negara lain (fix #97 —
+  `mp_country_id` per member, `mp_seats` + `mp_assignments` di respons);
+  panel menjelaskan bila partai memegang kursi di parlemen negaramu.
   **(2) Timer perjalanan di dashboard:** `/api/me` `travel` kini membawa
   `fromRegionName` (wilayah saat ini — `region_id` baru berubah saat tiba)
   + `totalMs` (dihitung ulang dari rumus yang sama seperti saat travel

@@ -15,7 +15,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3456);
 const DB_PATH = testDbPath('/tmp/parlementer-e2e.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.91';
+const EXPECTED_VERSION = '7.0.92';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round2 = (n) => Math.round(n * 100) / 100; // [72] v7.0.1: asersi pajak (2 desimal, sama seperti server)
@@ -5393,7 +5393,7 @@ async function main() {
   r = await LV.post('/api/push/unsubscribe', {});
   check('Unsubscribe tanpa VAPID tetap 200 (matikan selalu boleh)', r.status === 200 && r.data.ok, `status=${r.status}`);
   r = await LV.get('/api/world');
-  check('API /api/world: versi 7.0.91', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+  check('API /api/world: versi 7.0.92', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
   const swRes = await fetch(BASE + '/sw.js');
   const swText = await swRes.text();
@@ -7197,7 +7197,7 @@ async function main() {
   const i18nCssText = await (await fetch(BASE + '/css/style.css')).text();
   check('i18n: CSS .lang-switch ada', i18nCssText.includes('.lang-switch') && i18nCssText.includes('.lang-switch button.active'));
   r = await new Client().get('/api/world');
-  check('i18n: /api/world versi 7.0.91', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+  check('i18n: /api/world versi 7.0.92', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
 
   console.log('\n[70] v6.0.40 — Overlay pemilu di dashboard: kartu saat ada pemilu AKTIF');
@@ -8280,7 +8280,7 @@ async function main() {
   check('[80] (e) Klaim Babak 1 kedua kali ditolak (sudah diklaim)', r.status === 400, `status=${r.status}`);
   // (f) Versi dunia 7.0.48.
   const w79 = await (await fetch(BASE + '/api/world')).json();
-  check('[80] (f) /api/world: versi 7.0.91', w79.version === EXPECTED_VERSION, `version=${w79.version}`);
+  check('[80] (f) /api/world: versi 7.0.92', w79.version === EXPECTED_VERSION, `version=${w79.version}`);
 
   console.log('\n[81] v7.0.16 — Bahan tingkat atas = produksi lebih murah (1× T+1 = 2× setingkat)');
   // (a) Tick Pabrik T1 stok 0× T1 + 5× Besi T2 → +5 Bahan Bangunan (nilai 10, 2/unit).
@@ -8475,7 +8475,7 @@ async function main() {
     guide82.includes("id: 'ekonomi-22'") && (guide82.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
     `total=${(guide82.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const world82 = await (await fetch(BASE + '/api/world')).json();
-  check('[82] (e) /api/world: versi 7.0.91', world82.version === EXPECTED_VERSION, `version=${world82.version}`);
+  check('[82] (e) /api/world: versi 7.0.92', world82.version === EXPECTED_VERSION, `version=${world82.version}`);
 
   console.log('\n[83] v7.0.31 — Pemilu Wajib (belum memilih tidak bisa main)');
   // Deterministik soal wilayah merdeka: jumlah wilayah merdeka saat [83]
@@ -8636,7 +8636,7 @@ async function main() {
     'guard ada');
   // (j) Versi dunia 7.0.48.
   const w80 = await (await fetch(BASE + '/api/world')).json();
-  check('[83] (j) /api/world: versi 7.0.91', w80.version === EXPECTED_VERSION, `version=${w80.version}`);
+  check('[83] (j) /api/world: versi 7.0.92', w80.version === EXPECTED_VERSION, `version=${w80.version}`);
 
 
   db82.close();
@@ -8764,7 +8764,7 @@ async function main() {
     guide84.includes("id: 'ekonomi-23'") && (guide84.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
     `total=${(guide84.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w84 = await (await fetch(BASE + '/api/world')).json();
-  check('[84] (h) /api/world: versi 7.0.91', w84.version === EXPECTED_VERSION, `version=${w84.version}`);
+  check('[84] (h) /api/world: versi 7.0.92', w84.version === EXPECTED_VERSION, `version=${w84.version}`);
 
   db84.close();
 
@@ -8953,7 +8953,7 @@ async function main() {
     guide86.includes("id: 'ekonomi-24'") && (guide86.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
     `total=${(guide86.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w86 = await (await fetch(BASE + '/api/world')).json();
-  check('[86] (j) /api/world: versi 7.0.91', w86.version === EXPECTED_VERSION, `version=${w86.version}`);
+  check('[86] (j) /api/world: versi 7.0.92', w86.version === EXPECTED_VERSION, `version=${w86.version}`);
 
   db86.close();
 
@@ -8978,7 +8978,7 @@ async function main() {
   };
   const V87 = await mk87('pajak', '127.0.0.87');
   const W87 = (await V87.C.get('/api/world')).data;
-  check('[87] /api/world: versi 7.0.91', W87.version === EXPECTED_VERSION, `version=${W87.version}`);
+  check('[87] /api/world: versi 7.0.92', W87.version === EXPECTED_VERSION, `version=${W87.version}`);
 
   // (a) Beli kendaraan: minggu pertama pajak sudah termasuk.
   const tBuy87 = Date.now();
@@ -9213,7 +9213,7 @@ async function main() {
   check('[88] (f) Periksa PL tidak ada: 404', r.status === 404, `status=${r.status}`);
   // (g) Versi.
   const w88 = await (await fetch(BASE + '/api/world')).json();
-  check('[88] (g) /api/world: versi 7.0.91', w88.version === EXPECTED_VERSION, `version=${w88.version}`);
+  check('[88] (g) /api/world: versi 7.0.92', w88.version === EXPECTED_VERSION, `version=${w88.version}`);
 
   // [89] v7.0.48 — Sensus: TERKAYA tampil dalam mata uang daerah pemain.
   console.log('\n[89] v7.0.48 — Sensus TERKAYA dalam mata uang daerah masing-masing pemain');
@@ -9236,7 +9236,7 @@ async function main() {
   const K89b = await mk89('jbr', '127.0.0.89', 8000000, jbr89.id);
   const K89c = await mk89('non', '127.0.0.90', 7000000, 9999);
   const W89 = (await K89a.C.get('/api/world')).data;
-  check('[89] /api/world: versi 7.0.91', W89.version === EXPECTED_VERSION, `version=${W89.version}`);
+  check('[89] /api/world: versi 7.0.92', W89.version === EXPECTED_VERSION, `version=${W89.version}`);
 
   r = await K89a.C.get('/api/census');
   check('[89] GET /api/census: 200 + 6 ranking', r.status === 200
@@ -9439,7 +9439,7 @@ async function main() {
     guide90.includes("id: 'politik-19'") && (guide90.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
     `total=${(guide90.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w90 = await (await fetch(BASE + '/api/world')).json();
-  check('[90] (h) /api/world: versi 7.0.91', w90.version === EXPECTED_VERSION, `version=${w90.version}`);
+  check('[90] (h) /api/world: versi 7.0.92', w90.version === EXPECTED_VERSION, `version=${w90.version}`);
 
 
   console.log('\n[91] v7.0.48 — Uang daerah sebagai mata uang pegangan: saldo lokal, transfer via Rp, pindah konversi, kurs bergerak');
@@ -9989,7 +9989,7 @@ async function main() {
     guide97.includes("id: 'ekonomi-25'") && (guide97.match(/\{ id: '[^']+', cat: '/g) || []).length === 251,
     `total=${(guide97.match(/\{ id: '[^']+', cat: '/g) || []).length}`);
   const w97 = await (await fetch(BASE + '/api/world')).json();
-  check('[97] (f) /api/world: versi 7.0.91', w97.version === EXPECTED_VERSION, `version=${w97.version}`);
+  check('[97] (f) /api/world: versi 7.0.92', w97.version === EXPECTED_VERSION, `version=${w97.version}`);
 
   // (g) Limit 10× kekayaan: pemain kaya bisa pinjam besar — 50.000.000 lokal
   // (= 5000 USD) jauh di atas batas LAMA (level 10 × Rp500.000 ≈ 273 USD),
@@ -10307,7 +10307,7 @@ async function main() {
   const alId = meAL0.user.id;
   db99.prepare('UPDATE citizens SET level = 3, xp = 150, gold = 777 WHERE id = ?').run(meAL0.citizen.id);
   const w99 = (await AL99.get('/api/world')).data;
-  check('[99] (a) /api/world: versi 7.0.91', w99.version === EXPECTED_VERSION, `version=${w99.version}`);
+  check('[99] (a) /api/world: versi 7.0.92', w99.version === EXPECTED_VERSION, `version=${w99.version}`);
   const ver99 = db99.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
   check('[99] (a) Skema tetap 67', Number(ver99?.value) === 69, `schema=${ver99?.value}`);
 
@@ -10676,7 +10676,7 @@ async function main() {
   db101.prepare('UPDATE citizens SET gold = 100 WHERE id = ?').run(citO101.id);
   // (h) Versi + skema + panduan + statis.
   const w101 = (await (await fetch(BASE + '/api/world')).json());
-  check('[101] (h) /api/world: versi 7.0.91', w101.version === EXPECTED_VERSION, `version=${w101.version}`);
+  check('[101] (h) /api/world: versi 7.0.92', w101.version === EXPECTED_VERSION, `version=${w101.version}`);
   const ver101 = db101.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
   check('[101] (h) Skema 69 setelah migrasi', Number(ver101?.value) === 69, `schema=${ver101?.value}`);
   const guide101 = await (await fetch(BASE + '/js/guide-data.js')).text();
@@ -10780,10 +10780,145 @@ async function main() {
   check('[102] (e) Daftar ganda_k (device beda, fp SAMA) berhasil — fp bukan kunci blokir', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
   // (f) Versi + skema.
   const w102 = (await ADM.get('/api/world')).data;
-  check('[102] (f) /api/world: versi 7.0.91', w102.version === EXPECTED_VERSION, `version=${w102.version}`);
+  check('[102] (f) /api/world: versi 7.0.92', w102.version === EXPECTED_VERSION, `version=${w102.version}`);
   const ver102 = db102.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
   check('[102] (f) Skema 69 setelah migrasi', Number(ver102?.value) === 69, `schema=${ver102?.value}`);
   db102.close();
+
+
+  // [103] v7.0.81 — Fix #97: ketua partai bisa menunjuk anggota BUKAN
+  // warga negara kursi untuk mengisi kursi kosong partainya di negara itu.
+  // Skenario bug: partai punya kursi di Kepri, anggotanya warga Nusantara
+  // (negara 1) — sebelum fix ia tidak pernah jadi MP dan tidak ada cara
+  // mengisi kursi kosong itu (satu-satunya jalan, pindah kewarganegaraan,
+  // pun tersembunyi — bug #94). Ditaruh terakhir: akun + negara + partai
+  // baru di sini tidak menggeser hitungan seksi sebelumnya.
+  console.log('\n[103] v7.0.81 — Fix #97: penunjukan kursi parlemen oleh ketua partai');
+  const db103 = new DatabaseSync(DB_PATH);
+  const free103 = db103.prepare(`SELECT r.id FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id WHERE r.id NOT IN (SELECT region_id FROM wars WHERE status IN ('active','declared')) GROUP BY r.id ORDER BY COUNT(c.id) ASC, r.id ASC LIMIT 2`).all().map((x) => x.id);
+  const mk103 = async (email, username, ip) => {
+    const cl = new Client();
+    cl.extraHeaders = { 'X-Forwarded-For': ip };
+    r = await cl.post('/api/auth/register', { email, password: 'rahasia123', username });
+    check(`[103] Daftar ${username}`, r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+    return { cl, id: (await cl.get('/api/me')).data.citizen.id };
+  };
+  const KL = await mk103('kursi-ketua@test.local', 'kursi_ketua', '203.0.113.80');
+  const K1 = await mk103('kursi-a1@test.local', 'kursi_a1', '203.0.113.81');
+  const K2 = await mk103('kursi-a2@test.local', 'kursi_a2', '203.0.113.82');
+  const K3 = await mk103('kursi-a3@test.local', 'kursi_a3', '203.0.113.83');
+  const OUT = await mk103('kursi-luar@test.local', 'kursi_luar', '203.0.113.84');
+  // Negara non-Kepri didirikan sendiri di wilayah bebas kedua (tidak
+  // bergantung pada negara 1 — di DB segar belum ada negara sama sekali).
+  check('[103] Dua wilayah bebas tersedia (Kepri + Nusantara)', free103.length === 2, `n=${free103.length}`);
+  db103.prepare('UPDATE regions SET country_id = NULL, occupied_by = NULL, occupied_from = NULL WHERE id IN (?,?)').run(free103[0], free103[1]);
+  db103.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 10, gold = 500, created_at = ? WHERE id = ?').run(free103[0], free103[0], Date.now() - 4 * 86400000, KL.id);
+  db103.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 10, gold = 500, created_at = ? WHERE id = ?').run(free103[1], free103[1], Date.now() - 4 * 86400000, K1.id);
+  r = await K1.cl.post('/api/countries', { name: 'Nusantara', ideology: 'Konservatisme', system: 'presidensial' });
+  check('[103] Anggota non-Kepri mendirikan negara Nusantara', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const nusId103 = r.data.countryId;
+  // Nama negara ditetapkan pendiri (POST /api/countries mengabaikan name —
+  // negara baru lahir tanpa nama, tampil 'Belum Dinamai').
+  r = await K1.cl.post('/api/country/name', { name: 'Nusantara' });
+  check('[103] Beri nama Nusantara', r.status === 200 && r.data.name === 'Nusantara', `status=${r.status} ${r.data.error || ''}`);
+  for (const u of [K2, OUT]) {
+    db103.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 10, gold = 500 WHERE id = ?').run(free103[1], free103[1], u.id);
+  }
+  db103.prepare('UPDATE citizens SET region_id = ?, home_region_id = ?, level = 10, gold = 500 WHERE id = ?').run(free103[0], free103[0], K3.id);
+  r = await KL.cl.post('/api/countries', { name: 'Kepri', ideology: 'Konservatisme', system: 'presidensial' });
+  check('[103] Ketua mendirikan negara Kepri', r.status === 200 && !!r.data.countryId, `status=${r.status} ${r.data.error || ''}`);
+  const kepriId = r.data.countryId;
+  r = await KL.cl.post('/api/country/name', { name: 'Kepri' });
+  check('[103] Beri nama Kepri', r.status === 200 && r.data.name === 'Kepri', `status=${r.status} ${r.data.error || ''}`);
+  r = await KL.cl.post('/api/parties', { name: 'Partai Kursi Kepri', tag: 'PKK', ideology: 'Progresif', type: 'open' });
+  check('[103] Ketua mendirikan partai (open)', r.status === 200 && r.data.ok && r.data.partyId, `status=${r.status} ${r.data.error || ''}`);
+  const party103 = r.data.partyId;
+  for (const [u, nm] of [[K1, 'kursi_a1'], [K2, 'kursi_a2'], [K3, 'kursi_a3']]) {
+    r = await u.cl.post(`/api/parties/${party103}/join`, {});
+    check(`[103] ${nm} gabung partai (member)`, r.status === 200 && r.data.role === 'member', `status=${r.status} role=${r.data.role}`);
+  }
+  // Partai menang 3 kursi di Kepri (simulasi hasil pemilu parlemen).
+  db103.prepare('INSERT INTO party_seats (party_id, country_id, seats) VALUES (?,?,3)').run(party103, kepriId);
+  // --- (a) Anggota bukan warga Kepri BISA mengisi kursi kosong. ---
+  r = await KL.cl.get(`/api/parties/${party103}`);
+  const mK1pre = (r.data.members || []).find((m) => m.username === 'kursi_a1');
+  const mK3pre = (r.data.members || []).find((m) => m.username === 'kursi_a3');
+  const seatsKepriPre = (r.data.mp_seats || []).find((s) => s.country_id === kepriId);
+  check('[103] (a) Sebelum ditunjuk: anggota non-Kepri BUKAN MP (repro bug #97)', mK1pre?.is_mp === false, `is_mp=${mK1pre?.is_mp}`);
+  check('[103] (a) Detail partai: Kepri 3 kursi, 2 terisi (otomatis: ketua + warga Kepri), 1 kosong', seatsKepriPre?.seats === 3 && seatsKepriPre?.filled === 2 && seatsKepriPre?.available === 1, JSON.stringify(seatsKepriPre));
+  check('[103] (a) Anggota warga Kepri SUDAH MP lewat jalur lama', mK3pre?.is_mp === true, `is_mp=${mK3pre?.is_mp}`);
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K1.id, country_id: kepriId, action: 'assign' });
+  check('[103] (a) Ketua menunjuk anggota non-Kepri mengisi kursi Kepri (200, 3/3 terisi)', r.status === 200 && r.data.filled === 3 && r.data.available === 0, `status=${r.status} ${JSON.stringify(r.data)}`);
+  r = await KL.cl.get(`/api/parties/${party103}`);
+  const mK1 = (r.data.members || []).find((m) => m.username === 'kursi_a1');
+  check('[103] (a) Sesudah ditunjuk: anggota non-Kepri jadi MP (is_mp true, kursi Kepri)', mK1?.is_mp === true && mK1?.mp_country_id === kepriId, JSON.stringify({ is_mp: mK1?.is_mp, mp_country_id: mK1?.mp_country_id }));
+  check('[103] (a) Detail partai mencatat penunjukan (mp_assignments)', (r.data.mp_assignments || []).some((a) => a.citizen_id === K1.id && a.country_id === kepriId), JSON.stringify(r.data.mp_assignments));
+  r = await K1.cl.get('/api/parliament');
+  check('[103] (a) Anggota yang ditunjuk melihat parlemen Kepri (isMp + negara Kepri)', r.status === 200 && r.data.isMp === true && r.data.country?.name === 'Kepri', `isMp=${r.data.isMp} negara=${r.data.country?.name}`);
+  r = await K1.cl.post('/api/parliament/law', { title: 'UU Kursi Kepri Tes', content: 'Isi UU tes kursi Kepri.', kind: 'general' });
+  check('[103] (a) Anggota yang ditunjuk bisa mengusulkan UU (200)', r.status === 200 && !!r.data.lawId, `status=${r.status} ${r.data.error || ''}`);
+  const law103 = r.data.lawId;
+  check('[103] (a) UU yang diusulkan tercatat di parlemen Kepri', db103.prepare('SELECT country_id FROM laws WHERE id = ?').get(law103)?.country_id === kepriId, `country_id=${db103.prepare('SELECT country_id FROM laws WHERE id = ?').get(law103)?.country_id}`);
+  r = await K1.cl.post('/api/parliament/vote', { law_id: law103, vote: 'yes' });
+  check('[103] (a) Anggota yang ditunjuk bisa memilih UU Kepri (200)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  // --- (b) Pengisian TIDAK melebihi seats. ---
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K2.id, country_id: kepriId, action: 'assign' });
+  check('[103] (b) Kursi penuh (3/3): penunjukan kedua ditolak (400)', r.status === 400 && /penuh/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+  check('[103] (b) Penolakan tidak menambah baris penunjukan', db103.prepare('SELECT COUNT(*) AS n FROM party_mp_assignments WHERE party_id = ?').get(party103).n === 1, `n=${db103.prepare('SELECT COUNT(*) AS n FROM party_mp_assignments WHERE party_id = ?').get(party103).n}`);
+  // --- (c) Bukan anggota / tanpa wewenang TIDAK bisa mengisi. ---
+  r = await K1.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K2.id, country_id: kepriId, action: 'assign' });
+  check('[103] (c) Anggota biasa (bukan ketua) tidak bisa menunjuk (403)', r.status === 403, `status=${r.status}`);
+  r = await OUT.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K2.id, country_id: kepriId, action: 'assign' });
+  check('[103] (c) Bukan anggota partai tidak bisa menunjuk (403)', r.status === 403, `status=${r.status}`);
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: OUT.id, country_id: kepriId, action: 'assign' });
+  check('[103] (c) Ketua menunjuk bukan-anggota ditolak (404)', r.status === 404, `status=${r.status}`);
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K2.id, country_id: nusId103, action: 'assign' });
+  check('[103] (c) Ketua menunjuk ke negara tanpa kursi partai ditolak (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K1.id, country_id: kepriId, action: 'assign' });
+  check('[103] (c) Anggota yang sudah memegang kursi tidak bisa ditunjuk lagi (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K3.id, country_id: kepriId, action: 'assign' });
+  check('[103] (c) Anggota yang sudah MP lewat kewarganegaraan tidak perlu ditunjuk (400)', r.status === 400, `status=${r.status} ${r.data.error || ''}`);
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K2.id, country_id: kepriId, action: 'ngawur' });
+  check('[103] (c) Aksi tidak dikenal ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await KL.cl.post('/api/parties/999999/mp-assign', { citizen_id: K2.id, country_id: kepriId, action: 'assign' });
+  check('[103] (c) Partai tidak ditemukan (404)', r.status === 404, `status=${r.status}`);
+  r = await OUT.cl.post('/api/parliament/vote', { law_id: law103, vote: 'yes' });
+  check('[103] (c) Bukan MP tidak bisa memilih UU Kepri (403)', r.status === 403, `status=${r.status}`);
+  // --- (d) Anggota parlemen lama (warga negara sama) tidak berubah. ---
+  r = await K3.cl.get('/api/parliament');
+  check('[103] (d) MP lama tetap MP + parlemennya Kepri', r.status === 200 && r.data.isMp === true && r.data.country?.name === 'Kepri', `isMp=${r.data.isMp} negara=${r.data.country?.name}`);
+  r = await K3.cl.post('/api/parliament/law', { title: 'UU MP Lama Tes', content: 'Isi UU tes MP lama.', kind: 'general' });
+  check('[103] (d) MP lama tetap bisa mengusulkan UU (200)', r.status === 200 && !!r.data.lawId, `status=${r.status} ${r.data.error || ''}`);
+  // --- Copot + kursi kosong lagi + keluar partai membersihkan penunjukan. ---
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K1.id, action: 'remove' });
+  check('[103] Copot penunjukan K1 (200)', r.status === 200 && r.data.removed === true, `status=${r.status} ${JSON.stringify(r.data)}`);
+  r = await K1.cl.get('/api/parliament');
+  check('[103] Sesudah dicopot: K1 bukan MP lagi', r.status === 200 && r.data.isMp === false, `isMp=${r.data.isMp}`);
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K1.id, action: 'remove' });
+  check('[103] Copot penunjukan yang sudah tidak ada ditolak (400)', r.status === 400, `status=${r.status}`);
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K2.id, country_id: kepriId, action: 'assign' });
+  check('[103] Kursi yang kosong bisa diisi anggota lain (K2, 200)', r.status === 200 && r.data.filled === 3, `status=${r.status} ${JSON.stringify(r.data)}`);
+  r = await K2.cl.post(`/api/parties/${party103}/leave`, {});
+  check('[103] K2 keluar dari partai (200)', r.status === 200 && r.data.ok, `status=${r.status}`);
+  check('[103] Keluar partai menghapus penunjukan kursinya', !db103.prepare('SELECT 1 AS x FROM party_mp_assignments WHERE party_id = ? AND citizen_id = ?').get(party103, K2.id), 'baris masih ada');
+  r = await KL.cl.post(`/api/parties/${party103}/mp-assign`, { citizen_id: K1.id, country_id: kepriId, action: 'assign' });
+  check('[103] Kursi yang ditinggal K2 bisa diisi lagi (K1, 200)', r.status === 200 && r.data.filled === 3, `status=${r.status} ${JSON.stringify(r.data)}`);
+  // --- Penunjukan nonaktif otomatis bila partai kehilangan kursi. ---
+  db103.prepare('UPDATE party_seats SET seats = 0 WHERE party_id = ? AND country_id = ?').run(party103, kepriId);
+  r = await KL.cl.get(`/api/parties/${party103}`);
+  const mK1zero = (r.data.members || []).find((m) => m.username === 'kursi_a1');
+  check('[103] Partai 0 kursi di Kepri: anggota yang ditunjuk bukan MP lagi', mK1zero?.is_mp === false, `is_mp=${mK1zero?.is_mp}`);
+  db103.prepare('UPDATE party_seats SET seats = 3 WHERE party_id = ? AND country_id = ?').run(party103, kepriId);
+  r = await KL.cl.get(`/api/parties/${party103}`);
+  const mK1back = (r.data.members || []).find((m) => m.username === 'kursi_a1');
+  check('[103] Kursi kembali (3): penunjukan aktif lagi tanpa tunjuk ulang', mK1back?.is_mp === true, `is_mp=${mK1back?.is_mp}`);
+  // --- Bubarkan partai: penunjukan ikut terhapus (FK ke parties — tanpa
+  // ini DELETE FROM parties gagal 23503 di Postgres). ---
+  r = await KL.cl.post(`/api/parties/${party103}/dissolve`, {});
+  check('[103] Ketua membubarkan partai (200)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+  check('[103] Bubarkan partai menghapus penunjukan kursinya', !db103.prepare('SELECT 1 AS x FROM party_mp_assignments WHERE party_id = ?').get(party103), 'baris masih ada');
+  check('[103] Partai benar-benar hilang setelah dibubarkan', !db103.prepare('SELECT 1 AS x FROM parties WHERE id = ?').get(party103), 'partai masih ada');
+  db103.close();
 
 
   dbS6.close();

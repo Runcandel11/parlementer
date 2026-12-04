@@ -251,16 +251,69 @@ export function ministerRole(country, citizenId) {
   if (country.minister_defense === citizenId) return 'defense';
   return null;
 }
+// Penunjukan kursi parlemen AKTIF seorang warga (fix #97, v7.0.81):
+// baris party_mp_assignments di partainya yang negaranya masih punya
+// kursi (seats > 0). Bila partai kehilangan semua kursi di negara itu
+// (pemilu berikutnya), penunjukan otomatis nonaktif — barisnya dibiarkan
+// supaya ketua bisa melihat riwayatnya. `q` = handle query (default
+// koneksi biasa; pemanggil di dalam tx boleh mengoper t.one).
+async function mpAssignmentOf(citizen, q = one) {
+  if (!citizen?.party_id || !citizen?.id) return null;
+  return (await q(
+    `SELECT a.party_id, a.country_id, a.citizen_id, a.assigned_by, a.assigned_at
+     FROM party_mp_assignments a
+     JOIN party_seats ps ON ps.party_id = a.party_id AND ps.country_id = a.country_id AND ps.seats > 0
+     WHERE a.party_id = ? AND a.citizen_id = ?`,
+    [citizen.party_id, citizen.id])) || null;
+}
+// Kursi parlemen yang TERISI di partai ini di sebuah negara (fix #97):
+// anggota yang otomatis MP lewat kewarganegaraan + yang ditunjuk ketua —
+// dihitung per anggota (DISTINCT implisit: satu baris party_members per
+// anggota; anggota yang pindah kewarganegaraan ke negara itu setelah
+// ditunjuk tetap terhitung sekali). Dipakai cap penunjukan + detail partai.
+async function mpFilledCount(partyId, countryId, q = one) {
+  const row = await q(
+    `SELECT COUNT(*) AS n FROM party_members pm JOIN citizens c ON c.id = pm.citizen_id
+     WHERE pm.party_id = ? AND pm.role IN ('leader','secretary','member')
+     AND (c.home_region_id IN (SELECT id FROM regions WHERE country_id = ?)
+       OR EXISTS (SELECT 1 FROM party_mp_assignments a JOIN party_seats ps ON ps.party_id = a.party_id AND ps.country_id = a.country_id AND ps.seats > 0
+                  WHERE a.party_id = pm.party_id AND a.country_id = ? AND a.citizen_id = pm.citizen_id))`,
+    [partyId, countryId, countryId]);
+  return Number(row?.n) || 0;
+}
 export async function isMpCitizen(citizen) {
-  if (!citizen?.party_id || !citizen?.home_region_id) return false;
+  if (!citizen?.party_id) return false;
   // Kursi parlemen dihitung PER NEGARA (party_seats): anggota partai hanya
   // anggota parlemen bila partainya punya kursi di parlemen NEGARANYA
-  // (kewarganegaraan = wilayah asal).
-  const row = await one(
-    `SELECT ps.seats FROM party_seats ps JOIN regions r ON r.country_id = ps.country_id
-     WHERE ps.party_id = ? AND r.id = ? AND ps.seats > 0`,
-    [citizen.party_id, citizen.home_region_id]);
-  return !!row;
+  // (kewarganegaraan = wilayah asal) — ATAU (fix #97) bila ketua partainya
+  // menunjuknya mengisi satu kursi kosong partai di negara lain.
+  if (citizen?.home_region_id) {
+    const row = await one(
+      `SELECT ps.seats FROM party_seats ps JOIN regions r ON r.country_id = ps.country_id
+       WHERE ps.party_id = ? AND r.id = ? AND ps.seats > 0`,
+      [citizen.party_id, citizen.home_region_id]);
+    if (row) return true;
+  }
+  return !!(await mpAssignmentOf(citizen));
+}
+// Negara parlemen tempat warga DUDUK (fix #97, v7.0.81): negara kursi yang
+// ditunjuk ketua (bila penunjukan aktif) — kalau tidak, negara
+// kewarganegaraannya (getMyCountry). Dipakai SEMUA aksi parlemen (usul/
+// vote UU, mosi perang/nama, pemakzulan, vote anggaran, tampil parlemen)
+// supaya anggota yang mengisi kursi Kepri benar-benar bersidang di
+// parlemen Kepri, bukan di parlemen negaranya. Jalur lain (KTP, pajak,
+// pemilu, jabatan menteri/presiden) tetap memakai getMyCountry.
+export async function getMpCountry(t, citizen) {
+  const q = t?.one || one;
+  if (citizen?.party_id && citizen?.id) {
+    const a = await q(
+      `SELECT a.country_id FROM party_mp_assignments a
+       JOIN party_seats ps ON ps.party_id = a.party_id AND ps.country_id = a.country_id AND ps.seats > 0
+       WHERE a.party_id = ? AND a.citizen_id = ?`,
+      [citizen.party_id, citizen.id]);
+    if (a) return (await q('SELECT * FROM country WHERE id = ?', [a.country_id])) || null;
+  }
+  return getMyCountry(t, citizen);
 }
 // ---------- PEMILU WAJIB (v7.0.31, perintah pemilik 30 Nov 2026 08:30 WIB) ----------
 // Warga yang negaranya punya pemilu berstatus OPEN wajib memilih dulu
@@ -966,7 +1019,7 @@ export function registerCivic(app) {
     if (!await isMpCitizen(req.citizen)) return res.status(403).json({ error: 'Hanya anggota parlemen yang bisa memilih anggaran.' });
     const b = await one("SELECT * FROM budgets WHERE id = ? AND status = 'voting' AND ends_at > ?", [req.params.id, Date.now()]);
     if (!b) return res.status(404).json({ error: 'Anggaran tidak ditemukan / voting sudah ditutup.' });
-    const myCountry = await getMyCountry({ one }, req.citizen);
+    const myCountry = await getMpCountry({ one }, req.citizen);
     if (!myCountry || b.country_id !== myCountry.id) return res.status(403).json({ error: 'Anggaran ini bukan dari negaramu.' });
     const col = vote === 'yes' ? 'yes' : 'no';
     await tx(async (t) => {
@@ -1218,17 +1271,41 @@ export function registerCivic(app) {
     const seatsRow = await one('SELECT seats FROM party_seats WHERE party_id = ? AND country_id = ?', [p.id, myCountry?.id || -1]);
     // is_mp (v5.7.3): anggota adalah anggota parlemen bila partainya
     // punya kursi di parlemen NEGARANYA (kewarganegaraan = wilayah asal)
-    // — rumus yang sama seperti isMpCitizen(), per member.
+    // — rumus yang sama seperti isMpCitizen(), per member — ATAU (fix #97)
+    // bila ketua menunjuknya mengisi satu kursi kosong partai di negara
+    // lain (mp_country_id = negara kursi yang ditunjuk, null bila tidak
+    // ditunjuk; penunjukan nonaktif bila seats negara itu 0).
     const members = (await sql(
       `SELECT pm.citizen_id, pm.role, pm.region_id, pm.joined_at, u.username,
         EXISTS (SELECT 1 FROM party_seats ps JOIN regions r2 ON r2.country_id = ps.country_id
-                WHERE ps.party_id = pm.party_id AND r2.id = c.home_region_id AND ps.seats > 0) AS is_mp
+                WHERE ps.party_id = pm.party_id AND r2.id = c.home_region_id AND ps.seats > 0) AS is_mp_legacy,
+        (SELECT a.country_id FROM party_mp_assignments a JOIN party_seats ps ON ps.party_id = a.party_id AND ps.country_id = a.country_id AND ps.seats > 0
+         WHERE a.party_id = pm.party_id AND a.citizen_id = pm.citizen_id) AS mp_country_id
        FROM party_members pm
        JOIN citizens c ON c.id = pm.citizen_id JOIN users u ON u.id = c.user_id
        WHERE pm.party_id = ? AND pm.role IN ('leader','secretary','member')
        ORDER BY CASE pm.role WHEN 'leader' THEN 0 WHEN 'secretary' THEN 1 ELSE 2 END, u.username`,
-      [p.id])).map((m) => ({ ...m, is_mp: !!Number(m.is_mp) }));
+      [p.id])).map((m) => { const { is_mp_legacy, ...rest } = m; return { ...rest, is_mp: !!Number(is_mp_legacy) || m.mp_country_id != null, mp_country_id: m.mp_country_id == null ? null : Number(m.mp_country_id) }; });
     const myRole = await partyRoleOf(p.id, req.citizen.id);
+    // Kursi per negara (fix #97): kursi + terisi + sisa per negara tempat
+    // partai punya kursi — dipakai ketua untuk melihat kursi kosong yang
+    // bisa diisi lewat penunjukan. Daftar penunjukan aktif partai ini.
+    const seatRows = await sql(
+      `SELECT ps.country_id, ps.seats, COALESCE(c.name, 'Belum Dinamai') AS country_name FROM party_seats ps
+       LEFT JOIN country c ON c.id = ps.country_id WHERE ps.party_id = ? AND ps.seats > 0 ORDER BY ps.seats DESC, country_name ASC`,
+      [p.id]);
+    const mpSeats = [];
+    for (const s of seatRows) {
+      const filled = await mpFilledCount(p.id, s.country_id);
+      mpSeats.push({ country_id: Number(s.country_id), country_name: s.country_name, seats: Number(s.seats), filled, available: Number(s.seats) - filled });
+    }
+    const mpAssignments = await sql(
+      `SELECT a.citizen_id, a.country_id, a.assigned_by, a.assigned_at, u.username, COALESCE(c.name, 'Belum Dinamai') AS country_name
+       FROM party_mp_assignments a JOIN citizens cc ON cc.id = a.citizen_id JOIN users u ON u.id = cc.user_id
+       LEFT JOIN country c ON c.id = a.country_id
+       WHERE a.party_id = ? AND EXISTS (SELECT 1 FROM party_seats ps WHERE ps.party_id = a.party_id AND ps.country_id = a.country_id AND ps.seats > 0)
+       ORDER BY a.assigned_at`,
+      [p.id]);
     const pending = (myRole === 'leader' || myRole === 'secretary') ? await sql(
       `SELECT pm.citizen_id, pm.region_id, pm.joined_at, u.username FROM party_members pm
        JOIN citizens c ON c.id = pm.citizen_id JOIN users u ON u.id = c.user_id
@@ -1243,6 +1320,8 @@ export function registerCivic(app) {
       members: members.map(withMemberBranch),
       pending: pending.map(withMemberBranch),
       myRole,
+      mp_seats: mpSeats,
+      mp_assignments: mpAssignments,
     });
   }));
 
@@ -1267,6 +1346,61 @@ export function registerCivic(app) {
       await notify(citizen_id, 'PARTAI', 'Jabatan Sekretaris dicopot', `Ketua mencopot jabatan sekretarismu di partai ${p.name}.`);
     }
     res.json({ ok: true, role: action === 'appoint' ? 'secretary' : 'member' });
+  }));
+
+  // Menunjuk / mencopot anggota parlemen (fix #97, v7.0.81) — HANYA ketua.
+  // Masalah: anggota partai yang kewarganegaraannya di luar negara kursi
+  // tidak pernah jadi MP (isMpCitizen mensyaratkan kursi di negaranya),
+  // padahal partainya punya kursi KOSONG di negara itu — dan tidak ada
+  // mekanisme pengisian kursi. Solusi: ketua menunjuk anggota untuk
+  // mengisi satu kursi kosong partainya di negara itu.
+  // Aturan assign: target anggota partai ini; partai punya seats > 0 di
+  // negara itu; kursi terisi (otomatis lewat kewarganegaraan + penunjukan,
+  // lihat mpFilledCount) < seats; target belum MP lewat jalur lama
+  // (yang sudah duduk lewat kewarganegaraan tidak perlu ditunjuk — dan
+  // satu warga hanya duduk di SATU parlemen); target belum memegang
+  // penunjukan lain (satu kursi per anggota). Remove: hapus penunjukan
+  // anggota itu di partai ini (country_id tidak wajib — paling satu
+  // penunjukan per anggota). Cek akhir + INSERT atomik dalam tx supaya
+  // dua penunjukan paralel tidak bisa mengisi kursi terakhir dua kali.
+  app.post('/api/parties/:id/mp-assign', authRequired, citizenRequired, r(async (req, res) => {
+    const p = await one('SELECT * FROM parties WHERE id = ?', [req.params.id]);
+    if (!p) return res.status(404).json({ error: 'Partai tidak ditemukan.' });
+    if (p.leader_id !== req.citizen.id) return res.status(403).json({ error: 'Hanya ketua partai yang bisa menunjuk/mencopot anggota parlemen.' });
+    const { citizen_id, country_id, action } = req.body || {};
+    if (!['assign', 'remove'].includes(action)) return res.status(400).json({ error: 'Aksi tidak dikenal.' });
+    const targetId = Number(citizen_id);
+    if (!Number.isFinite(targetId)) return res.status(400).json({ error: 'citizen_id tidak valid.' });
+    const target = await one('SELECT * FROM citizens WHERE id = ?', [targetId]);
+    if (!target) return res.status(404).json({ error: 'Warga tidak ditemukan.' });
+    const m = await one("SELECT * FROM party_members WHERE party_id = ? AND citizen_id = ? AND role IN ('leader','secretary','member')", [p.id, targetId]);
+    if (!m) return res.status(404).json({ error: 'Warga itu bukan anggota partai ini.' });
+    if (action === 'remove') {
+      const existing = await one('SELECT * FROM party_mp_assignments WHERE party_id = ? AND citizen_id = ?', [p.id, targetId]);
+      if (!existing) return res.status(400).json({ error: 'Warga itu tidak sedang memegang kursi parlemen dari partai ini.' });
+      await run('DELETE FROM party_mp_assignments WHERE party_id = ? AND citizen_id = ?', [p.id, targetId]);
+      const countryName = (await one('SELECT name FROM country WHERE id = ?', [existing.country_id]))?.name || 'negara itu';
+      await notify(targetId, 'PARTAI', 'Penunjukan kursi parlemen dicopot', `Ketua mencopot penunjukanmu sebagai anggota parlemen ${p.name} di ${countryName}.`);
+      res.json({ ok: true, removed: true, country_id: existing.country_id });
+      return;
+    }
+    const countryId = Number(country_id);
+    if (!Number.isFinite(countryId)) return res.status(400).json({ error: 'country_id tidak valid.' });
+    const seatsRow = await one('SELECT seats FROM party_seats WHERE party_id = ? AND country_id = ?', [p.id, countryId]);
+    if (!seatsRow || Number(seatsRow.seats) <= 0) return res.status(400).json({ error: 'Partai ini tidak punya kursi di parlemen negara itu.' });
+    const seats = Number(seatsRow.seats);
+    const alreadyAssigned = await one('SELECT * FROM party_mp_assignments WHERE party_id = ? AND citizen_id = ?', [p.id, targetId]);
+    if (alreadyAssigned) return res.status(400).json({ error: 'Warga itu sudah memegang satu kursi parlemen — copot dulu bila ingin memindahkan.' });
+    if (await isMpCitizen(target)) return res.status(400).json({ error: 'Warga itu sudah duduk di parlemen lewat kewarganegaraannya — tidak perlu ditunjuk.' });
+    const result = await tx(async (t) => {
+      const filled = await mpFilledCount(p.id, countryId, t.one);
+      if (filled >= seats) throw Object.assign(new Error(`Kursi partai di parlemen negara itu sudah penuh (${filled}/${seats} terisi).`), { status: 400 });
+      await t.run('INSERT INTO party_mp_assignments (party_id, country_id, citizen_id, assigned_by, assigned_at) VALUES (?,?,?,?,?)', [p.id, countryId, targetId, req.citizen.id, Date.now()]);
+      return { filled: filled + 1 };
+    });
+    const countryName = (await one('SELECT name FROM country WHERE id = ?', [countryId]))?.name || 'negara itu';
+    await notify(targetId, 'PARTAI', 'Kamu ditunjuk jadi Anggota Parlemen', `Ketua menunjukmu mengisi kursi parlemen ${p.name} di ${countryName}. Kamu kini bisa bersidang di parlemen negara itu.`);
+    res.json({ ok: true, country_id: countryId, seats, filled: result.filled, available: seats - result.filled });
   }));
 
   app.post('/api/parties', authRequired, citizenRequired, requireCredit(CREDIT_MIN_FOR.party, 'mendirikan partai'),  r(async (req, res) => {
@@ -1366,6 +1500,8 @@ export function registerCivic(app) {
     if (!p) return res.status(404).json({ error: 'Partai tidak ditemukan.' });
     if (p.leader_id === req.citizen.id) return res.status(400).json({ error: 'Ketua partai tidak bisa keluar. Bubarkan partai atau serahkan kepemimpinan dulu.' });
     await run('DELETE FROM party_members WHERE party_id = ? AND citizen_id = ?', [p.id, req.citizen.id]);
+    // Fix #97: penunjukan kursi ikut hilang bila anggota keluar.
+    await run('DELETE FROM party_mp_assignments WHERE party_id = ? AND citizen_id = ?', [p.id, req.citizen.id]);
     await run('UPDATE citizens SET party_id = NULL WHERE id = ?', [req.citizen.id]);
     res.json({ ok: true });
   }));
@@ -1384,6 +1520,8 @@ export function registerCivic(app) {
     if (!m) return res.status(404).json({ error: 'Warga itu bukan anggota partai ini.' });
     await tx(async (t) => {
       await t.run('DELETE FROM party_members WHERE party_id = ? AND citizen_id = ?', [p.id, citizen_id]);
+      // Fix #97: penunjukan kursi ikut hilang bila anggota di-kick.
+      await t.run('DELETE FROM party_mp_assignments WHERE party_id = ? AND citizen_id = ?', [p.id, citizen_id]);
       await t.run('UPDATE citizens SET party_id = NULL WHERE id = ? AND party_id = ?', [citizen_id, p.id]);
     });
     // Kursi parlemen TIDAK berubah: party_seats adalah alokasi PER PARTAI
@@ -1420,6 +1558,9 @@ export function registerCivic(app) {
       const members = await t.sql('SELECT citizen_id FROM party_members WHERE party_id = ?', [p.id]);
       await t.run('DELETE FROM party_members WHERE party_id = ?', [p.id]);
       await t.run('DELETE FROM party_seats WHERE party_id = ?', [p.id]);
+      // Fix #97: penunjukan kursi partai ini ikut dihapus (FK ke parties —
+      // tanpa ini DELETE FROM parties gagal di Postgres).
+      await t.run('DELETE FROM party_mp_assignments WHERE party_id = ?', [p.id]);
       await t.run('UPDATE citizens SET party_id = NULL WHERE party_id = ?', [p.id]);
       await t.run('DELETE FROM parties WHERE id = ?', [p.id]);
       return members.map((m) => m.citizen_id);
@@ -1470,11 +1611,14 @@ export function registerCivic(app) {
   // Parlemen dibuka 28 Nov 2026 20:00 WIB (lihat parliamentStatus). Sebelum dibuka:
   // parliamentOpen=false + parliamentOpensAt — frontend menampilkan
   // countdown + mengunci fitur (POST law/vote/impeach/budget menolak 403).
-  // Setelah dibuka: UU/anggaran/pemakzulan HANYA milik negara pemanggil.
+  // Setelah dibuka: UU/anggaran/pemakzulan HANYA milik negara pemanggil
+  // (fix #97: "negara pemanggil" = parlemen tempat ia duduk — negara kursi
+  // yang ditunjuk ketua bila ada penunjukan aktif, kalau tidak negara
+  // kewarganegaraannya — lihat getMpCountry).
   app.get('/api/parliament', authRequired, citizenRequired, r(async (req, res) => {
     const c = req.citizen;
     const par = await parliamentStatus();
-    const country = await getMyCountry({ one }, c);
+    const country = await getMpCountry({ one }, c);
     const countryId = country?.id || -1;
     const seats = await one('SELECT COALESCE(SUM(seats),0) AS n FROM party_seats WHERE country_id = ?', [countryId]);
     // v5.7.3 — Diagram hemicycle parlemen: alokasi kursi PER PARTAI di
@@ -1562,7 +1706,7 @@ export function registerCivic(app) {
     // Parlemen terkunci sampai dibuka (28 Nov 2026 20:00 WIB).
     const par = await parliamentStatus();
     if (!par.open) return res.status(403).json({ error: parliamentLockedError(par.opensAt) });
-    const country = await getMyCountry({ one }, c);
+    const country = await getMpCountry({ one }, c);
     if (!country) return res.status(400).json({ error: 'Kamu belum bernegara — dirikan negara atau gabung lewat unifikasi dulu.' });
     // v5.7.5 (aturan pemilik 28 Nov 2026): HANYA anggota parlemen yang
     // bisa mengusulkan UU — warga biasa (Level 5+) tidak lagi bisa.
@@ -1614,7 +1758,7 @@ export function registerCivic(app) {
     if (!await isMpCitizen(c)) return res.status(403).json({ error: 'Hanya anggota parlemen yang bisa memilih. Partaimu belum punya kursi.' });
     const law = await one("SELECT * FROM laws WHERE id = ? AND status = 'voting' AND ends_at > ?", [law_id, Date.now()]);
     if (!law) return res.status(404).json({ error: 'UU tidak ditemukan / voting sudah ditutup.' });
-    const myCountry = await getMyCountry({ one }, c);
+    const myCountry = await getMpCountry({ one }, c);
     if (!myCountry || law.country_id !== myCountry.id) return res.status(403).json({ error: 'UU ini bukan dari negaramu.' });
     // Atomik: INSERT ... ON CONFLICT DO NOTHING + hitung suara di dalam tx —
     // dua vote paralel hanya satu yang terhitung.
@@ -1641,7 +1785,7 @@ export function registerCivic(app) {
     const par = await parliamentStatus();
     if (!par.open) return res.status(403).json({ error: parliamentLockedError(par.opensAt) });
     const c = req.citizen;
-    const country = await getMyCountry({ one }, c);
+    const country = await getMpCountry({ one }, c);
     if (!country) return res.status(400).json({ error: 'Kamu belum bernegara — dirikan negara atau gabung lewat unifikasi dulu.' });
     // v5.7.5 (aturan pemilik 28 Nov 2026): HANYA anggota parlemen yang
     // bisa mengusulkan mosi perang.
@@ -1679,7 +1823,7 @@ export function registerCivic(app) {
     if (!await isMpCitizen(c)) return res.status(403).json({ error: 'Hanya anggota parlemen yang bisa memilih. Partaimu belum punya kursi.' });
     const m = await one("SELECT * FROM war_motions WHERE id = ? AND status = 'voting' AND ends_at > ?", [req.params.id, Date.now()]);
     if (!m) return res.status(404).json({ error: 'Mosi perang tidak ditemukan / voting sudah ditutup.' });
-    const myCountry = await getMyCountry({ one }, c);
+    const myCountry = await getMpCountry({ one }, c);
     if (!myCountry || m.country_id !== myCountry.id) return res.status(403).json({ error: 'Mosi ini bukan dari negaramu.' });
     const col = vote === 'yes' ? 'yes' : 'no';
     await tx(async (t) => {
@@ -1700,7 +1844,7 @@ export function registerCivic(app) {
     const par = await parliamentStatus();
     if (!par.open) return res.status(403).json({ error: parliamentLockedError(par.opensAt) });
     const c = req.citizen;
-    const country = await getMyCountry({ one }, c);
+    const country = await getMpCountry({ one }, c);
     if (!country) return res.status(400).json({ error: 'Kamu belum bernegara — dirikan negara atau gabung lewat unifikasi dulu.' });
     // v5.7.5 (aturan pemilik 28 Nov 2026): HANYA anggota parlemen yang
     // bisa mengusulkan nama negara.
@@ -1740,7 +1884,7 @@ export function registerCivic(app) {
     if (!await isMpCitizen(c)) return res.status(403).json({ error: 'Hanya anggota parlemen yang bisa memilih. Partaimu belum punya kursi.' });
     const m = await one("SELECT * FROM name_motions WHERE id = ? AND status = 'voting' AND ends_at > ?", [req.params.id, Date.now()]);
     if (!m) return res.status(404).json({ error: 'Mosi nama tidak ditemukan / voting sudah ditutup.' });
-    const myCountry = await getMyCountry({ one }, c);
+    const myCountry = await getMpCountry({ one }, c);
     if (!myCountry || m.country_id !== myCountry.id) return res.status(403).json({ error: 'Mosi ini bukan dari negaramu.' });
     const col = vote === 'yes' ? 'yes' : 'no';
     await tx(async (t) => {
@@ -1760,7 +1904,7 @@ export function registerCivic(app) {
     const par = await parliamentStatus();
     if (!par.open) return res.status(403).json({ error: parliamentLockedError(par.opensAt) });
     if (!await isMpCitizen(req.citizen)) return res.status(403).json({ error: 'Hanya anggota parlemen yang bisa mengusulkan pemakzulan.' });
-    const country = await getMyCountry({ one }, req.citizen);
+    const country = await getMpCountry({ one }, req.citizen);
     if (!country) return res.status(400).json({ error: 'Kamu belum bernegara.' });
     if (!country.president_id) return res.status(400).json({ error: 'Tidak ada presiden yang menjabat.' });
     if (country.president_id === req.citizen.id) return res.status(400).json({ error: 'Presiden tidak bisa memakzulkan dirinya sendiri.' });
@@ -1779,7 +1923,7 @@ export function registerCivic(app) {
     if (!await isMpCitizen(req.citizen)) return res.status(403).json({ error: 'Hanya anggota parlemen yang bisa memilih pemakzulan.' });
     const imp = await one("SELECT * FROM impeachments WHERE id = ? AND status = 'voting' AND ends_at > ?", [req.params.id, Date.now()]);
     if (!imp) return res.status(404).json({ error: 'Pemakzulan tidak ditemukan / voting sudah ditutup.' });
-    const myCountry = await getMyCountry({ one }, req.citizen);
+    const myCountry = await getMpCountry({ one }, req.citizen);
     if (!myCountry || imp.country_id !== myCountry.id) return res.status(403).json({ error: 'Pemakzulan ini bukan dari negaramu.' });
     const col = vote === 'yes' ? 'yes' : 'no';
     await tx(async (t) => {

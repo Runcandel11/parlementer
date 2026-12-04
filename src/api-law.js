@@ -7,7 +7,7 @@ import { sql, one, run, tx, forUpdate } from './db.js';
 import { authRequired, citizenRequired, fmtRp, fmtLocalMoney, homeCurrencyFor, RP_PER_USD, publicId } from './util.js';
 import { adminOnly, logAction } from './api-admin.js';
 import { TRANSFER_BANKS } from './banks.js';
-import { getMyCountry, getIncomeTaxRate, isMpCitizen, officialRole, lawJobKindOf, notify, countryDisplayName, goldFxMidRate } from './api-civic.js';
+import { getMyCountry, getMpCountry, getIncomeTaxRate, isMpCitizen, officialRole, lawJobKindOf, notify, countryDisplayName, goldFxMidRate } from './api-civic.js';
 import {
   CAR_PRICE_GOLD, PLANE_PRICE_GOLD, FUEL_BENSIN_PRICE_RP, FUEL_PERTAMAX_PRICE_RP, FUEL_AVTUR_PRICE_RP,
   FUEL_BENSIN_NAME, FUEL_PERTAMAX_NAME, FUEL_AVTUR_NAME, CORRUPT_MAX_PCT, CORRUPT_MAX_USD,
@@ -121,7 +121,9 @@ export function registerLaw(app) {
   app.post('/api/law/corrupt', authRequired, citizenRequired, r(async (req, res) => {
     const role = await officialRole(req.citizen);
     if (!role) return res.status(403).json({ error: 'Hanya pejabat negara (presiden, menteri, anggota parlemen) yang bisa korupsi.' });
-    const country = await getMyCountry({ one }, req.citizen);
+    // Fix #97: MP yang ditunjuk ke kursi negara lain mengorupsi kas
+    // parlemen tempat ia duduk (getMpCountry), bukan kas negaranya.
+    const country = role === 'parlemen' ? await getMpCountry({ one }, req.citizen) : await getMyCountry({ one }, req.citizen);
     if (!country) return res.status(400).json({ error: 'Kamu tidak punya negara.' });
     const wanted = Math.floor(Number((req.body || {}).amount_usd) || 0);
     const result = await tx(async (t) => {
