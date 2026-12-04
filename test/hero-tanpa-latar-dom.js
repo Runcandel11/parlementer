@@ -98,7 +98,7 @@ async function main() {
 
     // --- (1) Cache-busting: semua aset lokal ber-?v= versi yang sama ---
     const indexHtml = await (await fetch(BASE + '/')).text();
-    const versioned = (indexHtml.match(/\?v=8\.0\.3/g) || []).length;
+    const versioned = (indexHtml.match(/\?v=8\.0\.4/g) || []).length;
     check('index.html: 14 aset lokal ber-?v=8.0.4', versioned === 14, `ditemukan ${versioned}`);
     check('index.html: app.min.js ber-?v=8.0.4', indexHtml.includes('/js/app.min.js?v=8.0.4'));
     check('index.html: style.min.css ber-?v=8.0.4', indexHtml.includes('/css/style.min.css?v=8.0.4'));
