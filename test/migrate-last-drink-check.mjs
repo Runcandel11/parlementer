@@ -32,7 +32,7 @@ try {
   // ---------- 1. DB segar ----------
   await initDb();
   const ver0 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('DB segar: schema_version = 73', ver0?.value === '73', `value=${ver0?.value}`);
+  check('DB segar: schema_version = 74', ver0?.value === '74', `value=${ver0?.value}`);
   check('DB segar: kolom last_drink_at ada', await hasLastDrinkAt());
 
   // ---------- 2. Simulasi DB live v8.0.4 (skema 70, kolom belum ada) ----------
@@ -45,13 +45,13 @@ try {
   // initDb ulang = persis jalur boot server live.
   await initDb();
   const ver1 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Setelah initDb: schema_version = 73', ver1?.value === '73', `value=${ver1?.value}`);
+  check('Setelah initDb: schema_version = 74', ver1?.value === '74', `value=${ver1?.value}`);
   check('Setelah initDb: kolom last_drink_at ADA (migrasi jalan di DB lama)', await hasLastDrinkAt());
 
   // ---------- 3. Idempotent ----------
   await initDb();
   const ver2 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: initDb ke-3 tetap skema 73', ver2?.value === '73', `value=${ver2?.value}`);
+  check('Idempotent: initDb ke-3 tetap skema 74', ver2?.value === '74', `value=${ver2?.value}`);
   check('Idempotent: kolom last_drink_at tetap ada', await hasLastDrinkAt());
 } catch (e) {
   failed++;

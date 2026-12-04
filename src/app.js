@@ -194,8 +194,9 @@ export function createApp() {
     next();
   });
 
-  // Penjaga chat pertama (v8.0.11, perintah pemilik 4 Des 2026 17:00 WIB):
-  // akun BARU belum terdaftar (citizens.chat_verified_at = 0) tidak bisa
+  // Penjaga chat pertama (v8.0.11, perintah pemilik 4 Des 2026 17:00 WIB;
+  // v8.0.12: pemain LAMA juga wajib — grandfathering dicabut):
+  // akun belum terdaftar (citizens.chat_verified_at = 0) tidak bisa
   // melakukan aksi game apa pun sampai ia mengirim 1 pesan valid di chat
   // global — lapis server dari banner klien, supaya pemain tidak bisa
   // lolos dengan memanggil API langsung. Pola sama seperti penjaga pemilu
@@ -204,9 +205,12 @@ export function createApp() {
   // untuk tahu + melaksanakan kewajibannya). Yang dikecualikan: auth
   // (login/logout/daftar), sistem banding, kirim chat GLOBAL (pesan
   // aktivasi itu sendiri), dan tanda-baca/blokir chat. Admin dikecualikan
-  // (akun staf, bukan pemain baru). Pemain LAMA tidak kena: migrasi
-  // migrateChatVerified mengisi chat_verified_at = created_at untuk semua
-  // warga yang sudah ada. Tanpa sesi: authRequired di route yang menolak.
+  // (akun staf, bukan pemain baru). Pemain LAMA juga kena sejak v8.0.12
+  // (perintah pemilik 4 Des 17:31 WIB): migrasi migrateChatVerifiedAll
+  // me-reset chat_verified_at = created_at (backfill v8.0.11) ke 0 — mereka
+  // wajib chat 1× juga. Yang sudah aktivasi lewat chat sungguhan
+  // (chat_verified_at > created_at) tidak ikut di-reset. Tanpa sesi:
+  // authRequired di route yang menolak.
   // CHAT_GATE_OFF=1 (hanya tes — disetel test/test-env.js): mematikan
   // gate ini supaya ~150 suite lama yang mendaftar lalu langsung beraksi
   // tetap jalan; perilaku gate yang sebenarnya dibuktikan test/chat-gate-dom.js

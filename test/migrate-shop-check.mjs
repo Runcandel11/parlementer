@@ -1,4 +1,4 @@
-// Parlementer — cek migrasi tabel shop_purchases (katalog shop, skema 71 → 73, v8.0.11).
+// Parlementer — cek migrasi tabel shop_purchases (katalog shop, skema 71 → 74, v8.0.12).
 // Dijalankan sebagai proses terpisah dengan DATABASE_PATH menunjuk file scratch baru:
 //   DATABASE_PATH=/tmp/parlementer-shop-migrate.db node test/migrate-shop-check.mjs
 // Pelajaran bug #101 (4 Des 2026): PR yang menambah kolom/tabel DB WAJIB menaikkan
@@ -6,8 +6,8 @@
 // cepat initDb dan migrasi tidak pernah jalan. Tes DB segar tidak menangkap ini
 // (jalur lambat selalu jalan). Tes ini mensimulasikan DB live lama (skema 71,
 // tabel shop_purchases belum ada) lalu initDb ulang:
-//   1. DB segar → skema 73, tabel shop_purchases ada.
-//   2. DROP TABLE shop_purchases + penanda skema 71 → initDb ulang → skema 73,
+//   1. DB segar → skema 74, tabel shop_purchases ada.
+//   2. DROP TABLE shop_purchases + penanda skema 71 → initDb ulang → skema 74,
 //      tabel ada lagi (inilah yang gagal bila SCHEMA_VERSION lupa dinaikkan:
 //      initDb jalur cepat melewatkan migrasi, tabel tetap tidak ada, lalu
 //      POST /api/shop/fulfill gagal untuk SEMUA pemenuhan top-up).
@@ -31,7 +31,7 @@ try {
   // ---------- 1. DB segar ----------
   await initDb();
   const ver0 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('DB segar: schema_version = 73', ver0?.value === '73', `value=${ver0?.value}`);
+  check('DB segar: schema_version = 74', ver0?.value === '74', `value=${ver0?.value}`);
   check('DB segar: tabel shop_purchases ada', await hasShopPurchases());
 
   // ---------- 2. Simulasi DB live v8.0.9 (skema 71, tabel belum ada) ----------
@@ -44,13 +44,13 @@ try {
   // initDb ulang = persis jalur boot server live.
   await initDb();
   const ver1 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Setelah initDb: schema_version = 73', ver1?.value === '73', `value=${ver1?.value}`);
+  check('Setelah initDb: schema_version = 74', ver1?.value === '74', `value=${ver1?.value}`);
   check('Setelah initDb: tabel shop_purchases ADA (migrasi jalan di DB lama)', await hasShopPurchases());
 
   // ---------- 3. Idempotent ----------
   await initDb();
   const ver2 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: initDb ke-3 tetap skema 73', ver2?.value === '73', `value=${ver2?.value}`);
+  check('Idempotent: initDb ke-3 tetap skema 74', ver2?.value === '74', `value=${ver2?.value}`);
   check('Idempotent: tabel shop_purchases tetap ada', await hasShopPurchases());
 } catch (e) {
   failed++;

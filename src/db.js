@@ -396,8 +396,9 @@ CREATE TABLE IF NOT EXISTS citizens (
   credit_updated_at BIGINT NOT NULL DEFAULT 0,
   last_seen_at BIGINT NOT NULL DEFAULT 0,
   -- Chat dulu sebelum main (v8.0.11): jam pesan global pertama yang
-  -- mengaktifkan akun (epoch ms; 0 = belum terdaftar). Pemain lama
-  -- di-grandfather oleh migrasi migrateChatVerified (diisi created_at).
+  -- mengaktifkan akun (epoch ms; 0 = belum terdaftar). v8.0.12 mencabut
+  -- grandfathering: migrasi migrateChatVerifiedAll me-reset warga yang
+  -- chat_verified_at-nya = created_at (hasil backfill v8.0.11) ke 0.
   chat_verified_at BIGINT NOT NULL DEFAULT 0,
   -- Notifikasi push (v5.7.5): jam terakhir pengingat offline dikirim
   -- (epoch ms; 0 = belum pernah) — cooldown maks 1 pengingat/hari.
@@ -1791,6 +1792,7 @@ export async function initDb() {
     await migrateNavyUnit(t);
     await migrateShopPurchases(t);
     await migrateChatVerified(t);
+    await migrateChatVerifiedAll(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1925,7 +1927,9 @@ const INITDB_LOCK_KEY = 2026112701;
 // guard sekali-beli boost).
 // v8.0.11 (chat dulu sebelum main): 73 = 72 + citizens.chat_verified_at
 // (penanda akun terdaftar — 0 = belum, epoch ms pesan global pertama).
-const SCHEMA_VERSION = 73;
+// v8.0.12 (pemain lama juga wajib chat 1×): 74 = 73 + reset grandfathering
+// (chat_verified_at = created_at → 0 — hanya kelompok backfill v8.0.11).
+const SCHEMA_VERSION = 74;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3999,6 +4003,28 @@ export async function migrateChatVerified(t) {
   await addCol('citizens', 'chat_verified_at', 'BIGINT NOT NULL DEFAULT 0');
   await t.run('UPDATE citizens SET chat_verified_at = created_at WHERE chat_verified_at = 0 AND created_at > 0');
   return { ok: true };
+}
+
+// ---------- CABUT GRANDFATHERING CHAT-GATE (v8.0.12, skema 73 -> 74) ----------
+// Perintah pemilik 4 Des 2026 17:31 WIB: pemain LAMA juga wajib chat global
+// 1× sejak update ini — grandfathering v8.0.11 dicabut. Migrasi LAMA
+// (migrateChatVerified) TIDAK diubah: DB live sudah skema 73, jadi migrasi
+// itu tidak akan jalan ulang. Migrasi baru ini hanya me-reset kelompok
+// backfill: warga yang chat_verified_at-nya PERSIS = created_at (nilai
+// yang ditulis backfill v8.0.11) dikembalikan ke 0. Yang TIDAK ikut di-reset:
+//  - warga yang aktivasi lewat chat sungguhan (chat_verified_at = jam pesan
+//    > created_at — pesan tidak mungkin terkirim di milidetik yang sama
+//    dengan pendaftaran, jadi = created_at hanya mungkin dari backfill);
+//  - warga baru yang belum chat (sudah 0);
+//  - warga dengan created_at = 0 (tidak pernah kena backfill — guard
+//    created_at > 0 di migrasi lama; di sini pun dikecualikan).
+// Satu UPDATE, tanpa DDL — pg-mem-safe. Idempotent: jalan kedua tidak
+// mengubah apa-apa (yang sudah 0 tidak memenuhi WHERE lagi).
+export async function migrateChatVerifiedAll(t) {
+  const r = await t.run('UPDATE citizens SET chat_verified_at = 0 WHERE chat_verified_at = created_at AND created_at > 0');
+  const n = r?.changes ?? 0;
+  console.log(`[migrasi chat-reset] warga lama di-reset (wajib chat 1×): ${n}`);
+  return { ok: true, reset: n };
 }
 export async function migrateV5710ParliamentFirstElection(t) {
   const done = await t.one('SELECT value FROM db_meta WHERE key = ?', [PARLIAMENT_FIRST_ELECTION_NOW_KEY]);
