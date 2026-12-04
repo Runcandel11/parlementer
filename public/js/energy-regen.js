@@ -18,3 +18,26 @@ function energyRegenLabel(c) {
   const rate = c.regenPerMin || 2;
   return t('dash.energy.regen', { r: String(rate).replace('.', ','), m: energyMinutesToFull(c.energy, cap, rate) });
 }
+
+// Jejak energi terakhir untuk toast "Energi penuh!" — SEKALI per siklus
+// pengisian (dipindah dari app.js saat rebase v8.0.22 — ambang 10.445
+// baris): null = belum ada pembacaan.
+let _lastEnergy = null;
+let _lastEnergyCap = null;
+// Perbarui HUD energi: tooltip bilah + toast SEKALI saat mencapai penuh
+// selagi dashboard terbuka + label regen di blok ENERGI. Dipanggil dari
+// renderHUD di app.js tiap refresh. Toast hanya pada transisi belum-penuh
+// → penuh (muat pertama dengan energi penuh BUKAN transisi); setelah penuh,
+// refresh berikutnya tidak men-toast lagi sampai energi terpakai lalu penuh
+// kembali. Dashboard terbuka = hash kosong / #/dashboard.
+function updateEnergyHud(c) {
+  const cap = c.energyCap || 100;
+  const energyNum = document.querySelector('#energy-num');
+  if (energyNum) energyNum.title = energyRegenLabel(c);
+  const wasFull = _lastEnergy !== null && _lastEnergy >= (_lastEnergyCap || 100);
+  const slug = (location.hash || '').replace(/^#\/?/, '').split('/')[0] || 'dashboard';
+  if (_lastEnergy !== null && !wasFull && c.energy >= cap && slug === 'dashboard') toast('\u26a1 Energi penuh!');
+  _lastEnergy = c.energy; _lastEnergyCap = cap;
+  const regenLabel = document.querySelector('.energy-regen-label');
+  if (regenLabel) regenLabel.textContent = energyRegenLabel(c);
+}

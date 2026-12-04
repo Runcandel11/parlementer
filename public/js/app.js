@@ -1786,12 +1786,6 @@ async function refreshMe() {
 // perubahan cepat tidak menumpuk; aria-hidden karena teks #hud-gold
 // sudah memuat nilai akhirnya.
 let lastGold = null;
-// (v8.0.21 — Indikator regenerasi energi, Lane 3; dihidupkan kembali dari
-// v5.7.25 yang hilang saat reset 15 lane 5 Des 00:05 WIB): jejak energi
-// terakhir untuk toast "Energi penuh!" — SEKALI per siklus pengisian
-// (lihat renderHUD). null = belum ada pembacaan.
-let lastEnergy = null;
-let lastEnergyCap = null;
 function showGoldDelta(delta) {
   if (!delta) return;
   if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1899,30 +1893,9 @@ function renderHUD() {
   const filled = Math.round((c.energy / cap) * 10);
   segs.innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${i < filled ? 'on' : ''}"></i>`).join('');
   $('#energy-num').textContent = c.energy + '/' + cap;
-  // (v8.0.21 — Indikator regenerasi energi): tooltip bilah HUD + toast
-  // SEKALI saat energi mencapai penuh selagi dashboard terbuka.
-  // Toast hanya pada transisi belum-penuh → penuh (lastEnergy dicatat tiap
-  // renderHUD; muat pertama tidak men-toast; setelah penuh, refresh
-  // berikutnya tidak men-toast lagi sampai energi terpakai lalu penuh
-  // kembali). Toast ini MENIMPA toast aksi yang sedang tampil (mis. makan
-  // roti sampai penuh) — "Energi penuh!" adalah kabar utamanya; jumlah
-  // gain tetap tercatat di riwayat aktivitas. Dashboard terbuka = hash
-  // kosong / #/dashboard (route() memakai aturan yang sama).
-  const energyNum = $('#energy-num');
-  energyNum.title = energyRegenLabel(c);
-  const wasFull = lastEnergy !== null && lastEnergy >= (lastEnergyCap || 100);
-  const slug = (location.hash || '').replace(/^#\/?/, '').split('/')[0] || 'dashboard';
-  // Hanya bila ADA pembacaan sebelumnya (lastEnergy !== null): muat pertama
-  // dengan energi penuh BUKAN transisi — pemain yang kembali dengan energi
-  // penuh tidak boleh langsung disambut toast ini.
-  if (lastEnergy !== null && !wasFull && c.energy >= cap && slug === 'dashboard') toast('⚡ Energi penuh!');
-  lastEnergy = c.energy; lastEnergyCap = cap;
-  // Label regen di blok ENERGI dashboard ikut diperbarui tiap refreshMe
-  // (tanpa route() ulang — label hidup di #page, sedangkan refreshMe
-  // hanya me-render HUD; tanpanya label membeku di nilai saat halaman
-  // dibuka dan estimasi tidak pernah bergerak mengikuti regen).
-  const regenLabel = document.querySelector('.energy-regen-label');
-  if (regenLabel) regenLabel.textContent = energyRegenLabel(c);
+  // Tooltip + toast penuh + label regen — lihat updateEnergyHud() di
+  // public/js/energy-regen.js (modul terpisah, ambang app.js 10.445 baris).
+  if (typeof updateEnergyHud === 'function') updateEnergyHud(c);
   const badge = (id, n) => { const el = $(id); el.hidden = !n; el.textContent = n > 99 ? '99+' : n; };
   badge('#badge-notif', ME.unread);
   badge('#badge-chat', ME.unreadDm);
