@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3526);
 const DB_PATH = testDbPath('/tmp/parlementer-pendiri-ambassador-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.1';
+const EXPECTED_VERSION = '8.0.2';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -112,7 +112,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.1', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.2', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // Pemain bergelar "Pendiri" + Brand Ambassador (cerminan pemain yang
     // dilaporkan LIO) di level tertinggi, + satu warga biasa tanpa gelar.
