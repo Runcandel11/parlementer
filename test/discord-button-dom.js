@@ -124,7 +124,7 @@ async function main() {
     // --- (1) Versi + skema (tanpa bump di branch ini) ---
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi 8.0.5', world.version === EXPECTED_VERSION, `version=${world.version}`);
-    check('skema 66 (migrasi produksi-tier)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 70'));
+    check('skema 66 (migrasi produksi-tier)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 71'));
     // --- (2) HTML statis: tombol ada, tepat setelah #btn-cs ---
     const htmlRes = await fetch(BASE + '/');
     const html = await htmlRes.text();
