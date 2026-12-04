@@ -1,19 +1,17 @@
-// Parlementer — tes DOM tombol primary datar (tema brand, 3 Des 2026).
-// Pengganti tes kilau tombol emas (v6.0.13): sejak tema brand TanMalaka
-// ("Early Modern Industrial") tombol primary adalah MARUN DATAR —
-// kilau emas (pita sapuan goldShine, kilau atas ::before, gradasi
-// 5 stop) SUDAH DICABUT dengan sengaja. Aturan kilau lama masih
-// tersisa sebagai teks di file (seksi v7 tidak dihapus), tapi aturan
-// EFEKTIF (kemunculan terakhir) di seksi brand menimpanya.
+// Parlementer — tes DOM tombol emas kembali (tema Dark Gold v8.0.0).
+// Pengganti tes tombol marun datar (tema brand v7.0.88): sejak tema
+// Dark Gold (4 Des 2026, perintah pemilik 10:20 WIB) tombol primary
+// KEMBALI emas — gradasi 5 stop + kilau atas ::before + pita sapuan
+// goldShine 3,5 dtk di ::after, persis seperti semula (v7).
 // Membuktikan, dari file yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 7.0.84;
+//   (1) /api/world melaporkan versi 8.0.0;
 //   (2) .btn-gold tetap position relative + overflow hidden;
-//   (3) ::after EFEKTIF dimatikan (display none, tanpa goldShine);
-//   (4) ::before EFEKTIF dimatikan (tanpa kilau atas putih);
+//   (3) ::after EFEKTIF: pita sapuan goldShine AKTIF (bukan display none);
+//   (4) ::before EFEKTIF: kilau atas putih AKTIF;
 //   (5) Tombol nonaktif + reduced-motion tetap aman;
 //   (6) Perilaku tombol utuh: umpan balik tekan (scale .96 saat
-//       :active) + hover marun gelap + latar marun datar (tanpa
-//       gradasi emas, tanpa highlight inset putih).
+//       :active) + hover kilau emas + gradasi emas 5 stop + highlight
+//       inset putih.
 // Catatan jujur: jsdom tidak menjalankan animasi sungguhan, jadi
 // tema dibuktikan lewat nilai CSS-nya. Periksa visual akhir tetap
 // di HP pemilik.
@@ -26,13 +24,19 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3481);
 const DB_PATH = testDbPath('/tmp/parlementer-gold-shine-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
   if (cond) { passed++; console.log(`  ✓ ${name}${detail ? ' — ' + detail : ''}`); }
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
+}
+// Aturan EFEKTIF = kemunculan TERAKHIR selector itu di file CSS.
+function lastRule(css, sel) {
+  const re = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([\\s\\S]*?)\\}', 'g');
+  const all = [...css.matchAll(re)];
+  return all.length ? all[all.length - 1][1] : '';
 }
 
 async function main() {
@@ -55,7 +59,7 @@ async function main() {
     if (!up) { console.log('[gold-shine-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.96', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
@@ -66,24 +70,29 @@ async function main() {
     check('.btn-gold: overflow hidden (isi terpotong di dalam tombol)',
       /\.btn-gold\s*\{[^}]*overflow:\s*hidden;/.test(css));
 
-    // --- (3) Pita kilau di ::after SUDAH DIMATIKAN (efektif) ---
-    // Aturan dasar + v7 membawa struktur pita; seksi brand di akhir
-    // CSS menimpanya dengan display: none. Nilai EFEKTIF = aturan
-    // terakhir.
+    // --- (3) Pita kilau di ::after AKTIF lagi (efektif) ---
+    // Aturan dasar membawa struktur pita + animasi goldShine 3,5 dtk;
+    // seksi v7 menimpa latarnya ke gradasi putih .38; seksi v8 TIDAK
+    // mematikannya — jadi aturan efektif = pita menyapu (bukan none).
     const afterAll = [...css.matchAll(/\.btn-gold::after\s*\{([\s\S]*?)\}/g)];
     check('aturan .btn-gold::after ada', afterAll.length > 0);
     const afterLast = afterAll.length ? afterAll[afterAll.length - 1][1] : '';
-    check('pita kilau: DIMATIKAN di aturan efektif (display none)',
-      afterLast.includes('display: none;'));
-    check('pita kilau: TIDAK ada lagi animasi goldShine (efektif)',
-      !afterLast.includes('goldShine'));
-    check('pita kilau: TIDAK ada lagi gradasi putih .38 (efektif)',
-      !afterLast.includes('rgba(255,255,255,.38)'));
+    const afterFirst = afterAll.length ? afterAll[0][1] : '';
+    check('pita kilau: TIDAK dimatikan (tanpa display none di aturan efektif)',
+      !afterLast.includes('display: none;'));
+    check('pita kilau: gradasi putih .38 (efektif, v7)',
+      afterLast.includes('rgba(255,255,255,.38)'));
+    check('pita kilau: animasi goldShine 3,5 dtk AKTIF (aturan dasar)',
+      afterFirst.includes('animation: goldShine 3.5s'));
+    check('keyframes goldShine ada di CSS',
+      css.includes('@keyframes goldShine'));
 
-    // --- (4) Keyframes lama boleh tersisa tak terpakai, tapi TIDAK
-    // dipakai lagi oleh aturan efektif tombol. ---
-    check('keyframes goldShine TIDAK dipakai aturan efektif tombol',
-      !afterLast.includes('goldShine'));
+    // --- (4) Kilau atas ::before AKTIF (efektif) ---
+    const beforeLast = lastRule(css, '.btn-gold::before');
+    check('kilau atas ::before: gradasi putih .55 (efektif, v7)',
+      beforeLast.includes('rgba(255,255,255,.55)'));
+    check('kilau atas ::before: TIDAK dimatikan (tanpa display none)',
+      !beforeLast.includes('display: none;'));
 
     // --- (5) Nonaktif + reduced motion ---
     check('tombol nonaktif tidak berkilau',
@@ -93,28 +102,17 @@ async function main() {
     check('reduced-motion: kilau dimatikan',
       rmAll.includes('.btn-gold::after { animation: none; }'));
 
-    // --- (6) Perilaku tombol utuh, tampilan marun datar ---
+    // --- (6) Perilaku tombol utuh, tampilan EMAS (efektif) ---
     check('umpan balik tekan tetap ada (scale .96 saat :active)',
       css.includes(':active { transform: scale(.96); }'));
-    check('tombol primary: latar marun datar (efektif)',
-      /\.btn-gold\s*\{[^}]*background:\s*var\(--brand-maroon\);/.test(css));
-    check('tombol primary: hover marun gelap (rust)',
-      css.includes('.btn-gold:hover { background: var(--brand-rust);'));
-    check('tombol primary: TANPA gradasi emas 5 stop (efektif)',
-      !afterLast.includes('#ffe9a8') && !/\.btn-gold\s*\{[^}]*linear-gradient\(180deg, #ffe9a8/.test(css.split('EARLY MODERN INDUSTRIAL')[1] || ''));
-    check('tombol primary: TANPA highlight dalam putih (efektif)',
-      !/\.btn-gold\s*\{[^}]*inset 0 1px 0 rgba\(255,255,255/.test(css.split('EARLY MODERN INDUSTRIAL')[1] || ''));
-
-    // --- (7) Kilau atas ::before SUDAH DIMATIKAN (efektif) ---
-    // Aturan brand memakai selektor gabungan
-    // ".btn-gold::before, .btn-gold::after { display: none; }" —
-    // regex ::before biasa tidak cocok karena ada koma, jadi dicek
-    // langsung teks aturan gabungannya (kemunculan terakhir
-    // .btn-gold::before di file).
-    const combinedIdx = css.indexOf('.btn-gold::before, .btn-gold::after { display: none; }');
-    check('kilau atas ::before: DIMATIKAN di aturan efektif (display none)', combinedIdx !== -1);
-    check('kilau atas: TIDAK ada aturan ::before lagi setelah penonaktifan',
-      combinedIdx !== -1 && !css.slice(combinedIdx + 1).includes('.btn-gold::before {'));
+    check('tombol primary: gradasi emas 5 stop (efektif)',
+      lastRule(css, '.btn-gold').includes('linear-gradient(180deg, #ffe9a8 0%, #f7cd62 26%, #f2c14e 52%, #d9a441 78%, #c08a2e 100%)'));
+    check('tombol primary: highlight inset putih (efektif)',
+      lastRule(css, '.btn-gold').includes('inset 0 1px 0 rgba(255,255,255,.65)'));
+    check('tombol primary: teks gelap di atas emas (efektif)',
+      lastRule(css, '.btn-gold').includes('color: var(--gold-ink);'));
+    check('tombol primary: hover kilau emas (efektif)',
+      lastRule(css, '.btn-gold:hover').includes('rgba(217,164,65,.55)'));
   } finally {
     stop();
   }

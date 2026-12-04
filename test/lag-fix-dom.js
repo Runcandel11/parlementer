@@ -1,11 +1,11 @@
 // Parlementer — tes DOM perbaikan lag v6.0.33.
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) /api/world melaporkan versi 7.0.3;
-//   (2) Preload latar DIKUNCI di koneksi lambat (navigator.connection
-//       effectiveType 3g): hanya 3 inti (city, night, market ≈ 433 KB)
-//       yang diminta, bukan 12 (≈ 1,77 MB);
-//   (3) Preload latar UTUH bila info koneksi tidak tersedia (desktop /
-//       jsdom): semua 12 diminta — perilaku lama dipertahankan;
+//   (2) TANPA preload latar di koneksi lambat (navigator.connection
+//       effectiveType 3g): sistem latar DIHAPUS di v8.0.0 —
+//       __preloadedBgs tidak ada, TIDAK ADA Image latar yang diminta;
+//   (3) TANPA preload latar bila info koneksi tidak tersedia (desktop /
+//       jsdom): sama — TIDAK ADA latar yang diminta di kondisi apa pun;
 //   (4) Chat: tombol lapor pada pesan yang masuk lewat polling tetap
 //       berfungsi (ikat per-pesan baru, bukan pindai ulang seluruh DOM);
 //   (5) Chat: DOM dibatasi 200 pesan — 212 pesan → tepat 200 node,
@@ -14,8 +14,8 @@
 //       halaman yang dilaporkan paling lag);
 //   (7) /api/me tetap 200 (sanity).
 //   (8) Hemat data (v7.0.40): navigator.connection.saveData = true →
-//       preload latar dilewati sepenuhnya (__preloadedBgs kosong, tidak
-//       ada Image latar yang diminta);
+//       tetap TANPA latar (__preloadedBgs tidak ada, tidak ada Image
+//       latar yang diminta) — sama seperti semua kondisi lain di v8;
 //   (9) Script utama memakai defer (v7.0.40): i18n, app.js — HTML
 //       ter-paint dulu sebelum JS di-parse; guide-data.js TIDAK lagi di
 //       boot (performa ringan: lazy-load saat #/book, lihat perf-dom.js);
@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3507);
 const DB_PATH = testDbPath('/tmp/parlementer-lag-fix-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -64,8 +64,8 @@ async function api(jar, path, body) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
-const BG_NAMES = ['book', 'city', 'convoy', 'factory', 'map', 'market', 'night', 'parliament', 'press', 'profile', 'shop', 'war'];
-const BG_CORE = ['city', 'night', 'market'];
+// v8.0.0: daftar latar lama dihapus bersama sistem PAGE_BG —
+// TIDAK ADA lagi nama latar yang diminta di kondisi apa pun.
 
 async function bootDom(url, jarFetchFn, connectionStub) {
   const html = await (await fetch(BASE + '/')).text();
@@ -135,7 +135,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.96', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9) Script utama memakai defer (v7.0.40, optimasi low-end).
     // Performa ringan: guide-data.js TIDAK lagi dimuat di boot — lazy-load
@@ -158,27 +158,25 @@ async function main() {
     // (2) Preload DIKUNCI di koneksi lambat (3g, tanpa hemat-data).
     domSlow = await bootDom(BASE + '/#/dashboard', jarA, { effectiveType: '3g', saveData: false });
     await sleep(1000); // preload dijadwalkan 1200 ms setelah boot
-    const slowPreloaded = domSlow.window.__preloadedBgs || [];
+    const slowPreloaded = domSlow.window.__preloadedBgs;
     const slowSrcs = (domSlow.window.__imgSrcs || []).filter((s) => s.includes('/img/backgrounds/'));
-    check('Koneksi 3g: __preloadedBgs tepat 3 inti', slowPreloaded.length === 3 && BG_CORE.every((n) => slowPreloaded.includes(n)), slowPreloaded.join(',') || 'kosong');
-    check('Koneksi 3g: TIDAK ada latar di luar inti yang diminta', !BG_NAMES.filter((n) => !BG_CORE.includes(n)).some((n) => slowPreloaded.includes(n)), slowPreloaded.join(','));
-    check('Koneksi 3g: Image yang diminta tepat 3 latar', slowSrcs.length === 3, `${slowSrcs.length} src`);
-    check('Koneksi 3g: dashboard tetap tampil + latar city', !!domSlow.window.document.querySelector('#app') && (domSlow.window.document.querySelector('#page-bg')?.style?.backgroundImage || '').includes('city.jpg'), domSlow.window.document.querySelector('#page-bg')?.style?.backgroundImage || '');
+    check('Koneksi 3g: TIDAK ADA __preloadedBgs (sistem latar dihapus v8)', slowPreloaded === undefined, String(slowPreloaded));
+    check('Koneksi 3g: TIDAK ADA Image latar yang diminta', slowSrcs.length === 0, `${slowSrcs.length} src`);
+    check('Koneksi 3g: dashboard tetap tampil TANPA #page-bg', !!domSlow.window.document.querySelector('#app') && !domSlow.window.document.querySelector('#page-bg'));
 
     // (3) v7.0.54 (website-ringan fase 1): preload idle DIBATASI ke 3 inti
     // di SEMUA kondisi (dulu desktop/jsdom memuat semua 12 latar).
     domFast = await bootDom(BASE + '/#/dashboard', jarA, null);
     await sleep(1000);
-    const fastPreloaded = domFast.window.__preloadedBgs || [];
-    check('Tanpa info koneksi: __preloadedBgs HANYA 3 inti', fastPreloaded.length === 3 && BG_CORE.every((n) => fastPreloaded.includes(n)), fastPreloaded.join(',') || 'kosong');
-    check('Tanpa info koneksi: TIDAK ada latar di luar inti', !BG_NAMES.filter((n) => !BG_CORE.includes(n)).some((n) => fastPreloaded.includes(n)), fastPreloaded.join(','));
+    const fastPreloaded = domFast.window.__preloadedBgs;
+    check('Tanpa info koneksi: TIDAK ADA __preloadedBgs (sistem latar dihapus v8)', fastPreloaded === undefined, String(fastPreloaded));
 
     // (8) Hemat data (v7.0.40): saveData = true → preload dilewati total.
     domSave = await bootDom(BASE + '/#/dashboard', jarA, { saveData: true, effectiveType: '4g' });
     await sleep(1000);
-    const savePreloaded = domSave.window.__preloadedBgs || [];
+    const savePreloaded = domSave.window.__preloadedBgs;
     const saveSrcs = (domSave.window.__imgSrcs || []).filter((s) => s.includes('/img/backgrounds/'));
-    check('saveData: __preloadedBgs kosong', savePreloaded.length === 0, savePreloaded.join(',') || 'kosong');
+    check('saveData: TIDAK ADA __preloadedBgs (sistem latar dihapus v8)', savePreloaded === undefined, String(savePreloaded));
     check('saveData: TIDAK ada Image latar yang diminta', saveSrcs.length === 0, `${saveSrcs.length} src`);
 
     // (4)+(5) Chat: seed 30 pesan, buka #/chat, polling, lalu cap 200.

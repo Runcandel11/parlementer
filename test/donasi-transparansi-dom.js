@@ -14,7 +14,7 @@
 //       #/admin/leaderboards (form tambah per jenis) termuat.
 //   (5) Menu drawer (BANTUAN) berisi "Pendapatan Iklan" + "Peringkat";
 //       halaman #/donasi menautkan ke kedua halaman baru.
-//   (6) Statis: kedua route baru punya entri PAGE_BG; modal #donasi-modal
+//   (6) Statis: kedua route baru ada di ROUTES; modal #donasi-modal
 //       ada di index.html dengan kedua tombolnya.
 // Jalankan: node test/donasi-transparansi-dom.js  (atau: npm run test:donasi-transparansi)
 import { spawn } from 'node:child_process';
@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3501);
 const DB_PATH = testDbPath('/tmp/parlementer-donasi-transparansi.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 // UA browser sungguhan (Chrome desktop) — dipakai untuk membuktikan pop-up
 // HANYA nonaktif di mode tes (jsdom), bukan di browser biasa.
 const REAL_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -122,7 +122,7 @@ async function main() {
 
     // (0) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.96', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // Pemain biasa + admin; keduanya pemain "returning" (tutorial selesai,
     // pengumuman sudah dibaca) supaya pop-up donasi jadi satu-satunya modal
@@ -241,8 +241,8 @@ async function main() {
 
     // --- (6) STATIS ---
     const appJs = fs.readFileSync(new URL('../public/js/app.js', import.meta.url), 'utf8');
-    check('PAGE_BG: route pendapatan-iklan ada', appJs.includes("'pendapatan-iklan': 'shop'"), 'pendapatan-iklan');
-    check('PAGE_BG: route peringkat ada', appJs.includes("peringkat: 'city'"), 'peringkat');
+    check('ROUTES: route pendapatan-iklan ada', appJs.includes("ROUTES['pendapatan-iklan']"), 'pendapatan-iklan');
+    check('ROUTES: route peringkat ada', appJs.includes('ROUTES.peringkat'), 'peringkat');
     const idxHtml = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
     check('index.html: modal #donasi-modal ada', idxHtml.includes('id="donasi-modal"'));
     check('index.html: tombol #donasi-modal-go ada', idxHtml.includes('id="donasi-modal-go"'));

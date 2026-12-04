@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-drawer-redesign-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -116,7 +116,7 @@ async function main() {
 
     // --- (1) Versi + skema ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.96', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 60 (mata uang daerah + transfer bank, dari src/db.js)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 70'));
 
@@ -131,13 +131,13 @@ async function main() {
     check('peta ikon app.js memuat bell (baru, untuk lonceng HUD)',
       fs.readFileSync(ROOT + 'public/js/app.js', 'utf8').includes("bell: '<path d=\"M18 9.5a6 6"));
 
-    // --- (3) Ikon aktif + garis nav bawah (tema brand: tanpa glow) ---
-    check('ikon aktif TANPA glow emas (efektif, tema brand)',
-      !lastRule(css, '.nav-item.active .ico svg, .bottom-nav-item.active .bn-ico svg').includes('drop-shadow'));
+    // --- (3) Ikon aktif + garis nav bawah (tema Dark Gold v8: kilau emas kembali) ---
+    check('ikon aktif berkilau emas (efektif, tema Dark Gold)',
+      lastRule(css, '.nav-item.active .ico svg, .bottom-nav-item.active .bn-ico svg').includes('drop-shadow'));
     check('selektor salah ketik v7 ".bottom-nav .bn-item.active .bn-ico" TIDAK ada sebagai aturan',
       !/\.bottom-nav\s+\.bn-item\.active\s+\.bn-ico\s*\{/.test(css));
-    check('nav bawah: garis ochre datar ::before (efektif)',
-      lastRule(css, '.bottom-nav::before').includes('background: var(--metal-ochre);'));
+    check('nav bawah: garis kilau emas ::before (efektif)',
+      lastRule(css, '.bottom-nav::before').includes('linear-gradient(90deg, transparent, rgba(255, 233, 168, .85)'));
 
     // --- (4) Footer drawer (v7.0.22): nav yang scroll, footer sibling tetap ---
     check('drawer: kolom flex (footer bisa terdorong ke bawah)',
@@ -148,26 +148,26 @@ async function main() {
       lastRule(css, '#drawer-nav').includes('flex: 1 1 auto') && lastRule(css, '#drawer-nav').includes('min-height: 0') && lastRule(css, '#drawer-nav').includes('overflow-y: auto'));
     check('footer drawer: BUKAN sticky lagi (tanpa position sticky / margin-top auto)',
       !lastRule(css, '.drawer-footer').includes('position: sticky') && !lastRule(css, '.drawer-footer').includes('margin-top: auto') && lastRule(css, '.drawer-footer').includes('flex: none'));
-    check('footer drawer: blok rust + border bronze (efektif, tema brand)',
-      lastRule(css, '.drawer-footer').includes('background: var(--brand-rust);') && lastRule(css, '.drawer-footer').includes('border-top: 1px solid var(--metal-bronze);'));
+    check('footer drawer: blok gelap solid + garis emas (efektif, tema Dark Gold)',
+      lastRule(css, '.drawer-footer').includes('background: var(--bg2);') && lastRule(css, '.drawer-footer').includes('border-top: 1px solid var(--gold-dim);'));
     check('footer drawer: sapuan kilau drawerSheen SUDAH dimatikan (efektif)',
       !lastRule(css, '.drawer-footer::after').includes('drawerSheen'));
-    check('#drawer-version: teks cream datar, TANPA gradasi emas (efektif)',
-      lastRule(css, '.drawer-footer #drawer-version').includes('-webkit-text-fill-color: var(--cream-dim);') && !lastRule(css, '.drawer-footer #drawer-version').includes('linear-gradient(180deg, #ffe9a8'));
+    check('#drawer-version: teks gradasi emas (efektif, kembali seperti semula)',
+      lastRule(css, '.drawer-footer #drawer-version').includes('linear-gradient(180deg, #ffe9a8') && !lastRule(css, '.drawer-footer #drawer-version').includes('-webkit-text-fill-color: var(--cream-dim);'));
 
-    // --- (5) Badge level header (tema brand: datar, tanpa kilau/glow) ---
-    check('badge: hexagon luar ochre datar (efektif)',
-      lastRule(css, '.hud-shield::before').includes('background: var(--metal-ochre);'));
-    check('badge: hexagon dalam rust datar, TANPA sorot putih (efektif)',
-      lastRule(css, '.hud-shield::after').includes('background: var(--brand-rust);'));
-    check('badge: TANPA glow emas di sekeliling hexagon (efektif)',
-      !lastRule(css, '.hud-shield').includes('drop-shadow'));
-    check('badge: angka level parchment, TANPA glow (efektif)',
-      lastRule(css, '.hud-shield-big').includes('color: var(--paper-light);') && lastRule(css, '.hud-shield-big').includes('text-shadow: none;'));
-    check('pil XP: ochre datar (efektif)',
-      lastRule(css, '.hud-shield-badge').includes('background: var(--metal-ochre);'));
-    check('pil XP: sapuan kilau goldShine SUDAH dimatikan (efektif)',
-      lastRule(css, '.hud-shield-badge::after').includes('display: none;'));
+    // --- (5) Badge level header (tema Dark Gold v8: emas metalik + kilau kembali) ---
+    check('badge: hexagon luar gradasi emas (efektif)',
+      lastRule(css, '.hud-shield::before').includes('linear-gradient(160deg, #ffe9a8'));
+    check('badge: hexagon dalam navy gelap + sorot (efektif)',
+      lastRule(css, '.hud-shield::after').includes('linear-gradient(180deg, #1a2c4d, #0d1526)'));
+    check('badge: glow emas di sekeliling hexagon (efektif)',
+      lastRule(css, '.hud-shield').includes('drop-shadow'));
+    check('badge: angka level emas + glow (efektif)',
+      lastRule(css, '.hud-shield-big').includes('color: var(--gold-bright);') && lastRule(css, '.hud-shield-big').includes('text-shadow:'));
+    check('pil XP: gradasi emas (efektif)',
+      lastRule(css, '.hud-shield-badge').includes('linear-gradient(180deg, #ffe9a8'));
+    check('pil XP: sapuan kilau goldShine AKTIF lagi (efektif)',
+      lastRule(css, '.hud-shield-badge::after').includes('goldShine'));
 
     // --- (6) Reduced motion ---
     check('reduced-motion: kilau footer + pil XP dimatikan',

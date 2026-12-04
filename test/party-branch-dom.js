@@ -21,7 +21,7 @@ const DB_PATH = testDbPath('/tmp/parlementer-party-branch-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 let passed = 0;
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -98,7 +98,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.96', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarL = makeJar(); const jarM = makeJar();
     let r = await api(jarL, '/api/auth/register', { email: 'ketua-cabang-dom@test.local', password: 'rahasia123', username: 'ketua_cabang_dom' });

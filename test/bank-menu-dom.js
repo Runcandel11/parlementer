@@ -17,7 +17,7 @@
 //       form pendirian tampil untuk level 10+ (tombol nonaktif + peringatan
 //       bila negara sudah 4/4); #/transfer tetap render (DAFTAR BANK +
 //       PINJAMAN) TANPA panel pemilik/form pendirian (pindah ke #/bank);
-//   (6) Statis: ROUTES.bank + renderBankPage + NAV bank + PAGE_BG bank +
+//   (6) Statis: ROUTES.bank + renderBankPage + NAV bank +
 //       i18n bank.* baru id+en + panduan ekonomi-27 (total 252).
 // Jalankan: node test/bank-menu-dom.js
 import { spawn } from 'node:child_process';
@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3528);
 const DB_PATH = testDbPath('/tmp/parlementer-bank-menu-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -120,7 +120,7 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.96', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 70: db_meta schema_version = 70', schemaRow?.value === '70', `schema=${schemaRow?.value}`);
     const pbCols = db.prepare('PRAGMA table_info(player_banks)').all().map((c) => c.name);
@@ -222,7 +222,6 @@ async function main() {
       appText.includes('ROUTES.bank') && appText.includes('renderBankPage'), 'ROUTES.bank');
     check("Statis: NAV Ekonomi berisi ['bank', 'nav.bank', 'coins']",
       appText.includes("['bank', 'nav.bank', 'coins']"), 'NAV bank');
-    check('Statis: PAGE_BG bank = market', appText.includes("bank: 'market'") || appText.includes('bank: "market"'), 'PAGE_BG');
     check("Statis: ROUTES.transfer TIDAK lagi memanggil /api/bank/found + /api/bank/rates",
       !appText.includes("post('/api/bank/found'") && !appText.includes("post('/api/bank/rates'"), 'found/rates pindah');
     check("Statis: ROUTES.transfer MASIH memanggil /api/bank/choose (pilih bank)",

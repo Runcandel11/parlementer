@@ -43,7 +43,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3511);
 const DB_PATH = testDbPath('/tmp/parlementer-perf-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -138,16 +138,17 @@ async function main() {
 
     // (0) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.96', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (1) Header cache statis.
     const appRes = await fetch(BASE + '/js/app.js');
     const appCC = appRes.headers.get('cache-control') || '';
     check('app.js: Cache-Control pakai stale-while-revalidate', appCC.includes('stale-while-revalidate=86400'), appCC);
     check('app.js: ETag tetap dikirim (revalidasi murah)', !!appRes.headers.get('etag'), appRes.headers.get('etag') || 'tanpa etag');
-    const jpgRes = await fetch(BASE + '/img/backgrounds/city.jpg');
-    const jpgCC = jpgRes.headers.get('cache-control') || '';
-    check('city.jpg: Cache-Control pakai stale-while-revalidate', jpgCC.includes('stale-while-revalidate=86400'), jpgCC);
+    // v8.0.0: gambar latar dihapus — cek cache memakai aset statis lain.
+    const svgRes = await fetch(BASE + '/logo.svg');
+    const svgCC = svgRes.headers.get('cache-control') || '';
+    check('logo.svg: Cache-Control pakai stale-while-revalidate', svgCC.includes('stale-while-revalidate=86400'), svgCC);
     const idxRes = await fetch(BASE + '/');
     const idxCC = idxRes.headers.get('cache-control') || '';
     check('index.html: max-age=0 TANPA stale-while-revalidate', idxCC.includes('max-age=0') && !idxCC.includes('stale-while-revalidate'), idxCC);
@@ -177,18 +178,15 @@ async function main() {
     check('#/book: 252 entri panduan ter-render', domBook.window.document.querySelectorAll('.guide-entry').length === 252, `${domBook.window.document.querySelectorAll('.guide-entry').length} entri`);
     check('#/book: halaman panduan tampil (kolom cari)', !!domBook.window.document.querySelector('#guide-search'));
 
-    // (3) Preload latar: requestIdleCallback dipakai bila ada.
+    // (3) v8.0.0: sistem latar DIHAPUS — TIDAK ADA preload di jalur
+    // idle maupun fallback; __preloadedBgs tidak pernah dibuat.
     const domIdle = await bootDom(BASE + '/#/dashboard', jarA, { idleStub: true });
     doms.push(domIdle);
-    check('requestIdleCallback dipakai saat tersedia', domIdle.window.__idleCalled === true);
-    const idlePreloaded = domIdle.window.__preloadedBgs || [];
-    check('Idle path: __preloadedBgs HANYA 3 inti (website-ringan fase 1)', idlePreloaded.length === 3 && ['city', 'night', 'market'].every((n) => idlePreloaded.includes(n)), `${idlePreloaded.length} latar: ${idlePreloaded.join(',')}`);
-    // Fallback (jsdom tanpa requestIdleCallback): timer 1200ms tetap jalan.
+    check('Idle path: TIDAK ADA __preloadedBgs (sistem latar dihapus v8)', domIdle.window.__preloadedBgs === undefined);
     const domFallback = await bootDom(BASE + '/#/dashboard', jarA);
     doms.push(domFallback);
     await sleep(1000);
-    const fbPreloaded = domFallback.window.__preloadedBgs || [];
-    check('Fallback setTimeout: __preloadedBgs HANYA 3 inti (website-ringan fase 1)', fbPreloaded.length === 3 && ['city', 'night', 'market'].every((n) => fbPreloaded.includes(n)), `${fbPreloaded.length} latar: ${fbPreloaded.join(',')}`);
+    check('Fallback: TIDAK ADA __preloadedBgs (sistem latar dihapus v8)', domFallback.window.__preloadedBgs === undefined);
 
     // (4) Mode hemat manual: flag '1' → class hemat sejak boot.
     const domHemat = await bootDom(BASE + '/#/settings', jarA, { hematFlag: '1' });

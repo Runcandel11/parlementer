@@ -1,30 +1,32 @@
-// Parlementer — tes DOM tema brand Early Modern Industrial (jsdom +
-// server sungguhan). Pengganti tes UI overhaul v7.0.0: sejak tema brand
-// TanMalaka (3 Des 2026) situs memakai kanvas kertas krem, masthead/
-// nav marun oxblood, garis ochre, teks tinta — sistem kaca gelap v7
-// (backdrop-filter blur, gradasi emas, kilau) SUDAH DICABUT dengan
-// sengaja. Tes ini membuktikan, dari file yang benar-benar disajikan
-// server:
-//   (1) /api/world melaporkan versi 7.0.84 (tanpa migrasi skema);
-//   (2) Token brand panduan ada (--paper, --brand-maroon,
-//       --metal-ochre, --ink) + radius tegas 4px + font self-host
-//       (EB Garamond / Roboto Condensed / Cabin di public/fonts/);
-//   (3) Chrome marun datar: HUD / nav bawah / drawer marun oxblood,
-//       tanpa backdrop-filter; kartu/panel/modal parchment datar;
-//   (4) Tombol primary marun datar: tanpa gradasi emas, tanpa kilau
-//       atas ::before, tanpa sapuan ::after (aturan EFEKTIF = yang
-//       terakhir di file);
-//   (5) Ikon HUD/crate + drawer + nav bawah: parchment/marun datar;
-//   (6) Chat parchment: kolom + gelembung + input; input fokus ochre.
-//   (7) Logo baru: /logo.svg disajikan (emblem P emas-kaca), dipakai
+// Parlementer — tes DOM tema Dark Gold v8.0.0 (jsdom + server sungguhan).
+// Pengganti tes tema brand Early Modern Industrial (v7.0.88): sejak
+// tema Dark Gold (4 Des 2026, perintah pemilik 10:20 WIB) situs
+// KEMBALI gelap — hitam keabu-abuan + aksen emas di mana-mana — dan
+// latar belakang DIHAPUS total (tanpa foto per-halaman, tanpa gradasi
+// ambient, tanpa tekstur parchment). Kanvas kertas krem + marun
+// oxblood tema brand SUDAH DICABUT dengan sengaja.
+// Tes ini membuktikan, dari file yang benar-benar disajikan server:
+//   (1) /api/world melaporkan versi 8.0.0 (tanpa migrasi skema);
+//   (2) Token gelap v7 ada (--bg #070b14, --gold #d9a441,
+//       --gold-bright #f2c14e, --text #e8ecf3) + radius tegas 4px +
+//       font self-host (EB Garamond / Roboto Condensed / Cabin);
+//       token brand (kertas/marun/ochre) SUDAH TIDAK ADA;
+//   (3) Chrome gelap solid: HUD / nav bawah / drawer gelap + garis
+//       emas, tanpa backdrop-filter; kartu/panel/modal gelap solid;
+//   (4) Tombol primary EMAS gradasi 5 stop + kilau ::before +
+//       sapuan goldShine ::after (kembali seperti semula);
+//   (5) Ikon HUD/crate + drawer + nav bawah: gelap solid + emas;
+//   (6) Chat gelap: kolom + gelembung + input solid gelap;
+//       input fokus emas;
+//   (7) Logo: /logo.svg disajikan (emblem P emas-kaca), dipakai
 //       favicon + landing + loading + auth + footer; PNG 512/192/64
 //       tetap ada (apple-touch-icon tetap PNG);
-//   (8) Halaman kunci tetap render + animasi kilau emas SUDAH
-//       dihapus (goldShine tidak lagi dipakai tombol; keyframes lama
-//       boleh tersisa tak terpakai di file, yang dicek adalah aturan
-//       efektif tombol);
+//   (8) Halaman kunci tetap render + hero solid (tanpa foto latar)
+//       + peta gelap + garis emas;
 //   (9) Tanpa blur: TIDAK ADA backdrop-filter di aturan efektif
-//       chrome/panel/chat/toast/landing; HP (<=560px) tetap ada.
+//       chrome/panel/chat/toast/landing;
+//   (10) Tanpa latar: app.js TANPA PAGE_BG/applyPageBg/preload,
+//       index.html TANPA div #page-bg, body TANPA animasi/gradasi.
 // Catatan jujur: jsdom tidak merender visual sungguhan — tema
 // dibuktikan lewat nilai CSS-nya. Periksa visual akhir di browser
 // sungguhan (desktop + HP) sebelum dianggap selesai.
@@ -37,7 +39,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3508);
 const DB_PATH = testDbPath('/tmp/parlementer-ui-overhaul-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -46,7 +48,7 @@ function check(name, cond, detail = '') {
   else { failed++; console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
 }
 // Aturan EFEKTIF = kemunculan TERAKHIR selector itu di file CSS
-// (seksi v7 di akhir menimpa aturan dasar dengan spesifisitas sama).
+// (seksi v8 di akhir menimpa aturan dasar dengan spesifisitas sama).
 function lastRule(css, sel) {
   const re = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([\\s\\S]*?)\\}', 'g');
   const all = [...css.matchAll(re)];
@@ -74,21 +76,23 @@ async function main() {
 
     // --- (1) Versi ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.96', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 60 (mata uang daerah + transfer bank, dari src/db.js)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 70'));
 
-    // --- (2) CSS + token brand ---
+    // --- (2) CSS + token gelap v8 ---
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
     check('CSS utama disajikan (200)', cssRes.status === 200 && css.length > 10000, `bytes=${css.length}`);
-    check('seksi tema brand ada di CSS', css.includes('EARLY MODERN INDUSTRIAL'));
-    check('token kertas --paper ada (#EDD8BC)', css.includes('--paper: #EDD8BC;'));
-    check('token marun --brand-maroon ada (#7D1C1B)', css.includes('--brand-maroon: #7D1C1B;'));
-    check('token ochre --metal-ochre ada (#CC9F5F)', css.includes('--metal-ochre: #CC9F5F;'));
-    check('token tinta --ink ada (#191410)', css.includes('--ink: #191410;'));
+    check('seksi tema Dark Gold ada di CSS', css.includes('DARK GOLD'));
+    check('token gelap --bg ada (#070b14)', css.includes('--bg: #070b14;'));
+    check('token emas --gold ada (#d9a441)', css.includes('--gold: #d9a441;'));
+    check('token emas terang --gold-bright ada (#f2c14e)', css.includes('--gold-bright: #f2c14e;'));
+    check('token teks terang --text ada (#e8ecf3)', css.includes('--text: #e8ecf3;'));
     check('token kaca dinonaktifkan (--glass-blur: none)', css.includes('--glass-blur: none;'));
-    check('radius tegas 4px (brand)', css.includes('--radius: 4px;'));
+    check('radius tegas 4px (dipertahankan dari brand)', css.includes('--radius: 4px;'));
+    check('token brand SUDAH TIDAK ADA (--paper/--brand-maroon/--metal-ochre/--ink)',
+      !css.includes('--paper:') && !css.includes('--brand-maroon:') && !css.includes('--metal-ochre:') && !css.includes('--ink:'));
     check('font self-host: @font-face EB Garamond', css.includes("@font-face { font-family: 'EB Garamond';"));
     check('font self-host: @font-face Roboto Condensed', css.includes("@font-face { font-family: 'Roboto Condensed';"));
     check('font self-host: @font-face Cabin', css.includes("@font-face { font-family: 'Cabin';"));
@@ -100,52 +104,50 @@ async function main() {
     const htmlFont = await (await fetch(BASE + '/')).text();
     check('Google Fonts TIDAK lagi dimuat di index.html', !htmlFont.includes('fonts.googleapis.com'));
 
-    // --- (3) Chrome marun datar ---
-    check('HUD: marun oxblood datar (efektif)', lastRule(css, '.hud').includes('background: var(--brand-maroon);'));
+    // --- (3) Chrome gelap solid + garis emas ---
+    check('HUD: gelap solid + garis emas (efektif)', lastRule(css, '.hud').includes('background: var(--bg2);') && lastRule(css, '.hud').includes('border-bottom: 1px solid var(--gold-dim);'));
     check('HUD: TANPA backdrop-filter (efektif)', !lastRule(css, '.hud').includes('backdrop-filter'));
-    check('nav bawah: marun oxblood datar (efektif)', lastRule(css, '.bottom-nav').includes('background: var(--brand-maroon);'));
+    check('nav bawah: gelap solid + garis emas (efektif)', lastRule(css, '.bottom-nav').includes('background: var(--bg2);') && lastRule(css, '.bottom-nav').includes('border-top: 1px solid var(--gold-dim);'));
     check('nav bawah: TANPA backdrop-filter (efektif)', !lastRule(css, '.bottom-nav').includes('backdrop-filter'));
-    check('drawer: marun oxblood datar (efektif)', lastRule(css, '.drawer').includes('background: var(--brand-maroon);'));
+    check('drawer: gelap solid + garis emas (efektif)', lastRule(css, '.drawer').includes('background: var(--bg2);') && lastRule(css, '.drawer').includes('border-right: 1px solid var(--gold-dim);'));
     check('drawer: TANPA backdrop-filter (efektif)', !lastRule(css, '.drawer').includes('backdrop-filter'));
-    check('overlay modal: gelap tinta, TANPA blur (efektif)', lastRule(css, '.modal-overlay').includes('background: rgba(25, 20, 16, .65);') && !lastRule(css, '.modal-overlay').includes('backdrop-filter'));
-    check('kartu/panel/modal: bayangan datar 2px', css.includes('.panel, .card, .modal-card, .auth-card, .offer-card, .popover-card {') && lastRule(css, '.panel, .card, .modal-card, .auth-card, .offer-card, .popover-card').includes('box-shadow: 2px 2px 0 var(--shadow);'));
+    check('overlay modal: gelap pekat, TANPA blur (efektif)', lastRule(css, '.modal-overlay').includes('background: rgba(3, 6, 12, .66);') && !lastRule(css, '.modal-overlay').includes('backdrop-filter'));
+    check('kartu/panel/modal: gelap solid (efektif)', lastRule(css, '.panel, .card, .modal-card, .auth-card, .offer-card, .popover-card').includes('background: var(--panel);'));
 
-    // --- (4) Tombol primary marun datar (efektif) ---
-    check('tombol primary: marun datar (efektif)',
-      lastRule(css, '.btn-gold').includes('background: var(--brand-maroon);'));
-    check('tombol primary: teks parchment (efektif)',
-      lastRule(css, '.btn-gold').includes('color: var(--paper-light);'));
-    check('tombol primary: TANPA gradasi emas 5 stop (efektif)',
-      !lastRule(css, '.btn-gold').includes('linear-gradient(180deg, #ffe9a8'));
-    check('tombol primary: kilau atas ::before dimatikan (efektif)',
-      lastRule(css, '.btn-gold::before, .btn-gold::after').includes('display: none;'));
+    // --- (4) Tombol primary EMAS gradasi + kilau (kembali) ---
+    check('tombol primary: gradasi emas 5 stop (efektif)',
+      lastRule(css, '.btn-gold').includes('linear-gradient(180deg, #ffe9a8 0%, #f7cd62 26%, #f2c14e 52%, #d9a441 78%, #c08a2e 100%)'));
+    check('tombol primary: teks gelap di atas emas (efektif)',
+      lastRule(css, '.btn-gold').includes('color: var(--gold-ink);'));
+    check('tombol primary: kilau atas ::before AKTIF (efektif)',
+      lastRule(css, '.btn-gold::before').includes('rgba(255,255,255,.55)') && !lastRule(css, '.btn-gold::before').includes('display: none;'));
     const afterAll = [...css.matchAll(/\.btn-gold::after\s*\{([\s\S]*?)\}/g)];
     const afterLast = afterAll.length ? afterAll[afterAll.length - 1][1] : '';
-    check('tombol primary: sapuan ::after TIDAK ada lagi (efektif)',
-      !afterLast.includes('goldShine') && !afterLast.includes('rgba(255,255,255,.38)'));
+    check('tombol primary: sapuan ::after AKTIF (efektif)',
+      afterLast.includes('rgba(255,255,255,.38)') && !afterLast.includes('display: none;'));
 
-    // --- (5) Ikon datar ---
-    check('ikon HUD/crate: parchment datar TANPA backdrop-filter (efektif)',
-      lastRule(css, '.hud-icon, .crate-btn').includes('background: var(--paper-light);')
-      && lastRule(css, '.hud-icon, .crate-btn').includes('color: var(--brand-maroon);')
+    // --- (5) Ikon gelap + emas ---
+    check('ikon HUD/crate: gelap solid + emas TANPA backdrop-filter (efektif)',
+      lastRule(css, '.hud-icon, .crate-btn').includes('background: var(--panel2);')
+      && lastRule(css, '.hud-icon, .crate-btn').includes('color: var(--gold-bright);')
       && !lastRule(css, '.hud-icon, .crate-btn').includes('backdrop-filter'));
     check('ikon drawer: chip .nav-item .ico ada', css.includes('.nav-item .ico {'));
     check('ikon nav bawah: chip .bn-ico ada', css.includes('.bottom-nav .bn-ico {'));
-    check('ikon nav bawah aktif: bingkai marun', css.includes('.bottom-nav-item.active .bn-ico {'));
+    check('ikon nav bawah aktif: emas (efektif)', lastRule(css, '.bottom-nav-item.active .bn-ico').includes('background: var(--gold);'));
 
-    // --- (6) Chat parchment ---
-    check('kolom chat: parchment datar TANPA blur (efektif)', lastRule(css, '.chat-column').includes('background: var(--paper-light);') && !lastRule(css, '.chat-column').includes('backdrop-filter'));
-    check('gelembung chat: kertas TANPA backdrop-filter (efektif)',
-      lastRule(css, '.msg-bubble').includes('background: var(--paper);')
-      && lastRule(css, '.msg-bubble').includes('border: 1px solid var(--shadow);')
+    // --- (6) Chat gelap solid ---
+    check('kolom chat: gelap solid TANPA blur (efektif)', lastRule(css, '.chat-column').includes('background: var(--panel);') && !lastRule(css, '.chat-column').includes('backdrop-filter'));
+    check('gelembung chat: gelap solid TANPA backdrop-filter (efektif)',
+      lastRule(css, '.msg-bubble').includes('background: var(--panel2);')
+      && lastRule(css, '.msg-bubble').includes('border: 1px solid var(--line);')
       && !lastRule(css, '.msg-bubble').includes('backdrop-filter'));
-    check('input chat: parchment TANPA blur (efektif)', lastRule(css, '.chat-input').includes('background: var(--paper-light);') && !lastRule(css, '.chat-input').includes('backdrop-filter'));
-    check('input fokus: bingkai ochre', css.includes('border-color: var(--metal-ochre);'));
-    check('toast: tinta + parchment, TANPA blur (efektif)', lastRule(css, '.toast').includes('background: var(--ink);') && !lastRule(css, '.toast').includes('backdrop-filter'));
-    check('panel CS: parchment TANPA blur (efektif)', lastRule(css, '.cs-panel').includes('background: var(--paper-light);') && !lastRule(css, '.cs-panel').includes('backdrop-filter'));
-    check('kartu statistik landing: parchment TANPA blur (efektif)', lastRule(css, '.landing-stat').includes('background: var(--paper-light);') && !lastRule(css, '.landing-stat').includes('backdrop-filter'));
+    check('input chat: gelap solid TANPA blur (efektif)', lastRule(css, '.chat-input').includes('background: var(--panel);') && !lastRule(css, '.chat-input').includes('backdrop-filter'));
+    check('input fokus: bingkai emas', css.includes('border-color: var(--gold);'));
+    check('toast: gelap solid + emas, TANPA blur (efektif)', lastRule(css, '.toast').includes('background: var(--bg2);') && !lastRule(css, '.toast').includes('backdrop-filter'));
+    check('panel CS: gelap solid TANPA blur (efektif)', lastRule(css, '.cs-panel').includes('background: var(--panel);') && !lastRule(css, '.cs-panel').includes('backdrop-filter'));
+    check('kartu statistik landing: gelap solid TANPA blur (efektif)', lastRule(css, '.landing-stat').includes('background: var(--panel);') && !lastRule(css, '.landing-stat').includes('backdrop-filter'));
 
-    // --- (7) Logo baru ---
+    // --- (7) Logo ---
     const svgRes = await fetch(BASE + '/logo.svg');
     const svg = await svgRes.text();
     check('logo SVG disajikan (200)', svgRes.status === 200 && svg.includes('<svg'), `bytes=${svg.length}`);
@@ -164,44 +166,42 @@ async function main() {
       check(`PNG logo disajikan: ${png}`, r.status === 200);
     }
 
-    // --- (8) Halaman kunci tetap render + kilau emas SUDAH dihapus ---
+    // --- (8) Halaman kunci tetap render + hero solid + peta gelap ---
     check('halaman utama memuat landing + HUD',
       html.includes('id="landing-page"') && html.includes('class="hud"'));
     const appRes = await fetch(BASE + '/js/app.js');
     const appJs = await appRes.text();
     check('app.js disajikan (200)', appRes.status === 200 && appJs.length > 50000, `bytes=${appJs.length}`);
-    check('kilau emas SUDAH dihapus: tombol efektif TIDAK pakai goldShine',
-      !lastRule(css, '.btn-gold::after').includes('goldShine'));
-    check('kilau emas SUDAH dihapus: aturan efektif tombol tanpa animasi sapuan',
-      !lastRule(css, '.btn-gold::after').includes('animation:'));
-    check('peta brand: laut kertas (efektif)', lastRule(css, '.map-ocean').includes('fill: var(--paper);'));
-    check('peta brand: wilayah isian shadow, garis tinta',
-      css.includes('.map-region { fill: var(--shadow); stroke: var(--ink); }'));
+    check('hero halaman: panel gelap solid + judul emas (efektif)',
+      lastRule(css, '.page-hero').includes('background: var(--panel);') && lastRule(css, '.page-hero-text h2').includes('color: var(--gold-bright);'));
+    check('peta: laut gelap (efektif)', lastRule(css, '.map-ocean').includes('fill: var(--bg);'));
+    check('peta: wilayah isian abu gelap, garis gelap',
+      css.includes('.map-region { fill: #2a3648; stroke: #0a0f1c; }'));
 
     // --- (9) Tanpa blur: aturan efektif TIDAK pakai backdrop-filter ---
-    check('tanpa blur: input form TANPA backdrop-filter (aturan brand)',
+    check('tanpa blur: input form TANPA backdrop-filter (aturan v8)',
       !lastRule(css, 'input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="search"], input[type="tel"], input[type="url"], select, textarea').includes('backdrop-filter'));
     check('tanpa blur: chip TANPA backdrop-filter',
       !lastRule(css, '.chip').includes('backdrop-filter'));
     check('tanpa blur: token --glass-blur = none (efektif)',
       css.includes('--glass-blur: none;'));
-    check('tanpa blur: chrome TANPA backdrop-filter (HUD 18px, modal 8px dulu)',
+    check('tanpa blur: chrome TANPA backdrop-filter',
       !lastRule(css, '.hud').includes('backdrop-filter')
       && !lastRule(css, '.modal-overlay').includes('backdrop-filter')
       && !lastRule(css, '.drawer').includes('backdrop-filter')
       && !lastRule(css, '.bottom-nav').includes('backdrop-filter'));
-    // v7.0.54 (website-ringan fase 1): preload TIDAK LAGI dibatasi
-    // hanya di layar kecil — sekarang 3 inti + latar halaman saat ini
-    // di SEMUA kondisi (dulu desktop/4g memuat semua 12 latar).
-    // Perilaku runtime-nya dibuktikan lag-fix-dom/perf-dom
-    // (__preloadedBgs); di sini dibuktikan lewat kode yang disajikan:
-    // daftar inti PAGE_BG_CORE ada, preload merangkainya + latar
-    // saat ini, dan gate lama (smallScreen) sudah tidak ada.
-    check('lag-kompresi: preload latar dibatasi 3 inti + latar saat ini di semua kondisi (app.js)',
-      appJs.includes("const PAGE_BG_CORE = ['city', 'night', 'market']")
-      && appJs.includes('[...PAGE_BG_CORE,')
-      && appJs.includes('currentBgName')
-      && !appJs.includes('smallScreen'));
+
+    // --- (10) Tanpa latar: sistem PAGE_BG sudah dicabut ---
+    check('tanpa latar: app.js TANPA PAGE_BG/applyPageBg/preloadPageBgs/detectBgFormat',
+      !appJs.includes('PAGE_BG') && !appJs.includes('applyPageBg') && !appJs.includes('preloadPageBgs') && !appJs.includes('detectBgFormat'));
+    check('tanpa latar: index.html TANPA div #page-bg/#page-bg-next',
+      !html.includes('id="page-bg"') && !html.includes('id="page-bg-next"'));
+    check('tanpa latar: CSS TANPA aturan #page-bg (hanya komentar)',
+      !/#page-bg\s*\{/.test(css) && !/#page-bg-next\s*\{/.test(css));
+    check('tanpa latar: body efektif TANPA animasi/gradasi (solid)',
+      lastRule(css, 'body').includes('animation: none;') && !lastRule(css, 'body').includes('radial-gradient'));
+    check('tanpa latar: keyframes ambient-drift SUDAH dihapus',
+      !css.includes('@keyframes ambient-drift'));
   } finally {
     stop();
   }

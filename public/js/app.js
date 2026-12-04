@@ -1632,22 +1632,7 @@ async function showApp() {
   // lama — POST /api/claim, lalu segarkan HUD + halaman.
   $('#btn-crate').onclick = claimDaily;
   window.addEventListener('hashchange', route);
-  // Website-ringan fase 1: pastikan deteksi format latar (AVIF) selesai
-  // sebelum route pertama — cat pertama langsung pakai AVIF bila didukung.
-  await detectBgFormatAsync();
   route();
-  // v6.0.1: preload gambar latar setelah halaman pertama tampil —
-  // ditunda supaya tidak berebut bandwidth dengan load pertama.
-  // Performa ringan: tunggu browser menganggur (requestIdleCallback,
-  // timeout 5 dtk) — di HP lambat, timer 1,2 dtk lama masih menabrak
-  // burst API dashboard; jsdom tidak punya requestIdleCallback, jadi
-  // fallback ke setTimeout 1200ms (perilaku lama, dipakai tes).
-  const runBgPreload = () => { try { preloadPageBgs(); } catch {} };
-  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(runBgPreload, { timeout: 5000 });
-  } else {
-    setTimeout(runBgPreload, 1200);
-  }
   maybeShowTutorial();
   // Pop-up donasi setelah pengumuman selesai diproses — supaya tidak
   // menumpuk di atas modal pengumuman (bila ada yang belum dibaca, pop-up
@@ -2040,123 +2025,10 @@ function showFatiguePopover() {
 
 // ---------- ROUTER ----------
 const ROUTES = {};
-// Background kontekstual per halaman (v5.7.4): gambar latar full-bleed
-// + banner hero di tiap halaman, sesuai konteks bagiannya. Gambar lokal
-// di public/img/backgrounds/ (sumber + lisensi: SOURCES.md di folder itu).
-// Route yang tidak terdaftar memakai 'city' (panorama kota, identitas game).
-const PAGE_BG = {
-  dashboard: 'city', chronicle: 'book', inventory: 'profile',
-  convoy: 'convoy', achievements: 'profile', notifications: 'city',
-  activity: 'city', profile: 'profile', settings: 'profile',
-  admin: 'city', market: 'market', global: 'market', fx: 'market',
-  jobs: 'factory', companies: 'factory', map: 'map', regions: 'map',
-  country: 'city', stats: 'city', census: 'city', contracts: 'convoy',
-  parties: 'parliament', parliament: 'parliament', elections: 'parliament',
-  law: 'parliament',
-  freelance: 'market',
-  transfer: 'market', bank: 'market', shares: 'market',
-  war: 'war', 'war-world': 'war', military: 'war',
-  press: 'press', 'press/new': 'press', 'press/league': 'press',
-  newspaper: 'press', chat: 'night', messages: 'night', music: 'night', orgs: 'convoy',
-  shop: 'shop', ads: 'shop', donasi: 'shop', 'pendapatan-iklan': 'shop', peringkat: 'city', share: 'city', help: 'book', contact: 'book',
-  book: 'book', perbaikan: 'book', 'reset-password': 'city',
-  // v6.0.8 (Squad F): halaman 404 + alias '#/dash' (dashboard) dan
-  // '#/region/' (detail wilayah) — latar mengikuti halaman aslinya.
-  notfound: 'city', dash: 'city', region: 'map',
-};
-// Gambar latar halaman yang sedang tampil (dipakai page() untuk hero).
-let CURRENT_BG = null;
-// v6.0.1 (kedip pindah tab): nama latar yang sedang tampil + timer
-// promosi crossfade. applyPageBg() tidak lagi menyentuh DOM bila latar
-// tujuan sama dengan yang tampil — dan bila berubah, gambar baru masuk
-// lewat lapisan #page-bg-next yang memudar masuk di atas latar lama
-// (bukan ganti mendadak + muat ulang tiap route).
-let currentBgName = null;
-let currentBgUrl = null;
-// v7.0.5x (website-ringan fase 1): format latar modern.
-// AVIF diukur -45% dari JPG (949 KB vs 1.733 KB, 12 latar) dan varian
-// 800w buat HP -71% (500 KB). WebP TIDAK dipakai: diukur LEBIH BESAR
-// dari JPG sumber (market q70: 278 KB vs 218 KB).
-// Deteksi: canvas toDataURL TIDAK BISA untuk AVIF (Chromium 125
-// mengembalikan 'data:image/png' untuk 'image/avif' — diverifikasi
-// langsung) — jadi pakai decode gambar AVIF 16x16 via Image (async,
-// data URI, tanpa jaringan). Promise dimulai saat script dimuat dan
-// di-await di showApp() sebelum route pertama, supaya cat pertama
-// sudah pakai AVIF bila didukung. Batas aman 250 ms: jsdom tidak pernah
-// memicu onload/onerror gambar → jatuh ke 'jpg' (fallback aman).
-let BG_FORMAT = null;
-let bgFormatPromise = null;
-const AVIF_TEST_SRC = 'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAABcAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAAAQAAAAEAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAWAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAABkbWRhdAoNAAAAAZ/5tfIgQECwgDJLEAC8AAACS6yAv94Bhzvgrs1izPmL8OYL1Dqxouso1CCQL2LXgy81qpmDnqtESqVB+cpgKFqnTsUdmC0qy7WvTP/qUCJ+kEvKDkvg';
-function detectBgFormatAsync() {
-  if (BG_FORMAT) return Promise.resolve(BG_FORMAT);
-  if (!bgFormatPromise) {
-    bgFormatPromise = new Promise((resolve) => {
-      let done = false;
-      const settle = (fmt) => { if (!done) { done = true; BG_FORMAT = fmt; resolve(fmt); } };
-      setTimeout(() => settle('jpg'), 250);
-      try {
-        const img = new Image();
-        img.onload = () => settle('avif');
-        img.onerror = () => settle('jpg');
-        img.src = AVIF_TEST_SRC;
-      } catch { settle('jpg'); }
-    });
-  }
-  return bgFormatPromise;
-}
-detectBgFormatAsync();
-function detectBgFormat() {
-  return BG_FORMAT || 'jpg';
-}
-// URL latar: HP (<=560px) pakai varian 800w, desktop ukuran penuh.
-// Nama file: <nama>[-800].<ext> di public/img/backgrounds/.
-function bgUrl(name) {
-  const small = (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth <= 560);
-  return '/img/backgrounds/' + name + (small ? '-800' : '') + '.' + detectBgFormat();
-}
-let bgSwapTimer = null;
-function applyPageBg(slug) {
-  const name = PAGE_BG[slug] || PAGE_BG[slug.split('/')[0]] || 'city';
-  CURRENT_BG = bgUrl(name);
-  if (name === currentBgName && CURRENT_BG === currentBgUrl) return; // latar sama: jangan sentuh DOM
-  currentBgName = name;
-  currentBgUrl = CURRENT_BG;
-  const el = $('#page-bg');
-  const next = $('#page-bg-next');
-  if (el) el.dataset.bg = name; // v5.7.5: overlay Pasar lebih terang via #page-bg[data-bg="market"]
-  if (next) next.dataset.bg = name; // sama untuk lapisan crossfade
-  if (!el || !next) { if (el) el.style.backgroundImage = `url('${CURRENT_BG}')`; return; }
-  next.style.backgroundImage = `url('${CURRENT_BG}')`;
-  next.classList.add('on');
-  clearTimeout(bgSwapTimer);
-  bgSwapTimer = setTimeout(() => {
-    el.style.backgroundImage = `url('${CURRENT_BG}')`;
-    next.classList.remove('on');
-  }, 400);
-}
-// v7.0.5x (website-ringan fase 1): preload idle DIBATASI ke 3 latar inti
-// (dashboard=city, chat=night, pasar=market) + latar halaman saat ini.
-// Sebelumnya desktop/4g memuat SEMUA 12 latar (~1,77 MB JPG) sekali di
-// awal — diukur di cold load Chromium: market+night+city saja 423 KB
-// transfer sebelum pemain sempat main. 9 latar lain tetap dimuat saat
-// dibutuhkan (crossfade applyPageBg sudah menanganinya, tanpa kedip).
-// Dengan AVIF, 3 inti = ~274 KB (dulu 433 KB JPG); di HP varian 800w
-// AVIF = ~160 KB. Mode hemat data tetap lewati preload sepenuhnya.
-const PAGE_BG_CORE = ['city', 'night', 'market'];
-function preloadPageBgs() {
-  try {
-    const conn = (typeof navigator !== 'undefined' && navigator.connection) || null;
-    // v7.0.40 (optimasi low-end): mode hemat data → lewati preload
-    // sepenuhnya; latar tetap dimuat saat halaman membutuhkannya.
-    if (conn && conn.saveData === true) { window.__preloadedBgs = []; return; }
-    const wanted = [...new Set([...PAGE_BG_CORE, (typeof currentBgName === 'string' && currentBgName) || 'city'])];
-    window.__preloadedBgs = wanted.slice();
-    wanted.forEach((n) => {
-      const im = new Image();
-      im.src = bgUrl(n);
-    });
-  } catch { /* abaikan — latar tetap dimuat saat dibutuhkan */ }
-}
+// v8.0.0: sistem latar halaman DIHAPUS (perintah pemilik 4 Des 10:20 WIB).
+// Peta latar per-halaman, pemasang latar, preload gambar, deteksi format
+// gambar, dan lapisan latar dicabut — halaman kini solid gelap, tanpa
+// gambar latar. Folder gambar latar ikut dihapus dari repo.
 // ID publik pemain: PL- + nomor urut 6 digit (mis. PL-000001).
 const pubId = (id) => 'PL-' + String(id).padStart(6, '0');
 // v6.0.1 (kedip pindah tab): animasi masuk halaman hanya di render
@@ -2318,8 +2190,6 @@ function route() {
   // v6.0.0 (Squad F): slug tak dikenal TIDAK LAGI diam-diam jadi
   // dashboard — tampilkan halaman 404 yang jelas + pilihan tujuan.
   const fn = ROUTES[slug] || (() => ROUTES.notfound(slug));
-  // v5.7.4: ganti latar kontekstual tiap pindah halaman.
-  applyPageBg(slug);
   // v6.0.1: animasi masuk hanya di halaman pertama; pindah tab
   // berikutnya tanpa pageIn (yang bikin seluruh halaman berkedip tiap
   // ganti tab karena innerHTML dipasang ulang).
@@ -2482,8 +2352,7 @@ function showAppealForm() {
 }
 
 const page = (title, sub, body) => `
-  ${CURRENT_BG ? `<div class="page-hero" style="background-image:url('${CURRENT_BG}')"><div class="page-hero-shade"></div><div class="page-hero-text"><h2 tabindex="-1">${title}</h2>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div></div>` : `<h2 tabindex="-1">${title}</h2>
-  ${sub ? `<p class="page-sub">${sub}</p>` : ''}`}
+  <div class="page-hero"><div class="page-hero-text"><h2 tabindex="-1">${title}</h2>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div></div>
   ${body}`;
 
 const emptyState = (ico, title, sub) => `
@@ -5677,8 +5546,8 @@ ROUTES.fx = async () => {
     <div class="stat-cell"><div class="stat-label">💎 Kurs Cetak</div><div class="stat-num">${fxLocal(10)}</div><div class="stat-sub">Patokan: 1 emas = ${fxLocal(10)}</div></div>
   </div>
   <div class="panel"><h3>📈 PENJUALAN EMAS — VWAP</h3>
-    ${chart.length ? `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:140px;background:#EDD8BC;border-radius:4px">
-      <polyline points="${points}" fill="none" stroke="#7D1C1B" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+    ${chart.length ? `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:140px;background:#0e1626;border-radius:4px">
+      <polyline points="${points}" fill="none" stroke="#f2c14e" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
       <p class="muted small">Terakhir ${fxLocal(chart[chart.length - 1].price)} /emas · ${chart.length} transaksi tercatat</p>`
       : '<p class="muted">Belum ada perdagangan emas. Grafik muncul setelah ada transaksi.</p>'}
     <p class="muted small" style="margin-top:8px">Harga pasar emas adalah ${fxLocal(10)} — jangan beli emas di atas ${fxLocal(10)}, karena pemerintah mencetak emas resmi dengan harga itu. Perdagangan pemain bersifat sukarela dan berisiko.</p>
@@ -6469,10 +6338,10 @@ const MAP_BG_LAND = [
 ];
 // Warna negara (deterministik dari id negara — bendera ditentukan parlemen
 // nanti, jadi warna saja yang membedakan negara di peta).
-// Palet brand Early Modern Industrial (TanMalaka): rona tanah
-// (ochre/clay/shadow/bronze) — negara tetap beda warna, tapi tetap
-// dalam satu keluarga warna panduan.
-const COUNTRY_COLORS = ['#CC9F5F', '#C49B73', '#A68260', '#9E743B', '#D9B380', '#B98A5A', '#8C6D4F', '#E3C9A2'];
+// Palet Dark Gold v8.0.0: keluarga EMAS (dari --gold #d9a441 sampai
+// --gold-bright #f2c14e dan rona emas gelap) — negara tetap beda warna,
+// tapi tetap dalam satu keluarga emas di atas peta gelap.
+const COUNTRY_COLORS = ['#d9a441', '#f2c14e', '#b8862f', '#e8c87a', '#8a6d2b', '#c99327', '#f5d67a', '#a07c2c'];
 const countryColor = (id) => COUNTRY_COLORS[((Number(id) || 1) - 1) % COUNTRY_COLORS.length];
 // Label wilayah kecil digeser supaya tidak menumpuk poligon tetangga.
 const MAP_LABEL_DY = { 'Jakarta': -16, 'Bali': 26, 'Kepulauan Riau': -15, 'Nusa Tenggara Barat': 12, 'Jawa Barat': -14, 'Jawa Tengah': 2, 'Jawa Timur': 16, 'Kalimantan Selatan': -10, 'Sulawesi Selatan': 8 };
@@ -9439,7 +9308,7 @@ const MONETAG_MARKER_SELECTOR = '[data-monetag], [class*="monetag" i], [id*="mon
 const MONETAG_BANNER_WATCH_MS = 30000; // maks menunggu iklan tampil
 
 function isGameOwnUi(el) {
-  return !!el.closest?.('#app, #toast, #page-bg, #page-bg-next, #drawer-nav, #bottom-nav, .modal, .toast');
+  return !!el.closest?.('#app, #toast, #drawer-nav, #bottom-nav, .modal, .toast');
 }
 
 function isElementVisible(el) {

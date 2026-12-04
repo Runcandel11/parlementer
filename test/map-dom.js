@@ -13,8 +13,8 @@
 //       (bukan lebar SVG lagi); zoom ≥1.5 memberi kelas .map-zoomed.
 //   (6) WARNA NEGARA: setelah 2 wilayah diberi negara (lewat DB),
 //       keduanya kehilangan kelas free + "?" dan memakai warna negara
-//       deterministik (#CC9F5F ochre untuk negara id 1 — palet brand
-//       Early Modern Industrial), label nama negara
+//       deterministik (#d9a441 emas untuk negara id 1 — palet Dark
+//       Gold v8.0.0), label nama negara
 //       tampil; 15 wilayah lain tetap abu-abu + "?".
 //   (8) KAMERA (v5.7.5): roda mouse zoom, drag = pan (translate),
 //       pinch 2 jari = zoom, klik tepat setelah drag diabaikan.
@@ -271,7 +271,7 @@ check('Peta: kolom Cari wilayah ada (placeholder)', document.querySelector('#map
     check('Warna negara: Jakarta TIDAK lagi kelas free', !!jktG2 && !jktG2.classList.contains('free'));
     check('Warna negara: Jawa Barat TIDAK lagi kelas free', !!jabarG2 && !jabarG2.classList.contains('free'));
     const jktFill = document.querySelector('.map-region-g[data-name="jakarta"] .map-region')?.getAttribute('style') || '';
-    check('Warna negara: Jakarta memakai warna brand #CC9F5F (id 1, ochre)', jktFill.includes('#CC9F5F'), jktFill);
+    check('Warna negara: Jakarta memakai warna emas #d9a441 (id 1, Dark Gold)', jktFill.includes('#d9a441'), jktFill);
     check('Warna negara: tanda "?" Jakarta hilang', !jktG2?.querySelector('.map-q'));
     check('Warna negara: tanda "?" Jawa Barat hilang', !jabarG2?.querySelector('.map-q'));
     check('Warna negara: 15 wilayah lain tetap "?"', document.querySelectorAll('.map-q').length === 15, `n=${document.querySelectorAll('.map-q').length}`);

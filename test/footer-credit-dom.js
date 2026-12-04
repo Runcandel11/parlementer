@@ -14,8 +14,8 @@
 //       ("Dibuat oleh Civitas Interactive — ... & Angelica");
 //   (4) Urutan DOM: .drawer-footer saudara SETELAH #drawer-nav —
 //       footer duduk tepat di bawah Pengaturan/Akun (Keluar) saat menu
-//       di-scroll mentok; blok footer kini marun solid (tema brand
-//       Early Modern Industrial — tanpa kaca/sheen emas lama).
+//       di-scroll mentok; blok footer kini gelap solid + emas (tema
+//       Dark Gold v8.0.0 — tanpa kaca/sheen emas lama).
 // Catatan jujur: jsdom tidak merender visual sungguhan — "diam" secara
 // visual dibuktikan repro Chromium headless (footer varian baru tidak
 // bergerak di semua posisi scroll, gap bawah konstan 12px; varian lama
@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3531);
 const DB_PATH = testDbPath('/tmp/parlementer-footer-credit-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.96';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -109,7 +109,7 @@ async function main() {
 
     // --- (1) Versi + skema ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.96', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 60 (transfer bank)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 70'));
 
@@ -129,8 +129,8 @@ async function main() {
       !lastRule(css, '.drawer-footer').includes('position: sticky'));
     check('.drawer-footer: TANPA margin-top auto (bukan lagi kombinasi rapuh sticky+auto)',
       !lastRule(css, '.drawer-footer').includes('margin-top: auto'));
-    check('.drawer-footer: sibling tetap (flex none) + blok marun solid tanpa kaca (tema brand)',
-      lastRule(css, '.drawer-footer').includes('flex: none') && lastRule(css, '.drawer-footer').includes('background: var(--brand-rust)') && lastRule(css, '.drawer-footer').includes('box-shadow: none') && css.includes('.drawer-footer::after { display: none; }'));
+    check('.drawer-footer: sibling tetap (flex none) + blok gelap solid tanpa kaca (tema Dark Gold)',
+      lastRule(css, '.drawer-footer').includes('flex: none') && lastRule(css, '.drawer-footer').includes('background: var(--bg2)') && lastRule(css, '.drawer-footer').includes('box-shadow: none') && css.includes('.drawer-footer::after { display: none; }'));
     check('scroll-behavior halus kini di #drawer-nav (bukan .drawer)',
       css.includes('#drawer-nav, .modal-card, .tabs, .chat-tabs { scroll-behavior: smooth; }'));
 

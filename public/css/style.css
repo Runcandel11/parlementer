@@ -49,32 +49,17 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-bottom: 100px; }
 body {
-  /* Latar ambient v5.7.3 (poles Lane 8): tiga cahaya radial bernuansa
-     palet game (emas/teal/navy) yang bergeser sangat pelan di atas
-     --bg, loop 28 dtk tanpa sambungan terlihat (keyframe 0% = 100%).
-     Alpha sengaja kecil (≤0,10) supaya teks tetap kontras — panel
-     solid menutupi sebagian besar layar, cahaya hanya tampak di
-     celah/margin. Referensi: motion-background skill
-     (claudepluginhub.com/skills/iart-ai-motion-design-skills/motion-background).
-     Dihormati prefers-reduced-motion (animasi mati, latar datar). */
-  background:
-    radial-gradient(45% 55% at 18% 12%, rgba(217,164,65,.07), transparent 65%),
-    radial-gradient(50% 60% at 85% 18%, rgba(45,212,191,.05), transparent 65%),
-    radial-gradient(55% 65% at 50% 95%, rgba(38,68,120,.10), transparent 65%),
-    var(--bg);
-  background-size: 200% 200%;
-  animation: ambient-drift 28s ease-in-out infinite;
+  /* v8.0.0: latar ambient DIHAPUS (perintah pemilik 4 Des 10:20 WIB) —
+     permukaan solid gelap, tanpa gradasi radial, tanpa animasi latar. */
+  background: var(--bg);
+  background-image: none;
+  animation: none;
   color: var(--text);
   font-family: 'Cabin', system-ui, -apple-system, sans-serif;
   font-size: 15px;
   line-height: 1.5;
   min-height: 100vh;
 }
-@keyframes ambient-drift {
-  0%, 100% { background-position: 0% 0%, 100% 0%, 50% 100%; }
-  50% { background-position: 25% 15%, 75% 25%, 55% 70%; }
-}
-@media (prefers-reduced-motion: reduce) { body { animation: none; } }
 /* Skeleton loading (Tahap 3, §7): shimmer saat halaman dimuat, menggantikan
    "Memuat…" polos. Dihormati prefers-reduced-motion. */
 /* Judul halaman difokuskan secara programatik saat navigasi (a11y) — bukan
@@ -643,39 +628,13 @@ a.btn-gold { display: inline-block; text-decoration: none; }
    --motion-* di :root (satu tempo untuk seluruh UI). Identitas dan
    warna dasar tidak berubah. Semua animasi dimatikan bila pengguna
    memilih reduced motion. */
-/* ---------- background kontekstual per halaman (v5.7.4) ----------
-   #page-bg: lapisan gambar full-bleed di belakang semua konten aplikasi
-   (diisi per route lewat JS: PAGE_BG di public/js/app.js). Overlay gelap
-   menjaga teks tetap terbaca; panel kaca yang sudah ada (backdrop-filter)
-   memberi efek blur di atasnya. z-index 0 — di bawah HUD (40), drawer
-   (60), bottom-nav (50), modal (80), toast (90). #page position:relative
-   TANPA z-index supaya elemen fixed di dalamnya (modal/popover) tidak
-   terjebak stacking context. Tanpa parallax/animasi berat (ringan di HP). */
-#page-bg { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; background-repeat: no-repeat; pointer-events: none; }
-#page-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.86), rgba(7,11,20,.70) 35%, rgba(7,11,20,.84)); }
-/* v6.0.1 (kedip pindah tab): lapisan crossfade latar halaman. Gambar
-   baru dipasang di #page-bg-next lalu memudar masuk (opacity saja,
-   .35 dtk) di atas latar lama; setelah selesai, gambar dipromosikan ke
-   #page-bg dan lapisan ini disembunyikan lagi. Tanpa ini, ganti
-   backgroundImage langsung = latar berkedip gelap tiap pindah tab
-   (gambar 60–225 KB belum di-cache). */
-#page-bg-next { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; background-repeat: no-repeat; pointer-events: none; opacity: 0; transition: opacity .35s ease; }
-#page-bg-next::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.86), rgba(7,11,20,.70) 35%, rgba(7,11,20,.84)); }
-#page-bg-next.on { opacity: 1; }
-/* v5.7.5: overlay Pasar LEBIH TERANG dari halaman lain — gambar pasar
-   apung (market.jpg) harus kelihatan beda dari skyline kota dashboard;
-   overlay default .86/.70/.84 terlalu gelap sampai semua gambar tampak
-   sama. data-bg diisi JS (applyPageBg); aturan kedua untuk lapisan
-   crossfade #page-bg-next supaya overlay terang juga tampil selama
-   transisi (bukan hanya setelah promosi ke #page-bg). */
-#page-bg[data-bg="market"]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.55), rgba(7,11,20,.40) 35%, rgba(7,11,20,.62)); }
-#page-bg-next[data-bg="market"]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.55), rgba(7,11,20,.40) 35%, rgba(7,11,20,.62)); }
+/* v8.0.0: latar halaman DIHAPUS — lapisan #page-bg/#page-bg-next,
+   overlay gelap + crossfade-nya dicabut bersama sistem PAGE_BG di
+   app.js (perintah pemilik 4 Des 10:20 WIB). Halaman kini solid gelap. */
 #page { position: relative; }
-/* Banner hero tiap halaman: gambar konteks yang sama, tampil jelas di
-   atas (judul + sub di atasnya), sementara #page-bg memberi suasana di
-   belakang seluruh halaman. */
-.page-hero { position: relative; border-radius: var(--radius); overflow: hidden; margin: 4px 0 14px; min-height: 132px; display: flex; align-items: flex-end; background-size: cover; background-position: center; border: 1px solid var(--glass-border); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
-.page-hero-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7,11,20,.25), rgba(7,11,20,.78) 78%); }
+/* Banner hero tiap halaman (v8.0.0): panel gelap solid + judul emas —
+   gambar konteks dicabut; judul + sub langsung di atas panel. */
+.page-hero { position: relative; border-radius: var(--radius); overflow: hidden; margin: 4px 0 14px; min-height: 132px; display: flex; align-items: flex-end; border: 1px solid var(--glass-border); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .page-hero-text { position: relative; padding: 14px 16px 12px; }
 .page-hero-text h2 { margin: 0; text-shadow: 0 2px 10px rgba(0,0,0,.7); }
 .page-hero-text .page-sub { margin: 2px 0 0; color: #ffffff; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
@@ -713,8 +672,6 @@ a.btn-gold { display: inline-block; text-decoration: none; }
   /* v6.0.18: transisi pil + ikon tab bawah juga dimatikan (aturan terpisah
      supaya baris di atas tetap persis seperti yang dicek motion-dom). */
   .bottom-nav-item::before, .bottom-nav-item .bn-ico { transition: none; }
-  /* v6.0.1: crossfade latar langsung ganti (tanpa transisi opacity). */
-  #page-bg-next { transition: none; }
   /* v5.7.5: matikan juga animasi baru (denyut KAMU, rute, modal, perang). */
   .modal, .map-you-ring, .map-dest-ring, .map-route, .map-tile.mine .mt-dot, .map-war .map-region { animation: none; }
   #big-map { transition: none; }
@@ -1933,7 +1890,7 @@ html { scroll-behavior: smooth; }
    geser layar GPU harus menggambar ulang latar di balik kaca; di HP
    low-end ini sumber lag yang tersisa setelah blur dikurangi, dan LIO
    bilang v7.0.41 "sama aja"); (b) animasi dekoratif berulang
-   (ambient-drift, shimmer, pulse, sheen) — spinner loading sengaja
+   (shimmer, pulse, sheen) — spinner loading sengaja
    DIBIARKAN berputar supaya status loading tetap terbaca. Elemen yang
    animasi masuknya dimatikan tampil langsung (opacity alami 1) — tidak
    ada yang hilang. Pemilik 1 Des 2026 memilih kurangi-blur, BUKAN mode
@@ -1971,88 +1928,86 @@ html.hemat *:not(.loading-spinner), html.hemat *::before, html.hemat *::after {
 .inv-detail-body { display: flex; gap: 12px; align-items: center; margin: 6px 0 10px; }
 
 /* ============================================================
-   EARLY MODERN INDUSTRIAL — tema brand TanMalaka (3 Des 2026)
-   Panduan brand "Early Modern Industrial": kanvas kertas krem,
-   masthead/nav marun oxblood, garis teknis ochre, teks tinta.
-   Seksi ini MENGGANTIKAN sistem kaca gelap v7.0.0/v7.0.1: semua
-   backdrop-filter dicabut (datar, tanpa blur/glow), semua gradasi
-   emas diganti marun datar, radius jadi 4px, font self-host
-   (EB Garamond / Roboto Condensed / Cabin, lihat @font-face di
-   atas). Aturan lama TIDAK dihapus — seksi ini di akhir file,
-   jadi aturan di sinilah yang efektif (spesifisitas sama).
-   Tes penjaga: test/ui-overhaul-dom.js (tema), test/kurangi-blur-
-   dom.js (tanpa blur), test/gold-shine-dom.js (tombol datar),
-   test/drawer-redesign-dom.js, test/ui-fluid-dom.js (peta kertas).
+   DARK GOLD — tema v8.0.0 (4 Des 2026, perintah pemilik 10:20 WIB)
+   "Balikin warna kayak semula, hitam keabu-abuan dengan banyak
+   aksen emas, latar belakang dihapus, buat elegan."
+   Seksi ini MENGGANTIKAN tema brand Early Modern Industrial
+   (v7.0.88, kanvas kertas krem + marun oxblood) yang diprotes
+   pemain (Trez: "jadi merah cream", nilai 20/100). Yang kembali:
+   token gelap v7 (hitam keabu-abuan #070b14–#111c30 + teks terang),
+   tombol emas gradasi 5 stop + kilau goldShine, judul emas, garis
+   emas di mana-mana. Yang DIHAPUS total: semua gambar latar
+   (foto per-halaman #page-bg + hero, sudah dicabut dari app.js
+   dan index.html), gradasi ambient body, cahaya radial landing/
+   auth, tekstur parchment — permukaan jadi warna SOLID gelap yang
+   bersih. Blur tetap mati (tanpa backdrop-filter) seperti tema
+   brand — elegan + ringan di HP. Yang DIPERTAHANKAN dari brand:
+   font self-host (EB Garamond / Roboto Condensed / Cabin), radius
+   tegas 4px, container 1320px, dan semua polish responsif
+   Android-prioritas PR #18 (wrap panel-head/.kv, ubin peta 2
+   kolom HP, target ketuk HUD 40/44px, modal tutorial).
+   Aturan lama TIDAK dihapus — seksi ini di akhir file, jadi aturan
+   di sinilah yang efektif (spesifisitas sama).
+   Tes penjaga: test/ui-overhaul-dom.js (tema v8), test/text-
+   contrast-dom.js (kontras terang di atas gelap), test/gold-
+   shine-dom.js (tombol emas), test/drawer-redesign-dom.js,
+   test/backgrounds-dom.js + test/ambient-bg-dom.js (tanpa latar),
+   test/kurangi-blur-dom.js (tanpa blur).
    ============================================================ */
 :root {
-  /* Token panduan (persis dari PDF). */
-  --paper: #EDD8BC;
-  --paper-light: #F5E9D6;
-  --paper-deep: #E4CDA6;
-  --brand-maroon: #7D1C1B;
-  --brand-rust: #591211;
-  --metal-ochre: #CC9F5F;
-  --metal-bronze: #9E743B;
-  --ink: #191410;
-  --ink-soft: #382D24;
-  --shadow: #C49B73;
-  --clay: #A68260;
-  /* Turunan untuk pemakaian di atas marun / di atas kertas. */
-  --cream-dim: #E3CDA9;      /* teks di atas marun (kontras ~5,5:1) */
-  --brick: #9E2B25;          /* merah bahaya yang terbaca di kertas */
-  --green-deep: #2E6B45;     /* hijau sukses yang terbaca di kertas */
-  --track: #D8BE96;          /* rel bar/progress di atas kertas */
-  --rule: #E0C9A3;           /* garis rambut di atas kertas */
-  /* Pemetaan ulang token lama ke palet panduan. */
-  --bg: #EDD8BC;
-  --bg2: #F5E9D6;
-  --panel: #F5E9D6;
-  --panel2: #EDD8BC;
-  --line: #C49B73;
-  --gold: #CC9F5F;
-  --gold-bright: #7D1C1B;
-  --gold-dim: #9E743B;
-  --teal: #2E6B45;
-  --text: #191410;
-  --muted: #382D24;
-  --muted2: #5C4A38;
-  --danger: #9E2B25;
-  --green: #2E6B45;
+  /* Token gelap v7 (persis sebelum PR #18) — hitam keabu-abuan. */
+  --bg: #070b14;
+  --bg2: #0b1220;
+  --panel: #0e1626;
+  --panel2: #111c30;
+  --line: #1e2c47;
+  --gold: #d9a441;
+  --gold-bright: #f2c14e;
+  --gold-dim: #8a6d2b;
+  --teal: #2dd4bf;
+  --text: #e8ecf3;
+  --muted: #eef1f6;
+  --muted2: #c9d2de;
+  --danger: #e5484d;
+  --green: #3fb96b;
+  /* Radius tegas dipertahankan dari tema brand (bukan 16px v7). */
   --radius: 4px;
   --radius-sm: 4px;
   --radius-lg: 6px;
   --serif: 'EB Garamond', Georgia, serif;
-  --red-hero1: #7D1C1B;
-  --red-hero2: #591211;
-  --hero-title: #191410;
-  --gold-gradient: linear-gradient(180deg, #7D1C1B, #591211);
-  /* Sistem kaca v7 dinonaktifkan: permukaan datar parchment. */
-  --glass-bg: #F5E9D6;
-  --glass-bg-strong: #F5E9D6;
-  --glass-border: #C49B73;
+  /* Sistem kaca v7 → permukaan SOLID gelap (tanpa gradasi putih,
+     tanpa blur): token kaca dipetakan ke warna solid. */
+  --glass-bg: #0e1626;
+  --glass-bg-strong: #111c30;
+  --glass-border: 1px solid #1e2c47;
   --glass-blur: none;
-  --glass-shadow: 2px 2px 0 #C49B73;
-  --glass-shadow-strong: 3px 3px 0 #C49B73;
+  --glass-shadow: 0 8px 24px rgba(0, 0, 0, .4);
+  /* Turunan untuk pemakaian di atas emas / di atas gelap. */
+  --gold-ink: #241a05;       /* teks gelap di atas emas */
+  --gold-soft: rgba(217, 164, 65, .12);  /* isi emas transparan */
+  --gold-faint: rgba(217, 164, 65, .06); /* hover baris */
+  --gold-ring: rgba(242, 193, 78, .35);  /* cincin fokus emas */
+  --input-bg: #0a0f1c;       /* isi input gelap pekat */
 }
 
-/* --- Dasar: kanvas kertas datar, tanpa gradasi ambient --- */
+/* --- Dasar: permukaan solid gelap, tanpa gambar/gradasi latar --- */
 body {
   background: var(--bg);
   background-image: none;
   animation: none;
-  color: var(--ink);
+  color: var(--text);
   font-family: 'Cabin', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 body::before, body::after { display: none; }
 h1, h2, h3, h4 { font-family: 'Roboto Condensed', sans-serif; }
-a { color: var(--brand-maroon); }
-a:hover { color: var(--brand-rust); }
-::selection { background: var(--metal-ochre); color: var(--ink); }
-:focus-visible { outline: 2px solid var(--metal-ochre); outline-offset: 1px; }
+a { color: var(--gold-bright); }
+a:hover { color: var(--gold); }
+::selection { background: var(--gold); color: var(--gold-ink); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .page { max-width: 1320px; padding: 24px 24px 180px; }
-.panel h3, .page h2, .panel-title { color: var(--brand-maroon); }
+.panel h3, .page h2, .panel-title { color: var(--gold-bright); }
 
-/* --- Cabut kaca di mana pun: datar, tanpa blur/glow --- */
+/* --- Tanpa blur di mana pun: datar, solid, tanpa glow --- */
 .hud, .bottom-nav, .drawer, .modal-overlay, .chat-column, .chat-input,
 .toast, .cs-panel, .landing-stat, .map-overlay, .lang-switch,
 .energy-bar, .music-mini, .panel, .card, .modal-card, .auth-card,
@@ -2064,287 +2019,271 @@ a:hover { color: var(--brand-rust); }
   -webkit-backdrop-filter: none;
 }
 
-/* --- Chrome: HUD / drawer / nav bawah marun oxblood --- */
+/* --- Chrome: HUD / drawer / nav bawah gelap solid + garis emas --- */
 .hud {
-  background: var(--brand-maroon);
-  border-bottom: 1px solid var(--brand-rust);
-  box-shadow: 0 2px 0 var(--shadow);
-  color: var(--paper-light);
+  background: var(--bg2);
+  border-bottom: 1px solid var(--gold-dim);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  color: var(--text);
 }
 .hud-name {
-  background: none;
-  -webkit-background-clip: initial;
-  background-clip: initial;
-  -webkit-text-fill-color: var(--paper-light);
-  color: var(--paper-light);
+  background: linear-gradient(180deg, #ffe9a8, #f2c14e 45%, #d9a441);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
   text-shadow: none;
 }
-.hud-region, .hud-version { color: var(--cream-dim); }
+.hud-region, .hud-version { color: var(--muted2); }
 .hud-icon, .crate-btn {
-  background: var(--paper-light);
-  border: 1px solid var(--metal-bronze);
-  box-shadow: 2px 2px 0 rgba(89, 18, 17, .55);
-  color: var(--brand-maroon);
+  background: var(--panel2);
+  border: 1px solid var(--gold-dim);
+  box-shadow: none;
+  color: var(--gold-bright);
 }
-.hud-icon .badge, .crate-btn .badge { background: var(--metal-ochre); color: var(--ink); border-color: var(--brand-rust); }
-.hud-pill { background: var(--paper-light); border: 1px solid var(--metal-bronze); color: var(--ink); box-shadow: none; }
-.hud-pill-usd { color: var(--ink); }
-.hud-pill-gold { color: var(--brand-maroon); }
+.hud-icon .badge, .crate-btn .badge { background: var(--gold); color: var(--gold-ink); border-color: var(--gold-dim); }
+.hud-pill { background: var(--panel2); border: 1px solid var(--gold-dim); color: var(--text); box-shadow: none; }
+.hud-pill-usd { color: #fff; }
+.hud-pill-gold { color: var(--gold-bright); }
 .hud-shield {
-  background: var(--brand-rust);
-  border: 1px solid var(--metal-ochre);
-  box-shadow: 2px 2px 0 rgba(89, 18, 17, .55);
-  color: var(--paper-light);
+  background: var(--bg2);
+  border: 1px solid var(--gold);
+  box-shadow: none;
+  color: var(--text);
   animation: none;
-  filter: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .5)) drop-shadow(0 0 14px rgba(242, 193, 78, .28));
 }
-/* Hexagon luar: garis ochre datar (bukan gradasi emas 5 stop v7);
-   hexagon dalam: rust datar (bukan navy + sorot putih v7). */
-.hud-shield::before { background: var(--metal-ochre); }
-.hud-shield::after { background: var(--brand-rust); }
-.hud-shield-big { color: var(--paper-light); text-shadow: none; }
-.hud-shield .hud-shield-badge { background: var(--metal-ochre); color: var(--ink); border-color: var(--brand-rust); }
-.hud-shield-badge::after { display: none; }
+/* Hexagon luar: emas (bukan ochre datar); hexagon dalam: navy gelap. */
+.hud-shield::before { background: linear-gradient(160deg, #ffe9a8, #f2c14e 30%, #d9a441 55%, #a97a24 78%, #c08a2e); }
+.hud-shield::after { background: linear-gradient(180deg, #1a2c4d, #0d1526); }
+.hud-shield-big { color: var(--gold-bright); text-shadow: 0 1px 0 rgba(0, 0, 0, .65), 0 0 12px rgba(242, 193, 78, .4); }
+.hud-shield .hud-shield-badge { background: linear-gradient(180deg, #ffe9a8, #f2c14e 55%, #d9a441); color: #1a1206; border-color: rgba(255, 255, 255, .45); }
 .drawer {
-  background: var(--brand-maroon);
-  border-right: 1px solid var(--brand-rust);
-  box-shadow: 2px 0 0 var(--shadow);
-  color: var(--paper-light);
+  background: var(--bg2);
+  border-right: 1px solid var(--gold-dim);
+  box-shadow: 12px 0 32px rgba(0, 0, 0, .4);
+  color: var(--text);
   display: flex; flex-direction: column;
 }
 .drawer::after { display: none; }
-.drawer-close { background: var(--paper-light); color: var(--brand-maroon); border: 1px solid var(--metal-bronze); box-shadow: none; }
-.nav-group { color: var(--cream-dim); }
-.nav-item { color: var(--paper-light); }
-.nav-item .ico { background: rgba(245, 233, 214, .12); border: 1px solid rgba(245, 233, 214, .3); color: var(--metal-ochre); box-shadow: none; }
-.nav-item:hover { background: rgba(245, 233, 214, .1); }
-.nav-item.active { background: var(--brand-rust); color: var(--paper-light); box-shadow: none; }
-.nav-item.active .ico { color: var(--metal-ochre); }
+.drawer-close { background: var(--panel2); color: var(--gold-bright); border: 1px solid var(--gold-dim); box-shadow: none; }
+.nav-group { color: var(--muted2); }
+.nav-item { color: var(--text); }
+.nav-item .ico { background: var(--panel2); border: 1px solid var(--gold-dim); color: var(--gold-bright); box-shadow: none; }
+.nav-item:hover { background: var(--gold-faint); }
+.nav-item.active { background: var(--gold-soft); color: var(--gold-bright); box-shadow: none; }
+.nav-item.active .ico { color: var(--gold-bright); }
 .drawer-footer {
-  background: var(--brand-rust);
-  border-top: 1px solid var(--metal-bronze);
+  background: var(--bg2);
+  border-top: 1px solid var(--gold-dim);
   box-shadow: none;
   flex: none;
 }
 .drawer-footer::after { display: none; }
 .drawer-version {
-  background: none;
-  -webkit-background-clip: initial;
-  background-clip: initial;
-  -webkit-text-fill-color: var(--cream-dim);
-  color: var(--cream-dim);
+  background: linear-gradient(180deg, #ffe9a8, #f2c14e 45%, #d9a441);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
 }
 /* Aturan lama memakai ID (.drawer-footer #drawer-version) — override
-   butuh spesifisitas yang sama, kalau tidak teks gradasi emas menang. */
+   butuh spesifisitas yang sama, kalau tidak teks gradasi lama menang. */
 .drawer-footer #drawer-version {
-  background: none;
-  -webkit-background-clip: initial;
-  background-clip: initial;
-  -webkit-text-fill-color: var(--cream-dim);
-  color: var(--cream-dim);
+  background: linear-gradient(180deg, #ffe9a8, #f2c14e 45%, #d9a441);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
 }
-/* Ikon aktif: tanpa glow drop-shadow (panduan: tanpa glow). */
-.nav-item.active .ico svg, .bottom-nav-item.active .bn-ico svg { filter: none; }
+/* Ikon aktif: kilau emas (drop-shadow) kembali — identitas v7. */
+.nav-item.active .ico svg, .bottom-nav-item.active .bn-ico svg { filter: drop-shadow(0 0 6px rgba(242, 193, 78, .55)); }
 .bottom-nav {
-  background: var(--brand-maroon);
-  border-top: 1px solid var(--brand-rust);
-  box-shadow: 0 -2px 0 var(--shadow);
+  background: var(--bg2);
+  border-top: 1px solid var(--gold-dim);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, .35);
 }
-.bottom-nav::before { background: var(--metal-ochre); box-shadow: none; }
-.bottom-nav-item { color: var(--cream-dim); }
-.bottom-nav-item.active { color: var(--paper-light); }
-.bottom-nav .bn-ico { background: rgba(245, 233, 214, .12); border: 1px solid rgba(245, 233, 214, .3); color: var(--metal-ochre); box-shadow: none; }
-.bottom-nav-item.active .bn-ico { background: var(--paper-light); border-color: var(--metal-bronze); color: var(--brand-maroon); box-shadow: none; }
+.bottom-nav::before { background: linear-gradient(90deg, transparent, rgba(255, 233, 168, .85) 20%, rgba(242, 193, 78, .95) 50%, rgba(255, 233, 168, .85) 80%, transparent); box-shadow: none; }
+.bottom-nav-item { color: var(--muted2); }
+.bottom-nav-item.active { color: var(--gold-bright); }
+.bottom-nav .bn-ico { background: var(--panel2); border: 1px solid var(--gold-dim); color: var(--gold-bright); box-shadow: none; }
+.bottom-nav-item.active .bn-ico { background: var(--gold); border-color: var(--gold-dim); color: var(--gold-ink); box-shadow: none; }
 
-/* --- Tombol: primary marun datar, tanpa kilau --- */
+/* --- Tombol: primary EMAS gradasi + kilau (kembali seperti semula) --- */
 .btn-gold {
-  background: var(--brand-maroon);
-  color: var(--paper-light);
-  border: 1px solid var(--brand-rust);
+  background: linear-gradient(180deg, #ffe9a8 0%, #f7cd62 26%, #f2c14e 52%, #d9a441 78%, #c08a2e 100%);
+  color: var(--gold-ink);
+  border: 1px solid rgba(255,233,168,.65);
   border-radius: 4px;
-  box-shadow: 2px 2px 0 var(--shadow);
+  box-shadow: 0 6px 22px rgba(217,164,65,.42), inset 0 1px 0 rgba(255,255,255,.65), inset 0 -2px 0 rgba(120,80,10,.35);
   text-shadow: none;
 }
-.btn-gold:hover { background: var(--brand-rust); box-shadow: 2px 2px 0 var(--shadow); }
+.btn-gold:hover { background: linear-gradient(180deg, #ffe9a8 0%, #f7cd62 26%, #f2c14e 52%, #d9a441 78%, #c08a2e 100%); box-shadow: 0 10px 28px rgba(217,164,65,.55), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -2px 0 rgba(120,80,10,.35); }
 .btn-gold:active { transform: scale(.96); }
-.btn-gold::before, .btn-gold::after { display: none; }
 .btn-ghost {
-  background: var(--paper-light);
-  border: 1px solid var(--metal-bronze);
-  color: var(--ink);
+  background: var(--panel2);
+  border: 1px solid var(--gold-dim);
+  color: var(--text);
   border-radius: 4px;
   box-shadow: none;
 }
-.btn-ghost:hover { border-color: var(--brand-maroon); color: var(--brand-maroon); }
+.btn-ghost:hover { border-color: var(--gold); color: var(--gold-bright); }
 .btn-ghost:disabled { opacity: .45; }
 .btn-danger {
-  background: var(--brick);
-  border: 1px solid var(--brand-rust);
-  color: var(--paper-light);
+  background: transparent;
+  border: 1px solid #5a2326;
+  color: var(--danger);
   border-radius: 4px;
-  box-shadow: 2px 2px 0 var(--shadow);
+  box-shadow: none;
 }
 .btn-buy {
   background: transparent;
-  border: 1px solid var(--brand-maroon);
-  color: var(--brand-maroon);
+  border: 1px solid var(--gold);
+  color: var(--gold-bright);
   border-radius: 4px;
   box-shadow: none;
 }
-.btn-buy:hover { background: rgba(125, 28, 27, .08); border-color: var(--brand-maroon); color: var(--brand-maroon); }
-.btn-buy:disabled { border-color: var(--clay); color: var(--clay); background: transparent; }
+.btn-buy:hover { background: var(--gold-faint); border-color: var(--gold); color: var(--gold-bright); }
+.btn-buy:disabled { border-color: var(--line); color: var(--muted2); background: transparent; }
 .tab {
-  background: var(--paper-light);
-  border: 1px solid var(--shadow);
-  color: var(--ink-soft);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  color: var(--muted2);
   border-radius: 4px;
   box-shadow: none;
 }
-.tab.active { background: var(--brand-maroon); color: var(--paper-light); border-color: var(--brand-rust); box-shadow: none; }
+.tab.active { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); box-shadow: none; }
 
-/* --- Panel / kartu / input / tabel: parchment datar --- */
+/* --- Panel / kartu / input / tabel: gelap solid + garis emas tipis --- */
 .panel, .card, .modal-card, .auth-card, .offer-card, .popover-card {
-  background: var(--paper-light);
-  border: 1px solid var(--shadow);
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  box-shadow: 2px 2px 0 var(--shadow);
-  color: var(--ink);
+  box-shadow: var(--glass-shadow);
+  color: var(--text);
 }
-.modal-overlay { background: rgba(25, 20, 16, .65); }
-.modal-card h3, .popover-card h3 { color: var(--brand-maroon); }
+.modal-overlay { background: rgba(3, 6, 12, .66); }
+.modal-card h3, .popover-card h3 { color: var(--gold-bright); }
 input, input[type="text"], input[type="number"], input[type="email"], input[type="password"],
 input[type="search"], input[type="tel"], input[type="url"], select, textarea {
-  background: var(--paper-light);
-  border: 1px solid var(--metal-bronze);
-  color: var(--ink);
+  background: var(--input-bg);
+  border: 1px solid var(--line);
+  color: var(--text);
   border-radius: 4px;
   box-shadow: none;
 }
-input:focus, select:focus, textarea:focus { border-color: var(--metal-ochre); box-shadow: 0 0 0 2px rgba(204, 159, 95, .4); }
-input[type="range"] { accent-color: var(--brand-maroon); }
-.table th { color: var(--ink-soft); border-bottom: 1px solid var(--metal-bronze); }
-.table td { border-bottom: 1px solid var(--rule); }
-.kv { border-bottom: 1px solid var(--rule); }
-.kv .k { color: var(--ink-soft); }
-.kv .v { color: var(--ink); }
-.leader-row { border-bottom: 1px solid var(--rule); }
-.board-row { border-bottom: 1px solid var(--rule); }
-.board-row:hover { background: rgba(125, 28, 27, .05); }
-.board-row.sel { background: rgba(125, 28, 27, .08); }
-.stat-cell { background: var(--paper-light); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: none; }
-.stat-label { color: var(--ink-soft); }
-.stat-num { color: var(--ink); }
-.stat-num.gold { color: var(--brand-maroon); }
-.bar { background: var(--track); border-radius: 999px; }
-.bar > i { background: linear-gradient(90deg, var(--metal-ochre), var(--metal-bronze)); }
-.bar.gold > i { background: linear-gradient(90deg, var(--brand-maroon), var(--metal-ochre)); }
-.bar.red > i { background: linear-gradient(90deg, var(--brick), var(--brand-rust)); }
-.seg-bar i { background: var(--track); }
-.seg-bar i.on { background: var(--brand-maroon); }
-.seat-bar { background: var(--paper); }
-.seat-fill { background: linear-gradient(90deg, var(--metal-ochre), var(--metal-bronze)); }
-.chip { background: var(--paper-light); border: 1px solid var(--shadow); color: var(--brand-maroon); border-radius: 4px; box-shadow: none; }
-.chip.red { color: var(--brick); border-color: var(--brand-maroon); }
-.chip.teal { color: var(--green-deep); border-color: var(--green-deep); }
-.badge-best { background: var(--metal-ochre); color: var(--ink); }
-.announce-unread { border-left: 3px solid var(--brand-maroon); }
-.shop-banner { background: var(--brand-maroon); color: var(--paper-light); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.title-tag { background: var(--metal-ochre); color: var(--ink); border-color: var(--metal-bronze); }
-.war-banner { background: var(--brand-maroon); border: 1px solid var(--brand-rust); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); color: var(--paper-light); }
-.war-banner .war-title { color: var(--paper-light); }
-.war-banner .war-sub { color: var(--cream-dim); }
-.war-banner .war-ico { background: var(--brand-rust); color: var(--metal-ochre); border-color: var(--metal-bronze); }
-.law-banner { background: rgba(125, 28, 27, .07); border-bottom: 1px solid var(--metal-bronze); }
-.law-banner b { color: var(--brand-maroon); }
+input:focus, select:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(242, 193, 78, .18); }
+input[type="range"] { accent-color: var(--gold); }
+.table th { color: var(--muted2); border-bottom: 1px solid var(--gold-dim); }
+.table td { border-bottom: 1px solid var(--line); }
+.kv { border-bottom: 1px solid var(--line); }
+.kv .k { color: var(--muted2); }
+.kv .v { color: var(--text); }
+.leader-row { border-bottom: 1px solid var(--line); }
+.board-row { border-bottom: 1px solid var(--line); }
+.board-row:hover { background: var(--gold-faint); }
+.board-row.sel { background: var(--gold-soft); }
+.stat-cell { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.stat-label { color: var(--muted2); }
+.stat-num { color: var(--text); }
+.stat-num.gold { color: var(--gold-bright); }
+.bar { background: var(--input-bg); border-radius: 999px; }
+.bar > i { background: linear-gradient(90deg, var(--gold), var(--gold-dim)); }
+.bar.gold > i { background: linear-gradient(90deg, var(--gold-bright), var(--gold)); }
+.bar.red > i { background: linear-gradient(90deg, #e5484d, #b91c1c); }
+.seg-bar i { background: var(--line); }
+.seg-bar i.on { background: var(--gold); }
+.seat-bar { background: var(--input-bg); }
+.seat-fill { background: linear-gradient(90deg, var(--gold), var(--gold-dim)); }
+.chip { background: var(--panel2); border: 1px solid var(--gold-dim); color: var(--gold-bright); border-radius: 4px; box-shadow: none; }
+.chip.red { color: var(--danger); border-color: var(--danger); }
+.chip.teal { color: var(--teal); border-color: var(--teal); }
+.badge-best { background: var(--gold); color: var(--gold-ink); }
+.announce-unread { border-left: 3px solid var(--gold); }
+.shop-banner { background: var(--bg2); color: var(--gold-bright); border: 1px solid var(--gold-dim); border-radius: 4px; box-shadow: none; }
+.title-tag { background: linear-gradient(180deg, #ffd94d, #e9a800); color: #241a02; border-color: #b98a0a; }
+.war-banner { background: var(--bg2); border: 1px solid var(--gold-dim); border-radius: 4px; box-shadow: none; color: var(--text); }
+.war-banner .war-title { color: var(--gold-bright); }
+.war-banner .war-sub { color: var(--muted2); }
+.war-banner .war-ico { background: var(--panel2); color: var(--gold-bright); border-color: var(--gold-dim); }
+.law-banner { background: var(--gold-faint); border-bottom: 1px solid var(--gold-dim); }
+.law-banner b { color: var(--gold-bright); }
 
-/* --- Chat: kolom + gelembung parchment (menggantikan latar gelap PR #11) --- */
-.chat-column { background: var(--paper-light); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
+/* --- Chat: kolom + gelembung gelap solid (bukan parchment) --- */
+.chat-column { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: var(--glass-shadow); }
 .chat-tabs .tab { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; }
-.chat-tabs .tab.active { background: transparent; color: var(--brand-maroon); border-bottom-color: var(--brand-maroon); }
-.chat-count { background: var(--brand-maroon); color: var(--paper-light); }
-.chat-live { background: var(--brick); }
-.msg-avatar { background: var(--metal-ochre); color: var(--ink); }
-.msg-name { color: var(--brand-maroon); }
-.msg-tag { color: var(--brand-maroon); }
+.chat-tabs .tab.active { background: transparent; color: var(--gold-bright); border-bottom-color: var(--gold); }
+.chat-count { background: var(--gold); color: var(--gold-ink); }
+.chat-live { background: var(--danger); }
+.msg-avatar { background: var(--gold); color: var(--gold-ink); }
+.msg-name { color: var(--gold-bright); }
+.msg-tag { color: var(--gold-bright); }
 .msg-time { color: var(--muted2); }
 .msg-bubble {
-  background: var(--paper);
-  border: 1px solid var(--shadow);
+  background: var(--panel2);
+  border: 1px solid var(--line);
   border-radius: 4px;
   box-shadow: none;
-  color: var(--ink);
+  color: var(--text);
 }
-.msg-actions button { color: var(--ink-soft); }
-.msg-actions button:hover { color: var(--brand-maroon); }
-.chat-input { background: var(--paper-light); border: 1px solid var(--metal-bronze); border-radius: 4px; box-shadow: none; }
-.chat-input:focus-within { border-color: var(--metal-ochre); box-shadow: 0 0 0 2px rgba(204, 159, 95, .4); }
-.chat-status { background: #F6E3D3; border: 1px solid var(--brand-maroon); color: var(--brand-rust); }
-.article-preview .ap-tag { color: var(--brand-maroon); }
+.msg-actions button { color: var(--muted2); }
+.msg-actions button:hover { color: var(--gold-bright); }
+.chat-input { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.chat-input:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(242, 193, 78, .18); }
+.chat-status { background: var(--gold-soft); border: 1px solid var(--gold-dim); color: var(--gold-bright); }
+.article-preview .ap-tag { color: var(--gold-bright); }
 
-/* --- Peta: kertas + garis oxblood (panduan: batas wilayah oxblood,
-   isian ochre/clay/shadow, jalur ink/bronze) --- */
-.big-map-wrap { background: var(--paper); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.map-ocean { fill: var(--paper); }
-.map-bg-land { fill: var(--paper-deep); stroke: var(--shadow); }
-.map-sea { fill: rgba(56, 45, 36, .45); }
-.map-region { fill: var(--shadow); stroke: var(--ink); }
-.map-region-g.free .map-region { fill: var(--paper-deep); stroke: var(--brand-maroon); }
-.map-region-g.owned .map-region { stroke: rgba(25, 20, 16, .6); }
-.map-region-g:hover .map-region, .map-region-g.sel .map-region, .map-region-g.match .map-region { stroke: var(--brand-maroon); }
-.map-region-g.sel .map-region { filter: drop-shadow(0 0 4px rgba(125, 28, 27, .35)); }
-.map-q { fill: var(--ink); }
-.map-label { fill: var(--ink); stroke: var(--paper-light); }
-.map-country-label { fill: rgba(125, 28, 27, .9); stroke: var(--paper-light); }
-.map-you-ring { fill: rgba(204, 159, 95, .25); stroke: var(--metal-ochre); }
-.map-you-pulse { stroke: var(--metal-ochre); }
-.map-you-dot { fill: var(--brand-maroon); stroke: var(--paper-light); }
-.map-you-label { fill: var(--brand-maroon); stroke: var(--paper-light); }
-.map-route { stroke: var(--brand-maroon); }
-.map-dest-ring { fill: rgba(46, 107, 69, .15); stroke: var(--green-deep); }
-.map-dest-label { fill: var(--green-deep); stroke: var(--paper-light); }
-.map-pop { fill: rgba(56, 45, 36, .75); stroke: var(--paper-light); }
-.map-vignette { fill: rgba(25, 20, 16, .18); }
-.map-war .map-region { stroke: var(--brick); }
-.map-overlay { background: rgba(245, 233, 214, .94); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.map-overlay h4 { color: var(--brand-maroon); }
-.map-layers button { background: var(--paper-light); border: 1px solid var(--shadow); color: var(--ink); border-radius: 4px; box-shadow: none; }
-.map-layers button.active { border-color: var(--brand-maroon); color: var(--brand-maroon); box-shadow: none; }
+/* --- Peta: gelap + garis emas (kembali seperti semula) --- */
+.big-map-wrap { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.map-ocean { fill: var(--bg); }
+.map-bg-land { fill: #101a2e; stroke: #1c2a44; }
+.map-sea { fill: rgba(148, 163, 184, .38); }
+.map-region { fill: #2a3648; stroke: #0a0f1c; }
+.map-region-g.free .map-region { fill: rgba(148, 163, 184, .42); stroke: rgba(255, 255, 255, .75); }
+.map-region-g.owned .map-region { stroke: rgba(255, 255, 255, .5); }
+.map-region-g:hover .map-region, .map-region-g.sel .map-region, .map-region-g.match .map-region { stroke: var(--gold); }
+.map-region-g.sel .map-region { filter: drop-shadow(0 0 6px rgba(212, 175, 55, .55)); }
+.map-q { fill: #e6edf5; }
+.map-label { fill: #dbe4ee; stroke: #0a0f1c; }
+.map-country-label { fill: rgba(230, 200, 90, .85); stroke: #0a0f1c; }
+.map-you-ring { fill: rgba(212, 175, 55, .18); stroke: var(--gold); }
+.map-you-pulse { stroke: var(--gold); }
+.map-you-dot { fill: var(--gold); stroke: #0a0f1c; }
+.map-you-label { fill: var(--gold-bright); stroke: #0a0f1c; }
+.map-route { stroke: var(--gold); }
+.map-dest-ring { fill: rgba(63, 185, 107, .15); stroke: var(--green); }
+.map-dest-label { fill: var(--green); stroke: #0a0f1c; }
+.map-pop { fill: rgba(56, 45, 36, .75); stroke: var(--bg); }
+.map-vignette { fill: rgba(0, 0, 0, .18); }
+.map-war .map-region { stroke: var(--danger); }
+.map-overlay { background: rgba(7, 11, 20, .92); border: 1px solid var(--gold-dim); border-radius: 4px; box-shadow: none; }
+.map-overlay h4 { color: var(--gold-bright); }
+.map-layers button { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 4px; box-shadow: none; }
+.map-layers button.active { border-color: var(--gold); color: var(--gold-bright); box-shadow: none; }
 
-/* ============ POLISH RESPONSIF — Android prioritas (3 Des 2026, PR #18) ============
-   Menempel di seksi brand (tema Early Modern Industrial, Edisi 01).
-   Token/warna/font tetap persis panduan; radius 4px; tanpa blur/glow. */
+/* ============ POLISH RESPONSIF — Android prioritas (diwarisi PR #18) ============
+   Token/warna diperbarui ke Dark Gold; radius 4px; tanpa blur/glow.
+   Semua perbaikan layout PR #18 dipertahankan apa adanya. */
 
-/* --- Peta: panel LAPISAN PETA (kiri bawah) naik di atas pil energi ---
-   Pil energi fixed di bawah viewport (tepi atas ~56px dari bawah) dan
-   menutupi tombol Perang. Di HP (≤560px) toolbar peta sudah static di
-   bawah peta, jadi aturan ini hanya untuk desktop/tablet. */
+/* --- Peta: panel LAPISAN PETA (kiri bawah) naik di atas pil energi --- */
 @media (min-width: 561px) {
   .map-overlay-bl { bottom: 76px; }
 }
 
-/* --- Dashboard: kepala panel boleh membungkus (perbaikan overflow 404px) ---
-   Tombol aksi kepala panel ("Buka Pekerjaan ›", "Lihat Makanan ›",
-   "Buka Partai ›") tidak muat satu baris di HP 390px dan mendorong
-   lebar dokumen ke 404px. Dengan wrap, tombol turun ke baris berikut. */
+/* --- Dashboard: kepala panel boleh membungkus (perbaikan overflow 404px) --- */
 .panel-head { flex-wrap: wrap; row-gap: 6px; }
 
-/* --- Baris kunci-nilai (.kv) boleh membungkus — akar overflow 404px ---
-   span.v punya min-width: 0 sehingga tombol di dalamnya (mis. "Lihat
-   Makanan ›") terjepit 36px dan meluber 52px ke luar panel, mendorong
-   lebar dokumen dashboard ke 404px. Dengan wrap, nilai turun ke baris
-   berikut dan tombol muat penuh. */
+/* --- Baris kunci-nilai (.kv) boleh membungkus — akar overflow 404px --- */
 .kv { flex-wrap: wrap; }
 
-/* --- Dashboard: ubin PETA LANGSUNG 2 kolom di HP ---
-   4 kolom di 390px memotong nama wilayah ("KEPUL…", "JAWA B…").
-   2 kolom memberi ruang nama utuh; desktop tetap 4/6 kolom. */
+/* --- Dashboard: ubin PETA LANGSUNG 2 kolom di HP --- */
 @media (max-width: 559px) {
   .map-tiles { grid-template-columns: repeat(2, 1fr); }
 }
 
 /* --- HUD: target ketuk di HP ---
-   390px (361–400px): aksi 40px, sisi 36px — muat tepat di lebar 366px.
-   401–560px: aksi 44px penuh. ≤360px: tetap 28/32px (44px tidak muat). */
+   390px (361–400px): aksi 40px, sisi 36px. 401–560px: aksi 44px penuh.
+   ≤360px: tetap 28/32px (44px tidak muat). */
 @media (max-width: 400px) and (min-width: 361px) {
   .hud-actions .hud-icon { width: 40px; height: 40px; }
   .hud-side .hud-icon, .hud-side .crate-btn, .hud-avatar { width: 36px; height: 36px; }
@@ -2354,234 +2293,207 @@ input[type="range"] { accent-color: var(--brand-maroon); }
 }
 .energy-chat { min-width: 36px; min-height: 36px; }
 
-/* --- Kontras: teks kecil di tombol marun ---
-   <small> di .btn-gold/.btn-danger memakai warna ink (kontras ~1,5:1 di
-   atas marun, tak terbaca). Cream-dim di atas marun ≈ 5,5:1. */
-.btn-gold small, .btn-gold .muted,
-.btn-danger small, .btn-danger .muted { color: var(--cream-dim); }
-
-/* --- Kartu profil (varian free): sub-teks gelap di atas parchment ---
-   .profile-hero.free berlatar terang tapi sub-teks mewarisi cream-dim
-   (kontras ~1,6:1, tak terbaca). Nama sudah benar (ink); sub + "?" ikut
-   ink-soft. */
-.profile-hero.free .sub, .profile-hero.free .muted,
-.profile-hero.free .profile-hero-sub,
-.profile-hero.free .profile-hero-sub .muted,
-.profile-hero.free .profile-hero-sub .dot-free { color: var(--ink-soft); }
-.profile-hero.free .hero-q { color: rgba(25, 20, 16, .4); }
+/* --- Kartu profil (varian free): panel gelap solid + teks terang ---
+   Varian free dulu parchment; kini panel gelap seperti kartu lain. */
+.profile-hero.free { background: var(--panel2); border-color: var(--gold-dim); box-shadow: none; }
+.profile-hero.free .name { color: var(--text); }
+.profile-hero.free .sub { color: var(--muted2); }
+.profile-hero.free .hero-q { color: rgba(232, 236, 243, .45); }
 
 /* --- Modal tutorial: judul tidak tertutup tombol ✕ (34px, kanan atas) --- */
 .tutorial-modal .modal-card h3 { padding-right: 44px; }
 
-/* --- Panduan kronik: sembunyi saat ada modal terbuka ---
-   Lapisan panduan (z-index 9000) menumpuk di atas modal tutorial.
-   Modal memakai atribut hidden; :has() menyembunyikan lapisan selama
-   modal apa pun terbuka, lalu muncul lagi saat modal ditutup. */
+/* --- Panduan kronik: sembunyi saat ada modal terbuka --- */
 body:has(.modal:not([hidden])) #kronik-guide-layer { display: none; }
 
 /* --- Landing: target ketuk tombol bahasa + tautan footer --- */
 .lang-switch button { min-width: 44px; min-height: 44px; }
 .landing-footer-social a { display: inline-block; padding: 12px 8px; }
-#map-zoom-slider { accent-color: var(--brand-maroon); }
-.map-tile { background: var(--paper-light); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: none; }
-.map-tile.mine { border-color: var(--brand-maroon); box-shadow: 2px 2px 0 var(--shadow); }
-.map-tile .mt-dot { background: var(--green-deep); }
-.map-tile.free { background: var(--paper-deep); border-color: var(--clay); }
-.map-tile.free .mt-name { color: var(--ink); }
-.map-tile .mt-q { color: rgba(25, 20, 16, .45); }
+#map-zoom-slider { accent-color: var(--gold); }
+.map-tile { background: var(--input-bg); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.map-tile.mine { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.map-tile .mt-dot { background: var(--green); }
+.map-tile.free { background: var(--panel2); border-color: var(--gold-dim); }
+.map-tile.free .mt-name { color: var(--text); }
+.map-tile .mt-q { color: rgba(232, 236, 243, .45); }
 
-/* --- Latar halaman + hero: foto tetap, wash kertas, teks tinta --- */
-#page-bg::before, #page-bg::after { background: linear-gradient(180deg, rgba(237, 216, 188, .82) 0%, rgba(237, 216, 188, .68) 42%, rgba(237, 216, 188, .86) 100%); }
-#page-bg[data-variant="market"]::before, #page-bg[data-variant="market"]::after { background: linear-gradient(180deg, rgba(237, 216, 188, .45) 0%, rgba(237, 216, 188, .3) 42%, rgba(237, 216, 188, .5) 100%); }
-.page-hero { border: 1px solid var(--shadow); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.page-hero-shade { background: linear-gradient(180deg, rgba(245, 233, 214, .5), rgba(245, 233, 214, .75) 55%, rgba(237, 216, 188, .88)); }
-.page-hero-text h2 { color: var(--ink); text-shadow: none; font-family: 'EB Garamond', Georgia, serif; }
-.page-hero-text .page-sub { color: var(--ink-soft); text-shadow: none; }
+/* --- Hero halaman: panel gelap solid + judul emas, tanpa foto latar --- */
+.page-hero { background: var(--panel); background-image: none; border: 1px solid var(--gold-dim); border-radius: 4px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+.page-hero-shade { display: none; }
+.page-hero-text h2 { color: var(--gold-bright); text-shadow: none; font-family: 'EB Garamond', Georgia, serif; }
+.page-hero-text .page-sub { color: var(--muted); text-shadow: none; }
 
-/* --- Landing: kertas, judul display EB Garamond marun --- */
-.landing-hero { background: radial-gradient(1000px 500px at 70% 0%, rgba(204, 159, 95, .28), transparent 60%), var(--bg); }
-.landing-hero::after { background: linear-gradient(180deg, rgba(237, 216, 188, .3), rgba(237, 216, 188, .55) 60%, var(--bg)); }
-.landing-badge { border: 1px solid var(--brand-maroon); color: var(--brand-maroon); background: rgba(245, 233, 214, .7); }
-.landing-kicker { color: var(--ink-soft); }
-.landing-title { color: var(--brand-maroon); font-family: 'EB Garamond', Georgia, serif; }
-.landing-title .gold { color: var(--metal-bronze); }
-.landing-sub { color: var(--ink-soft); }
-.landing-perks { color: var(--ink); }
-.landing-version { color: var(--ink-soft); }
-.landing-stat { background: var(--paper-light); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.landing-stat-num { color: var(--brand-maroon); }
-.landing-stat-label { color: var(--ink-soft); }
-.landing-world-label { color: var(--brand-maroon); }
-.landing-world-title { color: var(--ink); font-family: 'EB Garamond', Georgia, serif; }
-.landing-world-event { color: var(--brand-maroon); }
-.landing-world-effect { color: var(--ink-soft); }
-.landing-world-updated { color: var(--brand-maroon); }
-.landing-legend { color: var(--ink-soft); }
-.legend-swatch.owned { background: linear-gradient(90deg, var(--metal-ochre) 50%, var(--brand-maroon) 50%); }
-.legend-swatch.free { background: var(--clay); }
-.legend-swatch.front { background: var(--brick); }
-.legend-swatch.capital { background: var(--brand-maroon); }
-.landing-link { color: var(--brand-maroon); }
-.landing-front-card { background: var(--paper-light); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.landing-front-head { color: var(--brand-maroon); }
-.landing-live { color: var(--brand-maroon); }
-.landing-front-type { color: var(--brand-maroon); }
-.landing-front-ends { color: var(--ink-soft); }
-.landing-front-region { color: var(--ink); }
-.landing-front-side-label { color: var(--ink-soft); }
-.landing-front-score:first-child { color: var(--brand-maroon); }
-.landing-front-bar { background: var(--track); }
-.landing-front-bar span { background: var(--brand-maroon); }
-.landing-front-note { color: var(--ink-soft); }
-.landing-broadcast { color: var(--brand-maroon); }
-.landing-section-kicker { color: var(--brand-maroon); }
-.landing-section-kicker.center { color: var(--ink-soft); }
-.landing-section-title { color: var(--ink); font-family: 'EB Garamond', Georgia, serif; }
-.landing-section-text { color: var(--ink-soft); }
-.landing-feed { background: var(--paper-light); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.landing-feed-head { color: var(--brand-maroon); }
-.landing-feed-head span:last-child { color: var(--ink-soft); }
-.landing-feed-time { color: var(--ink-soft); }
-.landing-feed-text { color: var(--ink); }
-.landing-feed-empty { color: var(--ink-soft); }
-.landing-pillars-title { color: var(--ink); font-family: 'EB Garamond', Georgia, serif; }
-.landing-pillars-title .outline { -webkit-text-stroke-color: var(--metal-bronze); }
-.landing-pillars-rule { background: var(--brand-maroon); }
-.landing-pillar { border-top: 1px solid var(--metal-bronze); }
-.landing-pillar h3 { color: var(--ink); }
-.landing-pillar p { color: var(--ink-soft); }
-.landing-pillar-quote { color: var(--ink) !important; } /* !important: aturan lama (baris 1468) memakai #fff !important */
-.landing-world-event-effect { color: var(--ink-soft); }
-.landing-pillar-quote span:first-child { color: var(--brand-maroon); }
-.landing-closing { background: radial-gradient(700px 320px at 50% 0%, rgba(204, 159, 95, .25), transparent 65%), var(--bg); }
-.landing-closing-title { color: var(--ink); font-family: 'EB Garamond', Georgia, serif; }
-.landing-closing-title .gold { color: var(--metal-bronze); }
-.landing-closing-quote { color: var(--ink-soft); }
-.landing-footer { border-top: 1px solid var(--shadow); }
-.landing-footer-name { color: var(--brand-maroon); }
-.landing-footer-desc { color: var(--ink-soft); }
-.landing-footer-credits, .landing-footer-version { color: var(--ink-soft); }
-.landing-cta .btn-gold.big { box-shadow: 2px 2px 0 var(--shadow); }
+/* --- Landing: solid gelap, tanpa gradasi radial/cahaya --- */
+.landing-hero { background: var(--bg); }
+.landing-hero::after { display: none; }
+.landing-badge { border: 1px solid var(--gold); color: var(--gold-bright); background: var(--gold-faint); }
+.landing-kicker { color: var(--muted2); }
+.landing-title { color: var(--gold-bright); font-family: 'EB Garamond', Georgia, serif; }
+.landing-title .gold { color: var(--gold); }
+.landing-sub { color: var(--muted2); }
+.landing-perks { color: var(--text); }
+.landing-version { color: var(--muted2); }
+.landing-stat { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.landing-stat-num { color: var(--gold-bright); }
+.landing-stat-label { color: var(--muted2); }
+.landing-world-label { color: var(--gold-bright); }
+.landing-world-title { color: var(--text); font-family: 'EB Garamond', Georgia, serif; }
+.landing-world-event { color: var(--gold-bright); }
+.landing-world-effect { color: var(--muted2); }
+.landing-world-updated { color: var(--gold-bright); }
+.landing-legend { color: var(--muted2); }
+.legend-swatch.owned { background: linear-gradient(90deg, var(--gold) 50%, var(--gold-dim) 50%); }
+.legend-swatch.free { background: #2a3648; }
+.legend-swatch.front { background: var(--danger); }
+.legend-swatch.capital { background: var(--gold-bright); }
+.landing-link { color: var(--gold-bright); }
+.landing-front-card { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.landing-front-head { color: var(--gold-bright); }
+.landing-live { color: var(--gold-bright); }
+.landing-front-type { color: var(--gold-bright); }
+.landing-front-ends { color: var(--muted2); }
+.landing-front-region { color: var(--text); }
+.landing-front-side-label { color: var(--muted2); }
+.landing-front-score:first-child { color: var(--gold-bright); }
+.landing-front-bar { background: var(--input-bg); }
+.landing-front-bar span { background: var(--gold); }
+.landing-front-note { color: var(--muted2); }
+.landing-broadcast { color: var(--gold-bright); }
+.landing-section-kicker { color: var(--gold-bright); }
+.landing-section-kicker.center { color: var(--muted2); }
+.landing-section-title { color: var(--text); font-family: 'EB Garamond', Georgia, serif; }
+.landing-section-text { color: var(--muted2); }
+.landing-feed { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.landing-feed-head { color: var(--gold-bright); }
+.landing-feed-head span:last-child { color: var(--muted2); }
+.landing-feed-time { color: var(--muted2); }
+.landing-feed-text { color: var(--text); }
+.landing-feed-empty { color: var(--muted2); }
+.landing-pillars-title { color: var(--text); font-family: 'EB Garamond', Georgia, serif; }
+.landing-pillars-title .outline { -webkit-text-stroke-color: var(--gold); }
+.landing-pillars-rule { background: var(--gold); }
+.landing-pillar { border-top: 1px solid var(--gold-dim); }
+.landing-pillar h3 { color: var(--text); }
+.landing-pillar p { color: var(--muted2); }
+.landing-pillar-quote { color: var(--text) !important; } /* !important: aturan lama memakai #fff !important */
+.landing-world-event-effect { color: var(--muted2); }
+.landing-pillar-quote span:first-child { color: var(--gold-bright); }
+.landing-closing { background: var(--bg); }
+.landing-closing-title { color: var(--text); font-family: 'EB Garamond', Georgia, serif; }
+.landing-closing-title .gold { color: var(--gold); }
+.landing-closing-quote { color: var(--muted2); }
+.landing-footer { border-top: 1px solid var(--line); }
+.landing-footer-name { color: var(--gold-bright); }
+.landing-footer-desc { color: var(--muted2); }
+.landing-footer-credits, .landing-footer-version { color: var(--muted2); }
 
-/* --- Auth + loading + level-up --- */
+/* --- Auth + loading + level-up: gelap solid + emas --- */
 .auth-view { background: var(--bg); }
 .auth-view::before { display: none; }
 .auth-card { border-radius: 4px; }
-.auth-title { color: var(--brand-maroon); font-family: 'EB Garamond', Georgia, serif; font-size: 38px; }
-.auth-tab { background: var(--paper); color: var(--ink-soft); border-radius: 4px; }
-.auth-tab.active { background: var(--brand-maroon); color: var(--paper-light); box-shadow: none; }
-.auth-error { background: #F6E3D3; border: 1px solid var(--brand-maroon); color: var(--brand-rust); }
+.auth-title { color: var(--gold-bright); font-family: 'EB Garamond', Georgia, serif; font-size: 38px; }
+.auth-tab { background: var(--panel2); color: var(--muted2); border-radius: 4px; }
+.auth-tab.active { background: var(--gold); color: var(--gold-ink); box-shadow: none; }
+.auth-error { background: rgba(229, 72, 77, .15); border: 1px solid var(--danger); color: #ffb4b8; }
 .auth-logo { border-radius: 4px; }
 #loading-screen { background: var(--bg); }
-.loading-title { color: var(--brand-maroon); font-family: 'EB Garamond', Georgia, serif; }
-.loading-spinner { border-top-color: var(--brand-maroon); }
+.loading-title { color: var(--gold-bright); font-family: 'EB Garamond', Georgia, serif; }
+.loading-spinner { border-top-color: var(--gold); }
 .loading-logo { border-radius: 4px; }
-#levelup-overlay { background: rgba(25, 20, 16, .72); }
-.levelup-card { background: var(--paper-light); border: 2px solid var(--brand-maroon); border-radius: 4px; box-shadow: 3px 3px 0 var(--shadow); }
-.levelup-title { color: var(--brand-maroon); text-shadow: none; }
-.levelup-num { color: var(--brand-maroon); font-family: 'EB Garamond', Georgia, serif; text-shadow: none; }
-.levelup-card .confetti:nth-child(1) { background: var(--brand-maroon); }
-.levelup-card .confetti:nth-child(2) { background: var(--metal-ochre); }
-.levelup-card .confetti:nth-child(3) { background: var(--metal-bronze); }
-.levelup-card .confetti:nth-child(4) { background: var(--clay); }
-.levelup-card .confetti:nth-child(5) { background: var(--brand-rust); }
-.levelup-card .confetti:nth-child(6) { background: var(--shadow); }
-.levelup-card .confetti:nth-child(7) { background: var(--metal-ochre); }
-.levelup-card .confetti:nth-child(8) { background: var(--brand-maroon); }
+#levelup-overlay { background: rgba(3, 6, 12, .72); }
+.levelup-card { background: var(--panel); border: 2px solid var(--gold); border-radius: 4px; box-shadow: 0 0 40px rgba(217, 164, 65, .35), 0 18px 50px rgba(0, 0, 0, .6); }
+.levelup-title { color: var(--gold-bright); text-shadow: none; }
+.levelup-num { color: var(--gold-bright); font-family: 'EB Garamond', Georgia, serif; text-shadow: none; }
 
-/* --- Sisa warna hardcode gelap/emas --- */
-.toast { background: var(--ink); border: 1px solid var(--metal-bronze); color: var(--paper-light); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.cs-float { background: var(--brand-maroon); border: 1px solid var(--brand-rust); color: var(--paper-light); box-shadow: 2px 2px 0 var(--shadow); }
-.cs-panel { background: var(--paper-light); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.cs-msg-player { background: var(--paper-deep); color: var(--ink); }
-.cs-msg-agent { background: var(--paper); color: var(--ink); border: 1px solid var(--shadow); }
-.energy-bar { background: rgba(245, 233, 214, .96); border: 1px solid var(--shadow); color: var(--ink); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.energy-segs i { background: var(--track); }
-.energy-segs i.on { background: var(--metal-ochre); }
-.energy-icon { color: var(--brand-maroon); }
-.music-mini { background: var(--paper-light); border: 1px solid var(--shadow); color: var(--ink); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.music-mini-progress { background: var(--track); }
-.music-mini-progress span { background: var(--metal-ochre); }
-.music-progress { background: var(--track); }
-.music-progress span { background: var(--metal-ochre); }
-.music-now-title { color: var(--brand-maroon); }
-.music-badge { color: var(--brand-maroon); border-color: var(--shadow); }
-.profile-hero { border: 1px solid var(--brand-rust); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.profile-hero .name { color: var(--paper-light); }
-.profile-hero .sub { color: var(--cream-dim); }
-.profile-hero .dot-red { background: #E8A49E; }
-.profile-hero .muted { color: var(--cream-dim); }
-.profile-hero.free { background: var(--paper-deep); border-color: var(--clay); box-shadow: none; }
-.profile-hero.free .name { color: var(--ink); }
-.profile-hero.free .sub { color: var(--ink-soft); }
-.profile-hero.free .hero-q { color: rgba(25, 20, 16, .45); }
-.profile-photo { background: var(--paper); border-color: var(--metal-bronze); }
-.avatar-initial { background: linear-gradient(160deg, var(--metal-ochre), var(--metal-bronze)); color: var(--ink); border-color: var(--metal-bronze); }
-.com-icon { background: var(--paper); border: 1px solid var(--shadow); }
-.food-card { background: var(--paper-light); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: none; }
-.food-card .val { color: var(--green-deep); }
-.food-card .qty { color: var(--ink-soft); }
-.food-card .eat { color: var(--brand-maroon); }
-.inv-card { background: var(--paper-light); border: 1px solid var(--shadow); border-radius: 4px; box-shadow: none; }
-.inv-card .qty { color: var(--brand-maroon); }
-.inv-tier { color: var(--green-deep); border-color: var(--green-deep); }
-.inv-gold { color: var(--brand-maroon); border-color: var(--metal-bronze); }
-.popover-big { color: var(--ink); }
-.pop-row { border-bottom: 1px solid var(--rule); }
-.pop-row .v.teal { color: var(--green-deep); }
-.pop-row .v.gold { color: var(--brand-maroon); }
-.pop-row .v.red { color: var(--brick); }
-.pop-row .current { background: rgba(125, 28, 27, .08); }
-.quote { color: var(--ink); border-left-color: var(--metal-ochre); font-family: var(--serif); }
-.task-row { color: var(--ink-soft); }
-.task-row.done { color: var(--ink); }
-.task-row.active { color: var(--ink); font-weight: 700; }
-.task-dot { background: var(--track); }
-.task-row.done .task-dot { background: var(--brand-maroon); }
-.task-row.active .task-dot { background: var(--brand-maroon); box-shadow: 0 0 0 3px rgba(125, 28, 27, .25); }
-.chapter-num { border-color: var(--metal-bronze); color: var(--brand-maroon); }
-.lbl-gold { color: var(--brand-maroon); }
-.task-big { color: var(--ink); }
-.kronik-sub { color: var(--ink-soft); }
-.hemi-majority { stroke: var(--brand-maroon); }
-.hemi-chip { color: var(--ink); }
-.big-num { color: var(--ink); }
-.offer-price .big { color: var(--brand-maroon); }
-.offer-price .big small { color: var(--metal-bronze); }
-.offer-own { color: var(--brand-maroon); }
-.price-chart .bar-col i { background: linear-gradient(180deg, var(--metal-ochre), var(--metal-bronze)); }
-.price-chart .bar-col span { color: var(--ink-soft); }
-.price-flash.up { background: rgba(46, 107, 69, .18); }
-.price-flash.down { background: rgba(158, 43, 37, .18); }
-.ticker-tape { background: var(--paper); }
-.ticker-item .ticker-price { color: var(--brand-maroon); }
-.ticker-item .ticker-delta.up { color: var(--green-deep); }
-.ticker-item .ticker-delta.down { color: var(--brick); }
-.ticker-item .name { color: var(--ink); }
-.gold-delta.plus { color: var(--green-deep); }
-.gold-delta.minus { color: var(--brick); }
-.online-badge { background: var(--green-deep); }
-.leader-val { color: var(--ink); }
-.leader-val small { color: var(--ink-soft); }
-.leader-rank { color: var(--brand-maroon); }
-.region-score { color: var(--brand-maroon); }
-.region-score small { color: var(--ink-soft); }
-.infra-row .lbl { color: var(--ink-soft); }
-.price-big { color: var(--ink); }
-.party-tag { color: var(--brand-maroon); }
-.premium-name { color: var(--brand-maroon); }
-.was-price { color: var(--ink-soft); }
-.ad-banner-slot { border-color: var(--shadow); }
-.lang-switch { background: rgba(245, 233, 214, .94); border: 1px solid var(--metal-bronze); color: var(--ink); }
-.lang-switch button.active { background: var(--brand-maroon); color: var(--paper-light); }
-.lang-switch-label { color: var(--ink-soft); }
-.fatigue-tick { color: var(--brand-maroon); }
-.kronik-guide-target { outline-color: var(--metal-ochre); box-shadow: 0 0 0 3px rgba(204, 159, 95, .5); }
-#kronik-guide-bubble { background: var(--paper-light); border: 1px solid var(--brand-maroon); color: var(--ink); box-shadow: 2px 2px 0 var(--shadow); border-radius: 4px; }
-#kronik-guide-bubble .kg-step { color: var(--brand-maroon); }
-#kronik-guide-arrow { color: var(--brand-maroon); text-shadow: none; }
-.election-overlay, .kronik-overlay { background: var(--paper-light); border: 1px solid var(--brand-maroon); border-radius: 4px; box-shadow: 2px 2px 0 var(--shadow); }
-.election-overlay h3, .kronik-overlay h3 { color: var(--brand-maroon); }
-.report-reasons button { background: var(--paper); color: var(--ink); border: 1px solid var(--shadow); }
-.report-reasons button.selected { border-color: var(--brand-maroon); color: var(--brand-maroon); }
-.modal-card .modal-close, .tutorial-modal .modal-close { background: var(--paper); color: var(--ink); border: 1px solid var(--shadow); }
+/* --- Toast / CS / energi / musik: gelap solid + emas --- */
+.toast { background: var(--bg2); border: 1px solid var(--gold-dim); color: var(--text); border-radius: 4px; box-shadow: none; }
+.cs-float { background: var(--gold); border: 1px solid var(--gold-dim); color: var(--gold-ink); box-shadow: none; }
+.cs-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.cs-msg-player { background: var(--panel2); color: var(--text); }
+.cs-msg-agent { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+.energy-bar { background: var(--bg2); border: 1px solid var(--gold-dim); color: var(--text); border-radius: 4px; box-shadow: none; }
+.energy-segs i { background: var(--line); }
+.energy-segs i.on { background: var(--gold); }
+.energy-icon { color: var(--gold-bright); }
+.music-mini { background: var(--bg2); border: 1px solid var(--line); color: var(--text); border-radius: 4px; box-shadow: none; }
+.music-mini-progress { background: var(--input-bg); }
+.music-mini-progress span { background: var(--gold); }
+.music-progress { background: var(--input-bg); }
+.music-progress span { background: var(--gold); }
+.music-now-title { color: var(--gold-bright); }
+.music-badge { color: var(--gold-bright); border-color: var(--line); }
+.profile-hero { border: 1px solid var(--gold-dim); border-radius: 4px; box-shadow: none; }
+.profile-hero .name { color: #fff; }
+.profile-hero .sub { color: var(--muted); }
+.profile-hero .dot-red { background: #e5484d; }
+.profile-hero .muted { color: var(--muted2); }
+.profile-photo { background: var(--panel2); border-color: var(--gold-dim); }
+.avatar-initial { background: linear-gradient(160deg, var(--gold-bright), var(--gold)); color: var(--gold-ink); border-color: var(--gold-dim); }
+.com-icon { background: var(--panel2); border: 1px solid var(--line); }
+.food-card { background: var(--input-bg); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.food-card .val { color: var(--teal); }
+.food-card .qty { color: var(--muted); }
+.food-card .eat { color: var(--gold-bright); }
+.inv-card { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; }
+.inv-card .qty { color: var(--gold-bright); }
+.inv-tier { color: var(--teal); border-color: var(--teal); }
+.inv-gold { color: var(--gold-bright); border-color: var(--gold-dim); }
+.popover-big { color: var(--text); }
+.pop-row { border-bottom: 1px solid var(--line); }
+.pop-row .v.teal { color: var(--teal); }
+.pop-row .v.gold { color: var(--gold-bright); }
+.pop-row .v.red { color: var(--danger); }
+.pop-row .current { background: var(--gold-faint); }
+.quote { color: #dfe5ef; border-left-color: var(--gold); font-family: var(--serif); }
+.task-row { color: var(--muted2); }
+.task-row.done { color: var(--text); }
+.task-row.active { color: var(--text); font-weight: 700; }
+.task-dot { background: var(--line); }
+.task-row.done .task-dot { background: var(--gold); }
+.task-row.active .task-dot { background: var(--gold); box-shadow: 0 0 0 3px var(--gold-ring); }
+.chapter-num { border-color: var(--gold-dim); color: var(--gold-bright); }
+.lbl-gold { color: var(--gold-bright); }
+.task-big { color: var(--text); }
+.kronik-sub { color: var(--muted2); }
+.hemi-majority { stroke: var(--gold); }
+.hemi-chip { color: var(--text); }
+.big-num { color: var(--text); }
+.offer-price .big { color: var(--gold-bright); }
+.offer-price .big small { color: var(--gold-dim); }
+.offer-own { color: var(--gold-bright); }
+.price-chart .bar-col i { background: linear-gradient(180deg, var(--gold), var(--gold-dim)); }
+.price-chart .bar-col span { color: var(--muted2); }
+.price-flash.up { background: rgba(63, 185, 107, .18); }
+.price-flash.down { background: rgba(229, 72, 77, .18); }
+.ticker-tape { background: var(--panel2); }
+.ticker-item .ticker-price { color: var(--gold-bright); }
+.ticker-item .ticker-delta.up { color: var(--green); }
+.ticker-item .ticker-delta.down { color: var(--danger); }
+.ticker-item .name { color: var(--text); }
+.gold-delta.plus { color: var(--green); }
+.gold-delta.minus { color: var(--danger); }
+.online-badge { background: var(--green); }
+.leader-val { color: var(--text); }
+.leader-val small { color: var(--muted2); }
+.leader-rank { color: var(--gold-bright); }
+.region-score { color: var(--gold-bright); }
+.region-score small { color: var(--muted2); }
+.infra-row .lbl { color: var(--muted2); }
+.price-big { color: var(--text); }
+.party-tag { color: var(--gold-bright); }
+.premium-name { color: var(--gold-bright); }
+.was-price { color: var(--muted2); }
+.ad-banner-slot { border-color: var(--line); }
+.lang-switch { background: var(--bg2); border: 1px solid var(--gold-dim); color: var(--text); }
+.lang-switch button.active { background: var(--gold); color: var(--gold-ink); }
+.lang-switch-label { color: var(--muted2); }
+.fatigue-tick { color: var(--gold-bright); }
+.kronik-guide-target { outline-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-ring); }
+#kronik-guide-bubble { background: var(--panel); border: 1px solid var(--gold); color: var(--text); box-shadow: none; border-radius: 4px; }
+#kronik-guide-bubble .kg-step { color: var(--gold-bright); }
+#kronik-guide-arrow { color: var(--gold-bright); text-shadow: none; }
+.election-overlay, .kronik-overlay { background: var(--panel); border: 1px solid var(--gold); border-radius: 4px; box-shadow: none; }
+.election-overlay h3, .kronik-overlay h3 { color: var(--gold-bright); }
+.report-reasons button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
+.report-reasons button.selected { border-color: var(--gold); color: var(--gold-bright); }
+.modal-card .modal-close, .tutorial-modal .modal-close { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
