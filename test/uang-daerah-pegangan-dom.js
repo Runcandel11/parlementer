@@ -51,7 +51,7 @@ const PORT = testPort(3527);
 const DB_PATH = testDbPath('/tmp/parlementer-uang-daerah-dom.db');
 const MIGRATE_DB = testDbPath('/tmp/parlementer-uang-daerah-migrate.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.18';
+const EXPECTED_VERSION = '8.0.19';
 // Saldo awal: 500 USD acuan @ kurs 1 = 9.150.000 unit lokal.
 const START_LOCAL = 9150000;
 
@@ -175,7 +175,7 @@ async function main() {
 
     // (1) Versi + statis.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.18', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.19', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check('Panduan total 252 (bertambah 1: ekonomi-28 bank pemain v2)', guideCount === 252, `count=${guideCount}`);
