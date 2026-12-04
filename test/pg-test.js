@@ -335,6 +335,31 @@ const depEmpty2 = await run(`INSERT INTO deposits (citizen_id, currency, amount,
   [citizen.id, 'idr', 60000, 'parlementer', 3, 0.01, 600, 'active', now, now + 3 * 86400000, 0]);
 check('Tabel kosong dimigrasi: INSERT deposits ke-2 id naik (sequence jalan)', typeof depEmpty2.id === 'number' && depEmpty2.id === 2, `id=${depEmpty2.id}`);
 
+console.log('\n[12] dueFlags maybeTick hemat query (v8.0.21, dialek pg)');
+const { dueFlags } = await import('../src/tick.js');
+let fl = await dueFlags(now);
+check('dueFlags idle: semua false (tidak ada yang jatuh tempo)',
+  !fl.tickDue && !fl.warsDue && !fl.electionsDue && !fl.chatRewardsDue && !fl.transfersDue && !fl.depositsDue && !fl.bankDue,
+  JSON.stringify(fl));
+await run('INSERT INTO deposits (citizen_id, currency, amount, bank, term_days, rate, interest, status, created_at, mature_at, closed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id',
+  [citizen.id, 'gold', 50, 'parlementer', 3, 0.01, 0.5, 'active', now, now - 1000, 0]);
+await run('INSERT INTO transfers (sender_id, receiver_id, currency, amount, fee, bank, status, day_key, created_at, deliver_at, delivered_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id',
+  [citizen.id, citizenReg.id, 'gold', 10, 0, 'parlementer', 'pending', '2026-12-04', now, now - 1000, 0]);
+await run('INSERT INTO bank_loans (borrower_id, bank_code, currency, principal, rate, interest, term_days, status, created_at, due_at) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id',
+  [citizen.id, 'parlementer', 'gold', 11, 0, 0, 30, 'active', now, now - 1000]);
+await run("INSERT INTO elections (type, status, opens_at, closes_at, country_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id",
+  ['president', 'scheduled', now - 1000, now + 3 * 86400000, null, now]);
+await run("INSERT INTO wars (name, region_id, attacker_label, defender_label, kind, status, ends_at, created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id",
+  ['Perang Uji', 1, 'Penyerang Uji', '', 'rebellion', 'declared', now + 86400000, now - 25 * 3600_000]);
+const yesterdayWibPg = new Date(now - 86400000 + 7 * 3600_000).toISOString().slice(0, 10);
+await run('INSERT INTO chat_day_counts (user_id, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?) RETURNING user_id',
+  [user.id, yesterdayWibPg, 40, now - 86400000, now - 86400000]);
+await run('UPDATE world SET last_tick_date = ? WHERE id = 1', [new Date(now - 86400000).toISOString().slice(0, 10)]);
+fl = await dueFlags(now);
+check('dueFlags semua jatuh tempo: semua true (1 query gabungan, dialek pg)',
+  fl.tickDue && fl.warsDue && fl.electionsDue && fl.chatRewardsDue && fl.transfersDue && fl.depositsDue && fl.bankDue,
+  JSON.stringify(fl));
+
 await closeDb();
 console.log(`\n[pg-test] SELESAI: ${passed} lolos, ${failed} gagal`);
 process.exit(failed ? 1 : 0);

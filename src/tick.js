@@ -3,13 +3,13 @@
 // Aman di Render free (tanpa cron eksternal): tick jalan saat ada yang membuka game.
 import { sql, one, run, getParliamentOpensAt, recomputeAllRegionEducation } from './db.js';
 import { declareCountryWar, parliamentPetitionNeeded, notifyCountry } from './api-civic.js';
-import { grantChatDayRewards } from './chat-leaderboard.js';
+import { grantChatDayRewards, wibDateStr } from './chat-leaderboard.js';
 import { settleChatMissionFines } from './chat-missions.js';
 import { processDueTransfers } from './api-transfer.js';
 import { processDueDeposits } from './api-deposit.js';
 import { settleShareDividends } from './api-shares.js';
 import { fmtRp, fmtLocalMoney, homeCurrencyFor } from './util.js';
-import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonusCount, BUDGET_KINDS, BUDGET_DURATION_MS, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyProductionTierOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE, usdToLocal } from './game.js';
+import { MILITARY_UNITS, worldEventFor, worldEventEndsDay, RETENTION, productionWithBonusCount, BUDGET_KINDS, BUDGET_DURATION_MS, CHAT_LB_MIN_DAILY, lawEffectText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, systemDef, COUNTRY_JOIN_MIN_YES, DAY_MS, ELECTION_VOTE_MS, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_CYCLE_DAYS, WAR_DECLARE_NOTICE_MS, hasParliamentMajority, COUNTRY_NAME_PLACEHOLDER, companyProductionTierOf, tieredName, companyProduct, companyDailyOutput, productionInputsForProduct, substitutableValue, planTierSubstitution, normalizeCityFactor, computeCityIndex, regionRateFromIndex, NO_COUNTRY_TREASURY_SCORE, usdToLocal } from './game.js';
 import { processBankDaily } from './api-bank.js';
 
 function todayStr(d = new Date()) { return d.toISOString().slice(0, 10); }
@@ -749,13 +749,63 @@ export async function activateDeclaredWars() {
 }
 
 let ticking = false;
+
+// (v8.0.21, Lane 8 — maybeTick hemat query): gabungkan SEMUA cek "ada yang
+// jatuh tempo?" menjadi SATU query (9 subquery skalar) sebelum menjalankan
+// sub-tick apa pun. Sebelumnya maybeTick — yang dipanggil di SETIAP request
+// /api/ (src/app.js) — menjalankan ~10 query berurutan walau tidak ada yang
+// jatuh tempo (SELECT world, wars, elections ×2 + db_meta, chat_day_counts,
+// transfers, deposits, bank_loans, player_banks), dan tiap query meminjam
+// satu koneksi dari pool Postgres yang hanya max 3 — di bawah beban, antrean
+// pool ini ikut memperlambat handler sungguhan (mis. login). Sekarang tiap
+// request hanya 1 query; sub-tick hanya jalan bila flag-nya menyala.
+// Perilaku TIDAK berubah: tiap flag adalah superset yang tepat dari kondisi
+// di sub-fungsinya (sub-fungsi tetap memeriksa ulang + idempotent), jadi
+// pekerjaan yang jatuh tempo tetap dipicu oleh request yang sama persis
+// seperti sebelumnya — tes yang mengandalkan picu-maybeTick (tidur 500 ms
+// lalu assert) tidak terpengaruh, karena SENGAJA tidak ada throttle waktu
+// di sini (throttle waktu akan mematahkan pola picu-assert itu).
+export async function dueFlags(now = Date.now()) {
+  const today = todayStr();
+  const todayWib = wibDateStr(now);
+  const rows = await sql(
+    `SELECT
+       (SELECT last_tick_date FROM world WHERE id = 1) AS last_tick_date,
+       (SELECT COUNT(*) FROM wars WHERE status = 'declared' AND created_at <= ?) AS wars_due,
+       (SELECT COUNT(*) FROM elections WHERE status = 'scheduled' AND opens_at <= ?) AS elections_open_due,
+       (SELECT COUNT(*) FROM elections WHERE status = 'open' AND closes_at <= ?) AS elections_close_due,
+       (SELECT COUNT(*) FROM chat_day_counts WHERE day_start < ? AND count >= ? AND day_start NOT IN (SELECT day_start FROM chat_day_rewards)) AS chat_rewards_due,
+       (SELECT COUNT(*) FROM transfers WHERE status = 'pending' AND deliver_at <= ?) AS transfers_due,
+       (SELECT COUNT(*) FROM deposits WHERE status = 'active' AND mature_at <= ?) AS deposits_due,
+       (SELECT COUNT(*) FROM bank_loans WHERE status = 'active' AND due_at <= ?) AS loans_overdue,
+       (SELECT COUNT(*) FROM player_banks) AS player_banks`,
+    [now - WAR_DECLARE_NOTICE_MS, now, now, todayWib, CHAT_LB_MIN_DAILY, now, now, now]);
+  const f = rows[0] || {};
+  // pg-mem membungkus hasil subquery skalar dalam array 1-elemen
+  // (["2026-12-04"], [0]) — di SQLite/Postgres sungguhan nilainya polos.
+  // Normalisasi supaya perbandingan tanggal + Number() benar di semua dialek.
+  const val = (v) => (Array.isArray(v) ? v[0] : v);
+  return {
+    tickDue: val(f.last_tick_date) !== today,
+    warsDue: Number(val(f.wars_due)) > 0,
+    electionsDue: Number(val(f.elections_open_due)) > 0 || Number(val(f.elections_close_due)) > 0,
+    chatRewardsDue: Number(val(f.chat_rewards_due)) > 0,
+    transfersDue: Number(val(f.transfers_due)) > 0,
+    depositsDue: Number(val(f.deposits_due)) > 0,
+    bankDue: Number(val(f.loans_overdue)) > 0 || Number(val(f.player_banks)) > 0,
+  };
+}
+
 export async function maybeTick() {
   if (ticking) return;
   ticking = true;
   try {
-    await runDailyTick();
-    await activateDeclaredWars();
-    await processDueElections();
+    // (v8.0.21) Satu query gabungan dulu (dueFlags) — sub-tick hanya jalan
+    // bila ada yang jatuh tempo (lihat dueFlags di atas).
+    const f = await dueFlags();
+    if (f.tickDue) await runDailyTick();
+    if (f.warsDue) await activateDeclaredWars();
+    if (f.electionsDue) await processDueElections();
     // Hadiah Leaderboard Chat harian (v7.0.14): juara 1/2/3 hari kemarin
     // (≥10 pesan terhitung) dapat 300/200/100 emas + notifikasi HADIAH.
     // SENGAJA di sini, bukan di runDailyTick: tick harian hanya jalan
@@ -763,13 +813,13 @@ export async function maybeTick() {
     // pernah diberikan sampai rollover berikutnya. Grant ini ringan +
     // idempotent lewat chat_day_rewards (aman dipanggil tiap request),
     // jadi pemenang kemarin diganjar sedekat mungkin dengan 00:00 WIB.
-    await grantChatDayRewards();
+    if (f.chatRewardsDue) await grantChatDayRewards();
     // Transfer bank tertunda (v7.0.32): cairkan yang sudah jatuh tempo.
-    await processDueTransfers();
+    if (f.transfersDue) await processDueTransfers();
     // Deposito bank (v7.0.33): cairkan yang sudah jatuh tempo (pokok + bunga).
-    await processDueDeposits();
+    if (f.depositsDue) await processDueDeposits();
     // Bank pemain (v7.0.25): tandai pinjaman telat + bunga tabungan harian.
-    await processBankDaily();
+    if (f.bankDue) await processBankDaily();
   } catch (e) { console.error('[tick] gagal:', e.message); }
   finally { ticking = false; }
 }
