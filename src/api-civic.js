@@ -1291,9 +1291,29 @@ export function registerCivic(app) {
     const viewerRegion = viewerRegionIdOf(req.citizen);
     const withDisplay = (p) => ({ ...p, ...partyDisplayFields(p, viewerRegion, regionsById) });
     const withMemberBranch = (m, homeId) => ({ ...m, ...memberBranchFields(m, homeId, regionsById) });
+    // v8.0.29 (Lane 5) — total kursi lintas negara + rincian per negara.
+    // `seats` tetap kursi di negara pemanggil (dipakai Pemilu/e2e — JANGAN
+    // diubah); chip PETA KEKUATAN menampilkan `seats_total` supaya partai
+    // besar di negara lain tidak terbaca "0 kursi" oleh pemain di wilayah
+    // merdeka (countryId -1 → semua `seats` = 0). Baris party_seats 0
+    // kursi (sisa pemilu kalah) tidak dihitung.
+    const seatsRows = await sql(
+      `SELECT ps.party_id, COALESCE(c.name, 'Belum Dinamai') AS country, ps.seats
+       FROM party_seats ps JOIN country c ON c.id = ps.country_id
+       WHERE ps.seats > 0 ORDER BY ps.seats DESC`);
+    const seatsByParty = new Map();
+    for (const r of seatsRows) {
+      const arr = seatsByParty.get(r.party_id) || [];
+      arr.push({ country: r.country, seats: r.seats });
+      seatsByParty.set(r.party_id, arr);
+    }
+    const withSeatsTotal = (p) => {
+      const byCountry = seatsByParty.get(p.id) || [];
+      return { ...p, seats_total: byCountry.reduce((s, x) => s + (Number(x.seats) || 0), 0), seats_by_country: byCountry };
+    };
     res.json({
-      parties: rows.map(withDisplay),
-      mine: mine ? withDisplay(mine) : null,
+      parties: rows.map((p) => withSeatsTotal(withDisplay(p))),
+      mine: mine ? withSeatsTotal(withDisplay(mine)) : null,
       pending: pending.map((x) => withMemberBranch(x, mine?.region_id)),
       members: members.map((m) => withMemberBranch(m, mine?.region_id)),
     });
