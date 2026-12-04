@@ -1531,6 +1531,27 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   (npm run test:health). Tanpa perubahan aturan main, skema, atau
   harga. PERHATIAN VERSI: master bergerak ke 5.7.14 (Lane 2) selama
   run ini — parent menomori ulang saat merge.
+- **Kabar publik API v8.0.21 (5 Des 2026, inovasi backend Lane 1 —
+  dihidupkan kembali dari v6.0.2 yang hilang saat reset 15 lane):**
+  GET /api/public/announcements tanpa login (src/api-core.js,
+  dikecualikan dari penjaga banned di src/app.js seperti /api/world +
+  /api/health): umpan pengumuman update game ("Apa yang Baru") —
+  `{ announcements: [{ id, num, title, body, created_at }], total }`,
+  `?limit=` 1..50 (default 10; tak valid → 10). Nomor Update #N stabil:
+  dihitung dari SELURUH tabel via `numberAnnouncements()` yang sama
+  seperti /api/announcements, baru dipotong limit — `?limit=1` tetap
+  mengembalikan num global. Tanpa created_by / status baca / data
+  pemain, tanpa secret, tanpa efek samping; tanpa migrasi skema.
+  Pola dispatch publik + world happenings API NationStates (keyless,
+  tanpa akun/kunci) dan query baca-saja API Politics & War (komunitas
+  membangun tracker/bot di atasnya); referensi riset:
+  https://www.lodol.com/integrations/nationstates dan
+  https://www.lodol.com/integrations/politics-and-war. Dicek
+  test/public-announcements.js baru (port 3474, 20 cek: 200 tanpa
+  login, bentuk 5 kunci, penomoran stabil, limit 1/999/abc,
+  idempotent, POST → 404) + didaftarkan di job misc CI
+  (npm run test:public-announcements). Tanpa perubahan aturan main,
+  skema, atau harga.
 - **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
