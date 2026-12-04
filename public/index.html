@@ -359,6 +359,22 @@
       <label><span data-i18n="auth.register.username">NAMA WARGA</span><input type="text" name="username" placeholder="cth: ohlahturam (3–24 karakter)" data-i18n-ph="auth.register.username.ph" required pattern="[A-Za-z0-9_]{3,24}" autocomplete="username"></label>
       <label><span data-i18n="auth.register.ref">KODE REFERAL (OPSIONAL)</span><input type="text" name="ref" placeholder="Kode referral pengajak (8 karakter)" data-i18n-ph="auth.register.ref.ph"></label>
       <label><span data-i18n="auth.register.admin">KODE ADMIN (OPSIONAL)</span><input type="text" name="admin_code" placeholder="Hanya bila kamu punya kode bootstrap admin" data-i18n-ph="auth.register.admin.ph" autocomplete="off"></label>
+      <!-- CAPTCHA gambar (bot defense bagian 2): kode acak dirender server
+           sebagai gambar PNG terdistorsi — manusia bisa baca, bot OCR
+           sederhana tidak bisa. Input jawaban SENGAJA tanpa `required`
+           (validasi di server; `required` akan memblokir submit di tes UI
+           yang memakai CAPTCHA_OFF). Input "website" adalah honeypot
+           tersembunyi (bot yang mengisinya ditolak diam-diam). -->
+      <div id="captcha-box" class="captcha-box">
+        <span class="captcha-label">KETIK KODE PADA GAMBAR</span>
+        <div class="captcha-row">
+          <img id="captcha-img" alt="Kode CAPTCHA" width="170" height="52">
+          <button id="captcha-refresh" type="button" title="Gambar baru" aria-label="Minta gambar baru">↻</button>
+        </div>
+        <input type="hidden" id="captcha-token" name="captcha_token">
+        <input type="text" id="captcha-answer" name="captcha_answer" placeholder="Kode pada gambar" maxlength="6" autocomplete="off">
+        <input type="text" id="captcha-honeypot" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      </div>
       <div id="register-error" class="auth-error" hidden></div>
       <button class="btn-gold big" type="submit" data-i18n="auth.register.submit">DAFTAR &amp; JADI WARGA</button>
       <p class="auth-note" data-i18n="auth.register.note">Satu email = satu akun. Satu akun = satu warga. Paket awal: 50 emas, Rp9.150.000, 3 Makanan/Senjata/Tiket T1.</p>
@@ -590,5 +606,6 @@
 <script src="/js/bank-menu.min.js?v=8.0.15" defer></script>
 <script src="/js/bank-transfer.min.js?v=8.0.15" defer></script>
 <script src="/js/anti-ganda.min.js?v=8.0.15" defer></script>
+<script src="/js/captcha.min.js?v=8.0.15" defer></script>
 </body>
 </html>

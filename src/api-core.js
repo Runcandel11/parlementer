@@ -10,6 +10,7 @@ import {
   isHeicDataUrl, HEIC_ERROR_MESSAGE, RP_PER_USD, clientIp,
   requireCredit, creditScoreSettled,
 } from './util.js';
+import { createCaptcha, verifyCaptcha } from './captcha.js';
 import { normalizeDevice, checkRegistrationSignals, recordLoginSignals, checkBlocklist, DUPLICATE_REJECT_MESSAGE, BLOCKLIST_REJECT_MESSAGE, IP_LIMIT_REJECT_MESSAGE } from './api-antiganda.js';
 import { adminOnly, logAction, notifyCitizen } from './api-admin.js';
 import { dbRateLimit } from './rate-limit.js';
@@ -321,8 +322,36 @@ export function registerCore(app) {
     message: 'Terlalu banyak pendaftaran dari alamat ini. Coba lagi besok.',
   });
 
+  // CAPTCHA gambar registrasi (bot defense bagian 2): tantangan baru —
+  // gambar PNG + token sekali pakai (jawaban hanya disimpan ter-hash di
+  // server, kedaluwarsa 5 menit). Klien menampilkan gambarnya lalu
+  // mengirim token + jawaban bersama data daftar. Tanpa kunci eksternal.
+  app.get('/api/auth/captcha', r(async (req, res) => {
+    res.json(createCaptcha());
+  }));
+
   app.post('/api/auth/register', registerRateLimit, r(async (req, res) => {
     const { email, password, username, ref, admin_code } = req.body || {};
+    // Honeypot (bot defense bagian 2): input tersembunyi "website" — bila
+    // terisi, ini bot; tolak diam-diam dengan pesan generik (tanpa bocor
+    // alasan). Manusia tidak pernah melihat/mengisi field ini.
+    if (typeof (req.body || {}).website === 'string' && (req.body.website || '').trim() !== '') {
+      return res.status(400).json({ error: 'Pendaftaran gagal. Coba lagi.' });
+    }
+    // CAPTCHA gambar (bot defense bagian 2): wajib di registrasi, kecuali
+    // di tes (CAPTCHA_OFF=1, lihat test/test-env.js). Dicek SEBELUM cek
+    // email/nama unik supaya bot tidak bisa memakai register untuk
+    // enumerasi email/nama. Token sekali pakai — verifyCaptcha menghapusnya
+    // apa pun hasilnya, jadi satu tantangan tidak bisa dipakai dua kali.
+    if (process.env.CAPTCHA_OFF !== '1') {
+      const { captchaToken, captchaAnswer } = req.body || {};
+      if (!captchaToken || !captchaAnswer) {
+        return res.status(400).json({ error: 'Kode CAPTCHA wajib diisi. Ketik kode pada gambar.' });
+      }
+      if (!verifyCaptcha(captchaToken, captchaAnswer)) {
+        return res.status(400).json({ error: 'Kode CAPTCHA salah atau sudah kedaluwarsa. Minta gambar baru.' });
+      }
+    }
     if (!isValidEmail(email)) return res.status(400).json({ error: 'Format email tidak valid.' });
     if (!password || password.length < 6) return res.status(400).json({ error: 'Password minimal 6 karakter.' });
     if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) return res.status(400).json({ error: 'Password maksimal 72 karakter.' });

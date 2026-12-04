@@ -13,9 +13,17 @@
 //   (4) Admin TETAP melihat akun ter-ban di /api/admin/players (is_banned).
 //   (5) UI: panel "DAFTAR BLOKIR (BLOCKLIST)" tampil di #/admin/duplicates
 //       beserta entrinya; halaman #/stats tidak menampilkan nama bot.
-// Kontrol negatif: semua cek (1)–(3) gagal di master murni (tanpa fitur ini)
-// — /api/stats menampilkan bot, registrasi dari IP/email blocklist lolos,
-// akun ke-6 di IP allowlist lolos.
+//   (6) CAPTCHA gambar registrasi (bos 4 Des 19:40 WIB — "buat yang bot
+//       gabisa baca/klik", soal hitung teks DIBATALKAN): GET /api/auth/captcha
+//       mengembalikan gambar PNG asli (bukan teks yang bisa dibaca dari
+//       DOM); daftar tanpa CAPTCHA ditolak 400; jawaban salah ditolak 400;
+//       honeypot terisi ditolak 400; token sekali pakai (dipakai 2× gagal);
+//       jawaban benar lolos; UI form daftar menampilkan gambar PNG + bisa
+//       daftar lewat form dengan kode dari gambar.
+// Kontrol negatif: semua cek (1)–(3) dan (6) gagal di master murni (tanpa
+// fitur ini) — /api/stats menampilkan bot, registrasi dari IP/email
+// blocklist lolos, akun ke-6 di IP allowlist lolos, GET /api/auth/captcha
+// 404, daftar tanpa CAPTCHA lolos.
 // Jalankan: node test/bot-defense-2-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -24,10 +32,19 @@ import { DatabaseSync } from 'node:sqlite';
 import { testPort, testDbPath } from './test-env.js';
 const { JSDOM } = pkg;
 
+// CAPTCHA gambar (bot defense bagian 2): test-env.js menyetel
+// CAPTCHA_OFF=1 supaya ~150 suite lama tetap jalan — suite ini menghapus
+// flag itu (pola yang sama seperti chat-gate-dom.js menghapus
+// CHAT_GATE_OFF) lalu menyalakan server dengan CAPTCHA_TEST_MODE=1 supaya
+// GET /api/auth/captcha ikut mengembalikan jawaban (tes tidak bisa OCR
+// gambar; di produksi field jawaban TIDAK PERNAH ada).
+delete process.env.CAPTCHA_OFF;
+
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3491);
 const DB_PATH = testDbPath('/tmp/parlementer-bot-defense-2-dom.db');
-const EXPECTED_VERSION = '8.0.14';
+const MIGRATE_DB = testDbPath('/tmp/parlementer-blocklist-migrate.db');
+const EXPECTED_VERSION = '8.0.15';
 const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -53,6 +70,25 @@ function makeJar() {
 async function api(jar, path, body, method, extraHeaders = {}) {
   const res = await jar(path, body === undefined && !method ? undefined : { method: method || 'POST', headers: { 'Content-Type': 'application/json', ...extraHeaders }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+// CAPTCHA: ambil tantangan segar (di mode tes, respons ikut membawa
+// jawaban — di produksi TIDAK PERNAH ada field ini).
+// Tiap pengambilan memakai X-Forwarded-For bergilir (pola yang sama seperti
+// e2e.js untuk pemain tambahan): limiter auth 30 req/menit/IP di src/app.js
+// menghitung SEMUA /api/auth/* dari satu IP — tanpa ini, ~20 pengambilan
+// tantangan + 8 pendaftaran dari 127.0.0.1 menabrak batas sebelum cek UI.
+let capIp = 0;
+async function getCaptcha() {
+  const res = await fetch(BASE + '/api/auth/captcha', { headers: { 'X-Forwarded-For': '203.0.113.' + (100 + (capIp++ % 50)) } });
+  return res.json();
+}
+// Daftar lewat API DENGAN captcha yang benar. `extra` menimpa field
+// (mis. captchaAnswer salah / website honeypot terisi).
+async function reg(jar, fields, headers = {}, extra = {}) {
+  const cap = await getCaptcha();
+  const body = { ...fields, captchaToken: cap.token, captchaAnswer: cap.answer, website: '', ...extra };
+  return api(jar, '/api/auth/register', body, 'POST', headers);
 }
 
 async function bootDom(url, jarFetchFn) {
@@ -101,18 +137,38 @@ async function goto(dom, hash) {
   await sleep(1300);
 }
 
+// Migrasi blocklist di SQLite sungguhan (skrip terpisah, pola party-dom.js):
+// simulasi DB live skema 74 tanpa tabel → migrasi jalan ke 75. Dijalankan
+// sebagai proses anak dengan DATABASE_PATH sendiri (tanpa itu, db.js
+// menyentuh __dirname di ESM dan crash — quirk lama, bukan bug tes ini).
+function runMigrationCheck() {
+  return new Promise((resolve) => {
+    for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(MIGRATE_DB + suffix); } catch {} }
+    const child = spawn('node', ['test/migrate-blocklist-check.mjs'], {
+      cwd: ROOT,
+      env: { ...process.env, DATABASE_PATH: MIGRATE_DB },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('close', (code) => resolve({ code, out }));
+  });
+}
+
 async function main() {
   for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB_PATH + suffix); } catch {} }
 
   console.log('[bot-defense-2-dom] Menyalakan server di port ' + PORT + ' ...');
   const server = spawn('node', ['server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), DATABASE_PATH: DB_PATH, JWT_SECRET: 'bot-defense-2-dom-test-secret', ADMIN_BOOTSTRAP_CODE: 'bot-defense-2-dom-bootstrap' },
+    env: { ...process.env, PORT: String(PORT), DATABASE_PATH: DB_PATH, JWT_SECRET: 'bot-defense-2-dom-test-secret', ADMIN_BOOTSTRAP_CODE: 'bot-defense-2-dom-bootstrap', CAPTCHA_TEST_MODE: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const stop = () => { try { server.kill('SIGTERM'); } catch {} };
   let dom = null;
   let dom2 = null;
+  let dom3 = null;
   try {
     let up = false;
     for (let i = 0; i < 40 && !up; i++) {
@@ -121,19 +177,46 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.14', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.15', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const dbVer = new DatabaseSync(DB_PATH).prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 75 setelah migrasi', dbVer?.value === '75', `schema=${dbVer?.value}`);
+
+    // --- (0) Migrasi blocklist di SQLite sungguhan (skrip terpisah) ---
+    const mig = await runMigrationCheck();
+    check('Migrasi blocklist (SQLite sungguhan): test/migrate-blocklist-check.mjs 14/14 lolos',
+      mig.code === 0 && mig.out.includes('14 lolos, 0 gagal'),
+      mig.code === 0 ? 'exit 0' : `exit ${mig.code}: ${mig.out.slice(-400)}`);
+
+    // --- (6) CAPTCHA gambar registrasi ---
+    const cap0 = await getCaptcha();
+    check('(6a) GET /api/auth/captcha: token + gambar PNG', typeof cap0.token === 'string' && cap0.token.length >= 16 && typeof cap0.image === 'string' && cap0.image.startsWith('data:image/png;base64,'), `token=${String(cap0.token || '').slice(0, 8)}…`);
+    const capBytes = Buffer.from((cap0.image || '').split(',')[1] || '', 'base64');
+    check('(6b) Gambar CAPTCHA benar-benar PNG (magic bytes)', capBytes.slice(0, 8).toString('hex') === '89504e470d0a1a0a', `magic=${capBytes.slice(0, 4).toString('hex')}`);
+    check('(6c) Gambar CAPTCHA: 164×52, ~2 KB', capBytes.length > 1000 && capBytes.length < 10000, `bytes=${capBytes.length}`);
+    let r = await api(makeJar(), '/api/auth/register', { email: 'nocap@bd2.local', password: 'rahasia123', username: 'tanpa_captcha' });
+    check('(6d) Daftar TANPA captcha ditolak 400', r.status === 400 && /CAPTCHA/i.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
+    // '000000' TIDAK MUNGKIN jadi jawaban benar ('0' tidak ada di charset
+    // CAPTCHA) — jawaban salah yang deterministik, bukan kebetulan.
+    const capWrong = await getCaptcha();
+    r = await api(makeJar(), '/api/auth/register', { email: 'wrongcap@bd2.local', password: 'rahasia123', username: 'captcha_salah', captchaToken: capWrong.token, captchaAnswer: '000000', website: '' });
+    check('(6e) Daftar dengan jawaban CAPTCHA salah ditolak 400', r.status === 400, `status=${r.status}`);
+    r = await reg(makeJar(), { email: 'honey@bd2.local', password: 'rahasia123', username: 'honey_pot' }, {}, { website: 'http://spam.test' });
+    check('(6f) Honeypot terisi ditolak 400 (bot)', r.status === 400, `status=${r.status}`);
+    const capReuse = await getCaptcha();
+    r = await api(makeJar(), '/api/auth/register', { email: 'reuse1@bd2.local', password: 'rahasia123', username: 'pakai_satu', captchaToken: capReuse.token, captchaAnswer: capReuse.answer, website: '' });
+    check('(6g) Daftar jawaban benar berhasil (token sekali pakai #1)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
+    r = await api(makeJar(), '/api/auth/register', { email: 'reuse2@bd2.local', password: 'rahasia123', username: 'pakai_dua', captchaToken: capReuse.token, captchaAnswer: capReuse.answer, website: '' });
+    check('(6h) Token yang sama dipakai 2× ditolak 400', r.status === 400, `status=${r.status}`);
 
     // --- Daftarkan admin + warga biasa + bot (bot dari IP publik sendiri) ---
     const jarAdmin = makeJar();
     const jarWarga = makeJar();
     const jarBot = makeJar();
-    let r = await api(jarAdmin, '/api/auth/register', { email: 'admin@bd2.local', password: 'rahasia123', username: 'admin_bd2', admin_code: 'bot-defense-2-dom-bootstrap' });
+    r = await reg(jarAdmin, { email: 'admin@bd2.local', password: 'rahasia123', username: 'admin_bd2', admin_code: 'bot-defense-2-dom-bootstrap' });
     check('Daftar admin (API)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
-    r = await api(jarWarga, '/api/auth/register', { email: 'warga@bd2.local', password: 'rahasia123', username: 'warga_satu' });
+    r = await reg(jarWarga, { email: 'warga@bd2.local', password: 'rahasia123', username: 'warga_satu' });
     check('Daftar warga_satu (API)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
-    r = await api(jarBot, '/api/auth/register', { email: 'bot@bd2.local', password: 'rahasia123', username: 'bot_satu', deviceId: 'dev-bd2-bot0001', deviceFp: 'aabbccdd00112233' }, 'POST', { 'X-Forwarded-For': '203.0.113.50' });
+    r = await reg(jarBot, { email: 'bot@bd2.local', password: 'rahasia123', username: 'bot_satu', deviceId: 'dev-bd2-bot0001', deviceFp: 'aabbccdd00112233' }, { 'X-Forwarded-For': '203.0.113.50' });
     check('Daftar bot_satu (API, IP 203.0.113.50)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
 
     const meOf = async (jar) => (await api(jar, '/api/me', undefined, 'GET')).data;
@@ -193,19 +276,19 @@ async function main() {
     const bl1 = (await api(jarAdmin, '/api/admin/blocklist', undefined, 'GET')).data;
     const ipEntry = (bl1.entries || []).find((x) => x.kind === 'ip' && x.value === '203.0.113.60');
     check('(2f) GET blocklist menampilkan entri IP (catatan terbaru)', !!ipEntry && ipEntry.note === 'catatan baru', `note=${ipEntry?.note}`);
-    r = await api(makeJar(), '/api/auth/register', { email: 'blocked1@bd2.local', password: 'rahasia123', username: 'blocked_satu' }, 'POST', { 'X-Forwarded-For': '203.0.113.60' });
+    r = await reg(makeJar(), { email: 'blocked1@bd2.local', password: 'rahasia123', username: 'blocked_satu' }, { 'X-Forwarded-For': '203.0.113.60' });
     check('(2g) Registrasi dari IP blocklist ditolak 403', r.status === 403 && /diblokir/i.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
     r = await api(jarAdmin, '/api/admin/blocklist', { kind: 'email', value: 'botmail@bd2.local', note: 'email bot' });
     check('(2h) Tambah blocklist email', r.status === 200 && r.data.ok, `status=${r.status}`);
-    r = await api(makeJar(), '/api/auth/register', { email: 'botmail@bd2.local', password: 'rahasia123', username: 'blocked_dua' }, 'POST', { 'X-Forwarded-For': '203.0.113.61' });
+    r = await reg(makeJar(), { email: 'botmail@bd2.local', password: 'rahasia123', username: 'blocked_dua' }, { 'X-Forwarded-For': '203.0.113.61' });
     check('(2i) Registrasi dengan email blocklist ditolak 403', r.status === 403, `status=${r.status}`);
     r = await api(jarAdmin, '/api/admin/blocklist', { kind: 'email_domain', value: 'spamdomain.test', note: 'domain bot' });
     check('(2j) Tambah blocklist domain email', r.status === 200 && r.data.ok, `status=${r.status}`);
-    r = await api(makeJar(), '/api/auth/register', { email: 'siapa@spamdomain.test', password: 'rahasia123', username: 'blocked_tiga' }, 'POST', { 'X-Forwarded-For': '203.0.113.62' });
+    r = await reg(makeJar(), { email: 'siapa@spamdomain.test', password: 'rahasia123', username: 'blocked_tiga' }, { 'X-Forwarded-For': '203.0.113.62' });
     check('(2k) Registrasi dengan domain blocklist ditolak 403', r.status === 403, `status=${r.status}`);
     // Login dari IP blocklist ditolak — akun bersih dulu dari IP lain.
     const jarClean = makeJar();
-    r = await api(jarClean, '/api/auth/register', { email: 'bersih@bd2.local', password: 'rahasia123', username: 'warga_bersih', deviceId: 'dev-bd2-clean01' }, 'POST', { 'X-Forwarded-For': '203.0.113.61' });
+    r = await reg(jarClean, { email: 'bersih@bd2.local', password: 'rahasia123', username: 'warga_bersih', deviceId: 'dev-bd2-clean01' }, { 'X-Forwarded-For': '203.0.113.61' });
     check('(2l) Daftar akun bersih (IP 203.0.113.61)', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
     r = await api(makeJar(), '/api/auth/login', { email: 'bersih@bd2.local', password: 'rahasia123' }, 'POST', { 'X-Forwarded-For': '203.0.113.60' });
     check('(2m) Login dari IP blocklist ditolak 403', r.status === 403 && /diblokir/i.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
@@ -216,7 +299,7 @@ async function main() {
     check('(2o) Hapus entri blocklist IP', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
     const bl2 = (await api(jarAdmin, '/api/admin/blocklist', undefined, 'GET')).data;
     check('(2p) GET blocklist: entri IP sudah hilang', !(bl2.entries || []).some((x) => x.kind === 'ip' && x.value === '203.0.113.60'));
-    r = await api(makeJar(), '/api/auth/register', { email: 'bebas@bd2.local', password: 'rahasia123', username: 'warga_bebas' }, 'POST', { 'X-Forwarded-For': '203.0.113.60' });
+    r = await reg(makeJar(), { email: 'bebas@bd2.local', password: 'rahasia123', username: 'warga_bebas' }, { 'X-Forwarded-For': '203.0.113.60' });
     check('(2q) Registrasi dari IP yang sudah dihapus blocklist-nya berhasil', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
 
     // --- (3) Batas 5 akun AKTIF per IP yang di-allowlist ---
@@ -224,11 +307,11 @@ async function main() {
     check('(3a) Allowlist IP 203.0.113.70', r.status === 200 && r.data.ok, `status=${r.status} ${r.data.error || ''}`);
     let fiveOk = true;
     for (let i = 1; i <= 5; i++) {
-      r = await api(makeJar(), '/api/auth/register', { email: `cap${i}@bd2.local`, password: 'rahasia123', username: `cap_satu_${i}`, deviceId: `dev-bd2-cap000${i}` }, 'POST', { 'X-Forwarded-For': '203.0.113.70' });
+      r = await reg(makeJar(), { email: `cap${i}@bd2.local`, password: 'rahasia123', username: `cap_satu_${i}`, deviceId: `dev-bd2-cap000${i}` }, { 'X-Forwarded-For': '203.0.113.70' });
       if (!(r.status === 200 && r.data.ok)) { fiveOk = false; console.log(`    akun cap ke-${i} gagal: status=${r.status} ${r.data.error || ''}`); }
     }
     check('(3b) 5 pendaftaran dari IP allowlist berhasil', fiveOk);
-    r = await api(makeJar(), '/api/auth/register', { email: 'cap6@bd2.local', password: 'rahasia123', username: 'cap_satu_6', deviceId: 'dev-bd2-cap0006' }, 'POST', { 'X-Forwarded-For': '203.0.113.70' });
+    r = await reg(makeJar(), { email: 'cap6@bd2.local', password: 'rahasia123', username: 'cap_satu_6', deviceId: 'dev-bd2-cap0006' }, { 'X-Forwarded-For': '203.0.113.70' });
     check('(3c) Pendaftaran ke-6 dari IP allowlist ditolak 403 (maks 5)', r.status === 403 && /maks 5/.test(r.data.error || ''), `status=${r.status} ${r.data.error || ''}`);
 
     // --- (5) UI: panel blocklist + #/stats tanpa bot ---
@@ -244,6 +327,37 @@ async function main() {
     const statsText = dom2.window.document.body.textContent || '';
     check('(5d) UI #/stats: nama bot_satu TIDAK tampil', !statsText.includes('bot_satu'));
     check('(5e) UI #/stats: daftar LEVEL TERTINGGI tampil', statsText.includes('LEVEL TERTINGGI'));
+
+    // --- (6) UI CAPTCHA: form daftar menampilkan GAMBAR PNG + daftar
+    //     lewat form dengan kode dari gambar berhasil ---
+    const jarUi = makeJar();
+    dom3 = await bootDom(BASE + '/', jarUi);
+    dom3.window.showAuthForm('register');
+    await sleep(1500);
+    const capImg = dom3.window.document.querySelector('#captcha-img');
+    check('(6i) UI form daftar: gambar CAPTCHA tampil (src PNG data URI)', !!capImg && String(capImg.src || '').startsWith('data:image/png;base64,'), `src=${String(capImg?.src || '').slice(0, 30)}`);
+    const capUi = await getCaptcha();
+    const pageText = dom3.window.document.body.textContent || '';
+    check('(6j) UI form daftar: jawaban CAPTCHA TIDAK ada di teks halaman (hanya di gambar)', !pageText.includes(capUi.answer), `answer=${capUi.answer}`);
+    // Tanpa fitur CAPTCHA (kontrol negatif), #captcha-token/#captcha-answer
+    // tidak ada — set nilai secara null-safe supaya cek (6k) gagal bersih
+    // (username tetap undefined), bukan melempar exception.
+    const setVal = (sel, v) => { const el = dom3.window.document.querySelector(sel); if (el) el.value = v; };
+    setVal('#form-register input[name="email"]', 'ui_captcha@bd2.local');
+    setVal('#form-register input[name="password"]', 'rahasia123');
+    setVal('#form-register input[name="username"]', 'ui_captcha');
+    setVal('#captcha-token', capUi.token);
+    setVal('#captcha-answer', capUi.answer);
+    dom3.window.document.querySelector('#form-register').dispatchEvent(new dom3.window.Event('submit', { bubbles: true, cancelable: true }));
+    // Polling (bukan sleep tetap): submit + showApp() di jsdom bisa lambat
+    // bila dua JSDOM lain masih hidup — tunggu sampai /api/me mengembalikan
+    // akun baru (maks ~8 dtk), pola yang sama seperti (g3) chat-gate.
+    let meUi = null;
+    for (let i = 0; i < 16 && meUi?.user?.username !== 'ui_captcha'; i++) {
+      await sleep(500);
+      meUi = (await api(jarUi, '/api/me', undefined, 'GET')).data;
+    }
+    check('(6k) UI form daftar: submit dengan kode gambar berhasil (login sebagai ui_captcha)', meUi?.user?.username === 'ui_captcha', `username=${meUi?.user?.username}`);
   } catch (e) {
     failed++;
     console.log(`  ✗ EXCEPTION: ${e?.message || e}`);
@@ -251,6 +365,7 @@ async function main() {
   } finally {
     try { dom?.window?.close(); } catch {}
     try { dom2?.window?.close(); } catch {}
+    try { dom3?.window?.close(); } catch {}
     stop();
   }
   console.log(`\n[bot-defense-2-dom] SELESAI: ${passed} lolos, ${failed} gagal`);
