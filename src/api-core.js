@@ -32,7 +32,7 @@ import {
   WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
   MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor, worldEventEndsDay, worldEventNext,
   DAY_MS, FX_OFFER_TTL_MS, REBEL_COST, REBEL_COST_CAPITAL, REBEL_CAPITAL_NAME, WAR_DURATION_MS,
-  ONLINE_WINDOW_MS, onlineStatus, INACTIVE_AFTER_MS,
+  ONLINE_WINDOW_MS, onlineStatus,
   regionCurrencyCode, rupiahToLocal, localToRupiah, usdToLocal, localToUsd,
   ADINPLAY_PROPERTY_ID, AD_REWARD_GOLD, AD_TOKEN_TTL_MS, AD_MIN_INTERVAL_MS,
   ADSENSE_BANNER_SLOT, BANNER_REWARD_GOLD, BANNER_VIEW_MS, MONETAG_BANNER_ZONE,
@@ -4067,7 +4067,7 @@ export function registerCore(app) {
     // "PEMIMPIN TIAP DAFTAR" mengikuti KEWARGANEGARAAN (home_region_id):
     // Level Tertinggi menampilkan wilayah asal + negara asal pemain.
     // v6.0.27: akun ADMIN dikecualikan dari semua daftar warga (topLevel,
-    // topOnline, inactive, full=level) — filter di SQL. v7.0.7: akun
+    // full=level) — filter di SQL. v7.0.7: akun
     // CUSTOMER SERVICE (is_cs_agent) juga dikecualikan, pola yang sama.
     // Daftar wilayah / partai + angka dunia adalah agregat, bukan peringkat warga.
     const topLevel = (await sql(`SELECT u.username, c.title, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
@@ -4082,24 +4082,6 @@ export function registerCore(app) {
     const topParties = await sql(`SELECT p.id, p.name, p.tag, COUNT(pm.citizen_id) AS members
       FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id
       GROUP BY p.id, p.name, p.tag ORDER BY members DESC, p.name ASC LIMIT 3`);
-    // (v5.7.3) 10 warga paling aktif + warga lama tidak aktif — HANYA
-    // dari citizens.last_seen_at (tidak ada penghitung sesi/jumlah
-    // login di DB, jadi "paling aktif" didefinisikan sebagai terakhir
-    // terlihat PALING BARU; online = dalam ONLINE_WINDOW_MS, satu
-    // definisi via onlineStatus). Tidak aktif = last_seen_at sudah ≥ 7
-    // hari (INACTIVE_AFTER_MS) atau 0 (belum pernah tercatat). Akun
-    // banned dikecualikan (pola yang sama seperti countOnline).
-    // Definisi ini dicatat di docs/ARSITEKTUR.md.
-    const topOnline = (await sql(`SELECT u.username, c.title, c.level, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
-      FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 AND c.last_seen_at > 0
-      ORDER BY c.last_seen_at DESC LIMIT 10`))
-      .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
-    const inactive = (await sql(`SELECT u.username, c.title, c.level, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
-      FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_banned = 0 AND u.is_admin = 0 AND u.is_cs_agent = 0 AND (c.last_seen_at = 0 OR c.last_seen_at <= ?)
-      ORDER BY c.last_seen_at ASC LIMIT 10`, [Date.now() - INACTIVE_AFTER_MS]))
-      .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
     // Kartu wilayahku (dashboard): skor kota, peringkat, infrastruktur,
     // kapasitas, bonus sumber daya, dukungan pemberontakan aktif.
     const myRegion = await one(`SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
@@ -4146,7 +4128,7 @@ export function registerCore(app) {
         population: Number(population.n), regions: Number(regionsN.n),
         countries: Number(countriesN.n), freeRegions: Number(freeRegions.n),
       },
-      topLevel, topRegions, topParties, topOnline, inactive, fullList,
+      topLevel, topRegions, topParties, fullList,
       myRegion: { ...myRegion, rank: Number(rankRow.n) + 1, warActive: Number(warActive.n) > 0, mySupport: Number(mySupport.n) > 0, countryCitizens: Number(myCountryCitizens.n) },
     });
   }));

@@ -1,8 +1,9 @@
 // Parlementer — tes DOM Admin + agen CS tidak masuk peringkat v6.0.27/v7.0.7 (jsdom + server sungguhan).
 // Membuktikan di API + UI (bukan cuma salah satu):
-//   (1) /api/stats: topLevel, topOnline, inactive, ?full=level — admin DAN
+//   (1) /api/stats: topLevel, ?full=level — admin DAN
 //       agen CS TIDAK muncul walau nilainya paling tinggi; pemain biasa
-//       tetap tampil berurutan.
+//       tetap tampil berurutan. (v8.0.11: topOnline + inactive DIHAPUS dari
+//       /api/stats — panel PALING AKTIF + LAMA TIDAK AKTIF dihapus dari #/stats.)
 //   (2) /api/census: keenam daftar (terkaya, terkuat, pers, begadang,
 //       pekerja, pedagang) — admin DAN agen CS TIDAK muncul.
 //   (3) /api/press/league: jurnalis + koran — artikel/koran milik admin
@@ -15,8 +16,8 @@
 //   (6) UI: halaman #/stats + #/census tidak menampilkan nama admin maupun
 //       nama agen CS.
 // Dua admin dipakai: adm_satu (nilai tertinggi + terakhir online —
-// membuktikan topLevel/topOnline/full/census/league/fighters) dan adm_dua
-// (last_seen_at = 0 — membuktikan daftar "Lama Tidak Aktif").
+// membuktikan topLevel/full/census/league/fighters) dan adm_dua
+// (last_seen_at = 0).
 // Jalankan: node test/admin-leaderboard-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -29,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3489);
 const DB_PATH = testDbPath('/tmp/parlementer-admin-leaderboard-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.13';
+const EXPECTED_VERSION = '8.0.14';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -122,7 +123,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.13', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.14', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftarkan 5 akun: 2 admin, 1 agen CS, 2 pemain biasa ---
     const jarA1 = makeJar();
@@ -195,12 +196,12 @@ async function main() {
     check('stats topLevel: admin + CS absen, urutan w1 > w2',
       JSON.stringify(names(r.data.topLevel)) === JSON.stringify(['warga_satu', 'warga_dua']),
       `topLevel=${names(r.data.topLevel).join(',')}`);
-    check('stats topOnline: admin + CS absen, urutan w1 > w2',
-      JSON.stringify(names(r.data.topOnline)) === JSON.stringify(['warga_satu', 'warga_dua']),
-      `topOnline=${names(r.data.topOnline).join(',')}`);
-    check('stats inactive: adm_dua absen, hanya warga_dua (8 hari)',
-      JSON.stringify(names(r.data.inactive)) === JSON.stringify(['warga_dua']),
-      `inactive=${names(r.data.inactive).join(',')}`);
+    // (v8.0.11) Panel PALING AKTIF + LAMA TIDAK AKTIF dihapus dari #/stats
+    // (perintah pemilik 4 Des 2026): /api/stats tidak lagi mengembalikan
+    // topOnline/inactive.
+    check('stats: topOnline + inactive sudah tidak dikembalikan API',
+      r.data.topOnline === undefined && r.data.inactive === undefined,
+      `topOnline=${r.data.topOnline} inactive=${r.data.inactive}`);
     r = await api(jarW1, '/api/stats?full=level', undefined, 'GET');
     check('stats ?full=level: kedua admin + CS absen, urutan w1 > w2',
       JSON.stringify(names(r.data.fullList)) === JSON.stringify(['warga_satu', 'warga_dua']),

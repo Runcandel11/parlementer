@@ -6,9 +6,10 @@
 //       form + konfirmasi 50 emas); anggota biasa tidak melihat tombolnya;
 //   (3) Dashboard saat travel aktif: kartu rute dari -> ke + hitung mundur
 //       + progres (bar berjalan tiap detik);
-//   (4) Statistik: panel PALING AKTIF (top 10) + LAMA TIDAK AKTIF (>= 7
-//       hari); nama partai di leaderboard bisa diklik -> detail partai
-//       (tiket #55 LIO — dulu nama partai di leaderboard tidak bisa diklik);
+//   (4) Statistik: panel PALING AKTIF + LAMA TIDAK AKTIF DIHAPUS (v8.0.11,
+//       perintah pemilik 4 Des 2026); nama partai di leaderboard bisa
+//       diklik -> detail partai (tiket #55 LIO — dulu nama partai di
+//       leaderboard tidak bisa diklik);
 //   (5) Halaman Negara: RINGKASAN ARUS KAS menampilkan nominal pemasukan /
 //       pengeluaran / sumbangan (bukan hanya 20 baris arus kas).
 // Jalankan: node test/ticket-batch-dom.js
@@ -22,7 +23,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3471);
 const DB_PATH = testDbPath('/tmp/parlementer-ticket-batch-dom.db');
-const EXPECTED_VERSION = '8.0.13';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '8.0.14';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -99,24 +100,15 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.13', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.14', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarL = makeJar(); const jarM = makeJar();
     let r = await api(jarL, '/api/auth/register', { email: 'ketua-tb@test.local', password: 'rahasia123', username: 'tiket_pemimpin' });
     check('Daftar tiket_pemimpin (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarM, '/api/auth/register', { email: 'anggota-tb@test.local', password: 'rahasia123', username: 'tiket_anggota' });
     check('Daftar tiket_anggota (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
-    r = await api(makeJar(), '/api/auth/register', { email: 'inaktif-tb@test.local', password: 'rahasia123', username: 'lama_tidak_aktif' });
-    check('Daftar lama_tidak_aktif (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     const leaderId = (await api(jarL, '/api/me', undefined, 'GET')).data.citizen.id;
     const memberId = (await api(jarM, '/api/me', undefined, 'GET')).data.citizen.id;
-    // Warga lama tidak aktif: last_seen 8 hari lalu (tanpa /api/me lagi).
-    {
-      const db = new DatabaseSync(DB_PATH);
-      const row = db.prepare("SELECT c.id AS id FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.username = 'lama_tidak_aktif'").get();
-      db.prepare('UPDATE citizens SET last_seen_at = ? WHERE id = ?').run(Date.now() - 8 * 24 * 3600 * 1000, row.id);
-      db.close();
-    }
     // Ketua dirikan negara (untuk kas negara + kursi) lalu partai.
     let countryId = null;
     {
@@ -212,10 +204,8 @@ async function main() {
     const domS = await bootDom(BASE + '/#/stats', jarL);
     const docS = domS.window.document;
     const txtS = () => docS.querySelector('#page')?.textContent || '';
-    check('Statistik: panel PALING AKTIF tampil', txtS().includes('PALING AKTIF'));
-    check('Statistik: panel LAMA TIDAK AKTIF tampil', txtS().includes('LAMA TIDAK AKTIF'));
-    check('Statistik: warga baru aktif tampil di PALING AKTIF', (docS.querySelector('#leaders-online')?.textContent || '').includes('tiket_pemimpin'));
-    check('Statistik: warga 8 hari lalu tampil di LAMA TIDAK AKTIF', (docS.querySelector('#leaders-inactive')?.textContent || '').includes('lama_tidak_aktif'));
+    check('Statistik: panel PALING AKTIF sudah dihapus (v8.0.11)', !txtS().includes('PALING AKTIF') && !docS.querySelector('#leaders-online'));
+    check('Statistik: panel LAMA TIDAK AKTIF sudah dihapus (v8.0.11)', !txtS().includes('LAMA TIDAK AKTIF') && !docS.querySelector('#leaders-inactive'));
     check('Statistik: nama partai di leaderboard bisa diklik (tiket #55)', !!docS.querySelector('[data-goto="#/parties/' + partyId + '"]'));
     docS.querySelector('[data-goto="#/parties/' + partyId + '"]').click();
     await sleep(1200);
