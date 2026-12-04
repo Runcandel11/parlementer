@@ -2638,7 +2638,9 @@ async function main() {
   const dbW = new DatabaseSync(DB_PATH);
   const hashW = dbW.prepare("SELECT pass_hash FROM users WHERE email = 'wargaw@test.local'").get().pass_hash;
   dbW.close();
-  check('Format hash tetap bcrypt standar ($2a$10$)', typeof hashW === 'string' && hashW.startsWith('$2a$10$'), `hash=${String(hashW).slice(0, 7)}...`);
+  // bcryptjs 3.x: hash baru berformat $2b$10$ (dulu $2a$10$ di 2.x) — $2b$
+  // varian bcrypt standar yang sama; cek hash LAMA $2a$ ada di bawah.
+  check('Format hash tetap bcrypt standar ($2b$10$)', typeof hashW === 'string' && hashW.startsWith('$2b$10$'), `hash=${String(hashW).slice(0, 7)}...`);
   const W2 = new Client();
   W2.extraHeaders = { 'X-Forwarded-For': '127.0.0.9' };
   r = await W2.post('/api/auth/login', { email: 'wargaW@test.local', password: 'rahasia123' });

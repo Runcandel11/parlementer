@@ -1,7 +1,7 @@
 // Entry worker thread untuk bcrypt (dipakai src/bcrypt-pool.js).
 // Satu-satunya tugas: hashSync / compareSync bcryptjs di luar thread utama.
-// Format hash $2a$ sama dengan yang dipakai selama ini — hash lama di DB
-// tetap valid tanpa reset password.
+// Hash baru berformat $2b$ (default bcryptjs 3.x, varian standar yang sama)
+// — hash lama $2a$ di DB tetap valid tanpa reset password.
 import bcrypt from 'bcryptjs';
 import { parentPort } from 'node:worker_threads';
 
