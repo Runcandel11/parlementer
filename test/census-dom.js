@@ -13,7 +13,7 @@
 //       Rupiah seperti sebelumnya (Rp18.300.000);
 //   (5) Seksi lain di halaman yang sama TIDAK berubah (TERKUAT, KORAN,
 //       BEGADANG, KERJA, DAGANG tidak menampilkan uang).
-//   (6) v8.0.8: harga emas DINAMIS mengikuti VALAS — (a) ranking TERKAYA
+//   (6) v8.0.0: harga emas DINAMIS mengikuti VALAS — (a) ranking TERKAYA
 //       BERUBAH mengikuti kurs tengah FX (tanpa penawaran: fallback
 //       Rp183.000/emas; dengan penawaran jual 20 + beli 20 USD: mid 20 USD
 //       -> Rp366.000/emas, pemain kaya-emas menyalip kaya-lokal); (b)
@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3541);
 const DB_PATH = testDbPath('/tmp/parlementer-census-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.29';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -127,7 +127,7 @@ async function main() {
     check('server menyala dan halaman utama 200', up);
     if (!up) { console.log('[census-dom] server tidak menyala'); failed++; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.29', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftarkan 3 pemain: Jakarta, Jawa Barat, tanpa wilayah ---
     const jarJkt = makeJar();
@@ -177,8 +177,8 @@ async function main() {
     check('richest: nilai usd tetap apa adanya (konversi hanya tampilan)',
       a?.usd === 1000 && b?.usd === 1000 && c?.usd === 1000, `usd=${a?.usd},${b?.usd},${c?.usd}`);
 
-    // --- (6a) v8.0.8: fallback — belum ada penawaran VALAS ---
-    check('census v8.0.8: tanpa penawaran VALAS -> goldPriceRp 183000 (fallback)',
+    // --- (6a) v8.0.0: fallback — belum ada penawaran VALAS ---
+    check('census v8.0.0: tanpa penawaran VALAS -> goldPriceRp 183000 (fallback)',
       r.data.goldPriceRp === 183000 && r.data.goldPriceSource === 'fallback',
       `goldPriceRp=${r.data.goldPriceRp} source=${r.data.goldPriceSource}`);
 
