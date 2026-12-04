@@ -410,6 +410,52 @@ async function main() {
     if (origSH) Object.defineProperty(elProto, 'scrollHeight', origSH); else delete elProto.scrollHeight;
     if (origST) Object.defineProperty(elProto, 'scrollTop', origST); else delete elProto.scrollTop;
 
+    // [O] v8.0.21 (Lane 10) — sorotan @mention di isi chat + DM: "@nama"
+    // jadi tautan emas ke profil; sebutan ke diri sendiri (ME.username =
+    // chat_dom) memakai kelas mention-self; isi tetap di-escape dulu
+    // (tag HTML kiriman tidak jadi markup); alamat email tidak disorot.
+    check('fungsi highlightMentions tersedia di window', typeof window.highlightMentions === 'function');
+    const hmOther = window.highlightMentions('halo @chat_dom2, gabung yuk');
+    check('mention warga lain jadi tautan .mention ke profilnya', hmOther.includes('<a class="mention"') && hmOther.includes('data-goto="#/profile/chat_dom2"') && hmOther.includes('>@chat_dom2</a>'), hmOther.slice(0, 120));
+    const hmSelf = window.highlightMentions('@chat_dom halo bos');
+    check('mention diri sendiri memakai kelas mention-self', hmSelf.includes('class="mention mention-self"') && hmSelf.includes('>@chat_dom</a>'), hmSelf.slice(0, 120));
+    const hmXss = window.highlightMentions('<script>alert(1)</script> @chat_dom2');
+    check('mention: isi tetap di-escape (tidak ada tag script)', !hmXss.includes('<script>') && hmXss.includes('&lt;script&gt;') && hmXss.includes('>@chat_dom2</a>'), hmXss.slice(0, 100));
+    const hmMail = window.highlightMentions('kirim ke a@b.com ya');
+    check('mention: alamat email tidak disorot', !hmMail.includes('class="mention'), hmMail);
+    const hmShort = window.highlightMentions('hai @ab, apa kabar');
+    check('mention: nama < 3 karakter tidak disorot', !hmShort.includes('class="mention'), hmShort);
+    // Ter-render di chat Global: sisipkan via DB (hindari cooldown 5 dtk).
+    // CATATAN race (temuan v5.7.28): hash + route() eksplisit bisa jalan
+    // DOBEL — renderChatRoom kedua ditolak guard chatLoading sementara
+    // daftar pertama sudah terlepas dari DOM → daftar tampak kosong.
+    // Jadi navigasi HANYA via hash (seperti [J2]), lalu poll sampai
+    // daftar terisi (maks ~10 dtk).
+    const dbO = new DatabaseSync(DB_PATH);
+    dbO.prepare('INSERT INTO chat_messages (citizen_id, room, content, created_at) VALUES (?,?,?,?)').run(citizen2, 'global', 'halo @chat_dom, gabung partaiku yuk', Date.now());
+    dbO.close();
+    window.location.hash = '#/chat';
+    let mentionLink = null;
+    for (let i = 0; i < 20 && !mentionLink; i++) {
+      await sleep(500);
+      const chatMsgsO = [...document.querySelectorAll('#chat-list .msg')];
+      mentionLink = chatMsgsO[chatMsgsO.length - 1]?.querySelector('.msg-bubble .mention') || null;
+    }
+    check('chat Global: pesan berisi @mention ter-render sebagai tautan', !!mentionLink && mentionLink.textContent === '@chat_dom', mentionLink?.outerHTML.slice(0, 120) || 'tidak ada .mention');
+    check('chat Global: mention diri sendiri ter-render mention-self', !!mentionLink && mentionLink.classList.contains('mention-self'));
+    // Ter-render di DM: warga kedua mengirim DM berisi mention (DM tidak
+    // kena cooldown kirim).
+    const dmMention = await jarFetch2(BASE + '/api/dms/' + citizenId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: 'dm buat @chat_dom ya' }) });
+    check('DM berisi mention terkirim', dmMention.status === 200, `status=${dmMention.status}`);
+    window.location.hash = '#/messages/' + citizen2;
+    window.route();
+    await sleep(1200);
+    const dmMentionLink = [...document.querySelectorAll('#dm-list .msg-bubble .mention')].pop();
+    check('DM: @mention ter-render sebagai tautan mention-self', !!dmMentionLink && dmMentionLink.textContent === '@chat_dom' && dmMentionLink.classList.contains('mention-self'), dmMentionLink?.outerHTML.slice(0, 120) || 'tidak ada .mention');
+    // CSS: gaya .mention + .mention-self ada.
+    const cssO = await (await fetch(BASE + '/css/style.css')).text();
+    check('CSS: gaya .mention + .mention-self ada', cssO.includes('.msg-bubble .mention') && cssO.includes('.msg-bubble .mention-self'), 'css ' + cssO.length + ' karakter');
+
     // [L] v5.4.0 — bug kartu MILITER dashboard "0/undefined unit": /api/me
     // kini mengirim cap (50 + 10×level).
     const meL = await (await jarFetch(BASE + '/api/me')).json();

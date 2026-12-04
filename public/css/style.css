@@ -502,6 +502,12 @@ a.btn-gold { display: inline-block; text-decoration: none; }
    gelembung (bukan tombol teks di bawahnya). */
 .msg-row { display: flex; gap: 8px; align-items: flex-start; margin-top: 4px; }
 .msg-bubble { flex: 1; min-width: 0; background: #101828; border: 1px solid #1b2740; border-radius: 4px 12px 12px 12px; padding: 10px 12px; word-wrap: break-word; }
+/* Sorotan @mention di isi chat/DM (v8.0.21, Lane 10): tautan emas ke profil
+   warga yang disebut; sebutan ke diri sendiri disorot lebih kuat (latar
+   emas penuh) supaya langsung kelihatan saat di-scroll. */
+.msg-bubble .mention { color: var(--gold-bright); background: rgba(212, 175, 55, 0.14); border: 1px solid rgba(212, 175, 55, 0.35); border-radius: 999px; padding: 0 6px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.msg-bubble .mention:hover { background: rgba(212, 175, 55, 0.28); text-decoration: underline; }
+.msg-bubble .mention-self { background: var(--gold); color: #101828; border-color: var(--gold); }
 .msg-actions { flex: none; display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
 .msg-actions button { background: none; border: none; color: var(--muted2); font-size: 15px; padding: 2px; line-height: 1; }
 .msg-actions button:hover { color: var(--gold-bright); }
