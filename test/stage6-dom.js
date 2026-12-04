@@ -19,7 +19,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3469);
 const DB_PATH = testDbPath('/tmp/parlementer-stage6-dom.db');
-const EXPECTED_VERSION = '7.0.94';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '7.0.95';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -97,7 +97,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.95', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     const jarB = makeJar();
@@ -141,7 +141,7 @@ async function main() {
     await goto(dom, '#/military');
     let pageText = document.querySelector('#page')?.textContent || '';
     check('Militer: judul + REKRUT PASUKAN tampil', pageText.includes('MILITER') && pageText.includes('REKRUT PASUKAN'));
-    check('Militer: 3 jenis unit tampil', pageText.includes('Infanteri') && pageText.includes('Drone Perang') && pageText.includes('Kendaraan Berat'), pageText.slice(0, 200));
+    check('Militer: 4 jenis unit tampil', pageText.includes('Infanteri') && pageText.includes('Drone Perang') && pageText.includes('Kendaraan Berat') && pageText.includes('Armada Laut'), pageText.slice(0, 200));
     // v7.0.48: perawatan dibayar dalam mata uang daerah — sub-teksnya
     // "<kode> per hari" (atau "Rupiah per hari" bila tanpa wilayah).
     check('Militer: perawatan harian dijelaskan', pageText.includes('Perawatan') && pageText.includes('per hari'));

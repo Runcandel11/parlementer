@@ -5,7 +5,7 @@
 //   (1) /api/world melaporkan versi 7.0.3; GET /api/companies membawa
 //       founding_costs per jenis (Tambang/Pabrik 100/150/200/250/300;
 //       Ringan 250/300/350/400/450; Berat 500/550/600/650/700) +
-//       build_materials (Besi Mentah, Kayu, Batu Bara, Bahan Bangunan) +
+//       build_materials (Besi Mentah, Kayu, Batu Bara, Bahan Bangunan, Elektronik) +
 //       build_material_per_level (10) + upgrade_cost 50 +
 //       upgrade_materials (10× tiap bahan) per perusahaan.
 //   (2) Pendirian langsung di T3/T5/T2: level + biaya emas + bahan
@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3491);
 const DB_PATH = testDbPath('/tmp/parlementer-company-founding-tier-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.94';
+const EXPECTED_VERSION = '7.0.95';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -130,7 +130,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.95', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Klien memuat pemilih tingkat + bahan ---
     const appJs = await (await fetch(BASE + '/js/app.js')).text();
@@ -154,7 +154,7 @@ async function main() {
     const goldOf = async () => (await api(jarA, '/api/me', undefined, 'GET')).data.citizen.gold;
     dbRun((db) => {
       db.prepare('UPDATE citizens SET gold = 10000 WHERE id = ?').run(aId);
-      for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
+      for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik']) {
         const cid = db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
         if (cid) db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,200) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 200').run(aId, cid);
       }
@@ -167,14 +167,14 @@ async function main() {
     check('GET: founding_costs Pabrik 100/150/200/250/300', JSON.stringify(typeOf('factory')?.founding_costs) === '[100,150,200,250,300]', JSON.stringify(typeOf('factory')?.founding_costs));
     check('GET: founding_costs Ringan 250/300/350/400/450', JSON.stringify(typeOf('light')?.founding_costs) === '[250,300,350,400,450]', JSON.stringify(typeOf('light')?.founding_costs));
     check('GET: founding_costs Berat 500/550/600/650/700', JSON.stringify(typeOf('heavy')?.founding_costs) === '[500,550,600,650,700]', JSON.stringify(typeOf('heavy')?.founding_costs));
-    check('GET: build_materials kuartet + 10 per tingkat', JSON.stringify(list.build_materials) === '["Besi Mentah","Kayu","Batu Bara","Bahan Bangunan"]' && list.build_material_per_level === 10, JSON.stringify({ m: list.build_materials, p: list.build_material_per_level }));
+    check('GET: build_materials lima bahan + 10 per tingkat', JSON.stringify(list.build_materials) === '["Besi Mentah","Kayu","Batu Bara","Bahan Bangunan","Elektronik"]' && list.build_material_per_level === 10, JSON.stringify({ m: list.build_materials, p: list.build_material_per_level }));
 
     // --- (2) Pendirian langsung di tingkat yang dipilih ---
     let goldBefore = await goldOf();
     r = await api(jarA, '/api/companies', { type: 'resource', name: 'Tambang T3', resource: 'Besi Mentah', level: 3 });
     check('Dirikan Tambang T3: 200 emas + 30× bahan', r.status === 200 && r.data.level === 3 && r.data.cost === 200 && r.data.materials?.every((m) => m.qty === 30), `status=${r.status} cost=${r.data.cost} mats=${JSON.stringify(r.data.materials)}`);
     check('Emas terpotong 200', (await goldOf()) === goldBefore - 200, `emas ${goldBefore} → ${await goldOf()}`);
-    check('Bahan terpotong 30× tiap bahan (200 → 170)', invQty('Besi Mentah') === 170 && invQty('Kayu') === 170 && invQty('Batu Bara') === 170 && invQty('Bahan Bangunan') === 170, `Besi=${invQty('Besi Mentah')} Kayu=${invQty('Kayu')} Batu=${invQty('Batu Bara')} BahanBangunan=${invQty('Bahan Bangunan')}`);
+    check('Bahan terpotong 30× tiap bahan (200 → 170)', invQty('Besi Mentah') === 170 && invQty('Kayu') === 170 && invQty('Batu Bara') === 170 && invQty('Bahan Bangunan') === 170 && invQty('Elektronik') === 170, `Besi=${invQty('Besi Mentah')} Kayu=${invQty('Kayu')} Batu=${invQty('Batu Bara')} BahanBangunan=${invQty('Bahan Bangunan')} Elektronik=${invQty('Elektronik')}`);
     const tambangT3Id = r.data.companyId;
     goldBefore = await goldOf();
     r = await api(jarA, '/api/companies', { type: 'heavy', name: 'Berat T5', level: 5 });
@@ -217,7 +217,7 @@ async function main() {
     // --- (4) Upgrade: 50 emas FLAT + 10× bahan ---
     list = (await api(jarA, '/api/companies', undefined, 'GET')).data;
     const t3 = list.mine.find((c) => c.id === tambangT3Id);
-    check('GET: Tambang T3 upgrade_cost 50 + upgrade_materials 10×', t3?.upgrade_cost === 50 && t3?.upgrade_materials?.length === 4 && t3.upgrade_materials.every((m) => m.qty === 10), `cost=${t3?.upgrade_cost} mats=${JSON.stringify(t3?.upgrade_materials)}`);
+    check('GET: Tambang T3 upgrade_cost 50 + upgrade_materials 10×', t3?.upgrade_cost === 50 && t3?.upgrade_materials?.length === 5 && t3.upgrade_materials.every((m) => m.qty === 10), `cost=${t3?.upgrade_cost} mats=${JSON.stringify(t3?.upgrade_materials)}`);
     goldBefore = await goldOf();
     const kayuBefore = invQty('Kayu');
     const bahanBefore = invQty('Bahan Bangunan');
@@ -328,7 +328,7 @@ async function main() {
         check('Bug #37: emas tetap 500 setelah gagal', (await goldB()) === 500, `emas=${await goldB()}`);
         // Isi bahan → buka form lagi → peringatan hilang → submit berhasil.
         dbRun((db) => {
-          for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
+          for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik']) {
             const cid = db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
             if (cid) db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = 100').run(bId, cid);
           }

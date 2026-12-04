@@ -1,7 +1,7 @@
 // Parlementer — tes DOM pilih tingkat produksi perusahaan (v7.0.63, jsdom + server sungguhan).
 // Membuktikan:
 //   (1) Statis: SCHEMA_VERSION = 66 di src/db.js + migrateProductionTier ada;
-//       entri panduan perusahaan-16 ada (total 251); companyProductionTierOf ada.
+//       entri panduan perusahaan-16 ada (total 252); companyProductionTierOf ada.
 //   (2) API: perusahaan T3 baru → production_tier null, efektif 3, label T3;
 //       set tier 1 → ok; tier di atas tingkat → 400; bukan pemilik → 403.
 //   (3) UI pemilik (#/companies): select TIER PRODUKSI ada di kartu milik
@@ -85,11 +85,11 @@ async function main() {
 
   // (1) Statis.
   const dbJs = fs.readFileSync(ROOT + 'src/db.js', 'utf8');
-  check('Statis: SCHEMA_VERSION = 69', dbJs.includes('SCHEMA_VERSION = 69'));
+  check('Statis: SCHEMA_VERSION = 70', dbJs.includes('SCHEMA_VERSION = 70'));
   check('Statis: migrateProductionTier ada', dbJs.includes('migrateProductionTier'));
   const guideJs = fs.readFileSync(ROOT + 'public/js/guide-data.js', 'utf8');
   const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-  check("Statis: panduan perusahaan-16 ada (total 251)", guideJs.includes("id: 'perusahaan-16'") && guideIds.length === 251, `total=${guideIds.length}`);
+  check("Statis: panduan perusahaan-16 ada (total 252)", guideJs.includes("id: 'perusahaan-16'") && guideIds.length === 252, `total=${guideIds.length}`);
   const gameJs = fs.readFileSync(ROOT + 'src/game.js', 'utf8');
   check('Statis: companyProductionTierOf ada di game.js', gameJs.includes('companyProductionTierOf'));
 
@@ -120,7 +120,7 @@ async function main() {
     const aId = db.prepare("SELECT c.id FROM citizens c JOIN users u ON u.id = c.user_id WHERE u.username = 'warga_tier'").get().id;
     db.prepare('UPDATE citizens SET gold = 1000 WHERE id = ?').run(aId);
     // v6.0.31: pendirian butuh bahan konstruksi (10× tiap bahan per tingkat).
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik']) {
       const cid = db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
       if (cid) db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(aId, cid);
     }

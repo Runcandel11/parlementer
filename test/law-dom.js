@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-law-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.94';
+const EXPECTED_VERSION = '7.0.95';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -102,7 +102,7 @@ async function main() {
     if (!up) { console.log('[law-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.95', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Lowongan penegak hukum ---
     const jar = makeJar(BASE);
@@ -116,8 +116,8 @@ async function main() {
     const db = new DatabaseSync(DB_PATH);
     check('Skema 69: tabel corruption_acts + law_requests ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('corruption_acts','law_requests')").get().n === 2);
-    check('Skema 69: db_meta schema_version = 69',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '69',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
+    check('Skema 70: db_meta schema_version = 70',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '70',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     r = await api(jar, '/api/jobs');
     const lawJobs = (r.data.jobs || []).filter((j) => j.kind === 'polisi' || j.kind === 'kpk' || j.kind === 'pajak');
     check('Ada 51 lowongan penegak hukum (17 wilayah × 3 peran)', lawJobs.length === 51, `ditemukan ${lawJobs.length}`);
@@ -271,7 +271,7 @@ async function main() {
     const guideIds = guideSrc.match(/id: '[a-z]+-\d+'/g) || [];
     const hukumIds = guideIds.filter((x) => x.includes("'hukum-"));
     check('Panduan: 10 entri hukum-* (hukum-01..10)', hukumIds.length === 10, `ditemukan ${hukumIds.length}`);
-    check('Panduan: total 251 entri (223 + 10 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik + 1 bahan tier diskon + 1 mata uang daerah + 1 pemilu wajib + 1 transfer bank + 1 pajak kendaraan + 1 KTP + 1 pilih tingkat produksi + 1 ekonomi-28 bank pemain v2)', guideIds.length === 251, `total=${guideIds.length}`);
+    check('Panduan: total 252 entri (223 + 10 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik + 1 bahan tier diskon + 1 mata uang daerah + 1 pemilu wajib + 1 transfer bank + 1 pajak kendaraan + 1 KTP + 1 pilih tingkat produksi + 1 ekonomi-28 bank pemain v2)', guideIds.length === 252, `total=${guideIds.length}`);
     const i18nSrc = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check("i18n: kunci 'nav.law' ada di id + en", (i18nSrc.match(/'nav\.law'/g) || []).length >= 2);
     check("i18n: kunci 'law.title' + 'law.buyCar' + 'law.buyPlane' ada di id + en",

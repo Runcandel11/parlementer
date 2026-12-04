@@ -5354,7 +5354,7 @@ const COMMODITY_ICONS = {
   'Makanan': '🍞', 'Senjata': '🔫', 'Tiket': '🎫', 'Kapal': '🚢', 'Drone': '🛸',
   'Gandum Mentah': '🌾', 'Besi Mentah': '🔩', 'Minyak Mentah': '🛢️',
   'Kapas Mentah': '☁️', 'Kayu': '🪵', 'Batu Bara': '🪨', 'Tembaga Mentah': '🔶',
-  'Bahan Bangunan': '🧱', 'Bahan Bakar': '⛽', 'Elektronik': '🔌',
+  'Bahan Bangunan': '🧱', 'Elektronik': '🔌',
 };
 const comIcon = (name) => COMMODITY_ICONS[name] || '📦';
 
@@ -6240,9 +6240,9 @@ ROUTES.companies = async () => {
     // v6.0.31: pilih tingkat awal 1–5 saat pendirian — harga per tingkat
     // dari server (founding_costs) atau dihitung: biaya + 50×(n–1).
     // Bahan konstruksi per tingkat dari server (build_materials +
-    // build_material_per_level) atau default kuartet 10× per tingkat.
+    // build_material_per_level) atau default lima bahan 10× per tingkat.
     const foundingCosts = (t.founding_costs && t.founding_costs.length === 5 ? t.founding_costs : [1, 2, 3, 4, 5].map((n) => t.cost + 50 * (n - 1)));
-    const buildMats = (data.build_materials || ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']);
+    const buildMats = (data.build_materials || ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik']);
     const buildPer = data.build_material_per_level || 10;
     // v6.0.43 (bug #37 — DAMIANEL: tombol DIRIKAN "tidak merespons"
     // padahal emas cukup): stok bahan pemain dibaca dari inventaris dan
@@ -6389,7 +6389,7 @@ ROUTES.companies = async () => {
       <label>NAMA<input id="co-name-${c.id}" value="${esc(c.name)}" maxlength="60"></label>
       <label>TENTANG<input id="co-about-${c.id}" value="${esc(c.about || '')}" maxlength="200"></label>
       ${c.type === 'resource' ? `<label>APA YANG DIBUAT<select id="co-resource-${c.id}">${data.resources.map((r) => `<option ${r === c.resource ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
-      ${c.type === 'factory' ? `<label>PRODUK<select id="co-resource-${c.id}">${(data.types.find((x) => x.type === 'factory')?.factory_products || ['Bahan Bangunan', 'Senjata']).map((r) => `<option ${r === c.product ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
+      ${c.type === 'factory' ? `<label>PRODUK<select id="co-resource-${c.id}">${(data.types.find((x) => x.type === 'factory')?.factory_products || ['Bahan Bangunan', 'Senjata', 'Minuman Energi', 'Kapal', 'Elektronik']).map((r) => `<option ${r === c.product ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
       <button class="btn-gold" id="co-save-${c.id}">SIMPAN PERUBAHAN</button></div>`;
     $('#co-save-' + c.id).onclick = async () => {
       try {

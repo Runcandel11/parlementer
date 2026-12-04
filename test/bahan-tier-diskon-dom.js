@@ -17,7 +17,7 @@
 //   (8) Bonus shift ikut substitusi: Dapur stok 5× Gandum T2 → bonus 10× Makanan;
 //   (9) TIDAK berlaku untuk naik tingkat: upgrade dengan bahan T2 saja → 400;
 //  (10) Teks input produksi (API + halaman #/companies) menyebut substitusi;
-//  (11) Entri panduan ekonomi-21 ada di #/book (total 251).
+//  (11) Entri panduan ekonomi-21 ada di #/book (total 252).
 // Jalankan: node test/bahan-tier-diskon-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3521);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-tier-diskon-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.94';
+const EXPECTED_VERSION = '7.0.95';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -112,7 +112,7 @@ async function main() {
 
     // (1) Versi.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.95', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Helper murni (tanpa server).
     check('tierSubstitutionValue: T+1=2, T+2=4, T+3=8, setingkat=1',
@@ -163,7 +163,7 @@ async function main() {
     const jobIdFor = (companyId) => db.prepare('SELECT id FROM jobs WHERE company_id = ? ORDER BY id LIMIT 1').get(companyId)?.id;
     // Emas + bahan pendirian (10× Besi/Kayu/Batu Bara/Bahan Bangunan T1 per pendirian).
     db.prepare('UPDATE citizens SET gold = 100000 WHERE id = ?').run(oId);
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) setInv(oId, comId(nm), 1, 1000);
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik']) setInv(oId, comId(nm), 1, 1000);
     const besiId = comId('Besi Mentah');
     const gandumId = comId('Gandum Mentah');
     const minyakId = comId('Minyak Mentah');
@@ -278,7 +278,7 @@ async function main() {
     check('Shift Dapur F: stok Gandum T2 habis (5 → 0)', stockQty(dapurF, gandumId, 2) === 0, `stokT2=${stockQty(dapurF, gandumId, 2)}`);
 
     // (9) TIDAK berlaku untuk naik tingkat: bahan T2 saja → 400.
-    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
+    for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik']) {
       db.prepare('UPDATE inventory SET qty = 0 WHERE citizen_id = ? AND commodity_id = ? AND tier = 1').run(oId, comId(nm));
       setInv(oId, comId(nm), 2, 100);
     }
@@ -298,7 +298,7 @@ async function main() {
     const bookTxt = domBook.window.document.body.textContent || '';
     check('#/book: entri ekonomi-21 "Bahan tingkat atas = produksi lebih murah" tampil',
       bookTxt.includes('Bahan tingkat atas = produksi lebih murah'), bookTxt.slice(0, 120));
-    check('#/book: penghitung 251 panduan', bookTxt.includes('251 panduan'), bookTxt.slice(0, 200));
+    check('#/book: penghitung 252 panduan', bookTxt.includes('252 panduan'), bookTxt.slice(0, 200));
     domCo = await bootDom(BASE + '/#/companies', jarO);
     const coTxt = await waitFor(() => {
       const t = domCo.window.document.body.textContent || '';

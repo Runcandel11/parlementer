@@ -1,14 +1,14 @@
 // Parlementer — tes DOM Kegunaan Bahan Bangunan (v7.0.81, perintah
 // pemilik 3 Des 2026 17:59 WIB — "tambah kegunaan Bahan Bangunan").
 // Membuktikan (jsdom + server sungguhan + SQLite):
-//   (1) GET /api/companies: build_materials kuartet (Besi Mentah, Kayu,
-//       Batu Bara, Bahan Bangunan) + build_material_per_level 10;
+//   (1) GET /api/companies: build_materials lima bahan (Besi Mentah, Kayu,
+//       Batu Bara, Bahan Bangunan, Elektronik) + build_material_per_level 10;
 //       pendirian T1 memotong tepat 10× Bahan Bangunan.
 //   (2) GET /api/convoy: Bengkel Lapangan (workshop) ada dengan biaya
 //       10× Bahan Bangunan + 20× Kayu; bangun via UI #/convoy memotong
 //       tepat bahan itu; bangun kedua ditolak 400.
 //   (3) Render #/companies: form pendirian menampilkan "10× Bahan
-//       Bangunan"; panduan tetap 251 entri (travel-08 kini "5 bangunan
+//       Bangunan"; panduan tetap 252 entri (travel-08 kini "5 bangunan
 //       konvoi", perusahaan-11 menyebut konstruksi + Bengkel).
 // Jalankan: node test/bahan-bangunan-dom.js
 import { spawn } from 'node:child_process';
@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3563);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-bangunan-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '7.0.94';
+const EXPECTED_VERSION = '7.0.95';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -113,7 +113,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 7.0.94', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 7.0.95', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Setup pemain ---
     const jarA = makeJar();
@@ -128,17 +128,17 @@ async function main() {
     });
     dbRun((db) => {
       db.prepare('UPDATE citizens SET gold = 10000 WHERE id = ?').run(aId);
-      for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan']) {
+      for (const nm of ['Besi Mentah', 'Kayu', 'Batu Bara', 'Bahan Bangunan', 'Elektronik']) {
         const cid = db.prepare('SELECT id FROM commodities WHERE name = ?').get(nm)?.id;
         if (cid) db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,1,200) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 200').run(aId, cid);
       }
     });
 
-    // --- (1) Perusahaan: kuartet bahan konstruksi ---
+    // --- (1) Perusahaan: lima bahan bahan konstruksi ---
     const list = (await api(jarA, '/api/companies', undefined, 'GET')).data;
-    check('GET: build_materials kuartet + 10 per tingkat', JSON.stringify(list.build_materials) === '["Besi Mentah","Kayu","Batu Bara","Bahan Bangunan"]' && list.build_material_per_level === 10, JSON.stringify({ m: list.build_materials, p: list.build_material_per_level }));
+    check('GET: build_materials lima bahan + 10 per tingkat', JSON.stringify(list.build_materials) === '["Besi Mentah","Kayu","Batu Bara","Bahan Bangunan","Elektronik"]' && list.build_material_per_level === 10, JSON.stringify({ m: list.build_materials, p: list.build_material_per_level }));
     r = await api(jarA, '/api/companies', { type: 'resource', name: 'Tambang BB', resource: 'Besi Mentah' });
-    check('Dirikan Tambang T1: 100 emas + 10× keempat bahan', r.status === 200 && r.data.cost === 100 && r.data.materials?.length === 4 && r.data.materials?.some((m) => m.name === 'Bahan Bangunan' && m.qty === 10), `status=${r.status} mats=${JSON.stringify(r.data.materials)}`);
+    check('Dirikan Tambang T1: 100 emas + 10× kelima bahan', r.status === 200 && r.data.cost === 100 && r.data.materials?.length === 5 && r.data.materials?.some((m) => m.name === 'Bahan Bangunan' && m.qty === 10), `status=${r.status} mats=${JSON.stringify(r.data.materials)}`);
     check('Bahan Bangunan terpotong 10× (200 → 190)', invQty('Bahan Bangunan') === 190, `Bahan Bangunan=${invQty('Bahan Bangunan')}`);
 
     // --- (2) Konvoi: Bengkel Lapangan di API ---
@@ -182,10 +182,10 @@ async function main() {
       check('Form: bahan awal T1 memuat 10× Bahan Bangunan', !!matsEl && /10× Bahan Bangunan/.test(matsEl.textContent), matsEl?.textContent);
     }
 
-    // --- Panduan: tetap 251 entri, teks baru ---
+    // --- Panduan: tetap 252 entri, teks baru ---
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = (guideJs.match(/\{ id: '[^']+', cat: '/g) || []);
-    check("Panduan: entri travel-08 '5 bangunan konvoi' ada (total 251)", guideJs.includes("id: 'travel-08'") && guideJs.includes('5 bangunan konvoi') && guideIds.length === 251, `total=${guideIds.length}`);
+    check("Panduan: entri travel-08 '5 bangunan konvoi' ada (total 252)", guideJs.includes("id: 'travel-08'") && guideJs.includes('5 bangunan konvoi') && guideIds.length === 252, `total=${guideIds.length}`);
     check('Panduan: perusahaan-11 menyebut konstruksi + Bengkel', guideJs.includes("id: 'perusahaan-11'") && guideJs.includes('membangun perusahaan (10× per tingkat') && guideJs.includes('Bengkel Lapangan (10×)'), '');
     check('Panduan: perusahaan-06 menyebut penumpukan Bengkel', guideJs.includes('Menumpuk dengan Bengkel Lapangan'), '');
   } finally {

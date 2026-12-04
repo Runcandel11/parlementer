@@ -1073,7 +1073,7 @@ CREATE TABLE IF NOT EXISTS war_attacks (
 CREATE TABLE IF NOT EXISTS military_units (
   id ${id},
   citizen_id INTEGER NOT NULL REFERENCES citizens(id),
-  unit_type TEXT NOT NULL CHECK (unit_type IN ('infantry','drone','heavy')),
+  unit_type TEXT NOT NULL CHECK (unit_type IN ('infantry','drone','heavy','navy')),
   qty INTEGER NOT NULL DEFAULT 0 CHECK (qty >= 0),
   created_at BIGINT NOT NULL,
   UNIQUE(citizen_id, unit_type)
@@ -1560,7 +1560,11 @@ export const COMMODITIES = [
   { name: 'Batu Bara', category: 'Bahan Mentah', usd: 1.22, gold: 0.07 },
   { name: 'Tembaga Mentah', category: 'Bahan Mentah', usd: 1.99, gold: 0.06 },
   { name: 'Bahan Bangunan', category: 'Komponen', usd: 17.85, gold: 0.62 },
-  { name: 'Bahan Bakar', category: 'Komponen', usd: 27.99, gold: 0.60 },
+  // v7.0.84 (keputusan pemilik 3 Des 2026, dari audit kegunaan): 'Bahan
+  // Bakar' DIHAPUS dari daftar — komoditas mati total (tanpa sumber, tanpa
+  // sink; tidak ada pemain yang bisa memilikinya, jadi tidak ada yang
+  // dirugikan). JANGAN dikira = Bensin: Bensin/Pertamax/Avtur (bahan bakar
+  // kendaraan yang sesungguhnya) TIDAK disentuh dan tetap ada di bawah.
   { name: 'Elektronik', category: 'Komponen', usd: 18.00, gold: 0.63 },
   // Minuman Energi (v3.1.0, tiket #17 LIO): 0,10 emas/kaleng, +1 energi.
   { name: 'Minuman Energi', category: 'Perbekalan', usd: 1.83, gold: 0.10 },
@@ -1780,6 +1784,7 @@ export async function initDb() {
     await migrateProductionTier(t);
     await migratePartyRedistribution(t);
     await migratePlayerBanks(t);
+    await migrateNavyUnit(t);
 
     await seed(t);
     // Penanda versi ditulis DI DALAM transaksi migrasi: bila migrasi gagal
@@ -1905,7 +1910,11 @@ const INITDB_LOCK_KEY = 2026112701;
 // speed_tier, player_banks.fee_earned_idr/gold) + 67 (anti-ganda: account_ips,
 // account_devices, duplicate_flags, duplicate_allowlist). Rantai migrasi
 // initDb idempotent — DB live 67 ikut menjalankan migrasi bank v2 sekali.
-const SCHEMA_VERSION = 69;
+// v7.0.84 (audit kegunaan): 70 = 69 + migrateNavyUnit (CHECK military_units
+// mengizinkan 'navy' / Armada Laut) + hapus komoditas 'Bahan Bakar' dari
+// COMMODITIES (seed hanya menambah yang belum ada — baris lama di DB live
+// tetap ada tapi tanpa stok/sumber, tidak merugikan siapa pun).
+const SCHEMA_VERSION = 70;
 
 // Baca penanda versi skema (null bila tabel/baris belum ada = DB lama/baru).
 async function schemaVersion() {
@@ -3877,6 +3886,50 @@ export async function migratePlayerBanks(t) {
   // v7.0.67 MERGE: backfill regions.currency_code/exchange_rate DIHAPUS —
   // master sudah punya kedua kolom itu (migrasi mata uang daerah v7.0.46).
   return { ok: true };
+}
+
+// v7.0.84 (audit kegunaan): unit militer ke-4 'navy' (Armada Laut) — CHECK
+// unit_type di military_units harus mengizinkannya. DB baru sudah benar
+// lewat CREATE TABLE di schema(); DB lama (skema < 70) diperbaiki di sini.
+// Idempotent: lewati bila 'navy' sudah ada di constraint.
+export async function migrateNavyUnit(t) {
+  if (isPg) {
+    // pg-mem (PG_MEM_TEST=1, hanya untuk pg-test) tidak mengenal
+    // pg_constraint/::regclass; lagipula DB pg-mem selalu baru sehingga
+    // CREATE TABLE di atas sudah membuat CHECK yang benar — lewati
+    // (pola yang sama seperti migrateMaterialTiers).
+    if (process.env.PG_MEM_TEST === '1') return;
+    // CATATAN: pg_get_constraintdef menulis ulang `IN (...)` menjadi
+    // `= ANY (ARRAY[...])` — jangan cocokkan pola `unit_type IN`,
+    // cocokkan nama kolom + ada/tidaknya literal 'navy'.
+    const checks = await t.sql(
+      `SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+       WHERE conrelid = 'military_units'::regclass AND contype = 'c'`);
+    const olds = checks.filter((row) => /unit_type/.test(row.def || '') && !/'navy'/.test(row.def || ''));
+    for (const row of olds) {
+      await t.exec(`ALTER TABLE military_units DROP CONSTRAINT "${row.conname}"`);
+    }
+    const hasNew = checks.some((row) => /unit_type/.test(row.def || '') && /'navy'/.test(row.def || ''));
+    if (!hasNew) {
+      await t.exec(`ALTER TABLE military_units ADD CONSTRAINT military_units_unit_type_check CHECK (unit_type IN ('infantry','drone','heavy','navy'))`);
+    }
+  } else {
+    const row = await t.one(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'military_units'`);
+    if (!row || /'navy'/.test(row.sql || '')) return; // sudah benar / tidak ada
+    // SQLite tidak bisa mengubah CHECK — buat ulang tabel (data
+    // dipertahankan; tidak ada indeks terpisah di tabel ini).
+    await t.exec('ALTER TABLE military_units RENAME TO military_units_old');
+    await t.exec(`CREATE TABLE military_units (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      citizen_id INTEGER NOT NULL REFERENCES citizens(id),
+      unit_type TEXT NOT NULL CHECK (unit_type IN ('infantry','drone','heavy','navy')),
+      qty INTEGER NOT NULL DEFAULT 0 CHECK (qty >= 0),
+      created_at BIGINT NOT NULL,
+      UNIQUE(citizen_id, unit_type)
+    )`);
+    await t.exec('INSERT INTO military_units (id, citizen_id, unit_type, qty, created_at) SELECT id, citizen_id, unit_type, qty, created_at FROM military_units_old');
+    await t.exec('DROP TABLE military_units_old');
+  }
 }
 export async function migrateV5710ParliamentFirstElection(t) {
   const done = await t.one('SELECT value FROM db_meta WHERE key = ?', [PARLIAMENT_FIRST_ELECTION_NOW_KEY]);
