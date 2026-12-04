@@ -3030,6 +3030,7 @@ ROUTES.dashboard = async () => {
     <p class="muted small">${t('dash.shift.hint')}</p>
     ${doubleXpChip()}
     <button class="btn-gold" id="btn-dash-shift" type="button" ${c.energy <= 0 ? 'disabled' : ''}>${t('dash.shift.btn', { n: c.energy })}</button>
+    <button class="btn-gold" id="btn-dash-drink" type="button" style="margin-top:8px" disabled>MINUM SAMPAI PENUH</button>
   </div>` : ''}
   <div class="panel" id="dash-missions">
     <h3>${t('dash.missions.title')} <span class="muted small">${t('dash.missions.each')}</span></h3>
@@ -3133,6 +3134,11 @@ ROUTES.dashboard = async () => {
   // Tombol SHIFT di dashboard (permintaan LIO): kerja tanpa masuk halaman
   // Pekerjaan dulu — handler sama dengan halaman Pekerjaan (doShift).
   $('#btn-dash-shift')?.addEventListener('click', doShift);
+  // Tombol MINUM di dashboard (perintah pemilik 3 Des 22:26 WIB): minum
+  // sampai penuh tanpa bolak-balik ke Inventaris — handler sama dengan
+  // tombol MINUM SAMPAI PENUH di Inventaris (drinkToFull). Tombol
+  // dirender nonaktif dulu; fillInventory mengaktifkannya bila ada kaleng.
+  $('#btn-dash-drink')?.addEventListener('click', drinkToFull);
   // Tiga panel API diisi paralel, masing-masing begitu selesai — gagal satu
   // tidak menggagalkan yang lain (allSettled + pesan gagal per panel).
   const eatMeal = async (tier) => {
@@ -3265,6 +3271,11 @@ ROUTES.dashboard = async () => {
     });
   }).catch(() => { const el = $('#kronik-card'); if (el) el.innerHTML = `<div class="panel-head"><h3>${t('dash.kronik.title')}</h3></div><p class="muted">Gagal memuat kronik. <button class="btn-text gold" type="button" data-reload="1">Muat Ulang</button></p>`; });
   const fillInventory = api('/api/inventory').then((inv) => {
+    // Tombol MINUM di dashboard: aktif hanya bila ada kaleng (sama
+    // seperti tombol MINUM SAMPAI PENUH di Inventaris).
+    const drinkQty = (inv.items || []).filter((i) => i.name === 'Minuman Energi').reduce((s, i) => s + (i.qty || 0), 0);
+    const dashDrinkBtn = $('#btn-dash-drink');
+    if (dashDrinkBtn) dashDrinkBtn.disabled = drinkQty <= 0;
     const el = $('#dash-food');
     if (!el) return;
     const foods = inv.items.filter((i) => i.name === 'Makanan');
@@ -5919,9 +5930,25 @@ async function doShift() {
   } catch (e) { toast(e.message); }
 }
 
+// Minum sampai penuh dari mana saja (dashboard + halaman Pekerjaan):
+// satu handler yang sama dengan tombol MINUM SAMPAI PENUH di Inventaris
+// (public/js/inventory-ui.js) — POST /api/inventory/drink sekali, server
+// minum sampai energi penuh atau kaleng habis; cooldown 2 menit
+// ditegakkan server (v8.0.4). Toast memakai balasan server.
+async function drinkToFull() {
+  try {
+    const r = await post('/api/inventory/drink', {});
+    toast(`Energi +${r.gained} (sekarang ${r.energy}/${r.cap}). Sisa kaleng: ${r.remaining}. Minum lagi dalam ${Math.round((r.cooldownMs || 120000) / 60000)} menit.`);
+    await refreshMe(); route();
+  } catch (e) { toast(e.message); }
+}
+
 // ---------- PEKERJAAN ----------
 ROUTES.jobs = async () => {
-  const data = await api('/api/jobs');
+  // Inventaris dimuat paralel (untuk stok kaleng tombol MINUM di bawah):
+  // gagal dimuat = dianggap 0 kaleng, tombol tetap tampil nonaktif.
+  const [data, inv] = await Promise.all([api('/api/jobs'), api('/api/inventory').catch(() => ({ items: [] }))]);
+  const drinkQty = (inv.items || []).filter((i) => i.name === 'Minuman Energi').reduce((s, i) => s + (i.qty || 0), 0);
   const myJob = ME.job ? (data.jobs.find((j) => j.id === ME.job.id) || ME.job) : null;
   // Pisahkan lowongan menurut lokasi pemain (28 Nov 2026): yang tampil
   // default HANYA yang ada di wilayah pemain saat ini. Lowongan wilayah
@@ -5992,6 +6019,7 @@ ROUTES.jobs = async () => {
     ${doubleXpChip()}
     <div class="row"><button class="btn-gold" id="btn-shift" ${ME.citizen.energy <= 0 ? 'disabled' : ''}>KERJAKAN SEMUA ENERGI (${ME.citizen.energy} ⚡)</button>
     <button class="btn-ghost" id="btn-quit">Berhenti Kerja</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn-gold" id="btn-drink-jobs" type="button" ${drinkQty > 0 ? '' : 'disabled'}>MINUM SAMPAI PENUH</button></div>
     ${autoWorkBlock()}</div>` : `${doubleXpChip()}`}
   <div class="panel"><h3>📍 DI WILAYAHMU${myRegionName ? ' — ' + esc(myRegionName.toUpperCase()) : ''}</h3>
     ${data.adminPayMult && data.adminPayMult !== 1 ? `<p class="muted small">Upah ADMIN saat ini ${Math.round(data.adminPayMult * 100)}% dari upah dasar (UU yang berlaku).</p>` : ''}
@@ -6003,6 +6031,9 @@ ROUTES.jobs = async () => {
     <div id="jobs-other-list" hidden>${otherJobs.map((g, i) => jobCard(g, false, i)).join('')}</div>
   </div>`);
   $('#btn-shift')?.addEventListener('click', doShift);
+  // Tombol MINUM di halaman Pekerjaan (perintah pemilik 3 Des 22:26 WIB):
+  // handler sama dengan tombol MINUM SAMPAI PENUH di Inventaris.
+  $('#btn-drink-jobs')?.addEventListener('click', drinkToFull);
   $('#btn-autowork')?.addEventListener('click', async () => {
     const aw = ME.autoWork || { active: false };
     try {

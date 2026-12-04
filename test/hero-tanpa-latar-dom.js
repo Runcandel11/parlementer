@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3483);
 const DB_PATH = testDbPath('/tmp/parlementer-hero-tanpa-latar-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.5';
+const EXPECTED_VERSION = '8.0.6';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -94,15 +94,15 @@ async function main() {
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
 
     r = await api(jar, '/api/world');
-    check('API /api/world: versi 8.0.5', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.6', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (1) Cache-busting: semua aset lokal ber-?v= versi yang sama ---
     const indexHtml = await (await fetch(BASE + '/')).text();
-    const versioned = (indexHtml.match(/\?v=8\.0\.5/g) || []).length;
-    check('index.html: 14 aset lokal ber-?v=8.0.5', versioned === 14, `ditemukan ${versioned}`);
-    check('index.html: app.min.js ber-?v=8.0.5', indexHtml.includes('/js/app.min.js?v=8.0.5'));
-    check('index.html: style.min.css ber-?v=8.0.5', indexHtml.includes('/css/style.min.css?v=8.0.5'));
-    check('index.html: i18n.min.js ber-?v=8.0.5', indexHtml.includes('/js/i18n.min.js?v=8.0.5'));
+    const versioned = (indexHtml.match(/\?v=8\.0\.6/g) || []).length;
+    check('index.html: 14 aset lokal ber-?v=8.0.6', versioned === 14, `ditemukan ${versioned}`);
+    check('index.html: app.min.js ber-?v=8.0.6', indexHtml.includes('/js/app.min.js?v=8.0.6'));
+    check('index.html: style.min.css ber-?v=8.0.6', indexHtml.includes('/css/style.min.css?v=8.0.6'));
+    check('index.html: i18n.min.js ber-?v=8.0.6', indexHtml.includes('/js/i18n.min.js?v=8.0.6'));
 
     // --- (2) Aturan .page-hero di CSS ter-minify ---
     const css = await (await fetch(BASE + '/css/style.min.css')).text();
