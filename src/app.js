@@ -172,8 +172,11 @@ export function createApp() {
   // dikecualikan (bukan gameplay): auth (login/logout), sistem banding,
   // semua endpoint pemilu (memilih/nominasi/daftar/petisi), profil
   // (ganti nama/bio/avatar), push (pengaturan perangkat), tanda-baca
-  // (notifikasi/pengumuman/chat), blokir chat (pengaturan), dan penanda
-  // tutorial selesai. Admin + CS dikecualikan di getMandatoryVote.
+  // (notifikasi/pengumuman/chat), blokir chat (pengaturan), kirim chat
+  // GLOBAL (pesan aktivasi pertama — BUG #105 double lock: pemain
+  // wajib-memilih yang belum terverifikasi harus bisa chat dulu, karena
+  // voting sendiri ditolak chat-gate 403 needsChat sampai akun aktif),
+  // dan penanda tutorial selesai. Admin + CS dikecualikan di getMandatoryVote.
   // Tanpa sesi: authRequired di route yang menolak.
   app.use('/api/', async (req, res, next) => {
     if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
@@ -181,7 +184,7 @@ export function createApp() {
     if (p.startsWith('/auth/') || p.startsWith('/appeals') || p.startsWith('/admin/appeals') ||
         p.startsWith('/elections') || p.startsWith('/profile') || p.startsWith('/push/') ||
         p === '/notifications/read' || p === '/announcements/read' ||
-        p === '/chat/read' || p === '/chat/block' || p === '/chat/unblock' ||
+        p === '/chat/global' || p === '/chat/read' || p === '/chat/block' || p === '/chat/unblock' ||
         p === '/tutorial/done') return next();
     const uid = getUserIdFromReq(req);
     if (!uid) return next();
