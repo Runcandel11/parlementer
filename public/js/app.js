@@ -2,6 +2,22 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Sorotan @mention di isi chat/DM (v8.0.21, Lane 10 — poles berkelanjutan):
+// "@nama" jadi tautan emas ke profil warga itu (data-goto, didelegasikan
+// seperti nama pengirim); sebutan ke diri sendiri (ME.username) memakai
+// kelas mention-self (sorot lebih kuat). Murni tampilan klien: isi di-escape
+// DULU lalu @mention dibungkus — tag HTML kiriman pemain tidak pernah jadi
+// markup. Nama warga 3–24 karakter [A-Za-z0-9_] (validasi register,
+// src/api-core.js), jadi pola {3,24} aman; "@" yang menempel huruf/angka di
+// depannya (mis. alamat email a@b.com) TIDAK disorot. Menghidupkan kembali
+// fitur v5.7.28 (Lane 10) yang hilang saat reset branch lane ke master.
+function highlightMentions(text) {
+  const meName = (typeof ME !== 'undefined' && ME?.citizen?.username) || '';
+  return esc(text).replace(/(^|[^\w@])@([A-Za-z0-9_]{3,24})/g, (m, pre, name) => {
+    const self = meName && name.toLowerCase() === meName.toLowerCase();
+    return `${pre}<a class="mention${self ? ' mention-self' : ''}" data-goto="#/profile/${encodeURIComponent(name)}" title="Lihat profil ${esc(name)}">@${name}</a>`;
+  });
+}
 // Gelar pemain / name tag (v6.0.26): badge pill emas di samping nama.
 // Gelar SELALU dirender lewat esc() di sini — server juga menolak '<'
 // dan '>' saat gelar ditetapkan, jadi gelar tidak bisa membawa HTML/script.
@@ -8714,7 +8730,7 @@ async function renderChatRoom(room) {
           <span class="msg-time">${fmtTime(m.created_at)}</span>
         </div>
         <div class="msg-row">
-          <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${esc(m.content)}
+          <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${highlightMentions(m.content)}
             ${m.article_id ? `<a class="article-preview" href="#/press/${m.article_id}">
               <div class="ap-tag">📰 ARTIKEL</div><div class="ap-title">${esc(m.article_title || 'Artikel')}</div>
               <div class="ap-meta">${m.article_source ? esc(m.article_source) + ' · ' : ''}👍 ${m.article_likes || 0} · 💬 ${m.article_comments || 0} komentar</div></a>` : ''}
@@ -8932,7 +8948,7 @@ ROUTES.messages = async (otherId) => {
         return `
         <div class="msg${continued ? ' msg-continued' : ''}"><div class="msg-avatar">${avatarHtml(m.from_avatar, m.from_name, 48)}</div>
         <div class="msg-body"><div class="msg-head"><span class="msg-name" data-goto="#/profile/${encodeURIComponent(m.from_name)}" style="cursor:pointer" title="Lihat profil ${esc(m.from_name)}">${esc(m.from_name)}${titleTag(m.from_title)}</span><span class="msg-time">${fmtTime(m.created_at)}</span></div>
-        <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${esc(m.content)}</div></div></div>`;
+        <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${highlightMentions(m.content)}</div></div></div>`;
       }).join('')
         : '<p class="muted">Belum ada pesan. Mulai percakapan!</p>'}
     </div>
