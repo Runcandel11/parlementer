@@ -1270,6 +1270,12 @@ function showAuth() {
       if (typeof refreshCaptcha === 'function') refreshCaptcha();
     }
   };
+  // Meter kekuatan kata sandi (v8.0.21, Lane 14 — modul password-meter.js):
+  // saran langsung saat mengetik — TIDAK memblokir submit (aturan server
+  // tetap ≥ 6 karakter).
+  if (typeof wirePasswordMeter === 'function') wirePasswordMeter(
+    document.querySelector('#form-register input[name="password"]'),
+    document.querySelector('#register-pw-meter'));
   // Lupa Password (v5.5.0): tanpa layanan email — pemain minta reset,
   // cek status persetujuan admin, lalu masuk sekali pakai.
   $('#link-forgot').onclick = () => switchAuthTab('forgot');
@@ -3867,6 +3873,7 @@ ROUTES['reset-password'] = async () => {
   <div class="panel" style="max-width:520px;margin:0 auto">
     <form id="form-reset-password" class="auth-form">
       <label>PASSWORD BARU<input type="password" name="password" placeholder="Minimal 6 karakter" required minlength="6" autocomplete="new-password"></label>
+      <div class="pw-meter" id="reset-pw-meter" aria-live="polite" hidden><div class="pw-meter-bar"><span class="pw-meter-fill"></span></div><div class="pw-meter-text"></div></div>
       <label>ULANGI PASSWORD BARU<input type="password" name="password_confirm" placeholder="Ketik ulang password barumu" required minlength="6" autocomplete="new-password"></label>
       <div id="reset-error" class="auth-error" hidden></div>
       <button class="btn-gold big" type="submit">SIMPAN PASSWORD BARU</button>
@@ -3892,6 +3899,11 @@ ROUTES['reset-password'] = async () => {
       route();
     } catch (ex) { err.textContent = ex.message; err.hidden = false; }
   };
+  // Meter kekuatan kata sandi (v8.0.21, Lane 14 — modul password-meter.js)
+  // — sama seperti form daftar.
+  if (typeof wirePasswordMeter === 'function') wirePasswordMeter(
+    document.querySelector('#form-reset-password input[name="password"]'),
+    document.querySelector('#reset-pw-meter'));
   $('#btn-reset-logout').onclick = logout;
 };
 

@@ -181,6 +181,17 @@ label input, label select, label textarea { margin-top: 6px; text-transform: non
 .auth-tab { flex: 1; padding: 10px; background: #0a0f1c; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; font-family: 'Roboto Condensed', sans-serif; letter-spacing: .08em; font-size: 15px; }
 .auth-tab.active { background: linear-gradient(180deg, var(--gold-bright), var(--gold)); color: #1a1206; border-color: transparent; }
 .auth-error { background: #3a1418; border: 1px solid #6b2228; color: #ffb4b8; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
+/* Meter kekuatan kata sandi (v8.0.21, Lane 14): bilah + label teks (bukan
+   warna saja) — 4 tingkat: 0 Lemah merah, 1 Sedang kuning, 2 Baik hijau,
+   3 Kuat emas. Transisi pelan; diam bila prefers-reduced-motion. */
+.pw-meter { margin: -4px 0 12px; }
+.pw-meter-bar { height: 6px; border-radius: 3px; background: #2a2f3a; overflow: hidden; }
+.pw-meter-fill { display: block; height: 100%; width: 0; border-radius: 3px; background: #e5484d; transition: width .25s ease, background-color .25s ease; }
+.pw-meter[data-level="1"] .pw-meter-fill { background: #f5a524; }
+.pw-meter[data-level="2"] .pw-meter-fill { background: #7ec850; }
+.pw-meter[data-level="3"] .pw-meter-fill { background: #d4af37; }
+.pw-meter-text { font-size: 12px; color: var(--muted); margin-top: 5px; }
+@media (prefers-reduced-motion: reduce) { .pw-meter-fill { transition: none; } }
 .auth-note { color: var(--muted); font-size: 13px; margin-top: 12px; text-align: center; }
 /* CAPTCHA gambar (bot defense bagian 2): kotak kode + tombol gambar baru.
    Honeypot disembunyikan dari layar (tetap ada di DOM — bot pengisi form
