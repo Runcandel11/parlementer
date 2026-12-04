@@ -97,10 +97,10 @@ async function main() {
     check('API /api/world: versi 8.0.26', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (1) Cache-busting: semua aset lokal ber-?v= versi yang sama ---
-    // 17 aset (dulu 15 — tambah password-meter.min.js v8.0.21 Lane 14 + energy-regen.min.js v8.0.22 Lane 3).
+    // 18 aset (dulu 17 — tambah map-legend.min.js v8.0.26 Lane 4)..
     const indexHtml = await (await fetch(BASE + '/')).text();
     const versioned = (indexHtml.match(/\?v=8.0.26/g) || []).length;
-    check('index.html: 17 aset lokal ber-?v=8.0.26', versioned === 17, `ditemukan ${versioned}`);
+    check('index.html: 18 aset lokal ber-?v=8.0.26', versioned === 18, `ditemukan ${versioned}`);
     check('index.html: app.min.js ber-?v=8.0.26', indexHtml.includes('/js/app.min.js?v=8.0.26'));
     check('index.html: style.min.css ber-?v=8.0.26', indexHtml.includes('/css/style.min.css?v=8.0.26'));
     check('index.html: i18n.min.js ber-?v=8.0.26', indexHtml.includes('/js/i18n.min.js?v=8.0.26'));

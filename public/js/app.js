@@ -6831,17 +6831,7 @@ ROUTES.map = async () => {
     </div>
   </div>
     <p class="muted small" style="margin:8px 14px 0">Wilayah abu-abu + "?" = belum bernegara. Warna = negara pemiliknya. Garis merah berdenyut = wilayah sedang berperang.</p>
-    <details class="map-legend" id="map-legend">
-      <summary>🗺️ Legenda peta</summary>
-      <ul>
-        <li><span class="lg-sw lg-free" aria-hidden="true">?</span> Belum bernegara — bisa didirikan negara baru</li>
-        <li><span class="lg-sw lg-owned" aria-hidden="true"></span> Bernegara — warna = negara pemiliknya</li>
-        <li><span class="lg-sw lg-war" aria-hidden="true">⚔️</span> Sedang berperang — garis merah berdenyut</li>
-        <li><span class="lg-sw lg-you" aria-hidden="true"></span> Lokasi saya — 📍 KAMU</li>
-        <li><span class="lg-sw lg-selected" aria-hidden="true"></span> Wilayah terpilih — garis emas</li>
-        <li><span class="lg-sw lg-route" aria-hidden="true"></span> Rute perjalanan — garis emas putus-putus (saat bepergian)</li>
-      </ul>
-    </details>
+    ${typeof mapLegendHtml === 'function' ? mapLegendHtml() : ''}
     ${ME.travel ? `<p class="muted small" id="map-travel-line" style="margin:4px 0 0">✈️ Menuju <b>${esc(ME.travel.toRegionName)}</b> — tiba <span id="map-travel-countdown">${fmtCountdown(ME.travel.remainingMs)}</span> lagi.</p>` : ''}
   </div>
   <div class="panel" id="map-panel"><h3>📖 POLITIK · NEGARA</h3><div id="map-panel-body"><div class="skel skel-h"></div><div class="skel skel-p"></div></div></div>`);
