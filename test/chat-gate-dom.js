@@ -1,7 +1,11 @@
-// Parlementer — tes gate "chat dulu sebelum main" (v8.0.11, skema 72 → 73).
+// Parlementer — tes gate "chat dulu sebelum main" (v8.0.12, skema 73 → 74).
 // Akun baru HARUS mengirim 1 pesan valid di chat global sebelum bisa main;
 // sebelum itu semua aksi game (mutasi API) ditolak 403 + needsChat.
-// Pemain lama (chat_verified_at terisi) tidak kena.
+// v8.0.12 (perintah pemilik 4 Des 17:31 WIB): grandfathering DICABUT —
+// pemain lama yang hanya terdaftar karena backfill v8.0.11
+// (chat_verified_at = created_at) di-reset migrasi dan wajib chat 1× juga.
+// Pemain lama yang SUDAH aktivasi lewat chat sungguhan
+// (chat_verified_at > created_at) tidak kena reset.
 //
 // PENTING: file ini TIDAK memakai gate-off dari test-env.js — variabel
 // CHAT_GATE_OFF yang disetel test-env.js dihapus di sini sebelum server
@@ -153,18 +157,38 @@ async function main() {
     try { dom.window.close(); } catch {}
     dom = null;
 
-    // ---------- (d) Pemain lama (grandfather) tidak terpengaruh ----------
+    // ---------- (d) Pemain lama (grandfathered) kini WAJIB chat 1× (v8.0.12) ----------
+    // v8.0.11 me-grandfather warga lama (chat_verified_at = created_at);
+    // v8.0.12 mencabutnya: migrasi migrateChatVerifiedAll me-reset mereka ke 0.
     const B = makeJar();
     r = await B.post('/api/auth/register', { email: 'gate_b@test.local', password: 'rahasia123', username: 'gate_kakek' });
     check('(d1) daftar warga B berhasil', r.status === 200 && r.data?.ok, `status=${r.status}`);
-    // Tiru hasil migrasi: warga lama punya chat_verified_at = created_at.
+    // Tiru hasil migrasi v8.0.11: warga lama punya chat_verified_at = created_at...
     const db = new DatabaseSync(DB_PATH);
     db.prepare("UPDATE citizens SET chat_verified_at = created_at WHERE user_id = (SELECT id FROM users WHERE username = 'gate_kakek')").run();
+    // ...lalu migrasi v8.0.12 me-reset kelompok backfill itu ke 0 (SQL yang sama).
+    db.prepare('UPDATE citizens SET chat_verified_at = 0 WHERE chat_verified_at = created_at AND created_at > 0').run();
     db.close();
     r = await B.get('/api/me');
-    check('(d2) /api/me: warga lama chatVerified = true', r.data?.chatVerified === true, `chatVerified=${r.data?.chatVerified}`);
+    check('(d2) /api/me: warga lama (ex-grandfathered) chatVerified = false', r.data?.chatVerified === false, `chatVerified=${r.data?.chatVerified}`);
     r = await B.post('/api/notifications/read', {});
-    check('(d3) warga lama langsung bisa beraksi (200)', r.status === 200, `status=${r.status}`);
+    check('(d3) warga lama ditolak 403 + needsChat sampai chat 1×', r.status === 403 && r.data?.needsChat === true, `status=${r.status}`);
+    // Banner tampil untuk warga lama yang belum chat.
+    dom = await bootDom(B.jarFetch, '#/dashboard');
+    banner = null;
+    for (let i = 0; i < 40 && !banner; i++) {
+      banner = dom.window.document.querySelector('#chat-gate-banner');
+      if (!banner) await sleep(250);
+    }
+    check('(d4) banner #chat-gate-banner tampil untuk warga lama', !!banner);
+    try { dom.window.close(); } catch {}
+    dom = null;
+    r = await B.post('/api/chat/global', { content: 'akhirnya saya chat' });
+    check('(d5) 1 pesan global warga lama → activated', r.status === 200 && r.data?.activated === true, `status=${r.status} activated=${r.data?.activated}`);
+    r = await B.get('/api/me');
+    check('(d6) /api/me: warga lama chatVerified = true setelah 1 pesan', r.data?.chatVerified === true, `chatVerified=${r.data?.chatVerified}`);
+    r = await B.post('/api/notifications/read', {});
+    check('(d7) warga lama kini bisa beraksi (200)', r.status === 200, `status=${r.status}`);
 
     // ---------- (e2) Spam/cooldown tidak mengaktifkan & tidak merusak ----------
     const C = makeJar();
@@ -176,6 +200,22 @@ async function main() {
     check('(e5) pesan kedua dalam 5 detik ditolak cooldown 400', r.status === 400, `status=${r.status} ${r.data?.error || ''}`);
     r = await C.get('/api/me');
     check('(e6) C tetap terdaftar setelah spam ditolak', r.data?.chatVerified === true, `chatVerified=${r.data?.chatVerified}`);
+
+    // ---------- (f) Warga yang aktivasi lewat chat sungguhan TIDAK di-reset ----------
+    const D = makeJar();
+    r = await D.post('/api/auth/register', { email: 'gate_d@test.local', password: 'rahasia123', username: 'gate_d' });
+    check('(f1) daftar warga D berhasil', r.status === 200 && r.data?.ok, `status=${r.status}`);
+    r = await D.post('/api/chat/global', { content: 'saya sudah chat duluan' });
+    check('(f2) pesan global D mengaktifkan', r.status === 200 && r.data?.activated === true, `status=${r.status}`);
+    // Jalankan ulang SQL migrasi v8.0.12 (seolah initDb boot ulang): D tidak
+    // tersentuh karena chat_verified_at-nya (jam pesan) > created_at (jam daftar).
+    const db2 = new DatabaseSync(DB_PATH);
+    db2.prepare('UPDATE citizens SET chat_verified_at = 0 WHERE chat_verified_at = created_at AND created_at > 0').run();
+    db2.close();
+    r = await D.get('/api/me');
+    check('(f3) D tetap terverifikasi setelah migrasi reset', r.data?.chatVerified === true, `chatVerified=${r.data?.chatVerified}`);
+    r = await D.post('/api/notifications/read', {});
+    check('(f4) D tetap bisa beraksi (200)', r.status === 200, `status=${r.status}`);
   } finally {
     try { if (dom) dom.window.close(); } catch {}
     stop();

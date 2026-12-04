@@ -1,4 +1,4 @@
-// Parlementer — cek migrasi kolom chat_verified_at (chat dulu sebelum main, skema 72 → 73, v8.0.11).
+// Parlementer — cek migrasi kolom chat_verified_at (chat dulu sebelum main, skema 73 → 74, v8.0.12).
 // Dijalankan sebagai proses terpisah dengan DATABASE_PATH menunjuk file scratch baru:
 //   DATABASE_PATH=/tmp/parlementer-chat-migrate.db node test/migrate-chat-check.mjs
 // Pelajaran bug #101 (4 Des 2026): PR yang menambah kolom DB WAJIB menaikkan
@@ -6,13 +6,16 @@
 // cepat initDb dan migrasi tidak pernah jalan. Tes DB segar tidak menangkap ini
 // (jalur lambat selalu jalan). Tes ini mensimulasikan DB live lama (skema 72,
 // kolom chat_verified_at belum ada) lalu initDb ulang:
-//   1. DB segar → skema 73, kolom chat_verified_at ada.
+//   1. DB segar → skema 74, kolom chat_verified_at ada.
 //   2. Warga lama disisipkan (chat_verified_at = 0) → DROP COLUMN + penanda
-//      skema 72 → initDb ulang → skema 73, kolom ada lagi DAN warga lama
-//      ter-grandfather (chat_verified_at = created_at — bukan 0).
-//      Inilah yang gagal bila SCHEMA_VERSION lupa dinaikkan: initDb jalur
-//      cepat melewatkan migrasi, kolom tetap tidak ada, lalu penjaga chat
-//      pertama di src/app.js crash di setiap mutasi (kolom tidak ada).
+//      skema 72 → initDb ulang → skema 74, kolom ada lagi DAN warga lama
+//      KEMBALI belum terdaftar (chat_verified_at = 0 — BUKAN created_at).
+//      v8.0.12 mencabut grandfathering v8.0.11: rantai migrasi menjalankan
+//      migrateChatVerified (backfill ke created_at) lalu migrateChatVerifiedAll
+//      (reset kelompok backfill ke 0). Inilah yang gagal bila SCHEMA_VERSION
+//      lupa dinaikkan: initDb jalur cepat melewatkan migrasi, kolom tetap
+//      tidak ada, lalu penjaga chat pertama di src/app.js crash di setiap
+//      mutasi (kolom tidak ada).
 //   3. Warga yang dibuat SETELAH migrasi tetap 0 (belum terdaftar) —
 //      dibuktikan dengan INSERT langsung tanpa kolom itu (cara register).
 //   4. Idempotent: initDb ulang lagi tidak mengubah apa-apa.
@@ -37,7 +40,7 @@ try {
   // ---------- 1. DB segar ----------
   await initDb();
   const ver0 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('DB segar: schema_version = 73', ver0?.value === '73', `value=${ver0?.value}`);
+  check('DB segar: schema_version = 74', ver0?.value === '74', `value=${ver0?.value}`);
   check('DB segar: kolom citizens.chat_verified_at ada', await hasChatVerifiedCol());
 
   // ---------- 2. Simulasi DB live v8.0.11 (skema 72, kolom belum ada) ----------
@@ -55,11 +58,11 @@ try {
   // initDb ulang = persis jalur boot server live.
   await initDb();
   const ver1 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Setelah initDb: schema_version = 73', ver1?.value === '73', `value=${ver1?.value}`);
+  check('Setelah initDb: schema_version = 74', ver1?.value === '74', `value=${ver1?.value}`);
   check('Setelah initDb: kolom chat_verified_at ADA (migrasi jalan di DB lama)', await hasChatVerifiedCol());
   const old = await one('SELECT chat_verified_at, created_at FROM citizens WHERE user_id = ?', [u.id]);
-  check('Grandfather: warga lama terdaftar sejak dibuat (chat_verified_at = created_at)',
-    Number(old?.chat_verified_at) === OLD_CREATED && Number(old?.created_at) === OLD_CREATED,
+  check('Reset v8.0.12: warga lama kembali belum terdaftar (chat_verified_at = 0, bukan created_at)',
+    Number(old?.chat_verified_at) === 0 && Number(old?.created_at) === OLD_CREATED,
     `chat_verified_at=${old?.chat_verified_at} created_at=${old?.created_at}`);
 
   // ---------- 3. Warga baru setelah migrasi tetap belum terdaftar ----------
@@ -73,9 +76,9 @@ try {
   // ---------- 4. Idempotent ----------
   await initDb();
   const ver2 = await one("SELECT value FROM db_meta WHERE key = 'schema_version'");
-  check('Idempotent: initDb ke-3 tetap skema 73', ver2?.value === '73', `value=${ver2?.value}`);
+  check('Idempotent: initDb ke-3 tetap skema 74', ver2?.value === '74', `value=${ver2?.value}`);
   const old2 = await one('SELECT chat_verified_at FROM citizens WHERE user_id = ?', [u.id]);
-  check('Idempotent: grandfather warga lama tidak berubah', Number(old2?.chat_verified_at) === OLD_CREATED, `chat_verified_at=${old2?.chat_verified_at}`);
+  check('Idempotent: warga lama tetap 0 (tidak terdaftar ulang)', Number(old2?.chat_verified_at) === 0, `chat_verified_at=${old2?.chat_verified_at}`);
 } catch (e) {
   failed++;
   console.log(`  ✗ EXCEPTION: ${e?.message || e}`);

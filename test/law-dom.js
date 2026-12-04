@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-law-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.11';
+const EXPECTED_VERSION = '8.0.12';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -102,7 +102,7 @@ async function main() {
     if (!up) { console.log('[law-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.11', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.12', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Lowongan penegak hukum ---
     const jar = makeJar(BASE);
@@ -116,8 +116,8 @@ async function main() {
     const db = new DatabaseSync(DB_PATH);
     check('Skema 69: tabel corruption_acts + law_requests ada',
       db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('corruption_acts','law_requests')").get().n === 2);
-    check('Skema 73: db_meta schema_version = 73',
-      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '73',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
+    check('Skema 74: db_meta schema_version = 74',
+      db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value === '74',      `schema_version=${db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get()?.value}`);
     r = await api(jar, '/api/jobs');
     const lawJobs = (r.data.jobs || []).filter((j) => j.kind === 'polisi' || j.kind === 'kpk' || j.kind === 'pajak');
     check('Ada 51 lowongan penegak hukum (17 wilayah × 3 peran)', lawJobs.length === 51, `ditemukan ${lawJobs.length}`);
