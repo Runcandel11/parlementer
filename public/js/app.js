@@ -2065,23 +2065,9 @@ function showPopover(title, big, bodyHtml) {
   $('#popover-backdrop').addEventListener('click', (e) => { if (e.target.id === 'popover-backdrop') closePopover(); });
 }
 function closePopover() { const root = $('#popover-root'); if (root) root.innerHTML = ''; }
-// (v8.0.21 — Indikator regenerasi energi, Lane 3; dihidupkan kembali dari
-// v5.7.25 pasca-reset lane, kini memakai laju server): laju regen dari
-// /api/me (c.regenPerMin — 2 tanpa RS, 2,2 dengan RS Lapangan aktif,
-// v6.0.32; bukan lagi angka 2 yang di-hardcode seperti v5.7.25).
-// Estimasi menit sampai penuh = ceil((cap − energi) / laju); null bila
-// sudah penuh. Murni tampilan.
-function energyMinutesToFull(energy, cap, rate) {
-  if (energy >= cap) return null;
-  const r = rate > 0 ? rate : 2;
-  return Math.ceil((cap - energy) / r);
-}
-function energyRegenLabel(c) {
-  const cap = c.energyCap || 100;
-  if (c.energy >= cap) return t('dash.energy.full');
-  const rate = c.regenPerMin || 2;
-  return t('dash.energy.regen', { r: String(rate).replace('.', ','), m: energyMinutesToFull(c.energy, cap, rate) });
-}
+// (v8.0.21 — Indikator regenerasi energi): energyMinutesToFull +
+// energyRegenLabel pindah ke public/js/energy-regen.js (modul terpisah —
+// ambang app.js 10.445 baris); dipanggil dari renderHUD / popover / dashboard.
 function showEnergyPopover() {
   const c = ME.citizen;
   const cap = c.energyCap || 100;
