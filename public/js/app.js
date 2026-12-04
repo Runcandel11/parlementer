@@ -3031,7 +3031,11 @@ ROUTES.dashboard = async () => {
     ${doubleXpChip()}
     <button class="btn-gold" id="btn-dash-shift" type="button" ${c.energy <= 0 ? 'disabled' : ''}>${t('dash.shift.btn', { n: c.energy })}</button>
     <button class="btn-gold" id="btn-dash-drink" type="button" style="margin-top:8px" disabled>MINUM SAMPAI PENUH</button>
-  </div>` : ''}
+  </div>` : `<div class="panel" id="dash-drink">
+    <div class="panel-head"><h3>⚡ MINUM ENERGI</h3><button class="btn-text gold" type="button" data-goto="#/jobs">Lihat Pekerjaan</button></div>
+    <p class="muted small">Kamu belum bekerja — minum dulu sebelum melamar, energimu terisi penuh.</p>
+    <button class="btn-gold" id="btn-dash-drink" type="button" style="margin-top:8px" disabled>MINUM SAMPAI PENUH</button>
+  </div>`}
   <div class="panel" id="dash-missions">
     <h3>${t('dash.missions.title')} <span class="muted small">${t('dash.missions.each')}</span></h3>
     <div role="status" aria-label="Memuat misi harian"><span class="visually-hidden">Memuat…</span><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div><div class="skel skel-p" style="width:55%"></div><div class="skel skel-bar"></div></div>
@@ -6020,7 +6024,10 @@ ROUTES.jobs = async () => {
     <div class="row"><button class="btn-gold" id="btn-shift" ${ME.citizen.energy <= 0 ? 'disabled' : ''}>KERJAKAN SEMUA ENERGI (${ME.citizen.energy} ⚡)</button>
     <button class="btn-ghost" id="btn-quit">Berhenti Kerja</button></div>
     <div class="row" style="margin-top:8px"><button class="btn-gold" id="btn-drink-jobs" type="button" ${drinkQty > 0 ? '' : 'disabled'}>MINUM SAMPAI PENUH</button></div>
-    ${autoWorkBlock()}</div>` : `${doubleXpChip()}`}
+    ${autoWorkBlock()}</div>` : `<div class="panel"><h3>⚡ MINUM ENERGI</h3>
+    <p class="muted small">Kamu belum bekerja — minum dulu sebelum melamar, energimu terisi penuh.</p>
+    ${doubleXpChip()}
+    <div class="row" style="margin-top:8px"><button class="btn-gold" id="btn-drink-jobs" type="button" ${drinkQty > 0 ? '' : 'disabled'}>MINUM SAMPAI PENUH</button></div></div>`}
   <div class="panel"><h3>📍 DI WILAYAHMU${myRegionName ? ' — ' + esc(myRegionName.toUpperCase()) : ''}</h3>
     ${data.adminPayMult && data.adminPayMult !== 1 ? `<p class="muted small">Upah ADMIN saat ini ${Math.round(data.adminPayMult * 100)}% dari upah dasar (UU yang berlaku).</p>` : ''}
     ${localJobs.length ? `<div id="jobs-local-list">${localJobs.map((g, i) => jobCard(g, true, i)).join('')}</div>` : emptyState('💼', 'Belum ada lowongan di wilayahmu', 'Lowongan ADMIN dan perusahaan warga akan muncul di sini.')}
