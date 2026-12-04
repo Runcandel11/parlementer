@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3561);
 const DB_PATH = testDbPath('/tmp/parlementer-tentang-developer-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.10';
+const EXPECTED_VERSION = '8.0.11';
 const NAME = 'Khalid Talal Muhammad Zain Al-Ghunaim';
 const IG = 'https://www.instagram.com/nn_chlnt1';
 const PHOTO_4X5 = '/img/khalid-developer-parlementer-ceo-civitas-interactive-4x5.jpg';
@@ -122,7 +122,7 @@ async function main() {
   const appJs = fs.readFileSync(ROOT + 'public/js/app.js', 'utf8');
   check('app.js DIBEKUKAN: tidak ada wiring tentang-developer di app.js (tanpa ROUTES.tentang / about-developer)',
     !appJs.includes('ROUTES.tentang') && !appJs.includes('about-developer'));
-  check('skema 69 (merge bank v2: 68 bank v2 + 67 anti-ganda; SEO tanpa migrasi baru)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 72'));
+  check('skema 69 (merge bank v2: 68 bank v2 + 67 anti-ganda; SEO tanpa migrasi baru)', fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 73'));
 
   console.log('[tentang-developer-dom] Menyalakan server di port ' + PORT + ' ...');
   const server = spawn('node', ['server.js'], {
@@ -142,7 +142,7 @@ async function main() {
     if (!up) { console.log('[tentang-developer-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.10', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.11', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1–5) HTML statis + JSON-LD + sitemap + foto ---
     const html = await (await fetch(BASE + '/')).text();

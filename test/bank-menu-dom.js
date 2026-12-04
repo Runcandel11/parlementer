@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3528);
 const DB_PATH = testDbPath('/tmp/parlementer-bank-menu-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.10';
+const EXPECTED_VERSION = '8.0.11';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -120,9 +120,9 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.10', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.11', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
-    check('Skema 72: db_meta schema_version = 72', schemaRow?.value === '72', `schema=${schemaRow?.value}`);
+    check('Skema 73: db_meta schema_version = 73', schemaRow?.value === '73', `schema=${schemaRow?.value}`);
     const pbCols = db.prepare('PRAGMA table_info(player_banks)').all().map((c) => c.name);
     check('Skema 66: player_banks.country_id ada', pbCols.includes('country_id'), `cols=${pbCols.join(',')}`);
     const idx = db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'index' AND name = 'idx_player_banks_country'").get();

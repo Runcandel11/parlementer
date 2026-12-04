@@ -194,6 +194,39 @@ export function createApp() {
     next();
   });
 
+  // Penjaga chat pertama (v8.0.11, perintah pemilik 4 Des 2026 17:00 WIB):
+  // akun BARU belum terdaftar (citizens.chat_verified_at = 0) tidak bisa
+  // melakukan aksi game apa pun sampai ia mengirim 1 pesan valid di chat
+  // global — lapis server dari banner klien, supaya pemain tidak bisa
+  // lolos dengan memanggil API langsung. Pola sama seperti penjaga pemilu
+  // wajib di atas: hanya metode MUTASI (POST/PUT/PATCH/DELETE) yang
+  // ditolak; membaca data tetap boleh (klien butuh /api/me + /api/chat
+  // untuk tahu + melaksanakan kewajibannya). Yang dikecualikan: auth
+  // (login/logout/daftar), sistem banding, kirim chat GLOBAL (pesan
+  // aktivasi itu sendiri), dan tanda-baca/blokir chat. Admin dikecualikan
+  // (akun staf, bukan pemain baru). Pemain LAMA tidak kena: migrasi
+  // migrateChatVerified mengisi chat_verified_at = created_at untuk semua
+  // warga yang sudah ada. Tanpa sesi: authRequired di route yang menolak.
+  // CHAT_GATE_OFF=1 (hanya tes — disetel test/test-env.js): mematikan
+  // gate ini supaya ~150 suite lama yang mendaftar lalu langsung beraksi
+  // tetap jalan; perilaku gate yang sebenarnya dibuktikan test/chat-gate-dom.js
+  // yang menghapus variabel ini sebelum menyalakan server.
+  app.use('/api/', async (req, res, next) => {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+    if (process.env.CHAT_GATE_OFF === '1') return next();
+    const p = req.path;
+    if (p.startsWith('/auth/') || p.startsWith('/appeals') || p.startsWith('/admin/appeals') ||
+        p === '/chat/global' || p === '/chat/read' || p === '/chat/block' || p === '/chat/unblock') return next();
+    const uid = getUserIdFromReq(req);
+    if (!uid) return next();
+    try {
+      const row = await one('SELECT c.chat_verified_at AS v, u.is_admin AS adm FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.user_id = ?', [uid]);
+      if (!row || row.adm || Number(row.v) > 0) return next();
+      return res.status(403).json({ error: 'Akunmu belum aktif — kirim 1 pesan di chat global dulu untuk mulai main.', needsChat: true });
+    } catch { /* DB belum siap — biarkan route yang menangani. */ }
+    next();
+  });
+
   registerCore(app);
   registerCivic(app);
   registerSocial(app);

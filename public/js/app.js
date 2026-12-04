@@ -2353,6 +2353,7 @@ function showAppealForm() {
 
 const page = (title, sub, body) => `
   <div class="page-hero"><div class="page-hero-text"><h2 tabindex="-1">${title}</h2>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div></div>
+  ${ME?.chatVerified === false ? `<div class="chat-gate-banner" id="chat-gate-banner" role="alert"><b>🔒 AKUNMU BELUM AKTIF</b> — kirim 1 pesan di chat global untuk mulai main. <button class="btn-gold btn-sm" type="button" data-goto="#/chat">BUKA CHAT GLOBAL</button></div>` : ''}
   ${body}`;
 
 const emptyState = (ico, title, sub) => `
@@ -8809,7 +8810,14 @@ ROUTES.chat = async (sub) => {
     const input = $('#chat-text');
     const text = input.value.trim();
     if (!text) return;
-    try { await post('/api/chat/' + room, { content: text }); input.value = ''; await renderChatRoom(room); refreshChatMissions(); }
+    try {
+      const r = await post('/api/chat/' + room, { content: text });
+      input.value = ''; await renderChatRoom(room); refreshChatMissions();
+      // Chat dulu sebelum main (v8.0.11): pesan pertama mengaktifkan akun
+      // — refresh /api/me supaya banner "belum aktif" langsung hilang
+      // tanpa menunggu polling 30 detik.
+      if (r?.activated) { toast('Akunmu sudah aktif — selamat main!'); refreshMe(); }
+    }
     catch (e) { toast(e.message); }
   };
   $('#btn-send').onclick = send;

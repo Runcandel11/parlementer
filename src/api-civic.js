@@ -2873,7 +2873,7 @@ export function registerCivic(app) {
     }
     // Anti-spam atomik: kunci baris warga, cek jeda 5 detik dari nilai segar,
     // lalu simpan pesan + update last_chat_at di dalam tx yang sama.
-    const { msgId, counted } = await tx(async (t) => {
+    const { msgId, counted, activated } = await tx(async (t) => {
       // v5.0.1: validasi artikel DULU sebelum cooldown — artikel yang
       // tidak ada adalah request yang salah apa pun jedanya; pemain harus
       // mendapat "Artikel tidak ditemukan.", bukan "Tunggu sebentar...".
@@ -2901,6 +2901,17 @@ export function registerCivic(app) {
       const msg = await t.run('INSERT INTO chat_messages (room, citizen_id, content, article_id, party_id, created_at) VALUES (?,?,?,?,?,?) RETURNING id',
         [room, c.id, text, articleId, partyId, Date.now()]);
       await t.run('UPDATE citizens SET last_chat_at = ?, chat_today = chat_today + 1 WHERE id = ?', [Date.now(), c.id]);
+      // Chat dulu sebelum main (v8.0.11): pesan global pertama yang VALID
+      // mengaktifkan akun — dalam tx yang sama dengan insert pesan, jadi
+      // tidak mungkin pesan tercatat tapi akun tetap belum terdaftar (atau
+      // sebaliknya). Pesan kosong/spam tidak pernah sampai sini (ditolak
+      // 400 oleh validasi/cooldown di atas), jadi tidak bisa mengaktifkan.
+      // `locked` = baris warga yang dikunci segar (forUpdate di atas).
+      let activated = false;
+      if (room === 'global' && !Number(locked.chat_verified_at || 0)) {
+        await t.run('UPDATE citizens SET chat_verified_at = ? WHERE id = ?', [Date.now(), c.id]);
+        activated = true;
+      }
       // Misi harian: minimal 3 kata, jeda 30 detik sejak pesan terakhir yang dihitung.
       // (Tahap 7) Progres + penanda waktu terakhir dihitung kini baris di
       // mission_progress ('chat' / 'last_chat_counted') — bukan lagi kunci
@@ -2925,10 +2936,12 @@ export function registerCivic(app) {
       // excludeId = pesan yang baru dimasukkan (cek duplikat harus
       // mengecualikannya).
       if (room === 'global') await countChatForLeaderboard(t, { citizen: locked, text, excludeId: msg.id });
-      return { msgId: msg.id, counted };
+      return { msgId: msg.id, counted, activated };
     });
     if (counted) await chronicleDone(c, 'chat5');
-    res.json({ ok: true, messageId: msgId });
+    // Klien memakai `activated` untuk langsung refresh /api/me (banner
+    // "akun belum aktif" hilang tanpa menunggu polling 30 detik).
+    res.json({ ok: true, messageId: msgId, activated });
   }));
 
 

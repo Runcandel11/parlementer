@@ -728,6 +728,11 @@ export function registerCore(app) {
       // Parlemen: status buka + tanggal buka (untuk countdown di HUD).
       parliamentOpen: Date.now() >= parliamentOpensAt,
       parliamentOpensAt,
+      // Chat dulu sebelum main (v8.0.11): akun terdaftar bila sudah
+      // mengirim 1 pesan global (chat_verified_at > 0). Admin selalu
+      // dianggap terdaftar (akun staf, bukan pemain baru) — selaras
+      // dengan pengecualian admin di penjaga chat pertama (src/app.js).
+      chatVerified: Number(c.chat_verified_at || 0) > 0 || !!c.is_admin,
       // Pemilu wajib (v7.0.31): pemilu OPEN negara pemain yang belum ia
       // pilih dan bisa ia pilih — null bila tidak ada kewajiban. Klien
       // memakai ini untuk route guard (arahkan ke #/elections).
