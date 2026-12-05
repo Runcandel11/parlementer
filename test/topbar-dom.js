@@ -3,7 +3,7 @@
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) #btn-ads ada di .hud-actions, data-goto="#/ads", aria-label
 //       "Nonton Iklan", berisi glyph 🎬 — terlihat & bisa diketuk;
-//   (2) .hud-wallet berisi TEPAT 2 .hud-pill (uang + emas), bukan dua
+//   (2) .hud-wallet berisi TEPAT 3 .hud-pill (uang + emas + jam v8.0.58), bukan dua
 //       baris teks menumpuk; pill pertama memuat #hud-usd, kedua
 //       memuat #hud-gold; renderHUD tetap mengisi keduanya (Rupiah +
 //       emas warga baru: Rp9.150.000 + 50);
@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3473);
 const DB_PATH = testDbPath('/tmp/parlementer-topbar-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.57';
+const EXPECTED_VERSION = '8.0.58';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -94,7 +94,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.57', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.58', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- CSS disajikan + aturan top bar v4.6.1 ada di dalamnya.
     const cssRes = await fetch(BASE + '/css/style.css');
     const css = await cssRes.text();
@@ -143,12 +143,15 @@ async function main() {
     const wallet = hud?.querySelector('.hud-wallet');
     const pills = [...(wallet?.querySelectorAll('.hud-pill') || [])];
     check('Dompet: .hud-wallet ada', !!wallet);
-    check('Dompet: TEPAT 2 pill (uang + emas), bukan tumpukan baris',
-      pills.length === 2, `pill=${pills.length}`);
+    // (v8.0.58) Dompet kini 3 pill: uang + emas + jam WIB live (Lane 3).
+    check('Dompet: TEPAT 3 pill (uang + emas + jam), bukan tumpukan baris',
+      pills.length === 3, `pill=${pills.length}`);
     check('Dompet: pill pertama memuat #hud-usd',
       !!pills[0]?.querySelector('#hud-usd'));
     check('Dompet: pill kedua memuat #hud-gold',
       !!pills[1]?.querySelector('#hud-gold'));
+    check('Dompet: pill ketiga adalah #hud-clock (v8.0.58)',
+      pills[2]?.id === 'hud-clock');
     // (v7.0.28) Pill uang tampil dalam mata uang daerah domisili
     // (kode + saldo lokal); warga baru 500 USD = Rp9.150.000, kurs seed 1.
     const meTop = (await api(jar, '/api/me')).data;

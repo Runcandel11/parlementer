@@ -242,6 +242,17 @@ label input, label select, label textarea { margin-top: 6px; text-transform: non
 .hud-pill { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; background: #0a0f1c; border: 1px solid var(--line); border-radius: 999px; font-weight: 700; font-size: 15px; line-height: 1; white-space: nowrap; position: relative; }
 .hud-pill-usd { color: #fff; }
 .hud-pill-gold { color: var(--gold-bright); }
+/* Jam WIB live di HUD (v8.0.43 — poles Lane 3): pill jam di dompet HUD,
+   berdetak tiap detik (public/js/hud-clock.js); saat jam ganda XP
+   (16:00–20:00 WIB) beraksen emas + lencana ×2. Angka tabular supaya
+   lebar pill tidak goyang tiap detik. Di layar ≤480px detik
+   disembunyikan supaya pill tetap muat di baris kedua HUD. */
+.hud-pill-clock { color: var(--muted); font-variant-numeric: tabular-nums; }
+.hud-pill-clock.is-double-xp { color: var(--gold-bright); border-color: var(--gold); box-shadow: 0 0 12px rgba(217,164,65,.25); }
+.hud-clock-x2 { color: #1a1206; background: var(--gold); border-radius: 999px; padding: 1px 6px; font-size: 11px; font-weight: 700; }
+@media (max-width: 480px) {
+  .hud-clock-s { display: none; }
+}
 /* Animasi saldo emas (v5.7.3 — poles Lane 2): pill emas berdenyut +
    chip selisih (+N / -N) melayang naik lalu menghilang saat emas
    berubah (lihat showGoldDelta di public/js/app.js). position:relative
@@ -2183,6 +2194,7 @@ a:hover { color: var(--gold); }
 .hud-pill { background: var(--panel2); border: 1px solid var(--gold-dim); color: var(--text); box-shadow: none; }
 .hud-pill-usd { color: #fff; }
 .hud-pill-gold { color: var(--gold-bright); }
+.hud-pill-clock { color: var(--muted); }
 .hud-shield {
   background: var(--bg2);
   border: 1px solid var(--gold);
