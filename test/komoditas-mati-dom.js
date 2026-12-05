@@ -3,7 +3,7 @@
 // jadi Armada Laut, Elektronik produk Pabrik dari Tembaga, Bahan Bakar
 // dihapus.
 // Membuktikan (server sungguhan + halaman di jsdom):
-//   (1) Pasar: 19 komoditas (dulu 18 — v8.0.53: + Pakaian) — 'Bahan Bakar' tidak ada, Kapal
+//   (1) Pasar: 19 komoditas (dulu 18 — v8.0.0: + Pakaian) — 'Bahan Bakar' tidak ada, Kapal
 //       + Elektronik tetap ada;
 //   (2) GET /api/companies: factory_products memuat Kapal + Elektronik,
 //       build_materials memuat Elektronik (lima bahan);
@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3567);
 const DB_PATH = testDbPath('/tmp/parlementer-komoditas-mati.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.62';
+const EXPECTED_VERSION = '8.0.0';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -115,7 +115,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.62', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'kapal-dom@test.local', password: 'rahasia123', username: 'warga_kapal_dom' });
