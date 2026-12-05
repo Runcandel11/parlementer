@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3509);
 const DB_PATH = testDbPath('/tmp/parlementer-login-timing-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.54';
+const EXPECTED_VERSION = '8.0.55';
 const GENERIC_LOGIN_ERROR = 'Email atau kata sandi salah.';
 const MIN_BCRYPT_MS = 10;
 
