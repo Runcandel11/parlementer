@@ -1291,7 +1291,7 @@ export function registerCivic(app) {
     const viewerRegion = viewerRegionIdOf(req.citizen);
     const withDisplay = (p) => ({ ...p, ...partyDisplayFields(p, viewerRegion, regionsById) });
     const withMemberBranch = (m, homeId) => ({ ...m, ...memberBranchFields(m, homeId, regionsById) });
-    // v8.0.29 (Lane 5) — total kursi lintas negara + rincian per negara.
+    // v8.0.47 (Lane 5) — total kursi lintas negara + rincian per negara.
     // `seats` tetap kursi di negara pemanggil (dipakai Pemilu/e2e — JANGAN
     // diubah); chip PETA KEKUATAN menampilkan `seats_total` supaya partai
     // besar di negara lain tidak terbaca "0 kursi" oleh pemain di wilayah

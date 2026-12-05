@@ -1,4 +1,4 @@
-// Parlementer — Total kursi partai lintas negara (v8.0.29, Lane 5).
+// Parlementer — Total kursi partai lintas negara (v8.0.47, Lane 5).
 // Modul terpisah (bukan di app.js — ambang 10.445 baris): chip "N kursi"
 // di PETA KEKUATAN (#/parties) memakai TOTAL kursi partai di SEMUA negara
 // (seats_total dari /api/parties), bukan cuma kursi di negara pemanggil
