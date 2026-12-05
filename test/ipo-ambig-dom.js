@@ -35,7 +35,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3549);
 const DB_PATH = testDbPath('/tmp/parlementer-ipo-ambig-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.68';
+const EXPECTED_VERSION = '8.0.0';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -147,7 +147,7 @@ async function main() {
     db.prepare('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,2,100) ON CONFLICT (citizen_id, commodity_id, tier) DO UPDATE SET qty = qty + 100').run(oId, comId('Besi Mentah'));
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.68', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     r = await api(jarO, '/api/companies', { type: 'factory', name: 'Pabrik Ambig', level: 2 });
     check('Pemilik mendirikan Pabrik T2 (API)', r.status === 200 && !!r.data.companyId, `status=${r.status} ${r.data.error || ''}`);

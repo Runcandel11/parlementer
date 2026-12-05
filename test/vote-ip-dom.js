@@ -19,7 +19,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3477);
 const DB_PATH = testDbPath('/tmp/parlementer-vote-ip-dom.db');
-const EXPECTED_VERSION = '8.0.68';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '8.0.0';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -96,7 +96,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.68', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // Pendiri negara (Level 10 + emas via DB — syarat mendirikan negara).
     const jarF = makeJar();
@@ -137,7 +137,7 @@ async function main() {
     check('Pemilu: tombol DUKUNG PEMBUKAAN PEMILU tampil untuk Level 1', !!supportBtn);
     const petitionId = supportBtn?.dataset?.petition;
     supportBtn.click();
-    // (v8.0.29, PR #51) Sama seperti mp-elections-dom: dukungan tercatat
+    // (v8.0.0, PR #51) Sama seperti mp-elections-dom: dukungan tercatat
     // → maybeTick (fire-and-forget) langsung membuka pemilu, panel petisi
     // bisa hilang sebelum render — terima 1/1 ATAU kartu OPEN, lalu
     // verifikasi dukungan lewat API.

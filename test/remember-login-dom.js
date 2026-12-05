@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3479);
 const DB_PATH = testDbPath('/tmp/parlementer-remember-login-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.68';
+const EXPECTED_VERSION = '8.0.0';
 const REMEMBER_KEY = 'parlementer_last_login';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
