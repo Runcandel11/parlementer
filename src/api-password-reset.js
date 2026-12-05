@@ -37,6 +37,7 @@ import { authRequired, isValidEmail, publicId, signToken, cookieOptions, COOKIE_
 import { adminOnly } from './api-admin.js';
 import { dbRateLimit } from './rate-limit.js';
 import { hashPassword } from './bcrypt-pool.js';
+import { isCommonPassword, COMMON_PASSWORD_ERROR } from './common-passwords.js';
 import { notify } from './api-civic.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -183,6 +184,9 @@ export function registerPasswordReset(app) {
     if (!password || password.length < 6) return res.status(400).json({ error: 'Password minimal 6 karakter.' });
     if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) return res.status(400).json({ error: 'Password maksimal 72 karakter.' });
     if (confirm !== undefined && confirm !== password) return res.status(400).json({ error: 'Konfirmasi password tidak sama.' });
+    // Kata sandi umum ditolak server (v8.0.58, Lane 14 — daftar yang sama
+    // dengan meter klien, src/common-passwords.js).
+    if (isCommonPassword(password)) return res.status(400).json({ error: COMMON_PASSWORD_ERROR });
     const user = await one('SELECT id, token_version, pw_reset_required FROM users WHERE id = ?', [req.userId]);
     if (!user) return res.status(404).json({ error: 'Akun tidak ditemukan.' });
     if (!user.pw_reset_required) {

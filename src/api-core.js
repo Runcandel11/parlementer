@@ -15,6 +15,7 @@ import { normalizeDevice, checkRegistrationSignals, recordLoginSignals, checkBlo
 import { adminOnly, logAction, notifyCitizen } from './api-admin.js';
 import { dbRateLimit } from './rate-limit.js';
 import { verifyDummyPassword } from './login-timing.js';
+import { isCommonPassword, COMMON_PASSWORD_ERROR } from './common-passwords.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote, goldFxMidRate, ensureKtp } from './api-civic.js';
 import { requireNotJailed } from './api-law.js';
 import { refundAndCloseListing } from './api-shares.js';
@@ -356,6 +357,12 @@ export function registerCore(app) {
     if (!isValidEmail(email)) return res.status(400).json({ error: 'Format email tidak valid.' });
     if (!password || password.length < 6) return res.status(400).json({ error: 'Password minimal 6 karakter.' });
     if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) return res.status(400).json({ error: 'Password maksimal 72 karakter.' });
+    // Kata sandi umum ditolak server (v8.0.58, Lane 14 — daftar yang sama
+    // dengan meter klien, src/common-passwords.js): meter tidak pernah
+    // memblokir submit, tapi API langsung tidak boleh lolos dengan
+    // 'password123'. Dicek sebelum cek unik supaya tidak membocorkan
+    // keberadaan email/nama.
+    if (isCommonPassword(password)) return res.status(400).json({ error: COMMON_PASSWORD_ERROR });
     if (!isValidUsername(username)) return res.status(400).json({ error: 'Nama warga 3–24 karakter, huruf/angka/underscore saja.' });
     const emailTaken = await one('SELECT id FROM users WHERE email = ?', [email.toLowerCase()]);
     if (emailTaken) return res.status(400).json({ error: 'Email ini sudah terdaftar. Silakan masuk.' });

@@ -3,8 +3,10 @@
 // langsung saat pemain mengetik kata sandi di form daftar / buat password
 // baru — pola NIST SP 800-63B: panjang paling menentukan, ragam karakter
 // hanya bonus, tanpa aturan komposisi wajib. Meter ini MURNI saran tampilan
-// (UX): server tetap menerima kata sandi apa pun yang ≥ 6 karakter (lihat
-// /api/auth/register), dan meter TIDAK PERNAH memblokir submit. Referensi:
+// (UX) dan TIDAK PERNAH memblokir submit — TAPI sejak v8.0.58 server ikut
+// menolak daftar kata sandi umum yang sama (src/common-passwords.js, dipakai
+// /api/auth/register + change-password + reset-password). Daftar di bawah
+// HARUS identik dengan daftar server; bila menambah entri, ubah keduanya.
 // https://www.exodeui.com/learn/password-strength-meter-ux/
 // https://medium.com/@iosapps/password-strength-meter-ui-design-free-code-examples-best-practices-for-2027-603a55a7c0de
 const COMMON_PASSWORDS = ['password', 'password123', '123456', '12345678', '12345', '123123', '111111', 'qwerty', 'abc123', 'rahasia', 'admin', 'parlementer'];

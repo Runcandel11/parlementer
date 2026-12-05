@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3483);
 const DB_PATH = testDbPath('/tmp/parlementer-hero-tanpa-latar-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.57';
+const EXPECTED_VERSION = '8.0.58';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -94,22 +94,22 @@ async function main() {
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
 
     r = await api(jar, '/api/world');
-    check('API /api/world: versi 8.0.57', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.58', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (1) Cache-busting: semua aset lokal ber-?v= versi yang sama ---
     // 27 aset (dulu 26 — tambah party-seats.min.js, v8.0.47 Total kursi partai)..
     const indexHtml = await (await fetch(BASE + '/')).text();
-    const versioned = (indexHtml.match(/\\?v=8.0.57/g) || []).length;
-    check('index.html: 27 aset lokal ber-?v=8.0.57', versioned === 27, `ditemukan ${versioned}`);
-    check('index.html: app.min.js ber-?v=8.0.57', indexHtml.includes('/js/app.min.js?v=8.0.57'));
-    check('index.html: photo-gate.min.js ber-?v=8.0.57', indexHtml.includes('/js/photo-gate.min.js?v=8.0.57'));
-    check('index.html: jobs-sort.min.js ber-?v=8.0.57', indexHtml.includes('/js/jobs-sort.min.js?v=8.0.57'));
-    check('index.html: style.min.css ber-?v=8.0.57', indexHtml.includes('/css/style.min.css?v=8.0.57'));
-    check('index.html: i18n.min.js ber-?v=8.0.57', indexHtml.includes('/js/i18n.min.js?v=8.0.57'));
-    check('index.html: captcha.min.js ber-?v=8.0.57', indexHtml.includes('/js/captcha.min.js?v=8.0.57'));
-    check('index.html: password-meter.min.js ber-?v=8.0.57', indexHtml.includes('/js/password-meter.min.js?v=8.0.57'));
-    check('index.html: energy-regen.min.js ber-?v=8.0.57', indexHtml.includes('/js/energy-regen.min.js?v=8.0.57'));
-    check('index.html: war-preview.min.js ber-?v=8.0.57', indexHtml.includes('/js/war-preview.min.js?v=8.0.57'));
+    const versioned = (indexHtml.match(/\\?v=8.0.58/g) || []).length;
+    check('index.html: 27 aset lokal ber-?v=8.0.58', versioned === 27, `ditemukan ${versioned}`);
+    check('index.html: app.min.js ber-?v=8.0.58', indexHtml.includes('/js/app.min.js?v=8.0.58'));
+    check('index.html: photo-gate.min.js ber-?v=8.0.58', indexHtml.includes('/js/photo-gate.min.js?v=8.0.58'));
+    check('index.html: jobs-sort.min.js ber-?v=8.0.58', indexHtml.includes('/js/jobs-sort.min.js?v=8.0.58'));
+    check('index.html: style.min.css ber-?v=8.0.58', indexHtml.includes('/css/style.min.css?v=8.0.58'));
+    check('index.html: i18n.min.js ber-?v=8.0.58', indexHtml.includes('/js/i18n.min.js?v=8.0.58'));
+    check('index.html: captcha.min.js ber-?v=8.0.58', indexHtml.includes('/js/captcha.min.js?v=8.0.58'));
+    check('index.html: password-meter.min.js ber-?v=8.0.58', indexHtml.includes('/js/password-meter.min.js?v=8.0.58'));
+    check('index.html: energy-regen.min.js ber-?v=8.0.58', indexHtml.includes('/js/energy-regen.min.js?v=8.0.58'));
+    check('index.html: war-preview.min.js ber-?v=8.0.58', indexHtml.includes('/js/war-preview.min.js?v=8.0.58'));
 
     // --- (2) Aturan .page-hero di CSS ter-minify ---
     const css = await (await fetch(BASE + '/css/style.min.css')).text();
