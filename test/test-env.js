@@ -53,6 +53,18 @@
 // /api/me chatGateEnforced — di suite lain gate-off, klien tidak mengunci.
 process.env.CHAT_GATE_OFF = '1';
 
+// Foto profil wajib (v8.0.33, anti-bot): gate server (src/app.js) dimatikan
+// untuk SEMUA suite tes — ~150 file mendaftar lalu langsung beraksi, dan
+// mengubah semuanya jadi "pasang foto dulu" tidak sepadan. Di produksi
+// variabel ini TIDAK PERNAH disetel, jadi gate selalu aktif di live.
+// Perilaku gate yang sebenarnya dibuktikan test/photo-gate-dom.js yang
+// menghapus variabel ini sebelum menyalakan servernya. Flag /api/me
+// (hasPhoto) + banner klien TIDAK dimatikan di sini — keduanya tetap
+// jalan di tes (hanya pemblokiran mutasi yang off). v8.0.33: kunci menu +
+// redirect rute klien MENGIKUTI flag ini lewat field /api/me
+// photoGateEnforced — di suite lain gate-off, klien tidak mengunci.
+process.env.PHOTO_GATE_OFF = '1';
+
 // CAPTCHA gambar registrasi (bot defense bagian 2, v8.0.16): validasi
 // dilewati untuk SEMUA suite tes — ~150 file mendaftar lewat API tanpa
 // CAPTCHA (pola yang sama seperti CHAT_GATE_OFF di atas). Di produksi

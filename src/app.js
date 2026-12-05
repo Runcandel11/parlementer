@@ -225,13 +225,55 @@ export function createApp() {
     if (process.env.CHAT_GATE_OFF === '1') return next();
     const p = req.path;
     if (p.startsWith('/auth/') || p.startsWith('/appeals') || p.startsWith('/admin/appeals') ||
-        p === '/chat/global' || p === '/chat/read' || p === '/chat/block' || p === '/chat/unblock') return next();
+        p === '/chat/global' || p === '/chat/read' || p === '/chat/block' || p === '/chat/unblock' ||
+        // Foto profil wajib (v8.0.33, anti-bot): upload/hapus foto adalah
+        // aksi aktivasi photo-gate — harus bisa dilakukan SEBELUM pesan
+        // global pertama, supaya urutan "foto dulu, baru chat" bisa jalan.
+        // Tanpa ini, pemain baru terkunci dua arah: photo-gate menolak
+        // chat sebelum foto, chat-gate menolak foto sebelum chat.
+        p === '/profile/avatar' || p === '/profile/avatar/delete') return next();
     const uid = getUserIdFromReq(req);
     if (!uid) return next();
     try {
       const row = await one('SELECT c.chat_verified_at AS v, u.is_admin AS adm FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.user_id = ?', [uid]);
       if (!row || row.adm || Number(row.v) > 0) return next();
       return res.status(403).json({ error: 'Akunmu belum aktif — kirim 1 pesan di chat global dulu untuk mulai main.', needsChat: true });
+    } catch { /* DB belum siap — biarkan route yang menangani. */ }
+    next();
+  });
+
+  // Penjaga foto profil wajib (v8.0.33, perintah pemilik 5 Des 2026 11:55 WIB —
+  // sistem anti-bot baru): SEMUA pemain, lama maupun baru, WAJIB punya foto
+  // profil — tanpa foto, akun terkunci di bagian foto profil dan tidak bisa
+  // main/mutasi sampai foto dipasang. TIDAK ada grandfathering (berbeda
+  // dengan chat-gate v8.0.11 yang sempat me-grandfather pemain lama).
+  // Pola sama seperti penjaga chat pertama: hanya metode MUTASI
+  // (POST/PUT/PATCH/DELETE) yang ditolak; membaca data tetap boleh (klien
+  // butuh /api/me + halaman profil untuk tahu + melaksanakan kewajibannya).
+  // Yang dikecualikan: auth (login/logout/daftar), sistem banding, dan aksi
+  // aktivasinya sendiri (upload + hapus foto — hapus tetap boleh supaya
+  // pemain bisa ganti foto; sesudah hapus, gate langsung berlaku lagi).
+  // Urutan: foto DULU, baru chat — penjaga chat mengecualikan /profile,
+  // jadi foto bisa dipasang sebelum pesan global pertama; sebaliknya
+  // /chat/global TIDAK dikecualikan di sini (chat = main, baru boleh
+  // sesudah foto terpasang). Admin dikecualikan (akun staf, bukan pemain).
+  // PHOTO_GATE_OFF=1 (hanya tes — disetel test/test-env.js): mematikan
+  // gate ini supaya ~150 suite lama yang mendaftar lalu langsung beraksi
+  // tetap jalan; perilaku gate yang sebenarnya dibuktikan
+  // test/photo-gate-dom.js yang menghapus variabel ini sebelum menyalakan
+  // server.
+  app.use('/api/', async (req, res, next) => {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+    if (process.env.PHOTO_GATE_OFF === '1') return next();
+    const p = req.path;
+    if (p.startsWith('/auth/') || p.startsWith('/appeals') || p.startsWith('/admin/appeals') ||
+        p === '/profile/avatar' || p === '/profile/avatar/delete') return next();
+    const uid = getUserIdFromReq(req);
+    if (!uid) return next();
+    try {
+      const row = await one('SELECT avatar, is_admin AS adm FROM users WHERE id = ?', [uid]);
+      if (!row || row.adm || (row.avatar && String(row.avatar).length > 0)) return next();
+      return res.status(403).json({ error: 'Wajib pasang foto profil dulu untuk main — buka Profil lalu tekan "Ubah Foto".', needsPhoto: true });
     } catch { /* DB belum siap — biarkan route yang menangani. */ }
     next();
   });

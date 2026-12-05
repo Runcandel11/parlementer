@@ -1549,8 +1549,14 @@ function buildNav() {
   // (disabled + class locked). Tanpa sesi (ME null): tidak dikunci
   // (layar login yang berlaku). Admin tidak pernah kena (lihat
   // chatGateLocked — chatVerified selalu true untuk admin).
+  // Foto profil wajib (v8.0.33, anti-bot): akun tanpa foto hanya boleh
+  // Profil (+ Buku) dan keluar — foto dulu, baru chat (bila kedua gate
+  // terkunci, yang foto yang berlaku; begitu foto terpasang, kunci chat
+  // yang berlaku sampai pesan global pertama terkirim).
   const gateLocked = chatGateLocked();
-  const gateOpen = (slug) => slug === 'chat' || slug === 'book';
+  const photoLocked = typeof photoGateLocked === 'function' ? photoGateLocked() : false;
+  const anyLocked = gateLocked || photoLocked;
+  const gateOpen = (slug) => photoLocked ? (slug === 'profile' || slug === 'book') : (slug === 'chat' || slug === 'book');
   const adminGroup = ME?.citizen?.is_admin ? `
     <div class="nav-group">${t('nav.group.admin')}</div>
     <div class="nav-grid"><button class="nav-item" data-route="admin" type="button"><span class="ico">${navIcon('shieldStar')}</span>${t('nav.admin')}</button></div>` : '';
@@ -1562,7 +1568,7 @@ function buildNav() {
   $('#drawer-nav').innerHTML = NAV.map((g) => `
     <div class="nav-group">${t(g.group)}</div>
     <div class="nav-grid">${g.items.map(([slug, label, ico, href]) => {
-      const locked = gateLocked && !gateOpen(slug);
+      const locked = anyLocked && !gateOpen(slug);
       return href ? `
       <a class="nav-item${locked ? ' locked' : ''}" href="${href}" target="_blank" rel="noopener noreferrer"${locked ? ' aria-disabled="true" tabindex="-1"' : ''}>
         <span class="ico">${navIcon(ico)}</span>${t(label)}
@@ -1572,14 +1578,14 @@ function buildNav() {
       </button>`; }).join('')}</div>`).join('') + adminGroup + csGroup + `
     <div class="nav-group">${t('nav.group.account')}</div>
     <div class="nav-grid">
-      <button class="nav-item${gateLocked ? ' locked' : ''}" data-route="settings" type="button"${gateLocked ? ' disabled' : ''}><span class="ico">${navIcon('gear')}</span>${t('nav.settings')}</button>
+      <button class="nav-item${anyLocked ? ' locked' : ''}" data-route="settings" type="button"${anyLocked ? ' disabled' : ''}><span class="ico">${navIcon('gear')}</span>${t('nav.settings')}</button>
       <button class="nav-item" id="nav-logout" type="button"><span class="ico">${navIcon('exit')}</span>${t('nav.logout')}</button>
     </div>
     <div id="drawer-war"></div>`;
   // Tautan luar yang terkunci (Discord/Unduh APK): cegah kliknya — tombol
   // <button> yang disabled sudah tidak bisa diklik, tapi <a> butuh guard.
   $$('#drawer-nav .nav-item.locked[href]').forEach((a) => {
-    a.addEventListener('click', (e) => { e.preventDefault(); toast('🔒 Akunmu belum aktif — kirim 1 pesan di chat global dulu.'); });
+    a.addEventListener('click', (e) => { e.preventDefault(); toast(photoLocked ? '🔒 Wajib pasang foto profil dulu — buka Profil lalu tekan "Ubah Foto".' : '🔒 Akunmu belum aktif — kirim 1 pesan di chat global dulu.'); });
   });
   $$('#drawer-nav .nav-item[data-route]').forEach((b) => {
     b.onclick = () => { closeDrawer(); location.hash = '#/' + b.dataset.route; };
@@ -1590,7 +1596,7 @@ function buildNav() {
   const bn = $('#bottom-nav');
   if (bn) {
     bn.innerHTML = BOTTOM_NAV.map(([slug, label, ico]) => {
-      const locked = gateLocked && slug !== 'chat';
+      const locked = photoLocked ? slug !== 'profile' : (gateLocked && slug !== 'chat');
       return `
       <button class="bottom-nav-item${locked ? ' locked' : ''}" data-route="${slug}" type="button" aria-label="${t(label)}"${locked ? ' disabled' : ''}>
         <span class="bn-ico" aria-hidden="true">${navIcon(ico)}</span><span class="bn-label">${t(label)}</span>
@@ -1750,12 +1756,20 @@ async function showApp() {
 
 async function refreshMe() {
   try {
-    const wasGateLocked = chatGateLocked();
+    const wasChatLocked = chatGateLocked();
+    const wasPhotoLocked = typeof photoGateLocked === 'function' ? photoGateLocked() : false;
     ME = await api('/api/me');
     // Chat-gate kunci menu (v8.0.13): begitu akun aktif (pesan global
     // pertama terkirim → refreshMe() dipanggil handler kirim chat),
     // bangun ulang menu supaya kunci langsung terbuka tanpa reload.
-    if (wasGateLocked && !chatGateLocked()) { try { buildNav(); } catch {} }
+    // Foto profil wajib (v8.0.33): sama — begitu foto terpasang (handler
+    // simpan foto memanggil refreshMe()), kunci foto terbuka tanpa reload.
+    // Bangun ulang bila status kunci BERUBAH di gate mana pun (mis. foto
+    // terpasang tapi chat masih terkunci: set menu terbuka ikut berubah
+    // dari Profil+Buku menjadi Chat+Buku).
+    const nowChatLocked = chatGateLocked();
+    const nowPhotoLocked = typeof photoGateLocked === 'function' ? photoGateLocked() : false;
+    if (wasChatLocked !== nowChatLocked || wasPhotoLocked !== nowPhotoLocked) { try { buildNav(); } catch {} }
     // Tag iklan Monetag (v6.0.10): dimuat sekali setelah status Premium
     // diketahui — pemain adsFree tidak pernah memuat tag.
     maybeLoadMonetag();
@@ -2243,10 +2257,25 @@ function route() {
   // rute apa pun selain chat/buku langsung dilempar ke #/chat — pola sama
   // seperti penjaga pemilu wajib di atas (backstop untuk semua jalur
   // navigasi: menu, data-goto, maupun hash yang diketik manual).
-  if (chatGateLocked() && !['chat', 'book', 'reset-password'].includes(slug)) {
+  // Foto dulu, baru chat (v8.0.33 — cegah dead-lock seperti bug #105):
+  // 'profile' dibolehkan selama gate foto terkunci, supaya pemain bisa
+  // mencapai halaman pasang foto; tanpa ini kedua guard saling melempar
+  // (#/chat ↔ #/profile) tanpa henti.
+  const chatFree = ['chat', 'book', 'reset-password'];
+  if (typeof photoGateLocked === 'function' && photoGateLocked()) chatFree.push('profile');
+  if (chatGateLocked() && !chatFree.includes(slug)) {
     toast('🔒 Akunmu belum aktif — kirim 1 pesan di chat global dulu.');
     location.hash = '#/chat';
     slug = 'chat';
+  }
+  // Foto profil wajib (v8.0.33, anti-bot): akun tanpa foto yang membuka
+  // rute apa pun selain profil/buku langsung dilempar ke #/profile — pola
+  // sama seperti penjaga chat-gate di atas (backstop untuk semua jalur
+  // navigasi: menu, data-goto, maupun hash yang diketik manual).
+  if (typeof photoGateLocked === 'function' && photoGateLocked() && !['profile', 'book', 'reset-password'].includes(slug)) {
+    toast('🔒 Wajib pasang foto profil dulu — buka Profil lalu tekan "Ubah Foto".');
+    location.hash = '#/profile';
+    slug = 'profile';
   }
   // v7.0.46 (fix #80): render ulang halaman yang sama (mis. habis klik
   // kerja/makan/latih → refreshMe() + route()) harus kembali ke posisi
@@ -2452,6 +2481,7 @@ function showAppealForm() {
 
 const page = (title, sub, body) => `
   <div class="page-hero"><div class="page-hero-text"><h2 tabindex="-1">${title}</h2>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div></div>
+  ${(typeof photoGateBannerHtml === 'function' ? photoGateBannerHtml() : '')}
   ${ME?.chatVerified === false ? `<div class="chat-gate-banner" id="chat-gate-banner" role="alert"><b>🔒 AKUNMU BELUM AKTIF</b> — kirim 1 pesan di chat global untuk mulai main. <button class="btn-gold btn-sm" type="button" data-goto="#/chat">BUKA CHAT GLOBAL</button></div>` : ''}
   ${body}`;
 
@@ -3883,6 +3913,9 @@ ROUTES.profile = async (username) => {
       try { await post('/api/profile/avatar/delete'); toast('Foto profil dihapus.'); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
     };
+    // Foto profil wajib (v8.0.33, anti-bot): sorot bagian foto bila akun
+    // terkunci (modul photo-gate.js) — pemain langsung tahu harus ke mana.
+    if (typeof enhancePhotoGateProfile === 'function') enhancePhotoGateProfile();
   }
 };
 
