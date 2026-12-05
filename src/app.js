@@ -32,6 +32,7 @@ import { getUserIdFromReq } from './util.js';
 import { getMandatoryVoteForUser } from './api-civic.js';
 import { maybeTick, ensureElections } from './tick.js';
 import { maybeAutoWork } from './auto-work.js';
+import { dbRateLimit } from './rate-limit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -121,22 +122,28 @@ export function createApp() {
     next();
   });
 
-  // Rate limit sederhana untuk auth (30 req/menit per IP). Bila menolak,
-  // sertakan header Retry-After (v8.0.44): detik sampai hit tertua keluar
-  // dari jendela 60 detik — klien bisa mundur teratur, bukan menebak.
-  const authHits = new Map();
-  app.use('/api/auth/', (req, res, next) => {
-    const ip = req.ip || 'unknown';
-    const now = Date.now();
-    const hits = (authHits.get(ip) || []).filter((t) => now - t < 60_000);
-    hits.push(now);
-    authHits.set(ip, hits);
-    if (hits.length > 30) {
-      res.setHeader('Retry-After', String(Math.max(1, Math.ceil((hits[0] + 60_000 - now) / 1000))));
-      return res.status(429).json({ error: 'Terlalu banyak percobaan. Tunggu sebentar.' });
-    }
-    next();
-  });
+  // Rate limit auth berbasis DB (v8.0.0, Lane 14): 30 req/menit per IP
+  // untuk SEMUA /api/auth/ (login, register, captcha, forgot-password,
+  // me, logout) — kebijakan SAMA seperti limiter in-memory sebelumnya,
+  // hanya penyimpanannya pindah ke tabel rate_limits (pola yang sama
+  // seperti register 20/IP/hari + forgot-password 10/IP/jam).
+  // Alasan: limiter in-memory hilang tiap restart/deploy — dan VPS
+  // me-restart server tiap ada merge ke master (auto-pull ~4 menit),
+  // jadi penyerang mendapat jatah 30/menit yang segar berkali-kali
+  // sehari. Versi DB-backed bertahan melewati restart dan konsisten
+  // antar instance (lihat src/rate-limit.js).
+  // BUKAN kunci akun: ini batas per IP, bukan per akun — login gagal
+  // beruntun dari satu akun TIDAK mengunci akun itu (perintah bos
+  // v5.7.17: kunci brute-force login dicabut dan "tidak dipasang ulang,
+  // selamanya"); yang dibatasi hanya laju request dari satu IP.
+  // Fail-open bila DB error (pola dbRateLimit) — gangguan DB tidak boleh
+  // memblokir semua pemain; batas tetap ditegakkan saat DB sehat.
+  app.use('/api/auth/', dbRateLimit({
+    keyFn: (req) => 'auth:' + (req.ip || 'unknown'),
+    max: 30,
+    windowMs: 60_000,
+    message: 'Terlalu banyak percobaan. Tunggu sebentar.',
+  }));
 
   // Tick harian dicek di setiap request API (jalan saat ada yang membuka game).
   // Ini satu-satunya mekanisme tick di serverless: tidak ada proses yang
@@ -204,8 +211,8 @@ export function createApp() {
     next();
   });
 
-  // Penjaga chat pertama (v8.0.11, perintah pemilik 4 Des 2026 17:00 WIB;
-  // v8.0.12: pemain LAMA juga wajib — grandfathering dicabut):
+  // Penjaga chat pertama (v8.0.0, perintah pemilik 4 Des 2026 17:00 WIB;
+  // v8.0.0: pemain LAMA juga wajib — grandfathering dicabut):
   // akun belum terdaftar (citizens.chat_verified_at = 0) tidak bisa
   // melakukan aksi game apa pun sampai ia mengirim 1 pesan valid di chat
   // global — lapis server dari banner klien, supaya pemain tidak bisa
@@ -215,9 +222,9 @@ export function createApp() {
   // untuk tahu + melaksanakan kewajibannya). Yang dikecualikan: auth
   // (login/logout/daftar), sistem banding, kirim chat GLOBAL (pesan
   // aktivasi itu sendiri), dan tanda-baca/blokir chat. Admin dikecualikan
-  // (akun staf, bukan pemain baru). Pemain LAMA juga kena sejak v8.0.12
+  // (akun staf, bukan pemain baru). Pemain LAMA juga kena sejak v8.0.0
   // (perintah pemilik 4 Des 17:31 WIB): migrasi migrateChatVerifiedAll
-  // me-reset chat_verified_at = created_at (backfill v8.0.11) ke 0 — mereka
+  // me-reset chat_verified_at = created_at (backfill v8.0.0) ke 0 — mereka
   // wajib chat 1× juga. Yang sudah aktivasi lewat chat sungguhan
   // (chat_verified_at > created_at) tidak ikut di-reset. Tanpa sesi:
   // authRequired di route yang menolak.
@@ -231,7 +238,7 @@ export function createApp() {
     const p = req.path;
     if (p.startsWith('/auth/') || p.startsWith('/appeals') || p.startsWith('/admin/appeals') ||
         p === '/chat/global' || p === '/chat/read' || p === '/chat/block' || p === '/chat/unblock' ||
-        // Foto profil wajib (v8.0.33, anti-bot): upload/hapus foto adalah
+        // Foto profil wajib (v8.0.0, anti-bot): upload/hapus foto adalah
         // aksi aktivasi photo-gate — harus bisa dilakukan SEBELUM pesan
         // global pertama, supaya urutan "foto dulu, baru chat" bisa jalan.
         // Tanpa ini, pemain baru terkunci dua arah: photo-gate menolak
@@ -247,11 +254,11 @@ export function createApp() {
     next();
   });
 
-  // Penjaga foto profil wajib (v8.0.33, perintah pemilik 5 Des 2026 11:55 WIB —
+  // Penjaga foto profil wajib (v8.0.0, perintah pemilik 5 Des 2026 11:55 WIB —
   // sistem anti-bot baru): SEMUA pemain, lama maupun baru, WAJIB punya foto
   // profil — tanpa foto, akun terkunci di bagian foto profil dan tidak bisa
   // main/mutasi sampai foto dipasang. TIDAK ada grandfathering (berbeda
-  // dengan chat-gate v8.0.11 yang sempat me-grandfather pemain lama).
+  // dengan chat-gate v8.0.0 yang sempat me-grandfather pemain lama).
   // Pola sama seperti penjaga chat pertama: hanya metode MUTASI
   // (POST/PUT/PATCH/DELETE) yang ditolak; membaca data tetap boleh (klien
   // butuh /api/me + halaman profil untuk tahu + melaksanakan kewajibannya).
@@ -400,7 +407,7 @@ export function createApp() {
     if (status >= 500) return res.status(status).json({ error: 'Terjadi kesalahan server.' });
     // 429 yang dilempar route (mis. klaim premium: batas harian / jeda)
     // membawa err.retryAfter (detik) — teruskan sebagai header Retry-After
-    // (v8.0.44), sama seperti penolakan limiter di rate-limit.js + app.js.
+    // (v8.0.0), sama seperti penolakan limiter di rate-limit.js + app.js.
     if (status === 429 && Number.isFinite(err.retryAfter) && err.retryAfter > 0) {
       res.setHeader('Retry-After', String(Math.ceil(err.retryAfter)));
     }

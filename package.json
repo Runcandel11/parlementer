@@ -96,6 +96,7 @@
     "test:remember-login": "node test/remember-login-dom.js",
     "test:password-strength": "node test/password-strength-dom.js",
     "test:login-timing": "node test/login-timing-dom.js",
+    "test:auth-rate-limit": "node test/auth-rate-limit-dom.js",
     "test:market-flash": "node test/market-flash-dom.js",
     "test:issues": "node test/issues-dom.js",
     "test:premium-gold": "node test/premium-gold-dom.js",
