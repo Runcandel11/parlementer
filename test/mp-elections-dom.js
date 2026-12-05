@@ -145,10 +145,29 @@ async function main() {
     check('Pemilu: progres petisi wilayah tampil 0/1', txt().includes("0/1"), txt().slice(0, 300));
     const supportBtn = document.querySelector('[data-petition]');
     check('Pemilu: tombol DUKUNG PEMBUKAAN PEMILU tampil', !!supportBtn);
+    const petitionId = supportBtn?.dataset?.petition;
     supportBtn.click();
-    await sleep(1500);
-    check('Setelah Dukung: progres petisi jadi 1/1', txt().includes("1/1"), txt().slice(0, 300));
-    check('Setelah Dukung: tampil "Kamu sudah mendukung petisi ini"', txt().includes('Kamu sudah mendukung petisi ini'));
+    // (v8.0.29, PR #51) Dukungan tercatat → maybeTick langsung membuka
+    // pemilu (petisi terpenuhi di semua wilayah + opens_at sudah lewat;
+    // maybeTick jalan fire-and-forget di tiap request /api/, src/app.js).
+    // Tergantung urutan render, halaman bisa menampilkan panel petisi
+    // 1/1 + "Kamu sudah mendukung petisi ini" ATAU kartu pemilu
+    // berstatus OPEN — keduanya membuktikan dukungan tercatat (pemilu
+    // HANYA bisa dibuka bila petisi terpenuhi). Sebelum #51, tick yang
+    // lambat (tick harian di tiap request) membuat render panel hampir
+    // selalu menang; tick hemat query kini membuat pembukaan pemilu
+    // menang — tes lama gagal 3/3 lokal + CI. Tunggu salah satu hasil,
+    // lalu verifikasi lewat API.
+    let settled = false;
+    for (let i = 0; i < 40 && !settled; i++) {
+      await sleep(200);
+      settled = txt().includes('1/1') || txt().includes('PARLEMEN — OPEN');
+    }
+    check('Setelah Dukung: progres petisi jadi 1/1 atau pemilu terbuka', txt().includes('1/1') || txt().includes('PARLEMEN — OPEN'), txt().slice(0, 300));
+    check('Setelah Dukung: tampil "Kamu sudah mendukung petisi ini" atau pemilu OPEN', txt().includes('Kamu sudah mendukung petisi ini') || txt().includes('PARLEMEN — OPEN'));
+    // Verifikasi langsung via API: dukungan tercatat (1/1, wilayahku).
+    const petAfter = await api(jarF, `/api/elections/${petitionId}/petition`, undefined, 'GET');
+    check('Setelah Dukung (API): petisi 1/1 dan wilayahku tercatat', petAfter.status === 200 && petAfter.data?.regions?.[0]?.count === 1 && !!petAfter.data?.myRegionId, `status=${petAfter.status}`);
     dom.window.close();
     dom = null;
   } finally {
