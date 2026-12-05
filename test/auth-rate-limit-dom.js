@@ -1,6 +1,6 @@
-// Parlementer — tes DOM rate limit auth berbasis DB (v8.0.44,
+// Parlementer — tes DOM rate limit auth berbasis DB (v8.0.57,
 // Lane 14, server sungguhan). Membuktikan di API:
-//   (1) VERSI: /api/world melaporkan 8.0.44;
+//   (1) VERSI: /api/world melaporkan 8.0.57;
 //   (2) 30 request /api/auth/* pertama dari satu IP lolos (200);
 //   (3) Request ke-31 dari IP yang sama ditolak 429 dengan pesan yang
 //       sama seperti sebelumnya ('Terlalu banyak percobaan. Tunggu
@@ -8,7 +8,7 @@
 //   (4) Batas BERTAHAN melewati restart server (DB-backed, bukan
 //       in-memory): sesudah server dimatikan + dinyalakan lagi dengan
 //       DB yang sama, request berikutnya dari IP yang sama TETAP 429
-//       — inilah yang diperbaiki v8.0.44 (limiter lama hilang tiap
+//       — inilah yang diperbaiki v8.0.57 (limiter lama hilang tiap
 //       restart/deploy, penyerang mendapat jatah segar berkali-kali);
 //   (5) Batas PER IP: IP lain yang belum memakai jatahnya tetap 200;
 //   (6) BUKAN kunci akun (perintah bos v5.7.17): 12 login gagal
@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3571);
 const DB_PATH = testDbPath('/tmp/parlementer-auth-rate-limit-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.44';
+const EXPECTED_VERSION = '8.0.57';
 const LIMIT_MESSAGE = 'Terlalu banyak percobaan. Tunggu sebentar.';
 const WINDOW_MS = 60_000;
 const LIMIT = 30;
