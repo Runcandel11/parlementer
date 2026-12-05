@@ -1,11 +1,11 @@
-// Parlementer — tes DOM toast meluncur keluar (v8.0.56, Lane 13).
+// Parlementer — tes DOM toast meluncur keluar (v8.0.0, Lane 13).
 // Poles Visual & Motion: toast sebelumnya hilang MENDAKAK begitu timer
 // 3500ms habis (t.hidden = true langsung). Kini keluar meluncur dulu
 // (turun + memudar 200ms = --motion-hover, kelas .toast-out), baru
 // disembunyikan. Toast baru di tengah animasi keluar membatalkan animasi
 // itu (kelas dicabut, timer lama dibersihkan) supaya tidak ikut hilang.
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 8.0.67;
+//   (1) /api/world melaporkan versi 8.0.0;
 //   (2) CSS sumber memuat keyframes toastOut + aturan .toast.toast-out
 //       (animasi toastOut var(--motion-hover) ease forwards) + override
 //       prefers-reduced-motion (.toast.toast-out animation none);
@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3538);
 const DB_PATH = testDbPath('/tmp/parlementer-toast-exit-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.67';
+const EXPECTED_VERSION = '8.0.0';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

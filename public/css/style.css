@@ -728,6 +728,12 @@ button.tutorial-dot.done { cursor: pointer; }
 /* v8.0.56 (Lane 13): toast meluncur KELUAR (turun + memudar 200ms) —
    sebelumnya hilang mendadak begitu timer 3500ms habis. Kelas toast-out
    ditempel toast() di app.js; elemen disembunyikan setelah animasi. */
+/* v8.0.57 (Lane 13): kartu auth BERGOYANG saat login/daftar/lupa
+   password ditolak — sinyal visual bahwa kredensial salah, tanpa perlu
+   membaca pesan error. Kelas .shake ditempel helper shakeAuthCard()
+   (modul auth-shake.js) lalu dilepas setelah animasi. */
+.auth-card.shake { animation: authShake var(--motion-card) ease; }
+@keyframes authShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
 .toast.toast-out { animation: toastOut var(--motion-hover) ease forwards; }
 @keyframes toastOut { to { opacity: 0; transform: translate(-50%, 8px); } }
 @media (hover: hover) {
@@ -740,6 +746,7 @@ button.tutorial-dot.done { cursor: pointer; }
 }
 @media (prefers-reduced-motion: reduce) {
   .page > *, .modal-card, .toast, .toast.toast-out, .auth-view::before { animation: none; }
+  .auth-card.shake { animation: none; }
   .msg.msg-new { animation: none; }
   .btn-gold::after { animation: none; }
   /* v7.0.1: kilau footer drawer + pil XP juga mati. */
