@@ -685,7 +685,7 @@ export function registerCore(app) {
     // bisa menampilkan bilah progres minggu + hitung mundur + pratinjau
     // (server yang mempublikasikan momen berakhir, klien tinggal hitung).
     const worldDay = world?.day || 1;
-    // v8.0.21 ("Kalender Event Dunia"): sertakan juga siklus 6 minggu
+    // v8.0.36 ("Kalender Event Dunia"): sertakan juga siklus 6 minggu
     // (worldEventCycle) supaya dashboard bisa menampilkan jadwal lengkap.
     const worldEvent = { ...worldEventFor(worldDay), endsDay: worldEventEndsDay(worldDay), next: worldEventNext(worldDay), cycle: worldEventCycle(worldDay) };
     const trainCosts = {};
@@ -4114,7 +4114,7 @@ export function registerCore(app) {
     // Event dunia minggu ini (Tahap 6) — publik, supaya landing + dashboard
     // bisa menampilkan event yang sedang berlaku tanpa login. v5.7.5:
     // sertakan juga hari berakhirnya + event berikutnya (sama seperti /api/me).
-    // v8.0.21: sertakan juga siklus 6 minggu (worldEventCycle).
+    // v8.0.36: sertakan juga siklus 6 minggu (worldEventCycle).
     worldCache = { version: VERSION, day, population: Number(population.n), regions: Number(regions.n), countries: Number(countries.n), onlineCount: await countOnline(), activeToday: await countActiveToday(), event: { ...worldEventFor(day), endsDay: worldEventEndsDay(day), next: worldEventNext(day), cycle: worldEventCycle(day) }, regionsOwned: Number(regionsOwned.n), activeFronts: Number(activeFronts.n), warsTotal: Number(warsTotal.n), tx24h: Number(tx24h.n), front, feed: feed.slice(0, 6), lastTrade };
     worldCacheAt = now;
     res.json(worldCache);
