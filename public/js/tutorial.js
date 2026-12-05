@@ -1,0 +1,80 @@
+// Parlementer — Tutorial awal pemain baru (v8.0.30, Lane 9).
+// Modul terpisah (bukan di app.js — ambang 10.445 baris): langkah tur,
+// render langkah, tombol Kembali / titik progres yang bisa diklik, dan
+// wiring tombol-tombol modal tutorial.
+// Bisa diputar ulang dari Buku Panduan / Pengaturan ("Lihat Tutorial Lagi").
+// v5.7.13 (saran Vrix): menutup pop-up dengan cara APA PUN = selesai —
+// tombol ✕ dan klik latar juga memanggil finishTutorial, supaya pemain
+// yang menutup tab / me-refresh di tengah tutorial (flag tetap 0) tidak
+// melihat pop-up lagi di setiap login; POST /api/tutorial/done di-retry
+// sekali bila gagal, supaya flag server tidak ketinggalan 0.
+// Dipanggil dari app.js (maybeShowTutorial + replay + wiring) — skrip ini
+// dimuat SEBELUM app.min.js di index.html supaya fungsinya sudah ada saat
+// app.js berjalan. Memakai global $() dari app.js dan finishTutorial()
+// dari app.js (keduanya ada saat fungsi-fungsi ini dipanggil).
+const TUTORIAL_STEPS = [
+  { title: 'Selamat datang di Parlementer!', text: 'Kamu warga baru di dunia yang dijalankan para pemain — bukan bot. Tur singkat ini mengenalkan alur inti game. Bisa dilewati kapan saja dengan tombol Lewati.', route: '#/dashboard' },
+  { title: 'Energi adalah bahan bakarmu', text: 'Bar energi di bawah pulih +2 per menit (2,2 bila ada Rumah Sakit Lapangan aktif di konvoimu). Bekerja, berlatih, dan berperang memakai energi. Habis? Makan roti atau ambil pasokan harian.', route: '#/dashboard' },
+  { title: 'Ambil pasokan harianmu', text: 'Ketuk 📦 di atas setiap hari: +5 emas, +Rp915.000, +40 XP (80 XP selama level 1–9). Roti mengisi energi — jatah harianmu ada di dashboard.', route: '#/dashboard' },
+  { title: 'Cari pekerjaan, kerjakan shift', text: 'Di halaman Pekerjaan ada lowongan ADMIN (dibayar bahan mentah) dan perusahaan pemain (dibayar Rupiah dari uang pemilik). Satu shift = gaji + XP.', route: '#/jobs' },
+  { title: 'Jual beli di pasar', text: 'Pasar Lokal memakai Rupiah, Pasar Global memakai emas. Jual hasil kerjamu, beli bahan, pantau harga — semua harga ditentukan pemain.', route: '#/market' },
+  { title: 'Kronikmu: misi berbabak', text: 'Ikuti 5 babak Kronik — selesaikan tugasnya, klaim hadiah emas. Kronik ada di dashboard dan halaman KRONIKMU. Tidak wajib diselesaikan sekarang.', route: '#/chronicle' },
+  { title: 'Naik level, gabung partai, dirikan negara', text: 'Naik level lewat XP. Gabung partai, dirikan perusahaan, dan saat Level 10 kamu bisa mendirikan negaramu sendiri. Selamat bermain!', route: '#/profile' },
+];
+let tutorialStep = 0;
+function renderTutorialStep() {
+  const step = TUTORIAL_STEPS[tutorialStep];
+  const last = tutorialStep === TUTORIAL_STEPS.length - 1;
+  $('#tutorial-title').textContent = step.title;
+  $('#tutorial-step-label').textContent = `Langkah ${tutorialStep + 1} dari ${TUTORIAL_STEPS.length} · Tutorial Awal`;
+  $('#tutorial-text').textContent = step.text;
+  $('#tutorial-next').textContent = last ? 'MULAI BERMAIN' : 'Lanjut';
+  // v8.0.30 (Lane 9): "Kembali" hanya dari langkah 2 — di langkah 1
+  // tidak ada yang bisa diulang, jadi tombol disembunyikan.
+  $('#tutorial-back').hidden = tutorialStep === 0;
+  // v8.0.30: titik langkah yang SUDAH dilewati bisa diklik untuk kembali
+  // membacanya (pola "completed steps clickable"); titik aktif / depan
+  // tetap <span> dekoratif (wadah aria-hidden).
+  $('#tutorial-dots').innerHTML = TUTORIAL_STEPS.map((_, i) => i < tutorialStep
+    ? `<button type="button" class="tutorial-dot done" data-step="${i}" title="Kembali ke langkah ${i + 1}"></button>`
+    : `<span class="tutorial-dot${i === tutorialStep ? ' active' : ''}"></span>`).join('');
+  // Arahkan halaman ke konteks langkah (modal tetap di atas, di luar #page).
+  if (step.route && location.hash !== step.route) location.hash = step.route;
+}
+function showTutorial() {
+  tutorialStep = 0;
+  renderTutorialStep();
+  $('#tutorial-modal').hidden = false;
+  // Bila modal pengumuman sempat terbuka, tutup — tutorial lebih dulu;
+  // pengumuman yang belum dibaca muncul lagi di sesi berikut.
+  const am = $('#announce-modal'); if (am) am.hidden = true;
+}
+function wireTutorialButtons() {
+  $('#tutorial-next').onclick = () => {
+    if (tutorialStep < TUTORIAL_STEPS.length - 1) { tutorialStep++; renderTutorialStep(); }
+    else finishTutorial('complete');
+  };
+  $('#tutorial-skip').onclick = () => finishTutorial('skip');
+  // v8.0.30 (Lane 9, poles onboarding): "Kembali" satu langkah — pemain
+  // baru yang menekan "Lanjut" terlalu cepat bisa membaca ulang langkah
+  // sebelumnya tanpa menutup + memutar ulang seluruh tur 7 langkah.
+  // Tidak menyentuh tutorial_done (tetap 0 sampai selesai/lewati/tutup).
+  $('#tutorial-back').onclick = () => {
+    if (tutorialStep > 0) { tutorialStep--; renderTutorialStep(); }
+  };
+  // v8.0.30: klik titik langkah yang sudah dilewati = lompat kembali ke
+  // langkah itu (delegasi: titik di-render ulang tiap langkah).
+  $('#tutorial-dots').addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-step]');
+    if (!b) return;
+    const i = Number(b.dataset.step);
+    if (Number.isInteger(i) && i < tutorialStep) { tutorialStep = i; renderTutorialStep(); }
+  });
+  // v5.7.13 — menutup pop-up dengan cara APA PUN = tutorial selesai (sama
+  // seperti "Lewati"): tombol ✕ dan klik latar modal juga menandai selesai
+  // di server, supaya pop-up tidak muncul lagi setelah pemain menutupnya.
+  // Tanpa ini, pemain yang menutup tab / me-refresh di tengah tutorial
+  // (flag tetap 0) melihat pop-up lagi di setiap login dan dashboard.
+  $('#tutorial-close').onclick = () => finishTutorial('close');
+  $('#tutorial-modal').addEventListener('click', (e) => { if (e.target.id === 'tutorial-modal') finishTutorial('close'); });
+}

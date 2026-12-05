@@ -23,6 +23,13 @@
 //       dialog modal): tombol Escape menutup overlay tutorial — sama
 //       seperti ✕/klik latar: tutorial_done = 1; login ulang → overlay
 //       TIDAK muncul lagi. Escape saat replay juga menutup (tetap 1).
+//   (11) v8.0.30 (Lane 9, poles onboarding — "completed steps
+//       clickable"): tombol "Kembali" mundur satu langkah (tersembunyi
+//       di langkah 1, muncul dari langkah 2); titik progres yang sudah
+//       dilewati bisa diklik untuk lompat kembali; titik depan tidak
+//       bisa diklik; navigasi mundur TIDAK mengubah tutorial_done.
+//   (11b) Menyelesaikan tur setelah bolak-balik tetap menutup permanen
+//       (tutorial_done = 1; login ulang diam).
 // Jalankan: node test/tutorial-dom.js  (atau: npm run test:tutorial)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -34,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-tutorial-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.29';
+const EXPECTED_VERSION = '8.0.30';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -91,6 +98,10 @@ const skipVisible = (dom) => {
   const b = dom.window.document.querySelector('#tutorial-skip');
   return tutVisible(dom) && !!b && b.textContent.trim() === 'Lewati';
 };
+const backVisible = (dom) => {
+  const b = dom.window.document.querySelector('#tutorial-back');
+  return tutVisible(dom) && !!b && !b.hidden;
+};
 
 async function main() {
   for (const suffix of ['', '-wal', '-shm']) { try { fs.unlinkSync(DB_PATH + suffix); } catch {} }
@@ -108,7 +119,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.29', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.30', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- (1) Warga baru: overlay muncul otomatis saat login pertama.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domTut@test.local', password: 'rahasia123', username: 'warga_tut' });
@@ -274,6 +285,66 @@ async function main() {
     dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await sleep(300);
     check('Escape tanpa overlay: overlay tetap tertutup', !tutVisible(dom));
+
+    // --- (11) v8.0.30: tombol "Kembali" + titik selesai bisa diklik.
+    const jar7 = makeJar();
+    const r7 = await api(jar7, '/api/auth/register', { email: 'domTut7@test.local', password: 'rahasia123', username: 'warga_tut7' });
+    check('Daftar warga_tut7 (API)', r7.status === 200 && r7.data.ok);
+    dom2 = await bootDom(BASE + '/#/dashboard', jar7);
+    const doc7 = dom2.window.document;
+    check('Warga baru 7: overlay muncul', tutVisible(dom2));
+    check('Langkah 1: tombol "Kembali" ada tapi TERSEMBUNYI',
+      !!doc7.querySelector('#tutorial-back') && doc7.querySelector('#tutorial-back').hidden);
+    doc7.querySelector('#tutorial-next').click();
+    await sleep(700);
+    check('Langkah 2: label "Langkah 2 dari 7"', tutLabel(dom2).includes('Langkah 2 dari 7'), tutLabel(dom2));
+    check('Langkah 2: tombol "Kembali" MUNCUL', backVisible(dom2));
+    doc7.querySelector('#tutorial-next').click();
+    await sleep(700);
+    check('Langkah 3: label "Langkah 3 dari 7"', tutLabel(dom2).includes('Langkah 3 dari 7'), tutLabel(dom2));
+    check('Langkah 3: 2 titik selesai (tombol, bisa diklik)',
+      doc7.querySelectorAll('#tutorial-dots button.tutorial-dot.done').length === 2);
+    doc7.querySelector('#tutorial-back').click();
+    await sleep(700);
+    check('Kembali: mundur ke "Langkah 2 dari 7"', tutLabel(dom2).includes('Langkah 2 dari 7'), tutLabel(dom2));
+    check('Kembali: judul langkah 2 tentang energi',
+      (doc7.querySelector('#tutorial-title')?.textContent || '').includes('Energi adalah bahan bakarmu'));
+    doc7.querySelector('#tutorial-back').click();
+    await sleep(700);
+    check('Kembali: mundur ke "Langkah 1 dari 7"', tutLabel(dom2).includes('Langkah 1 dari 7'), tutLabel(dom2));
+    check('Langkah 1 lagi: tombol "Kembali" TERSEMBUNYI', !backVisible(dom2));
+    const me7a = (await api(jar7, '/api/me')).data.citizen;
+    check('Navigasi mundur: tutorial_done tetap 0 (belum selesai)', me7a?.tutorial_done === 0, `tutorial_done=${me7a?.tutorial_done}`);
+    // --- (11b) Titik selesai bisa diklik; titik depan tidak.
+    doc7.querySelector('#tutorial-next').click();
+    await sleep(700);
+    doc7.querySelector('#tutorial-next').click();
+    await sleep(700);
+    check('Langkah 3 lagi: label "Langkah 3 dari 7"', tutLabel(dom2).includes('Langkah 3 dari 7'), tutLabel(dom2));
+    doc7.querySelector('#tutorial-dots button.tutorial-dot.done').click();
+    await sleep(700);
+    check('Klik titik 1 (selesai): lompat kembali ke "Langkah 1 dari 7"', tutLabel(dom2).includes('Langkah 1 dari 7'), tutLabel(dom2));
+    const futureDot = doc7.querySelector('#tutorial-dots .tutorial-dot:not(.done):not(.active)');
+    check('Titik depan ada (bukan tombol)', !!futureDot && futureDot.tagName !== 'BUTTON');
+    futureDot.click();
+    await sleep(500);
+    check('Klik titik depan: tetap di "Langkah 1 dari 7"', tutLabel(dom2).includes('Langkah 1 dari 7'), tutLabel(dom2));
+    // --- (11c) Selesaikan tur setelah bolak-balik → tetap permanen.
+    for (let step = 2; step <= 7; step++) {
+      doc7.querySelector('#tutorial-next').click();
+      await sleep(700);
+    }
+    check('Langkah 7 (setelah bolak-balik): tombol "MULAI BERMAIN"',
+      (doc7.querySelector('#tutorial-next')?.textContent || '').trim() === 'MULAI BERMAIN');
+    doc7.querySelector('#tutorial-next').click();
+    await sleep(700);
+    check('Selesai (setelah bolak-balik): overlay tertutup', !tutVisible(dom2));
+    const me7b = (await api(jar7, '/api/me')).data.citizen;
+    check('Selesai (setelah bolak-balik): tutorial_done = 1', me7b?.tutorial_done === 1, `tutorial_done=${me7b?.tutorial_done}`);
+    dom2.window.close(); dom2 = null;
+    dom2 = await bootDom(BASE + '/#/dashboard', jar7);
+    check('Login ulang warga 7: overlay TIDAK muncul lagi', !tutVisible(dom2));
+    dom2.window.close(); dom2 = null;
   } finally {
     if (dom) dom.window.close();
     if (dom2) dom2.window.close();
