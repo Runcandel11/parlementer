@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3480);
 const DB_PATH = testDbPath('/tmp/parlementer-party-votes-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.30';
+const EXPECTED_VERSION = '8.0.31';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -103,6 +103,20 @@ async function main() {
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
     check('API /api/world: versi ' + EXPECTED_VERSION, world.version === EXPECTED_VERSION, `version=${world.version}`);
+
+//   (6) REGRESI BUG #102 (5 Des 2026): query lawPartyVotes di
+//       src/api-civic.js TIDAK BOLEH memakai alias kolom di dalam
+//       ekspresi ORDER BY (mis. "(yes + abstain + no)") — Postgres asli
+//       menolaknya ("column \"yes\" does not exist") sehingga
+//       GET /api/parliament 500 di live, SEMENTARA pg-mem/SQLite
+//       menerimanya dan semua tes tetap hijau. ORDER BY wajib mengulang
+//       ekspresi SUM-nya. Cek statis di bawah (tanpa server) menangkap
+//       regresi ini di CI.
+const srcCivic = fs.readFileSync(ROOT + 'src/api-civic.js', 'utf8');
+const pvQuery = srcCivic.match(/SELECT lv\.law_id AS law_id,[\s\S]*?party_name ASC`/);
+check('REGRESI #102: query lawPartyVotes ada di src/api-civic.js', !!pvQuery);
+check('REGRESI #102: ORDER BY TIDAK memakai alias (yes/abstain/no) dalam ekspresi — Postgres asli menolaknya', !!pvQuery && !/ORDER BY[^`]*\(\s*yes\s*\+/.test(pvQuery[0]) && /ORDER BY[^`]*SUM\(CASE WHEN lv\.vote/.test(pvQuery[0]), pvQuery ? pvQuery[0].match(/ORDER BY[^`]*/)?.[0]?.slice(0, 80) : '');
+if (!pvQuery) { process.exitCode = 1; return; }
 
     const jarA = makeJar(); const jarB = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'pv-a@test.local', password: 'rahasia123', username: 'pv_a' });

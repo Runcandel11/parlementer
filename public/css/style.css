@@ -592,7 +592,7 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .modal.tutorial-modal { align-items: flex-end; padding-bottom: 76px; background: rgba(0,0,0,.45); }
 .tutorial-dots { display: flex; gap: 6px; margin: 14px 0 2px; }
 .tutorial-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
-/* v8.0.30: titik langkah yang sudah dilewati adalah <button> — reset gaya
+/* v8.0.31: titik langkah yang sudah dilewati adalah <button> — reset gaya
    tombol bawaan; kursor tangan menandakan titik itu bisa diklik. */
 button.tutorial-dot { border: 0; padding: 0; cursor: default; }
 button.tutorial-dot.done { cursor: pointer; }

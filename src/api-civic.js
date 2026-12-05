@@ -1746,7 +1746,7 @@ export function registerCivic(app) {
          LEFT JOIN parties p ON p.id = cc.party_id
          WHERE lv.law_id IN (${laws.map(() => '?').join(',')})
          GROUP BY lv.law_id, p.id, p.name
-         ORDER BY lv.law_id, (yes + abstain + no) DESC, party_name ASC`,
+         ORDER BY lv.law_id, (SUM(CASE WHEN lv.vote = 'yes' THEN 1 ELSE 0 END) + SUM(CASE WHEN lv.vote = 'abstain' THEN 1 ELSE 0 END) + SUM(CASE WHEN lv.vote = 'no' THEN 1 ELSE 0 END)) DESC, party_name ASC`,
         laws.map((l) => l.id));
       for (const row of pvRows) {
         (lawPartyVotes[row.law_id] ||= []).push({

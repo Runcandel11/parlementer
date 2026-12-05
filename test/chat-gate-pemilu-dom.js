@@ -21,7 +21,7 @@
 // TIDAK dikecualikan dari chat-gate (voting tetap butuh akun terverifikasi).
 //
 // Membuktikan:
-//   (a) Statis: versi 8.0.30 + penanda fix ada di app.js (route +
+//   (a) Statis: versi 8.0.31 + penanda fix ada di app.js (route +
 //       refreshMe) dan src/app.js (middleware mustVote membebaskan
 //       /chat/global).
 //   (b) Setup: pendiri F (sudah chat → terverifikasi) mendirikan negara +
@@ -53,7 +53,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3530);
 const DB_PATH = testDbPath('/tmp/parlementer-chat-gate-pemilu.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.30';
+const EXPECTED_VERSION = '8.0.31';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -152,7 +152,7 @@ async function main() {
 
     // ---------- (a) Statis: versi + penanda fix ----------
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.30', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.31', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const appText = fs.readFileSync(ROOT + '/public/js/app.js', 'utf8');
     check("app.js route(): guard mustVote membebaskan 'chat' saat gate terkunci (BUG #105)",
       appText.includes("if (chatGateLocked()) mustVoteFree.push('chat')") &&
