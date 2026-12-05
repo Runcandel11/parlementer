@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '8.0.35';
+export const VERSION = '8.0.36';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -1650,6 +1650,22 @@ export function worldEventEndsDay(day) {
 export function worldEventNext(day) {
   const d = Math.max(1, Number(day) || 1);
   return WORLD_EVENTS[(Math.floor((d - 1) / 7) + 1) % WORLD_EVENTS.length];
+}
+// Kalender event 6 minggu (v8.0.36 — "Kalender Event Dunia"): seluruh
+// rotasi mulai dari minggu berjalan, masing-masing dengan rentang harinya —
+// supaya dashboard bisa menampilkan jadwal lengkap (event berjalan, lalu 5
+// berikutnya) tanpa menebak rotasi di klien. Entri pertama SELALU sama
+// dengan worldEventFor(day); rentang bersambung tanpa jeda (startDay entri
+// ke-n+1 = endDay entri ke-n + 1).
+export function worldEventCycle(day) {
+  const d = Math.max(1, Number(day) || 1);
+  const weekIdx = Math.floor((d - 1) / 7);
+  const out = [];
+  for (let i = 0; i < WORLD_EVENTS.length; i++) {
+    const startDay = (weekIdx + i) * 7 + 1;
+    out.push({ ...WORLD_EVENTS[(weekIdx + i) % WORLD_EVENTS.length], startDay, endDay: startDay + 6 });
+  }
+  return out;
 }
 
 // --- Batas harga wajar (Tahap 4) DIHAPUS (v7.0.21, perintah pemilik

@@ -31,7 +31,7 @@ import {
   breadLimitFor, AUTO_WORK_DURATION_MS, AUTO_WORK_MIN_ENERGY,
   SHIFT_MAX_PER_CALL,
   WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
-  MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor, worldEventEndsDay, worldEventNext,
+  MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor, worldEventEndsDay, worldEventNext, worldEventCycle,
   DAY_MS, FX_OFFER_TTL_MS, REBEL_COST, REBEL_COST_CAPITAL, REBEL_CAPITAL_NAME, WAR_DURATION_MS,
   ONLINE_WINDOW_MS, onlineStatus,
   regionCurrencyCode, rupiahToLocal, localToRupiah, usdToLocal, localToUsd,
@@ -685,7 +685,9 @@ export function registerCore(app) {
     // bisa menampilkan bilah progres minggu + hitung mundur + pratinjau
     // (server yang mempublikasikan momen berakhir, klien tinggal hitung).
     const worldDay = world?.day || 1;
-    const worldEvent = { ...worldEventFor(worldDay), endsDay: worldEventEndsDay(worldDay), next: worldEventNext(worldDay) };
+    // v8.0.36 ("Kalender Event Dunia"): sertakan juga siklus 6 minggu
+    // (worldEventCycle) supaya dashboard bisa menampilkan jadwal lengkap.
+    const worldEvent = { ...worldEventFor(worldDay), endsDay: worldEventEndsDay(worldDay), next: worldEventNext(worldDay), cycle: worldEventCycle(worldDay) };
     const trainCosts = {};
     for (const [key, col] of [['strength', 'attr_str'], ['strategy', 'attr_edu'], ['charisma', 'attr_eco']]) {
       const base = trainCost(c[col]);
@@ -4112,7 +4114,8 @@ export function registerCore(app) {
     // Event dunia minggu ini (Tahap 6) — publik, supaya landing + dashboard
     // bisa menampilkan event yang sedang berlaku tanpa login. v5.7.5:
     // sertakan juga hari berakhirnya + event berikutnya (sama seperti /api/me).
-    worldCache = { version: VERSION, day, population: Number(population.n), regions: Number(regions.n), countries: Number(countries.n), onlineCount: await countOnline(), activeToday: await countActiveToday(), event: { ...worldEventFor(day), endsDay: worldEventEndsDay(day), next: worldEventNext(day) }, regionsOwned: Number(regionsOwned.n), activeFronts: Number(activeFronts.n), warsTotal: Number(warsTotal.n), tx24h: Number(tx24h.n), front, feed: feed.slice(0, 6), lastTrade };
+    // v8.0.36: sertakan juga siklus 6 minggu (worldEventCycle).
+    worldCache = { version: VERSION, day, population: Number(population.n), regions: Number(regions.n), countries: Number(countries.n), onlineCount: await countOnline(), activeToday: await countActiveToday(), event: { ...worldEventFor(day), endsDay: worldEventEndsDay(day), next: worldEventNext(day), cycle: worldEventCycle(day) }, regionsOwned: Number(regionsOwned.n), activeFronts: Number(activeFronts.n), warsTotal: Number(warsTotal.n), tx24h: Number(tx24h.n), front, feed: feed.slice(0, 6), lastTrade };
     worldCacheAt = now;
     res.json(worldCache);
   }));

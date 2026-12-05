@@ -3111,7 +3111,9 @@ ROUTES.dashboard = async () => {
     <div class="kv"><span class="k">${t('dash.event.effect')}</span><span class="v gold-text">${esc(ME.worldEvent.effect)}</span></div>
     ${evEndsDay ? `<div class="bar gold event-progress" role="progressbar" aria-valuenow="${evDayInWeek}" aria-valuemin="0" aria-valuemax="7" aria-label="Minggu event: hari ke ${evDayInWeek} dari 7"><i style="width:${Math.round(evDayInWeek / 7 * 100)}%"></i></div>
     <div class="kv"><span class="k">${t('dash.event.week')}</span><span class="v">Hari ke ${evDayInWeek} dari 7 · ${evChangeLabel}</span></div>` : ''}
-    ${ME.worldEvent.next ? `<div class="kv"><span class="k">${t('dash.event.next')}</span><span class="v">${esc(ME.worldEvent.next.icon)} ${esc(ME.worldEvent.next.name)} — ${esc(ME.worldEvent.next.effect)}</span></div>` : ''}</div>` : ''}
+    ${ME.worldEvent.next ? `<div class="kv"><span class="k">${t('dash.event.next')}</span><span class="v">${esc(ME.worldEvent.next.icon)} ${esc(ME.worldEvent.next.name)} — ${esc(ME.worldEvent.next.effect)}</span></div>` : ''}
+    ${Array.isArray(ME.worldEvent.cycle) && ME.worldEvent.cycle.length ? `<div class="kv"><span class="k">${t('dash.event.cycle')}</span></div>
+    <div id="dash-event-cycle" class="muted small" style="display:grid;gap:2px;margin-top:2px">${ME.worldEvent.cycle.map((c, i) => `<div class="kv"><span class="k">${esc(c.icon)} ${esc(c.name)}</span><span class="v">${t('dash.event.days', { a: c.startDay, b: c.endDay })}${i === 0 ? ` · ${t('dash.event.week')}` : i === 1 ? ` · ${t('dash.event.next')}` : ''}</span></div>`).join('')}</div>` : ''}</div>` : ''}
   ${ME.military ? `<div class="panel" id="dash-military">
     <div class="panel-head"><h3>${t('dash.military.title')}</h3><button class="btn-text gold" type="button" data-goto="#/military">${t('dash.military.manage')}</button></div>
     <div class="kv"><span class="k">${t('dash.military.power')}</span><span class="v">${ME.military.power} · Kerusakan perang ×${ME.military.mult}</span></div>
