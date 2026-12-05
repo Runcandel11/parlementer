@@ -57,6 +57,15 @@ async function renderBankPage() {
     ${(myBankRes.depositors || []).length ? myBankRes.depositors.map((d) => `<div class="kv"><span class="k">${esc(d.username)} (${d.plId})</span><span class="v">${fmtBankLocal('idr', d.usd, d.curCode)} · ${fmt(d.gold, 2)} emas</span></div>`).join('') : '<p class="muted">Belum ada penabung.</p>'}
     <h4 style="margin:10px 0 6px">Pinjaman di bankku (${(myBankRes.loans || []).length})</h4>
     ${(myBankRes.loans || []).length ? myBankRes.loans.map((x) => `<div class="kv"><span class="k">${esc(x.borrower_name)} (${x.borrower_plId}) · ${fmtBankLocal(x.currency, x.principalLocal ?? x.principal)} · ${x.term_days} hari · bunga ${fmt(x.rate * 100, 2)}%</span><span class="v">${x.status === 'repaid' ? '✅ ' + t('bank.repaid') : x.status === 'overdue' ? '⚠️ ' + t('bank.overdue') : '⏳ ' + t('bank.active')}<br><span class="muted small">${t('bank.due')} ${fmtDate(x.due_at)}</span></span></div>`).join('') : '<p class="muted">Belum ada pinjaman.</p>'}
+    <h4 style="margin:10px 0 6px">📜 Riwayat Transaksi</h4>
+    <p class="muted small">Semua transfer, deposito, dan pinjaman yang melewati bankmu — terbaru dulu.</p>
+    <div class="row">
+      <button class="btn-gold btn-sm" data-bk-hist="all">Semua</button>
+      <button class="btn-sm" data-bk-hist="transfer">Transfer</button>
+      <button class="btn-sm" data-bk-hist="deposit">Deposito</button>
+      <button class="btn-sm" data-bk-hist="loan">Pinjaman</button>
+    </div>
+    <div id="bk-hist"><p class="muted">Memuat riwayat…</p></div>
   </div>` : (locked ? '' : (myCountryId === null ? `<div class="panel"><h3>🏦 ${t('bank.found')}</h3>
     <p class="muted small">${t('bank.noCountry')}</p>
   </div>` : `<div class="panel"><h3>🏦 ${t('bank.found')}</h3>
@@ -70,6 +79,14 @@ async function renderBankPage() {
     </div>
     <button class="btn-gold" id="btn-bk-found" style="margin-top:10px" ${countryFull ? 'disabled' : ''}>${t('bank.found')} (500 emas)</button>
   </div>`))}
+  ${ME?.citizen?.is_admin ? `<div class="panel"><h3>🏦 Riwayat Bank (Admin)</h3>
+    <p class="muted small">Admin bisa melihat riwayat transaksi semua bank — transfer, deposito, dan pinjaman.</p>
+    <div class="row">
+      <select id="bk-admin-bank">${allBanks.map((b) => `<option value="${esc(b.code)}">${esc(b.name)}${b.kind === 'player' ? ` (👤 ${esc(b.owner_name || '')})` : ' (sistem)'}</option>`).join('')}</select>
+      <button class="btn-gold btn-sm" id="btn-bk-admin-hist">LIHAT RIWAYAT</button>
+    </div>
+    <div id="bk-admin-hist"></div>
+  </div>` : ''}
   `);
   // --- Pilih bank (dipindah dari #/transfer — sama persis) ---
   $$('[data-bank-pick]').forEach((b) => b.onclick = async () => {
@@ -100,4 +117,33 @@ async function renderBankPage() {
       await refreshMe(); route();
     } catch (e) { toast(e.message); }
   };
+  // --- Riwayat transaksi bank (v8.0.48) — dipakai panel pemilik + panel admin ---
+  const histStatus = { pending: '⏳ Tertunda', delivered: '✅ Terkirim', active: '⏳ Aktif', repaid: '✅ Lunas', overdue: '⚠️ Telat', closed: '✅ Ditutup', withdrawn: '↩️ Ditarik' };
+  const histRow = (x) => {
+    const when = fmtDate(x.created_at);
+    if (x.kind === 'transfer') return `<div class="kv"><span class="k">🔁 ${esc(x.sender_name)} (${x.sender_plId}) → ${esc(x.receiver_name)} (${x.receiver_plId})<br><span class="muted small">${fmtBankLocal(x.currency, x.amount)} · fee ${fmt(x.fee, 2)}${x.speed_fee ? ` · kilat ${fmt(x.speed_fee, 2)}` : ''} · ${when}</span></span><span class="v">${histStatus[x.status] || esc(x.status)}</span></div>`;
+    if (x.kind === 'deposit') return `<div class="kv"><span class="k">💰 Deposito — ${esc(x.citizen_name)} (${x.citizen_plId})<br><span class="muted small">${fmtBankLocal(x.currency, x.amount)} · ${x.term_days} hari · bunga ${fmt(x.rate * 100, 2)}% · ${when}</span></span><span class="v">${histStatus[x.status] || esc(x.status)}</span></div>`;
+    return `<div class="kv"><span class="k">🏦 Pinjaman — ${esc(x.borrower_name)} (${x.borrower_plId})<br><span class="muted small">pokok ${fmtBankLocal(x.currency, x.principal)} · ${x.term_days} hari · bunga ${fmt(x.rate * 100, 2)}% · ${when}</span></span><span class="v">${histStatus[x.status] || esc(x.status)}</span></div>`;
+  };
+  const loadBankHistory = async (code, type, el) => {
+    if (!el) return;
+    el.innerHTML = '<p class="muted">Memuat riwayat…</p>';
+    try {
+      const r = await api(`/api/bank/${encodeURIComponent(code)}/transactions?type=${encodeURIComponent(type || 'all')}`);
+      const list = r.transactions || [];
+      el.innerHTML = list.length ? list.map(histRow).join('') : '<p class="muted">Belum ada transaksi di bank ini.</p>';
+    } catch (e) { el.innerHTML = `<p class="warn">⚠️ ${esc(e.message || 'Gagal memuat riwayat.')}</p>`; }
+  };
+  let histType = 'all';
+  const histEl = $('#bk-hist');
+  if (histEl && myPlayerBank) {
+    loadBankHistory(myPlayerBank.code, histType, histEl);
+    $$('[data-bk-hist]').forEach((b) => b.onclick = () => {
+      histType = b.dataset.bkHist;
+      $$('[data-bk-hist]').forEach((x) => x.classList.toggle('btn-gold', x === b));
+      loadBankHistory(myPlayerBank.code, histType, histEl);
+    });
+  }
+  const btnAdminHist = $('#btn-bk-admin-hist');
+  if (btnAdminHist) btnAdminHist.onclick = () => loadBankHistory($('#bk-admin-bank').value, 'all', $('#bk-admin-hist'));
 }

@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3498);
 const DB_PATH = testDbPath('/tmp/parlementer-klaim-iklan-banner-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.47';
+const EXPECTED_VERSION = '8.0.48';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -112,7 +112,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.47', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.48', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jar = makeJar(BASE);
     // Mata-matai POST klaim banner: catat body tiap panggilan

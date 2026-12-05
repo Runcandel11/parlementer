@@ -547,6 +547,49 @@ export function registerBank(app) {
       }),
     });
   }));
+
+  // Riwayat transaksi bank (v8.0.48, perintah pemilik 5 Des 2026 — URGENT):
+  // gabungan transfer + deposito + pinjaman yang melewati bank ini, terbaru
+  // dulu. Hanya ADMIN dan PEMILIK bank yang boleh melihat (bank sistem tidak
+  // punya pemilik → hanya admin). Tanpa migrasi skema — ketiga sumber sudah
+  // ada di DB (transfers.bank, deposits.bank, bank_loans.bank_code).
+  app.get('/api/bank/:code/transactions', authRequired, citizenRequired, r(async (req, res) => {
+    const me = req.citizen;
+    const bank = await resolveBank(req.params.code);
+    if (!bank) return res.status(404).json({ error: 'Bank tidak dikenal.' });
+    const isAdmin = !!me.is_admin;
+    const isOwner = bank.kind === 'player' && Number(bank.owner_id) === Number(me.id);
+    if (!isAdmin && !isOwner) return res.status(403).json({ error: 'Hanya admin dan pemilik bank yang bisa melihat riwayat transaksi bank ini.' });
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+    const type = String(req.query.type || 'all');
+    const items = [];
+    if (type === 'all' || type === 'transfer') {
+      const rows = await sql(`SELECT t.*, su.username AS sender_name, ru.username AS receiver_name FROM transfers t
+        JOIN citizens sc ON sc.id = t.sender_id JOIN users su ON su.id = sc.user_id
+        JOIN citizens rc ON rc.id = t.receiver_id JOIN users ru ON ru.id = rc.user_id
+        WHERE t.bank = ? ORDER BY t.created_at DESC LIMIT 100`, [bank.code]);
+      for (const x of rows) items.push({ kind: 'transfer', id: x.id, created_at: x.created_at, sender_name: x.sender_name, sender_plId: publicId(x.sender_id), receiver_name: x.receiver_name, receiver_plId: publicId(x.receiver_id), currency: x.currency, amount: x.amount, amount_rp: x.amount_rp, fee: x.fee, speed_fee: x.speed_fee, speed_tier: x.speed_tier, status: x.status });
+    }
+    if (type === 'all' || type === 'deposit') {
+      const rows = await sql(`SELECT d.*, u.username AS citizen_name FROM deposits d
+        JOIN citizens c ON c.id = d.citizen_id JOIN users u ON u.id = c.user_id
+        WHERE d.bank = ? ORDER BY d.created_at DESC LIMIT 100`, [bank.code]);
+      for (const x of rows) items.push({ kind: 'deposit', id: x.id, created_at: x.created_at, citizen_name: x.citizen_name, citizen_plId: publicId(x.citizen_id), currency: x.currency, amount: x.amount, term_days: x.term_days, rate: x.rate, interest: x.interest, status: x.status });
+    }
+    if (type === 'all' || type === 'loan') {
+      const rows = await sql(`SELECT bl.*, u.username AS borrower_name FROM bank_loans bl
+        JOIN citizens c ON c.id = bl.borrower_id JOIN users u ON u.id = c.user_id
+        WHERE bl.bank_code = ? ORDER BY bl.created_at DESC LIMIT 100`, [bank.code]);
+      for (const x of rows) items.push({ kind: 'loan', id: x.id, created_at: x.created_at, borrower_name: x.borrower_name, borrower_plId: publicId(x.borrower_id), currency: x.currency, principal: x.principal, rate: x.rate, interest: x.interest, term_days: x.term_days, status: x.status, due_at: x.due_at });
+    }
+    items.sort((a, b) => Number(b.created_at) - Number(a.created_at));
+    let ownerName = null;
+    if (bank.kind === 'player') {
+      const o = await one('SELECT u.username FROM citizens c JOIN users u ON u.id = c.user_id WHERE c.id = ?', [bank.owner_id]);
+      ownerName = o?.username || null;
+    }
+    res.json({ bank: { code: bank.code, name: bank.name, kind: bank.kind, owner_name: ownerName }, transactions: items.slice(0, limit) });
+  }));
 }
 
 // Tick harian bank (dipanggil maybeTick tiap request — ringan + idempotent):
