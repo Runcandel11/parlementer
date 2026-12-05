@@ -5453,7 +5453,7 @@ function marketPage(scope) {
       <button class="tab ${scope === 'local' ? 'active' : ''}" data-goto="#/market">Pasar Lokal</button>
       <button class="tab ${scope === 'global' ? 'active' : ''}" data-goto="#/global">Pasar Global</button>
     </div>
-    ${marketTickerHtml(scope, data.commodities)}
+    ${marketTickerHtml(scope, data.commodities)}${typeof marketMoversHtml === 'function' ? marketMoversHtml(scope, data.commodities) : ''}
     <div class="panel">
       <div class="panel-head"><h3>📊 PAPAN PASAR</h3></div>
       <div class="board">
