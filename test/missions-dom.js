@@ -19,6 +19,9 @@
 //       pesan cepat tidak menambah (jeda 30 dtk), klaim +10 emas sekali saja,
 //       baris kemarin tidak dihitung hari ini; aturan denda 20 emas tampil
 //       di panel misi dashboard + strip #/chat.
+//   (7b) Umpan balik toast (v8.0.34): POST /api/chat/:room mengembalikan
+//       roomCounted.reason ('too_short'/'too_fast'/'duplicate'/'cap') dan
+//       klien menampilkan toast saat pesan tidak terhitung misi.
 // Jalankan: node test/missions-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -32,7 +35,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3473);
 const DB_PATH = testDbPath('/tmp/parlementer-missions-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.33';
+const EXPECTED_VERSION = '8.0.34';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -93,7 +96,7 @@ async function main() {
     if (!up) { console.log('[missions-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.33', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.34', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // Penjaga: selisihkan users.id dari citizens.id (dummy tanpa warga)
     // supaya seksi (7) membuktikan progres misi chat dibaca lewat user_id,
@@ -233,9 +236,13 @@ async function main() {
       JSON.stringify((m.missions || []).filter((x) => x.key.startsWith('chat_'))));
     await sleep(5200);
     r = await jpost('/api/chat/global', { content: 'dua kata' });
+    const twoWords = await r.json();
     check('pesan 2 kata terkirim tapi tidak dihitung (minimal 3 kata)',
       r.status === 200 && (await jget('/api/missions')).missions.find((x) => x.key === 'chat_global')?.progress === 1,
       `status=${r.status}`);
+    check("umpan balik misi (v8.0.34): pesan 2 kata → roomCounted.reason 'too_short'",
+      twoWords.roomCounted?.counted === false && twoWords.roomCounted?.reason === 'too_short',
+      JSON.stringify(twoWords.roomCounted));
     // Pesan cepat beruntun: sebagian kena cooldown kirim 5 dtk — apa pun
     // itu, progres tetap 1 (jeda hitung 30 dtk).
     await jpost('/api/chat/global', { content: 'pesan cepat pertama sekali' });
@@ -245,6 +252,31 @@ async function main() {
     check('pesan cepat beruntun tidak menambah progres (jeda 30 dtk)',
       (m.missions || []).find((x) => x.key === 'chat_global')?.progress === 1,
       JSON.stringify((m.missions || []).find((x) => x.key === 'chat_global')));
+    // --- (7b) Umpan balik misi chat (v8.0.34): alasan pesan tidak
+    // terhitung dikembalikan API sebagai roomCounted.reason.
+    await sleep(5200); // lewati cooldown kirim 5 dtk; jeda hitung 30 dtk masih jalan
+    r = await jpost('/api/chat/global', { content: 'pesan cepat yang terhitung' });
+    const tooFast = await r.json();
+    check("umpan balik misi: pesan <30 dtk dari yang terhitung → reason 'too_fast'",
+      r.status === 200 && tooFast.roomCounted?.reason === 'too_fast' &&
+      (await jget('/api/missions')).missions.find((x) => x.key === 'chat_global')?.progress === 1,
+      `status=${r.status} ${JSON.stringify(tooFast.roomCounted)}`);
+    // Duplikat: seed pesan identik + mundurkan last_counted_at supaya
+    // cooldown hitung lolos, lalu kirim teks yang sama.
+    const dbDup = new DatabaseSync(DB_PATH);
+    const dupNow = Date.now();
+    dbDup.prepare('INSERT INTO chat_messages (room, citizen_id, content, created_at) VALUES (?,?,?,?)')
+      .run('global', citizenId, 'pesan duplikat tiga kata', dupNow);
+    dbDup.prepare('UPDATE chat_room_counts SET last_counted_at = ? WHERE user_id = ? AND room = ? AND day_start = ?')
+      .run(dupNow - 40000, userId, 'global', wibToday);
+    dbDup.close();
+    await sleep(5200);
+    r = await jpost('/api/chat/global', { content: 'pesan duplikat tiga kata' });
+    const dup = await r.json();
+    check("umpan balik misi: teks sama dalam 1 jam → reason 'duplicate'",
+      r.status === 200 && dup.roomCounted?.reason === 'duplicate' &&
+      (await jget('/api/missions')).missions.find((x) => x.key === 'chat_global')?.progress === 1,
+      `status=${r.status} ${JSON.stringify(dup.roomCounted)}`);
     // Seed 5/5 lewat DB (menunggu 30 dtk × 4 pesan terlalu lama untuk tes).
     const dbS7 = new DatabaseSync(DB_PATH);
     const nowMs = Date.now();
@@ -259,6 +291,19 @@ async function main() {
       (m.missions || []).find((x) => x.key === 'chat_global')?.progress === 5 &&
       (m.missions || []).find((x) => x.key === 'chat_indonesia')?.progress === 5,
       JSON.stringify((m.missions || []).filter((x) => x.key.startsWith('chat_'))));
+    // Cap 5/5: mundurkan last_counted_at supaya cooldown hitung lolos,
+    // lalu kirim — harus 'cap', bukan 'too_fast'.
+    const dbCap = new DatabaseSync(DB_PATH);
+    dbCap.prepare('UPDATE chat_room_counts SET last_counted_at = ? WHERE user_id = ? AND day_start = ?')
+      .run(Date.now() - 40000, userId, wibToday);
+    dbCap.close();
+    await sleep(5200);
+    r = await jpost('/api/chat/global', { content: 'pesan cap tiga kata' });
+    const cap = await r.json();
+    check("umpan balik misi: sudah 5/5 → reason 'cap'",
+      r.status === 200 && cap.roomCounted?.reason === 'cap' &&
+      (await jget('/api/missions')).missions.find((x) => x.key === 'chat_global')?.progress === 5,
+      `status=${r.status} ${JSON.stringify(cap.roomCounted)}`);
     const goldBefore = (await jget('/api/me')).citizen.gold;
     r = await jpost('/api/missions/claim', { key: 'chat_global' });
     rc = await r.json();
@@ -371,6 +416,12 @@ async function main() {
       censusText.slice(0, 120));
     check('halaman #/census: warga tes tampil di ranking pekerja',
       censusText.includes('missions_dom'), censusText.slice(0, 200));
+    // Umpan balik toast (v8.0.34): seed cap 5/5 dengan last_counted_at
+    // lampau supaya kirim lewat UI mengembalikan reason 'cap'.
+    const dbToast = new DatabaseSync(DB_PATH);
+    dbToast.prepare('UPDATE chat_room_counts SET last_counted_at = ? WHERE user_id = ? AND day_start = ?')
+      .run(Date.now() - 60000, userId, wibToday);
+    dbToast.close();
     window.location.hash = '#/chat';
     window.route();
     await sleep(1500);
@@ -379,6 +430,15 @@ async function main() {
       chatStrip.includes('Global 5/5') && chatStrip.includes('Indonesia 5/5'), chatStrip.trim().slice(0, 140));
     check('halaman #/chat: strip misi menampilkan aturan denda (denda 20 emas)',
       chatStrip.includes('denda 20 emas'), chatStrip.trim().slice(0, 200));
+    // Kirim lewat UI dalam keadaan cap → toast "sudah 5/5" tampil.
+    const chatInput = document.querySelector('#chat-text');
+    chatInput.value = 'pesan toast tiga kata';
+    document.querySelector('#btn-send').click();
+    await sleep(1200);
+    const toastEl = document.querySelector('#toast');
+    check('halaman #/chat: kirim saat cap → toast umpan balik "sudah 5/5" tampil',
+      !!toastEl && toastEl.hidden === false && (toastEl.textContent || '').includes('sudah 5/5'),
+      `toast=${JSON.stringify(toastEl?.textContent)} hidden=${toastEl?.hidden}`);
   } finally {
     stop();
     if (dom) dom.window.close();

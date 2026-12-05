@@ -2904,7 +2904,7 @@ export function registerCivic(app) {
     }
     // Anti-spam atomik: kunci baris warga, cek jeda 5 detik dari nilai segar,
     // lalu simpan pesan + update last_chat_at di dalam tx yang sama.
-    const { msgId, counted, activated } = await tx(async (t) => {
+    const { msgId, counted, activated, roomCounted } = await tx(async (t) => {
       // v5.0.1: validasi artikel DULU sebelum cooldown — artikel yang
       // tidak ada adalah request yang salah apa pun jedanya; pemain harus
       // mendapat "Artikel tidak ditemukan.", bukan "Tunggu sebentar...".
@@ -2958,8 +2958,13 @@ export function registerCivic(app) {
       }
       // Misi harian wajib chat (v7.0.8): hitung per room (global/indonesia)
       // di tx yang sama — aturan anti-spam sama (≥3 kata, jeda 30 dtk,
-      // duplikat 1 jam, cap 5). Room lain tidak dihitung.
-      await countChatRoom(t, { citizen: c, room, text, excludeId: msg.id });
+      // duplikat 1 jam, cap 5). Room lain tidak dihitung. Hasilnya ikut
+      // dikembalikan ke klien sebagai roomCounted supaya pemain tahu bila
+      // pesannya tidak terhitung misi (v8.0.34, laporan Vincent: misi chat
+      // "gak nambah" tanpa penjelasan).
+      const roomCounted = (room === 'global' || room === 'indonesia')
+        ? await countChatRoom(t, { citizen: c, room, text, excludeId: msg.id })
+        : null;
       // Leaderboard Chat harian (v7.0.14): hanya chat global (room
       // 'global'); pesan tetap terkirim normal — hanya penghitungannya yang
       // disaring anti-spam (≥5 karakter, jeda 30 detik, duplikat 1 jam,
@@ -2967,12 +2972,13 @@ export function registerCivic(app) {
       // excludeId = pesan yang baru dimasukkan (cek duplikat harus
       // mengecualikannya).
       if (room === 'global') await countChatForLeaderboard(t, { citizen: locked, text, excludeId: msg.id });
-      return { msgId: msg.id, counted, activated };
+      return { msgId: msg.id, counted, activated, roomCounted };
     });
     if (counted) await chronicleDone(c, 'chat5');
     // Klien memakai `activated` untuk langsung refresh /api/me (banner
     // "akun belum aktif" hilang tanpa menunggu polling 30 detik).
-    res.json({ ok: true, messageId: msgId, activated });
+    // `roomCounted` dipakai klien untuk toast umpan balik misi chat.
+    res.json({ ok: true, messageId: msgId, activated, roomCounted });
   }));
 
 
