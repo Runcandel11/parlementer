@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '8.0.58';
+export const VERSION = '8.0.0';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -1084,7 +1084,7 @@ export const COMPANY_TYPES = [
 // (resep 2× Kayu + 1× Besi — kapal kayu berlapis besi) dan + Elektronik
 // (resep 2× Tembaga Mentah — sekaligus memberi sink untuk Tembaga Mentah
 // yang selama ini hanya bisa dijual). Lihat productionInputsForProduct.
-// v8.0.53 (Lane 2 — poles sink Kapas): + Pakaian (resep 2× Kapas Mentah
+// v8.0.0 (Lane 2 — poles sink Kapas): + Pakaian (resep 2× Kapas Mentah
 // — sink kedua Kapas Mentah, yang sebelumnya hanya terserap upgrade
 // Sekolah Keliling; kini ada pemakaian harian berulang lewat Pabrik).
 export const FACTORY_PRODUCTS = ['Bahan Bangunan', 'Senjata', 'Minuman Energi', 'Kapal', 'Elektronik', 'Pakaian'];
@@ -1492,7 +1492,7 @@ export function productionInputsForProduct(type, product, level) {
   }
   // v7.0.84 (audit kegunaan): Elektronik dari Tembaga Mentah (2×/unit) —
   // sink pertama Tembaga; Kapal dari Kayu + Besi (2× Kayu + 1× Besi/unit).
-  // v8.0.53 (Lane 2): Pakaian dari Kapas Mentah (2×/unit) — sink kedua
+  // v8.0.0 (Lane 2): Pakaian dari Kapas Mentah (2×/unit) — sink kedua
   // Kapas (sebelumnya hanya upgrade Sekolah Keliling, sekali per perusahaan).
   if (type === 'factory' && product === 'Elektronik') {
     return [{ commodity: 'Tembaga Mentah', perUnit: 2 * lv, tier: lv }];
@@ -1659,7 +1659,7 @@ export function worldEventNext(day) {
   const d = Math.max(1, Number(day) || 1);
   return WORLD_EVENTS[(Math.floor((d - 1) / 7) + 1) % WORLD_EVENTS.length];
 }
-// Kalender event 6 minggu (v8.0.36 — "Kalender Event Dunia"): seluruh
+// Kalender event 6 minggu (v8.0.0 — "Kalender Event Dunia"): seluruh
 // rotasi mulai dari minggu berjalan, masing-masing dengan rentang harinya —
 // supaya dashboard bisa menampilkan jadwal lengkap (event berjalan, lalu 5
 // berikutnya) tanpa menebak rotasi di klien. Entri pertama SELALU sama

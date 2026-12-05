@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import compression from 'compression';
 import express from 'express';
 import { initDb, isPg, one } from './db.js';
@@ -122,7 +123,26 @@ export function createApp() {
     next();
   });
 
-  // Rate limit auth berbasis DB (v8.0.57, Lane 14): 30 req/menit per IP
+  // ID korelasi per request API (v8.0.0, poles backend Lane 1): setiap
+  // respons /api/* membawa header X-Request-Id — UUID v4 yang digenerate
+  // server, atau ID yang dikirim klien bila valid (token aman 1..128
+  // karakter: huruf/angka/./_/-). ID yang sama ikut tersimpan di
+  // req.requestId (dipakai error handler: tercetak di log server + ikut di
+  // badan JSON error) supaya laporan pemain ("saya kena 500") bisa
+  // dilacak ke baris log yang tepat tanpa menebak waktu/IP. ID klien yang
+  // tidak valid (spasi, karakter kontrol, terlalu panjang) diabaikan dan
+  // diganti UUID server — header tidak pernah berisi nilai mentah klien.
+  // Hanya /api/*: aset statis + halaman tidak butuh korelasi.
+  const REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
+  app.use('/api/', (req, res, next) => {
+    const supplied = String(req.headers['x-request-id'] || '');
+    const id = REQUEST_ID_RE.test(supplied) ? supplied : randomUUID();
+    req.requestId = id;
+    res.setHeader('X-Request-Id', id);
+    next();
+  });
+
+  // Rate limit auth berbasis DB (v8.0.0, Lane 14): 30 req/menit per IP
   // untuk SEMUA /api/auth/ (login, register, captcha, forgot-password,
   // me, logout) — kebijakan SAMA seperti limiter in-memory sebelumnya,
   // hanya penyimpanannya pindah ke tabel rate_limits (pola yang sama
@@ -211,8 +231,8 @@ export function createApp() {
     next();
   });
 
-  // Penjaga chat pertama (v8.0.11, perintah pemilik 4 Des 2026 17:00 WIB;
-  // v8.0.12: pemain LAMA juga wajib — grandfathering dicabut):
+  // Penjaga chat pertama (v8.0.0, perintah pemilik 4 Des 2026 17:00 WIB;
+  // v8.0.0: pemain LAMA juga wajib — grandfathering dicabut):
   // akun belum terdaftar (citizens.chat_verified_at = 0) tidak bisa
   // melakukan aksi game apa pun sampai ia mengirim 1 pesan valid di chat
   // global — lapis server dari banner klien, supaya pemain tidak bisa
@@ -222,9 +242,9 @@ export function createApp() {
   // untuk tahu + melaksanakan kewajibannya). Yang dikecualikan: auth
   // (login/logout/daftar), sistem banding, kirim chat GLOBAL (pesan
   // aktivasi itu sendiri), dan tanda-baca/blokir chat. Admin dikecualikan
-  // (akun staf, bukan pemain baru). Pemain LAMA juga kena sejak v8.0.12
+  // (akun staf, bukan pemain baru). Pemain LAMA juga kena sejak v8.0.0
   // (perintah pemilik 4 Des 17:31 WIB): migrasi migrateChatVerifiedAll
-  // me-reset chat_verified_at = created_at (backfill v8.0.11) ke 0 — mereka
+  // me-reset chat_verified_at = created_at (backfill v8.0.0) ke 0 — mereka
   // wajib chat 1× juga. Yang sudah aktivasi lewat chat sungguhan
   // (chat_verified_at > created_at) tidak ikut di-reset. Tanpa sesi:
   // authRequired di route yang menolak.
@@ -238,7 +258,7 @@ export function createApp() {
     const p = req.path;
     if (p.startsWith('/auth/') || p.startsWith('/appeals') || p.startsWith('/admin/appeals') ||
         p === '/chat/global' || p === '/chat/read' || p === '/chat/block' || p === '/chat/unblock' ||
-        // Foto profil wajib (v8.0.33, anti-bot): upload/hapus foto adalah
+        // Foto profil wajib (v8.0.0, anti-bot): upload/hapus foto adalah
         // aksi aktivasi photo-gate — harus bisa dilakukan SEBELUM pesan
         // global pertama, supaya urutan "foto dulu, baru chat" bisa jalan.
         // Tanpa ini, pemain baru terkunci dua arah: photo-gate menolak
@@ -254,11 +274,11 @@ export function createApp() {
     next();
   });
 
-  // Penjaga foto profil wajib (v8.0.33, perintah pemilik 5 Des 2026 11:55 WIB —
+  // Penjaga foto profil wajib (v8.0.0, perintah pemilik 5 Des 2026 11:55 WIB —
   // sistem anti-bot baru): SEMUA pemain, lama maupun baru, WAJIB punya foto
   // profil — tanpa foto, akun terkunci di bagian foto profil dan tidak bisa
   // main/mutasi sampai foto dipasang. TIDAK ada grandfathering (berbeda
-  // dengan chat-gate v8.0.11 yang sempat me-grandfather pemain lama).
+  // dengan chat-gate v8.0.0 yang sempat me-grandfather pemain lama).
   // Pola sama seperti penjaga chat pertama: hanya metode MUTASI
   // (POST/PUT/PATCH/DELETE) yang ditolak; membaca data tetap boleh (klien
   // butuh /api/me + halaman profil untuk tahu + melaksanakan kewajibannya).
@@ -401,17 +421,21 @@ export function createApp() {
 
   // Error handler: pesan 500 generik ke klien (detail + stack hanya di log
   // server). Pesan 4xx yang disengaja (validasi, otorisasi) tetap apa adanya.
+  // ID korelasi (v8.0.0): ikut di log + badan JSON error supaya laporan
+  // pemain bisa dilacak ke baris log yang tepat.
   app.use((err, req, res, _next) => {
-    console.error('[error]', err);
+    console.error('[error]', req.requestId || '-', err);
     const status = err.status || 500;
-    if (status >= 500) return res.status(status).json({ error: 'Terjadi kesalahan server.' });
+    const body = { error: status >= 500 ? 'Terjadi kesalahan server.' : (err.message || 'Terjadi kesalahan.') };
+    if (req.requestId) body.requestId = req.requestId;
+    if (status >= 500) return res.status(status).json(body);
     // 429 yang dilempar route (mis. klaim premium: batas harian / jeda)
     // membawa err.retryAfter (detik) — teruskan sebagai header Retry-After
-    // (v8.0.44), sama seperti penolakan limiter di rate-limit.js + app.js.
+    // (v8.0.0), sama seperti penolakan limiter di rate-limit.js + app.js.
     if (status === 429 && Number.isFinite(err.retryAfter) && err.retryAfter > 0) {
       res.setHeader('Retry-After', String(Math.ceil(err.retryAfter)));
     }
-    res.status(status).json({ error: err.message || 'Terjadi kesalahan.' });
+    res.status(status).json(body);
   });
 
   return app;

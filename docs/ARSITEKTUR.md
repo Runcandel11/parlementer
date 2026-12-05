@@ -1576,6 +1576,25 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   200 tanpa header, respons normal tanpa header) + didaftarkan di
   job misc CI (npm run test:rate-limit-retry-after). Tanpa perubahan
   aturan main, skema, atau harga.
+- **Header X-Request-Id di semua respons API v8.0.46 (5 Des 2026, poles
+  backend Lane 1 — antrean kosong):** setiap respons `/api/*` membawa
+  header `X-Request-Id` — UUID v4 yang digenerate server, atau ID yang
+  dikirim klien bila valid (token aman 1..128 karakter). ID yang sama
+  tersimpan di `req.requestId`: error handler pusat di `src/app.js`
+  mencetaknya di log server dan menyertakannya sebagai `requestId` di
+  badan JSON error, supaya laporan pemain ("saya kena 500/429") bisa
+  dilacak ke baris log yang tepat tanpa menebak waktu/IP. ID klien yang
+  tidak valid (spasi, karakter kontrol, terlalu panjang) diganti UUID
+  server — header tidak pernah berisi nilai mentah klien. Hanya `/api/*`:
+  aset statis + halaman tidak membawa header. Tanpa ubah batas/aturan
+  (hanya header + 1 kunci JSON di error), tanpa migrasi skema. Dicek
+  test/request-id.js baru (port 3481, 21 cek: UUID di /api/world, ID unik
+  per request, echo ID klien valid, ganti ID klien tidak valid, 404 API
+  tetap berheader, halaman / tanpa header, 429 klaim premium: header +
+  requestId badan = header + Retry-After utuh, kontrol klaim 200
+  berheader tanpa requestId di badan) + didaftarkan di job misc CI
+  (npm run test:request-id). Tanpa perubahan aturan main, skema, atau
+  harga.
 - **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
