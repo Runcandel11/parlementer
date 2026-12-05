@@ -280,6 +280,15 @@ export const MIN_OFFER_QTY = 10;
 // Penawaran valas kedaluwarsa setelah 72 jam (Tahap 7: dulu literal di
 // api-core.js; satu konstanta supaya TTL tidak berbeda di dua tempat).
 export const FX_OFFER_TTL_MS = 72 * DAY_MS;
+// v8.0.55: sisa minimum penawaran VALAS agar dihitung sebagai harga
+// terbaik — penawaran yang nyaris habis ("sisa debu", di bawah 1 emas)
+// tidak lagi menentukan harga jual/beli terbaik maupun kurs tengah emas
+// (goldFxMidRate): harga ekstrem dari 0,01 emas yang tersisa sempat
+// menggeser harga emas Sensus Dunia, pajak kendaraan, dan acuan bank
+// padahal nyaris tidak ada emas yang bisa diperdagangkan di harga itu.
+// Buku pesanan (daftar penawaran) tetap menampilkan semua penawaran
+// terbuka — hanya agregat "terbaik" + kurs tengah yang mengabaikan debu.
+export const FX_MIN_LIQUID_GOLD = 1;
 
 // XP: naik level butuh level*100 XP (level 1 -> 100 XP, level 2 -> 200 XP,
 // dst. — RATUSAN, bukan puluhan; permintaan LIO tiket #22, 28 Nov 2026).

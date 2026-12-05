@@ -33,7 +33,7 @@ import {
   SHIFT_MAX_PER_CALL,
   WASH_TRADE, creditInfo, CREDIT_MIN_FOR,
   MILITARY_UNITS, militaryPowerFor, unitDamageMult, unitUpkeepFor, unitCountFor, unitCapFor, tradeReputation, worldEventFor, worldEventEndsDay, worldEventNext, worldEventCycle,
-  DAY_MS, FX_OFFER_TTL_MS, REBEL_COST, REBEL_COST_CAPITAL, REBEL_CAPITAL_NAME, WAR_DURATION_MS,
+  DAY_MS, FX_OFFER_TTL_MS, FX_MIN_LIQUID_GOLD, REBEL_COST, REBEL_COST_CAPITAL, REBEL_CAPITAL_NAME, WAR_DURATION_MS,
   ONLINE_WINDOW_MS, onlineStatus,
   regionCurrencyCode, rupiahToLocal, localToRupiah, usdToLocal, localToUsd,
   ADINPLAY_PROPERTY_ID, AD_REWARD_GOLD, AD_TOKEN_TTL_MS, AD_MIN_INTERVAL_MS,
@@ -3399,9 +3399,13 @@ export function registerCore(app) {
   }));
 
   // ---------- VALAS ----------
+  // v8.0.55: harga terbaik (bestSell/bestBuy + hitungannya) hanya dari
+  // penawaran dengan sisa >= FX_MIN_LIQUID_GOLD (1 emas) — "sisa debu"
+  // tidak menentukan harga terbaik. Daftar buku pesanan (sells/buys)
+  // tetap menampilkan semua penawaran terbuka apa adanya.
   app.get('/api/fx', authRequired, citizenRequired, r(async (req, res) => {
-    const bestSell = await one("SELECT MIN(price) AS price, COUNT(*) AS n FROM fx_offers WHERE direction = 'sell' AND expires_at > ?", [Date.now()]);
-    const bestBuy = await one("SELECT MAX(price) AS price, COUNT(*) AS n FROM fx_offers WHERE direction = 'buy' AND expires_at > ?", [Date.now()]);
+    const bestSell = await one("SELECT MIN(price) AS price, COUNT(*) AS n FROM fx_offers WHERE direction = 'sell' AND expires_at > ? AND qty_gold - qty_filled >= ?", [Date.now(), FX_MIN_LIQUID_GOLD]);
+    const bestBuy = await one("SELECT MAX(price) AS price, COUNT(*) AS n FROM fx_offers WHERE direction = 'buy' AND expires_at > ? AND qty_gold - qty_filled >= ?", [Date.now(), FX_MIN_LIQUID_GOLD]);
     const sells = await sql(
       `SELECT o.*, u.username AS citizen_name FROM fx_offers o JOIN citizens c ON c.id = o.citizen_id JOIN users u ON u.id = c.user_id
        WHERE o.direction = 'sell' AND o.expires_at > ? ORDER BY o.price ASC LIMIT 30`, [Date.now()]);
