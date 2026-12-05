@@ -544,6 +544,11 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .msg-continued .msg-avatar { visibility: hidden; }
 .msg-continued .msg-head { display: none; }
 .msg-continued .msg-row { margin-top: 0; }
+/* Pembatas tanggal chat/DM (v8.0.62, Lane 10): garis + label hari di tengah
+   ("Hari ini" / "Kemarin" / tanggal) saat hari berganti antar pesan. */
+.msg-date { display: flex; align-items: center; gap: 10px; margin: 18px 0 12px; color: var(--muted2); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.msg-date::before, .msg-date::after { content: ''; flex: 1; height: 1px; background: #1b2740; }
+.msg-date span { flex: none; background: #101828; border: 1px solid #1b2740; border-radius: 999px; padding: 3px 12px; }
 /* Pesan chat baru meluncur masuk (v6.0.16, Lane 13): pesan yang tiba
    lewat polling (bukan muat awal) naik 10px + fade-in 0,25 dtk — pola
    slideIn pesan baru ala iMessage/WhatsApp (nexus-ui.com: skip animasi

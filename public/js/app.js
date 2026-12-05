@@ -63,6 +63,22 @@ const fmtMoney = (local, code) => {
 const localToUsd = (local, cur) => (Number(local || 0) * (Number(cur?.rate) || 1)) / RP_PER_USD;
 const fmtTime = (ts) => { const d = toDate(ts); return d ? d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '—'; };
 const fmtDate = (ts) => { const d = toDate(ts); return d ? d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; };
+// Pembatas tanggal chat/DM (v8.0.62, Lane 10): pesan dari hari yang berbeda
+// dipisah garis + label hari — "Hari ini" / "Kemarin" / tanggal — supaya
+// obrolan lintas hari mudah dibaca tanpa mengintip jam tiap pesan. Kunci
+// hari memakai zona waktu lokal, sama seperti fmtTime yang sudah tampil di
+// tiap pesan (bukan Asia/Jakarta paksa seperti fmtDateTime).
+const chatDayKey = (ts) => { const d = toDate(ts); return d ? `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}` : ''; };
+const chatDayLabel = (ts) => {
+  const d = toDate(ts);
+  if (!d) return '—';
+  const dayStart = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((dayStart(new Date()) - dayStart(d)) / 86400000);
+  if (diff === 0) return 'Hari ini';
+  if (diff === 1) return 'Kemarin';
+  return fmtDate(ts);
+};
+const chatDateDividerHtml = (ts) => `<div class="msg-date" data-day="${chatDayKey(ts)}"><span>${esc(chatDayLabel(ts))}</span></div>`;
 const fmtDateTime = (ts) => {
   const d = toDate(ts);
   if (!d) return '—';
@@ -8753,6 +8769,18 @@ async function renderChatRoom(room) {
       const continued = !!prev && prev.classList.contains('msg')
         && prev.dataset.citizenId === String(m.citizen_id)
         && (Number(m.created_at) - Number(prev.dataset.createdAt)) <= CHAT_GROUP_WINDOW_MS;
+      // Pembatas tanggal (v8.0.62, Lane 10): hari pesan ini beda dari hari
+      // elemen terakhir (pembatas .msg-date membawa data-day, pesan membawa
+      // data-day-key) → sisipkan pembatas sebelum pesan. Lintas polling
+      // tetap benar karena hari terakhir selalu dibaca dari DOM, bukan
+      // variabel — pesan baru keesokan harinya tetap dapat pembatasnya.
+      const dayKey = chatDayKey(m.created_at);
+      const prevDay = prev ? (prev.dataset.day || prev.dataset.dayKey || '') : '';
+      if (dayKey && dayKey !== prevDay) {
+        const sep = document.createElement('div');
+        sep.innerHTML = chatDateDividerHtml(m.created_at);
+        list.appendChild(sep.firstChild);
+      }
       const div = document.createElement('div');
       // v6.0.16 (Lane 13): pesan yang tiba lewat polling (bukan muat awal)
       // meluncur masuk (.msg-new → animasi msgIn di CSS). Muat awal TIDAK
@@ -8762,6 +8790,7 @@ async function renderChatRoom(room) {
       div.className = 'msg' + (continued ? ' msg-continued' : '') + (!isFirstLoad ? ' msg-new' : '');
       div.dataset.citizenId = m.citizen_id;
       div.dataset.createdAt = m.created_at;
+      div.dataset.dayKey = dayKey;
       div.innerHTML = `
       <div class="msg-avatar">${avatarHtml(m.avatar, m.username, 48)}</div>
       <div class="msg-body">
@@ -8989,8 +9018,13 @@ ROUTES.messages = async (otherId) => {
         const prev = d.messages[i - 1];
         const continued = !!prev && prev.from_id === m.from_id
           && (Number(m.created_at) - Number(prev.created_at)) <= CHAT_GROUP_WINDOW_MS;
-        return `
-        <div class="msg${continued ? ' msg-continued' : ''}"><div class="msg-avatar">${avatarHtml(m.from_avatar, m.from_name, 48)}</div>
+        // Pembatas tanggal (v8.0.62, Lane 10) — sama seperti ruangan chat:
+        // hari berganti → sisipkan garis + label sebelum pesan.
+        const dayKey = chatDayKey(m.created_at);
+        const prevDay = prev ? chatDayKey(prev.created_at) : '';
+        const divider = dayKey && dayKey !== prevDay ? chatDateDividerHtml(m.created_at) : '';
+        return divider + `
+        <div class="msg${continued ? ' msg-continued' : ''}" data-day-key="${dayKey}"><div class="msg-avatar">${avatarHtml(m.from_avatar, m.from_name, 48)}</div>
         <div class="msg-body"><div class="msg-head"><span class="msg-name" data-goto="#/profile/${encodeURIComponent(m.from_name)}" style="cursor:pointer" title="Lihat profil ${esc(m.from_name)}">${esc(m.from_name)}${titleTag(m.from_title)}</span><span class="msg-time">${fmtTime(m.created_at)}</span></div>
         <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${highlightMentions(m.content)}</div></div></div>`;
       }).join('')
