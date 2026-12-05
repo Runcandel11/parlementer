@@ -1552,6 +1552,30 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   idempotent, POST → 404) + didaftarkan di job misc CI
   (npm run test:public-announcements). Tanpa perubahan aturan main,
   skema, atau harga.
+- **Header Retry-After di semua respons 429 v8.0.26 (5 Des 2026, poles
+  backend Lane 1 — antrean kosong):** setiap penolakan 429 kini
+  membawa header `Retry-After` (detik, RFC 9110 §10.2.3) supaya klien
+  tahu kapan boleh mencoba lagi tanpa menebak — penting saat badai
+  reconnect pasca-deploy, supaya klien mundur teratur alih-alih
+  menghantam server tiap detik. Yang dicakup (semua titik 429 di
+  codebase): limiter auth in-memory di `src/app.js` (30/menit/IP —
+  detik sampai hit tertua keluar dari jendela 60 dtk); limiter
+  berbasis DB `dbRateLimit` di `src/rate-limit.js` (`checkRateLimit`
+  kini mengembalikan `retryAfterSec` — detik sampai jendela epoch
+  berikutnya; dipakai register 20/IP/24 jam, forgot-password
+  10/jam/IP, ganti email/password, reset password, push); limiter
+  admin/CS langsung (`src/api-admin.js`, `src/api-cs.js`, 120/jam);
+  error handler pusat di `src/app.js` meneruskan `err.retryAfter`
+  dari route yang melempar 429 — klaim premium (`src/api-core.js`):
+  batas harian 5× → detik sampai tengah malam UTC, jeda 1 jam →
+  sisa jeda dalam detik. Tanpa ubah batas/aturan (hanya header
+  tambahan), tanpa migrasi skema. Dicek
+  test/rate-limit-retry-after.js baru (port 3479, 19 cek: 429 auth +
+  Retry-After 1..60, 429 forgot-password + 1..3600, 429 klaim
+  batas-harian + 1..86400, 429 klaim jeda + 1..3600, kontrol klaim
+  200 tanpa header, respons normal tanpa header) + didaftarkan di
+  job misc CI (npm run test:rate-limit-retry-after). Tanpa perubahan
+  aturan main, skema, atau harga.
 - **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram

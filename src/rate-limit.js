@@ -7,11 +7,14 @@
 import { run, tx, forUpdate } from './db.js';
 
 // Cek + tambah hitungan untuk `key` dalam jendela `windowMs`.
-// Mengembalikan { allowed, count }. Jendela dihitung dari epoch (bukan
-// sliding window) — cukup untuk membatasi pendaftaran massal & grant admin.
+// Mengembalikan { allowed, count, retryAfterSec }. Jendela dihitung dari
+// epoch (bukan sliding window) — cukup untuk membatasi pendaftaran massal
+// & grant admin. Bila ditolak, retryAfterSec = detik sampai jendela
+// berikutnya (untuk header Retry-After, RFC 9110 §10.2.3) — minimal 1.
 export async function checkRateLimit(key, max, windowMs) {
   const now = Date.now();
   const windowStart = Math.floor(now / windowMs) * windowMs;
+  const retryAfterSec = Math.max(1, Math.ceil((windowStart + windowMs - now) / 1000));
   try {
     await run('INSERT INTO rate_limits (key, count, window_start) VALUES (?,?,?) RETURNING key', [key, 0, windowStart]);
   } catch { /* baris sudah ada (balapan insert) — lanjut ke tx */ }
@@ -22,7 +25,7 @@ export async function checkRateLimit(key, max, windowMs) {
       await t.run('UPDATE rate_limits SET count = 1, window_start = ? WHERE key = ?', [windowStart, key]);
       return { allowed: true, count: 1 };
     }
-    if (Number(row.count) >= max) return { allowed: false, count: Number(row.count) };
+    if (Number(row.count) >= max) return { allowed: false, count: Number(row.count), retryAfterSec };
     await t.run('UPDATE rate_limits SET count = count + 1 WHERE key = ?', [key]);
     return { allowed: true, count: Number(row.count) + 1 };
   });
@@ -39,7 +42,13 @@ export function dbRateLimit({ keyFn, max, windowMs, message }) {
     if (!key) return next();
     try {
       const r = await checkRateLimit(key, max, windowMs);
-      if (!r.allowed) return res.status(429).json({ error: message || 'Terlalu banyak percobaan. Coba lagi nanti.' });
+      if (!r.allowed) {
+        // Header Retry-After (v8.0.44): klien tahu kapan boleh mencoba lagi
+        // tanpa menebak — penting saat badai reconnect pasca-deploy, supaya
+        // klien mundur teratur alih-alih menghantam server tiap detik.
+        res.setHeader('Retry-After', String(r.retryAfterSec ?? 60));
+        return res.status(429).json({ error: message || 'Terlalu banyak percobaan. Coba lagi nanti.' });
+      }
     } catch (e) {
       console.error('[rate-limit] gagal:', e.message);
     }
