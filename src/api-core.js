@@ -4080,7 +4080,7 @@ export function registerCore(app) {
     // dijalankan PARALEL (Promise.all; pool Postgres aman untuk query
     // bersamaan, SQLite tetap benar karena query-nya sinkron berurutan).
     // Total waktu dingin kini = query paling lambat, bukan jumlahnya.
-    const [world, population, regions, countries, regionsOwned, activeFronts, warsTotal, tx24h, frontRow, warRows, elRows, txRows, artRows, lastTx, onlineCount] = await Promise.all([
+    const [world, population, regions, countries, regionsOwned, activeFronts, warsTotal, tx24h, frontRow, warRows, elRows, txRows, artRows, lastTx, onlineCount, activeToday] = await Promise.all([
       one('SELECT * FROM world WHERE id = 1'),
       one('SELECT COUNT(*) AS n FROM citizens'),
       one('SELECT COUNT(*) AS n FROM regions'),
@@ -4100,6 +4100,12 @@ export function registerCore(app) {
       // Transaksi pasar terakhir (kutipan "BURSA" di pilar ekonomi).
       one(`SELECT t.qty, t.created_at, co.name AS commodity FROM market_tx t JOIN commodities co ON co.id = t.commodity_id ORDER BY t.created_at DESC LIMIT 1`),
       countOnline(),
+      // v8.0.49 (Lane 8): countActiveToday() masuk batch paralel — DULU
+      // di-await terpisah sesudah batch, menambah 1 round-trip. Sekaligus
+      // perbaiki hitung online GANDA: onlineCount DULU dihitung di batch
+      // ini TAPI dihitung ulang di objek worldCache di bawah (2 query
+      // identik per cache dingin) — kini pakai nilai batch ini.
+      countActiveToday(),
     ]);
     const day = world?.day || 1;
     // v5.1.0 (rombak landing ala Parlementum): angka + kabar dunia LIVE
@@ -4122,7 +4128,7 @@ export function registerCore(app) {
     // bisa menampilkan event yang sedang berlaku tanpa login. v5.7.5:
     // sertakan juga hari berakhirnya + event berikutnya (sama seperti /api/me).
     // v8.0.36: sertakan juga siklus 6 minggu (worldEventCycle).
-    worldCache = { version: VERSION, day, population: Number(population.n), regions: Number(regions.n), countries: Number(countries.n), onlineCount: await countOnline(), activeToday: await countActiveToday(), event: { ...worldEventFor(day), endsDay: worldEventEndsDay(day), next: worldEventNext(day), cycle: worldEventCycle(day) }, regionsOwned: Number(regionsOwned.n), activeFronts: Number(activeFronts.n), warsTotal: Number(warsTotal.n), tx24h: Number(tx24h.n), front, feed: feed.slice(0, 6), lastTrade };
+    worldCache = { version: VERSION, day, population: Number(population.n), regions: Number(regions.n), countries: Number(countries.n), onlineCount, activeToday, event: { ...worldEventFor(day), endsDay: worldEventEndsDay(day), next: worldEventNext(day), cycle: worldEventCycle(day) }, regionsOwned: Number(regionsOwned.n), activeFronts: Number(activeFronts.n), warsTotal: Number(warsTotal.n), tx24h: Number(tx24h.n), front, feed: feed.slice(0, 6), lastTrade };
     worldCacheAt = now;
     res.json(worldCache);
   }));
@@ -4142,54 +4148,66 @@ export function registerCore(app) {
   // - warga terbanyak: dihitung per WILAYAH (pasca-redesain dunia, negara
   //   dibentuk pemain; wilayah tanpa negara tetap dihitung).
   app.get('/api/stats', authRequired, citizenRequired, r(async (req, res) => {
-    const warsTotal = await one('SELECT COUNT(*) AS n FROM wars');
-    const warsActive = await one("SELECT COUNT(*) AS n FROM wars WHERE status = 'active'");
-    const rebelRows = await sql('SELECT region_id FROM war_support');
-    const dmg = await one('SELECT COALESCE(SUM(damage), 0) AS total, COUNT(*) AS attacks FROM war_attacks');
-    const buildings = await one('SELECT COUNT(*) AS n FROM convoys WHERE expires_at > ?', [Date.now()]);
-    const articles = await one('SELECT COUNT(*) AS n FROM articles');
-    const papers = await one('SELECT COUNT(*) AS n FROM newspapers');
-    const contracts = await one('SELECT COUNT(*) AS n FROM market_tx');
-    const partiesN = await one('SELECT COUNT(*) AS n FROM parties');
-    const companiesN = await one('SELECT COUNT(*) AS n FROM companies');
-    const population = await one('SELECT COUNT(*) AS n FROM citizens');
-    const regionsN = await one('SELECT COUNT(*) AS n FROM regions');
-    const countriesN = await one('SELECT COUNT(*) AS n FROM country');
-    const freeRegions = await one('SELECT COUNT(*) AS n FROM regions WHERE country_id IS NULL');
-    // "PEMIMPIN TIAP DAFTAR" mengikuti KEWARGANEGARAAN (home_region_id):
-    // Level Tertinggi menampilkan wilayah asal + negara asal pemain.
-    // v6.0.27: akun ADMIN dikecualikan dari semua daftar warga (topLevel,
-    // full=level) — filter di SQL. v7.0.7: akun
-    // CUSTOMER SERVICE (is_cs_agent) juga dikecualikan, pola yang sama.
-    // Bot defense bagian 2: akun TER-BAN juga dikecualikan (topLevel,
-    // full=level, dan hitungan warga wilayah / anggota partai) — bot yang
-    // di-ban tidak boleh muncul di daftar publik mana pun.
-    // Daftar wilayah / partai + angka dunia adalah agregat, bukan peringkat warga.
-    const topLevel = (await sql(`SELECT u.username, c.title, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+    // v8.0.49 (Lane 8, optimasi): 18 query di bawah ini DULU jalan
+    // berurutan — total waktunya = jumlah semuanya (pola yang sama seperti
+    // /api/world sebelum v5.7.17). Query-query ini saling bebas, jadi
+    // dijalankan PARALEL (Promise.all; pool Postgres aman untuk query
+    // bersamaan, SQLite tetap benar karena query-nya sinkron berurutan).
+    // Total waktu kini = query paling lambat, bukan jumlahnya. Bentuk
+    // respons TIDAK berubah — hanya urutan eksekusi.
+    const [warsTotal, warsActive, rebelRows, dmg, buildings, articles, papers, contracts, partiesN, companiesN, population, regionsN, countriesN, freeRegions, topLevel, topRegions, topParties, myRegion] = await Promise.all([
+      one('SELECT COUNT(*) AS n FROM wars'),
+      one("SELECT COUNT(*) AS n FROM wars WHERE status = 'active'"),
+      sql('SELECT region_id FROM war_support'),
+      one('SELECT COALESCE(SUM(damage), 0) AS total, COUNT(*) AS attacks FROM war_attacks'),
+      one('SELECT COUNT(*) AS n FROM convoys WHERE expires_at > ?', [Date.now()]),
+      one('SELECT COUNT(*) AS n FROM articles'),
+      one('SELECT COUNT(*) AS n FROM newspapers'),
+      one('SELECT COUNT(*) AS n FROM market_tx'),
+      one('SELECT COUNT(*) AS n FROM parties'),
+      one('SELECT COUNT(*) AS n FROM companies'),
+      one('SELECT COUNT(*) AS n FROM citizens'),
+      one('SELECT COUNT(*) AS n FROM regions'),
+      one('SELECT COUNT(*) AS n FROM country'),
+      one('SELECT COUNT(*) AS n FROM regions WHERE country_id IS NULL'),
+      // "PEMIMPIN TIAP DAFTAR" mengikuti KEWARGANEGARAAN (home_region_id):
+      // Level Tertinggi menampilkan wilayah asal + negara asal pemain.
+      // v6.0.27: akun ADMIN dikecualikan dari semua daftar warga (topLevel,
+      // full=level) — filter di SQL. v7.0.7: akun
+      // CUSTOMER SERVICE (is_cs_agent) juga dikecualikan, pola yang sama.
+      // Bot defense bagian 2: akun TER-BAN juga dikecualikan (topLevel,
+      // full=level, dan hitungan warga wilayah / anggota partai) — bot yang
+      // di-ban tidak boleh muncul di daftar publik mana pun.
+      // Daftar wilayah / partai + angka dunia adalah agregat, bukan peringkat warga.
+      sql(`SELECT u.username, c.title, c.level, c.xp, c.last_seen_at, r.name AS region_name, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
       FROM citizens c JOIN users u ON u.id = c.user_id JOIN regions r ON r.id = c.home_region_id
-      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 AND u.is_banned = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 3`))
-      // Status online per warga (v4.3.0, saran LIO): tiap baris membawa
-      // flag online + label siap tampil, seperti /api/profile.
-      .map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }));
-    const topRegions = await sql(`SELECT r.id, r.name, r.type, COUNT(CASE WHEN u.is_banned = 0 THEN c.id END) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
+      LEFT JOIN country co ON co.id = r.country_id WHERE u.is_admin = 0 AND u.is_cs_agent = 0 AND u.is_banned = 0 ORDER BY c.level DESC, c.xp DESC LIMIT 3`)
+        // Status online per warga (v4.3.0, saran LIO): tiap baris membawa
+        // flag online + label siap tampil, seperti /api/profile.
+        .then((rows) => rows.map((x) => ({ ...x, ...onlineStatus(x.last_seen_at) }))),
+      sql(`SELECT r.id, r.name, r.type, COUNT(CASE WHEN u.is_banned = 0 THEN c.id END) AS citizens, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(co.name, 'Belum Dinamai') END AS country_name
       FROM regions r LEFT JOIN citizens c ON c.home_region_id = r.id LEFT JOIN users u ON u.id = c.user_id LEFT JOIN country co ON co.id = r.country_id
-      GROUP BY r.id, r.name, r.type, co.name ORDER BY citizens DESC, r.name ASC LIMIT 3`);
-    const topParties = await sql(`SELECT p.id, p.name, p.tag, COUNT(CASE WHEN u.is_banned = 0 THEN pm.citizen_id END) AS members
+      GROUP BY r.id, r.name, r.type, co.name ORDER BY citizens DESC, r.name ASC LIMIT 3`),
+      sql(`SELECT p.id, p.name, p.tag, COUNT(CASE WHEN u.is_banned = 0 THEN pm.citizen_id END) AS members
       FROM parties p LEFT JOIN party_members pm ON pm.party_id = p.id LEFT JOIN citizens c ON c.id = pm.citizen_id LEFT JOIN users u ON u.id = c.user_id
-      GROUP BY p.id, p.name, p.tag ORDER BY members DESC, p.name ASC LIMIT 3`);
-    // Kartu wilayahku (dashboard): skor kota, peringkat, infrastruktur,
-    // kapasitas, bonus sumber daya, dukungan pemberontakan aktif.
-    const myRegion = await one(`SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
+      GROUP BY p.id, p.name, p.tag ORDER BY members DESC, p.name ASC LIMIT 3`),
+      // Kartu wilayahku (dashboard): skor kota, peringkat, infrastruktur,
+      // kapasitas, bonus sumber daya, dukungan pemberontakan aktif.
+      one(`SELECT r.*, CASE WHEN r.country_id IS NULL THEN NULL ELSE COALESCE(c.name, 'Belum Dinamai') END AS country_name,
       (SELECT COUNT(*) FROM citizens WHERE home_region_id = r.id) AS population,
       (SELECT COUNT(*) FROM companies WHERE region_id = r.id) AS companies,
       (SELECT COUNT(*) FROM war_support WHERE region_id = r.id) AS rebellion
-      FROM regions r LEFT JOIN country c ON c.id = r.country_id WHERE r.id = ?`, [req.citizen.region_id]);
-    const rankRow = await one('SELECT COUNT(*) AS n FROM regions WHERE city_score > ?', [myRegion.city_score]);
-    const warActive = await one("SELECT COUNT(*) AS n FROM wars WHERE region_id = ? AND status = 'active'", [req.citizen.region_id]);
-    const mySupport = await one('SELECT COUNT(*) AS n FROM war_support WHERE region_id = ? AND citizen_id = ?', [req.citizen.region_id, req.citizen.id]);
-    const myCountryCitizens = myRegion.country_id
-      ? await one('SELECT COUNT(*) AS n FROM citizens c JOIN regions r ON r.id = c.home_region_id WHERE r.country_id = ?', [myRegion.country_id])
-      : { n: 0 };
+      FROM regions r LEFT JOIN country c ON c.id = r.country_id WHERE r.id = ?`, [req.citizen.region_id]),
+    ]);
+    // Batch ke-2 — bergantung pada myRegion (skor + negara wilayahku).
+    const [rankRow, warActive, mySupport, myCountryCitizens] = await Promise.all([
+      one('SELECT COUNT(*) AS n FROM regions WHERE city_score > ?', [myRegion.city_score]),
+      one("SELECT COUNT(*) AS n FROM wars WHERE region_id = ? AND status = 'active'", [req.citizen.region_id]),
+      one('SELECT COUNT(*) AS n FROM war_support WHERE region_id = ? AND citizen_id = ?', [req.citizen.region_id, req.citizen.id]),
+      myRegion.country_id
+        ? one('SELECT COUNT(*) AS n FROM citizens c JOIN regions r ON r.id = c.home_region_id WHERE r.country_id = ?', [myRegion.country_id])
+        : Promise.resolve({ n: 0 }),
+    ]);
     // Daftar lengkap (?full=level|regions|parties, maks 50) untuk LIHAT SEMUA.
     const full = req.query.full;
     let fullList = null;
