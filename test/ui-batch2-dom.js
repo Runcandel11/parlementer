@@ -155,6 +155,12 @@ async function main() {
     check('API /api/stats?full=regions: 17 wilayah', Array.isArray(fullRegions.fullList) && fullRegions.fullList.length === 17, `n=${fullRegions.fullList?.length}`);
     const fullLevel = await (await jarFetch(BASE + '/api/stats?full=level')).json();
     check('API /api/stats?full=level: 2 warga', Array.isArray(fullLevel.fullList) && fullLevel.fullList.length === 2, `n=${fullLevel.fullList?.length}`);
+    // v8.0.30 (Lane 8, /api/world paralel + hapus hitung online ganda):
+    // onlineCount/activeToday kini dari batch paralel yang sama — keduanya
+    // tetap angka (bukan undefined) dan konsisten dengan populasi seed.
+    const world = await (await jarFetch(BASE + '/api/world')).json();
+    check('API /api/world: onlineCount + activeToday angka', typeof world.onlineCount === 'number' && typeof world.activeToday === 'number', `online=${world.onlineCount} aktif=${world.activeToday}`);
+    check('API /api/world: populasi 2 + 17 wilayah', world.population === 2 && world.regions === 17, `pop=${world.population} reg=${world.regions}`);
 
     // --- Boot aplikasi di jsdom ---
     const html = await (await fetch(BASE + '/')).text();
