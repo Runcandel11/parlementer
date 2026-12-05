@@ -27,7 +27,7 @@
 //       halaman wilayah (#/region) menampilkan panel MATA UANG DAERAH
 //       (kode + kurs + indeks + faktor); halaman negara (#/country)
 //       menampilkan kurs semua 17 wilayah;
-//   (9) Statis: entri panduan ekonomi-22 ada (total 256); kunci i18n
+//   (9) Statis: entri panduan ekonomi-22 ada (total 259); kunci i18n
 //       dash.wallet.local ada di kamus id + en.
 // (10) Tampilan mata uang daerah (v7.0.28): pill dompet header (#hud-usd)
 //   tampil dalam mata uang daerah domisili (kode + saldo lokal, fallback
@@ -58,7 +58,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-mata-uang-daerah-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.42';
+const EXPECTED_VERSION = '8.0.43';
 // Peta kode yang diharapkan (aturan regionCurrencyCode, id menaik).
 const EXPECTED_CODES = {
   'Kepulauan Riau': 'RRp', 'Jakarta': 'JRp', 'Jawa Barat': 'JWRp',
@@ -210,13 +210,13 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.42', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.43', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9) Statis: panduan + i18n + penanda client.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan ekonomi-22 'Mata uang daerah' ada (total 256 entri)",
-      guideText.includes("id: 'ekonomi-22'") && guideCount === 256, `count=${guideCount}`);
+    check("Panduan ekonomi-22 'Mata uang daerah' ada (total 259 entri)",
+      guideText.includes("id: 'ekonomi-22'") && guideCount === 259, `count=${guideCount}`);
     check("Panduan ekonomi-22 menyebut RRp/JRp/JWRp + 'keadaan kota'",
       guideText.includes('RRp') && guideText.includes('JWRp') && guideText.includes('keadaan kota'));
     const i18nText = await (await fetch(BASE + '/js/i18n.js')).text();
