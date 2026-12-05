@@ -23,7 +23,7 @@
 //    habis, atau pekerjaan hilang/berubah (quit/apply sudah mematikan
 //    langsung; runner menangani kasus yang terlewat, mis. lowongan
 //    dihapus admin).
-import { sql, one, run } from './db.js';
+import { sql, run } from './db.js';
 import { loadCitizen } from './util.js';
 import { notify } from './api-civic.js';
 import { shiftRunner } from './api-core.js';
@@ -52,16 +52,23 @@ export async function maybeAutoWork(force = false) {
     // Kandidat: semua warga yang auto-work-nya pernah dinyalakan
     // (until > 0) — yang sudah kedaluwarsa ikut terambil supaya sempat
     // dimatikan + diberi notifikasi ringkasan, bukan diam-diam mati.
-    const cands = await sql('SELECT id FROM citizens WHERE auto_work_until > 0');
+    // (v8.0.50, Lane 8 — hemat query per kandidat): user_id ikut
+    // diambil di query daftar (dulu 1 query `SELECT user_id ...`
+    // PER kandidat, padahal loadCitizen di bawah memuat ulang baris
+    // yang sama via user_id), dan daftar lowongan diambil SEKALI
+    // (dulu 1 query `SELECT id FROM jobs WHERE id = ?` per kandidat).
+    // Perilaku TIDAK berubah: hanya jumlah round-trip ke DB yang
+    // berkurang (1 + 1 query batch, bukan 2×N).
+    const cands = await sql('SELECT id, user_id FROM citizens WHERE auto_work_until > 0');
+    const jobIds = new Set((await sql('SELECT id FROM jobs')).map((j) => j.id));
     let shifted = 0, paused = 0, stopped = 0, skipped = 0;
     for (const row of cands) {
       try {
-        const uid = await one('SELECT user_id FROM citizens WHERE id = ?', [row.id]);
-        if (!uid) continue;
+        if (!row.user_id) continue;
         // loadCitizen menerapkan regen energi malas + menyelesaikan
         // perjalanan — jadi energi yang dibaca sudah termasuk pulihan
         // selama pemain offline.
-        const c = await loadCitizen(uid.user_id);
+        const c = await loadCitizen(row.user_id);
         if (!c) continue;
         // 1) Masa aktif habis -> matikan + ringkasan.
         if ((c.auto_work_until || 0) <= now) {
@@ -81,7 +88,7 @@ export async function maybeAutoWork(force = false) {
           stopped++;
           continue;
         }
-        const job = await one('SELECT id FROM jobs WHERE id = ?', [c.job_id]);
+        const job = jobIds.has(c.job_id);
         if (!job) {
           await stopAutoWork(c, 'Lowongan pekerjaanmu sudah tidak ada.', 'Kerja otomatis berhenti');
           stopped++;
