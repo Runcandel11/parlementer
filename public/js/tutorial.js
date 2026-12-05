@@ -11,6 +11,9 @@
 // v8.0.50: tombol "Kembali" + titik langkah selesai bisa diklik.
 // v8.0.50: navigasi keyboard panah (→ lanjut, ← kembali) — lanjutan
 // pola keyboard ARIA APG setelah Escape menutup (v7.0.35).
+// v8.0.51: geser sentuh (swipe ←/→) di modal untuk HP/Android + titik
+// langkah aksesibel — wadah titik bukan lagi aria-hidden (isinya ada
+// tombol), titik selesai ber-aria-label, titik aktif aria-current.
 // Dipanggil dari app.js (maybeShowTutorial + replay + wiring) — skrip ini
 // dimuat SEBELUM app.min.js di index.html supaya fungsinya sudah ada saat
 // app.js berjalan. Memakai global $() dari app.js dan finishTutorial()
@@ -47,9 +50,12 @@ function renderTutorialStep() {
   // v8.0.31: titik langkah yang SUDAH dilewati bisa diklik untuk kembali
   // membacanya (pola "completed steps clickable"); titik aktif / depan
   // tetap <span> dekoratif (wadah aria-hidden).
+  // v8.0.51: titik selesai ber-aria-label (bukan hanya title) dan titik
+  // aktif ber-aria-current — wadah titik di index.html bukan lagi
+  // aria-hidden, jadi pembaca layar bisa memakai tombol-tombol ini.
   $('#tutorial-dots').innerHTML = TUTORIAL_STEPS.map((_, i) => i < tutorialStep
-    ? `<button type="button" class="tutorial-dot done" data-step="${i}" title="Kembali ke langkah ${i + 1}"></button>`
-    : `<span class="tutorial-dot${i === tutorialStep ? ' active' : ''}"></span>`).join('');
+    ? `<button type="button" class="tutorial-dot done" data-step="${i}" title="Kembali ke langkah ${i + 1}" aria-label="Kembali ke langkah ${i + 1}"></button>`
+    : `<span class="tutorial-dot${i === tutorialStep ? ' active' : ''}"${i === tutorialStep ? ' aria-current="step"' : ''}></span>`).join('');
   // Arahkan halaman ke konteks langkah (modal tetap di atas, di luar #page).
   if (step.route && location.hash !== step.route) location.hash = step.route;
 }
@@ -90,6 +96,30 @@ function wireTutorialButtons() {
     const i = Number(b.dataset.step);
     if (Number.isInteger(i) && i < tutorialStep) { tutorialStep = i; renderTutorialStep(); }
   });
+  // v8.0.51 (Lane 9, poles onboarding): geser sentuh (swipe) — pola yang
+  // sama seperti panah keyboard, untuk HP/Android (bos: Android dulu).
+  // Geser kiri = lanjut (di langkah terakhir = selesai), geser kanan =
+  // kembali (di langkah 1 diam). Ambang 40px + harus dominan horizontal
+  // supaya geser vertikal (scroll) tidak ikut pindah langkah. Hanya saat
+  // modal tutorial terbuka; abaikan bila mulai dari kolom isian.
+  let swipeX = null, swipeY = null;
+  const tm = $('#tutorial-modal');
+  tm.addEventListener('touchstart', (e) => {
+    const t = e.changedTouches?.[0];
+    if (!t) return;
+    swipeX = t.clientX; swipeY = t.clientY;
+  }, { passive: true });
+  tm.addEventListener('touchend', (e) => {
+    if (swipeX === null) return;
+    const t = e.changedTouches?.[0];
+    const x0 = swipeX, y0 = swipeY;
+    swipeX = swipeY = null;
+    if (!t || tm.hidden) return;
+    if (e.target?.matches?.('input, textarea, select')) return;
+    const dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+    if (dx < 0) tutorialNext(); else tutorialPrev();
+  }, { passive: true });
   // v5.7.13 — menutup pop-up dengan cara APA PUN = tutorial selesai (sama
   // seperti "Lewati"): tombol ✕ dan klik latar modal juga menandai selesai
   // di server, supaya pop-up tidak muncul lagi setelah pemain menutupnya.

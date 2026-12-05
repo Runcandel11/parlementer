@@ -1,11 +1,11 @@
-// Parlementer — tes DOM ringkasan analitik Panel Admin (v8.0.37, Lane 15;
+// Parlementer — tes DOM ringkasan analitik Panel Admin (v8.0.0, Lane 15;
 // v6.0.5: + tren pendaftaran 7 hari — newByDay di API + grafik batang
 // "Pendaftaran 7 hari terakhir" di panel;
-// v8.0.37: + DAU/WAU — activeToday/active7d di API + 2 kartu KPI "Aktif
+// v8.0.0: + DAU/WAU — activeToday/active7d di API + 2 kartu KPI "Aktif
 // Hari Ini" / "Aktif 7 Hari" di panel (re-implementasi bersih dari master:
 // pekerjaan Lane 15 v6.0.6 yang sama hilang saat reset 15 lane ke master
-// v8.0.37, 5 Des 2026).
-// v8.0.51: + MAU — active30d di API + kartu KPI "Aktif 30 Hari" di panel
+// v8.0.0, 5 Des 2026).
+// v8.0.0: + MAU — active30d di API + kartu KPI "Aktif 30 Hari" di panel
 // (jendela 30 hari, termasuk hari ini; MAU >= WAU >= DAU selalu berlaku
 // karena jendelanya bersarang).
 // Membuktikan (di jsdom + server sungguhan):
@@ -38,7 +38,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3477);
 const DB_PATH = testDbPath('/tmp/parlementer-admin-overview-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.63';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -134,7 +134,7 @@ async function main() {
     check('Pemain C dimundurkan last_seen_at 20 hari (DB langsung)', Number.isInteger(citizenC), `citizen=${citizenC}`);
 
     r = await api(jarADM, '/api/world');
-    check('API /api/world: versi 8.0.63', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (1) API overview ---
     r = await api(jarADM, '/api/admin/overview');
     const ov = r.data;

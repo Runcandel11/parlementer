@@ -6,7 +6,7 @@
 //       form + konfirmasi 50 emas); anggota biasa tidak melihat tombolnya;
 //   (3) Dashboard saat travel aktif: kartu rute dari -> ke + hitung mundur
 //       + progres (bar berjalan tiap detik);
-//   (4) Statistik: panel PALING AKTIF + LAMA TIDAK AKTIF DIHAPUS (v8.0.11,
+//   (4) Statistik: panel PALING AKTIF + LAMA TIDAK AKTIF DIHAPUS (v8.0.0,
 //       perintah pemilik 4 Des 2026); nama partai di leaderboard bisa
 //       diklik -> detail partai (tiket #55 LIO — dulu nama partai di
 //       leaderboard tidak bisa diklik);
@@ -23,7 +23,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3471);
 const DB_PATH = testDbPath('/tmp/parlementer-ticket-batch-dom.db');
-const EXPECTED_VERSION = '8.0.63';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '8.0.0';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -100,7 +100,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.63', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarL = makeJar(); const jarM = makeJar();
     let r = await api(jarL, '/api/auth/register', { email: 'ketua-tb@test.local', password: 'rahasia123', username: 'tiket_pemimpin' });
@@ -204,8 +204,8 @@ async function main() {
     const domS = await bootDom(BASE + '/#/stats', jarL);
     const docS = domS.window.document;
     const txtS = () => docS.querySelector('#page')?.textContent || '';
-    check('Statistik: panel PALING AKTIF sudah dihapus (v8.0.11)', !txtS().includes('PALING AKTIF') && !docS.querySelector('#leaders-online'));
-    check('Statistik: panel LAMA TIDAK AKTIF sudah dihapus (v8.0.11)', !txtS().includes('LAMA TIDAK AKTIF') && !docS.querySelector('#leaders-inactive'));
+    check('Statistik: panel PALING AKTIF sudah dihapus (v8.0.0)', !txtS().includes('PALING AKTIF') && !docS.querySelector('#leaders-online'));
+    check('Statistik: panel LAMA TIDAK AKTIF sudah dihapus (v8.0.0)', !txtS().includes('LAMA TIDAK AKTIF') && !docS.querySelector('#leaders-inactive'));
     check('Statistik: nama partai di leaderboard bisa diklik (tiket #55)', !!docS.querySelector('[data-goto="#/parties/' + partyId + '"]'));
     docS.querySelector('[data-goto="#/parties/' + partyId + '"]').click();
     await sleep(1200);

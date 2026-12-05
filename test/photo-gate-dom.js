@@ -1,4 +1,4 @@
-// Parlementer — tes gate "foto profil wajib" (v8.0.33, anti-bot).
+// Parlementer — tes gate "foto profil wajib" (v8.0.0, anti-bot).
 // Perintah pemilik 5 Des 2026 11:55 WIB: SEMUA pemain, lama maupun baru,
 // WAJIB punya foto profil — tanpa foto, akun terkunci di bagian foto
 // profil dan tidak bisa main/mutasi sampai foto dipasang. TIDAK ada
@@ -11,7 +11,7 @@
 // (c) Pemain LAMA tanpa foto juga terkunci (created_at lama + tanpa avatar).
 // (d) Admin dikecualikan (tanpa foto tetap bisa mutasi + tidak redirect).
 // (e) Hapus foto mengunci lagi.
-// (f) Kunci menu (cermin chat-gate v8.0.13): akun tanpa foto hanya boleh
+// (f) Kunci menu (cermin chat-gate v8.0.0): akun tanpa foto hanya boleh
 //     Profil (+ Buku); rute lain dilempar ke #/profile; sesudah upload +
 //     refreshMe, menu terbuka tanpa reload.
 // (g) Foto dulu, baru chat — kedua gate AKTIF bersamaan: tidak ada
@@ -35,7 +35,7 @@ const { JSDOM } = pkg;
 // Hapus gate-off foto: server yang dites harus menegakkan gate seperti live.
 delete process.env.PHOTO_GATE_OFF;
 
-const EXPECTED_VERSION = '8.0.63';
+const EXPECTED_VERSION = '8.0.0';
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3486);
 const DB_PATH = testDbPath('/tmp/parlementer-photo-gate.db');
@@ -139,7 +139,7 @@ async function main() {
     if (!up) { console.log('[photo-gate] server tidak menyala'); process.exitCode = 1; return; }
 
     const w = await (await fetch(BASE + '/api/world')).json().catch(() => null);
-    check('API /api/world: versi 8.0.63', w?.version === EXPECTED_VERSION, `version=${w?.version}`);
+    check('API /api/world: versi 8.0.0', w?.version === EXPECTED_VERSION, `version=${w?.version}`);
 
     // ---------- (a) Akun baru tanpa foto: terkunci ----------
     const A = makeJar(BASE);
