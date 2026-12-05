@@ -19,7 +19,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3469);
 const DB_PATH = testDbPath('/tmp/parlementer-stage6-dom.db');
-const EXPECTED_VERSION = '8.0.58';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '8.0.59';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -97,7 +97,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.58', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.59', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     const jarB = makeJar();
