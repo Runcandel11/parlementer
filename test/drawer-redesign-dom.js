@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-drawer-redesign-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.40';
+const EXPECTED_VERSION = '8.0.41';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -116,7 +116,7 @@ async function main() {
 
     // --- (1) Versi + skema ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.40', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.41', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 60 (mata uang daerah + transfer bank, dari src/db.js)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 75'));
 
@@ -175,11 +175,11 @@ async function main() {
     check('animasi lama utuh: goldShine 3.5s masih ada',
       css.includes('@keyframes goldShine'));
 
-    // --- HTML statis: 8 SVG inline (7 tombol HUD + tombol Discord mengambang v7.0.55, tanpa JS) ---
+    // --- HTML statis: 9 SVG inline (8 tombol HUD + tombol Discord mengambang v7.0.55, tanpa JS) ---
     const htmlRes = await fetch(BASE + '/');
     const html = await htmlRes.text();
-    check('HTML statis: 8 ikon HUD berupa SVG inline',
-      (html.match(/<svg viewBox="0 0 24 24"/g) || []).length === 8,
+    check('HTML statis: 9 ikon HUD berupa SVG inline',
+      (html.match(/<svg viewBox="0 0 24 24"/g) || []).length === 9,
       `svg=${(html.match(/<svg viewBox="0 0 24 24"/g) || []).length}`);
 
     // --- DOM login: daftar + boot dashboard ---
