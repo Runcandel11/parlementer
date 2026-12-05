@@ -2,7 +2,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-// Sorotan @mention di isi chat/DM (v8.0.0, Lane 10 — poles berkelanjutan):
+// Sorotan @mention di isi chat/DM (v8.0.21, Lane 10 — poles berkelanjutan):
 // "@nama" jadi tautan emas ke profil warga itu (data-goto, didelegasikan
 // seperti nama pengirim); sebutan ke diri sendiri (ME.username) memakai
 // kelas mention-self (sorot lebih kuat). Murni tampilan klien: isi di-escape
@@ -1286,7 +1286,7 @@ function showAuth() {
       if (typeof refreshCaptcha === 'function') refreshCaptcha();
     }
   };
-  // Meter kekuatan kata sandi (v8.0.0, Lane 14 — modul password-meter.js):
+  // Meter kekuatan kata sandi (v8.0.21, Lane 14 — modul password-meter.js):
   // saran langsung saat mengetik — TIDAK memblokir submit (aturan server
   // tetap ≥ 6 karakter).
   if (typeof wirePasswordMeter === 'function') wirePasswordMeter(
@@ -1544,12 +1544,12 @@ const BOTTOM_NAV = [
 ];
 
 function buildNav() {
-  // Chat-gate kunci menu (v8.0.0): akun belum terverifikasi hanya boleh
+  // Chat-gate kunci menu (v8.0.13): akun belum terverifikasi hanya boleh
   // Chat (+ Buku, baca pengumuman) dan keluar. Item lain tampil terkunci
   // (disabled + class locked). Tanpa sesi (ME null): tidak dikunci
   // (layar login yang berlaku). Admin tidak pernah kena (lihat
   // chatGateLocked — chatVerified selalu true untuk admin).
-  // Foto profil wajib (v8.0.0, anti-bot): akun tanpa foto hanya boleh
+  // Foto profil wajib (v8.0.33, anti-bot): akun tanpa foto hanya boleh
   // Profil (+ Buku) dan keluar — foto dulu, baru chat (bila kedua gate
   // terkunci, yang foto yang berlaku; begitu foto terpasang, kunci chat
   // yang berlaku sampai pesan global pertama terkirim).
@@ -1759,10 +1759,10 @@ async function refreshMe() {
     const wasChatLocked = chatGateLocked();
     const wasPhotoLocked = typeof photoGateLocked === 'function' ? photoGateLocked() : false;
     ME = await api('/api/me');
-    // Chat-gate kunci menu (v8.0.0): begitu akun aktif (pesan global
+    // Chat-gate kunci menu (v8.0.13): begitu akun aktif (pesan global
     // pertama terkirim → refreshMe() dipanggil handler kirim chat),
     // bangun ulang menu supaya kunci langsung terbuka tanpa reload.
-    // Foto profil wajib (v8.0.0): sama — begitu foto terpasang (handler
+    // Foto profil wajib (v8.0.33): sama — begitu foto terpasang (handler
     // simpan foto memanggil refreshMe()), kunci foto terbuka tanpa reload.
     // Bangun ulang bila status kunci BERUBAH di gate mana pun (mis. foto
     // terpasang tapi chat masih terkunci: set menu terbuka ikut berubah
@@ -2068,7 +2068,7 @@ function showPopover(title, big, bodyHtml) {
   $('#popover-backdrop').addEventListener('click', (e) => { if (e.target.id === 'popover-backdrop') closePopover(); });
 }
 function closePopover() { const root = $('#popover-root'); if (root) root.innerHTML = ''; }
-// (v8.0.0 — Indikator regenerasi energi): energyMinutesToFull +
+// (v8.0.21 — Indikator regenerasi energi): energyMinutesToFull +
 // energyRegenLabel pindah ke public/js/energy-regen.js (modul terpisah —
 // ambang app.js 10.445 baris); dipanggil dari renderHUD / popover / dashboard.
 function showEnergyPopover() {
@@ -2177,7 +2177,7 @@ function restoreScrollY(y) {
     catch { window.scrollTo(0, y); }
   } catch { /* abaikan */ }
 }
-// Chat-gate kunci menu (v8.0.0, fix prioritas pemilik 4 Des 18:09 WIB):
+// Chat-gate kunci menu (v8.0.13, fix prioritas pemilik 4 Des 18:09 WIB):
 // akun belum terverifikasi (belum kirim 1 pesan global) hanya boleh di
 // #/chat (+ #/book baca pengumuman, #/reset-password bila dipaksa ganti
 // password) — menu lain terkunci + rutenya dialihkan paksa ke #/chat.
@@ -2253,11 +2253,11 @@ function route() {
     location.hash = '#/elections';
     slug = 'elections';
   }
-  // Chat-gate kunci menu (v8.0.0): akun belum terverifikasi yang membuka
+  // Chat-gate kunci menu (v8.0.13): akun belum terverifikasi yang membuka
   // rute apa pun selain chat/buku langsung dilempar ke #/chat — pola sama
   // seperti penjaga pemilu wajib di atas (backstop untuk semua jalur
   // navigasi: menu, data-goto, maupun hash yang diketik manual).
-  // Foto dulu, baru chat (v8.0.0 — cegah dead-lock seperti bug #105):
+  // Foto dulu, baru chat (v8.0.33 — cegah dead-lock seperti bug #105):
   // 'profile' dibolehkan selama gate foto terkunci, supaya pemain bisa
   // mencapai halaman pasang foto; tanpa ini kedua guard saling melempar
   // (#/chat ↔ #/profile) tanpa henti.
@@ -2268,7 +2268,7 @@ function route() {
     location.hash = '#/chat';
     slug = 'chat';
   }
-  // Foto profil wajib (v8.0.0, anti-bot): akun tanpa foto yang membuka
+  // Foto profil wajib (v8.0.33, anti-bot): akun tanpa foto yang membuka
   // rute apa pun selain profil/buku langsung dilempar ke #/profile — pola
   // sama seperti penjaga chat-gate di atas (backstop untuk semua jalur
   // navigasi: menu, data-goto, maupun hash yang diketik manual).
@@ -3915,7 +3915,7 @@ ROUTES.profile = async (username) => {
       try { await post('/api/profile/avatar/delete'); toast('Foto profil dihapus.'); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
     };
-    // Foto profil wajib (v8.0.0, anti-bot): sorot bagian foto bila akun
+    // Foto profil wajib (v8.0.33, anti-bot): sorot bagian foto bila akun
     // terkunci (modul photo-gate.js) — pemain langsung tahu harus ke mana.
     if (typeof enhancePhotoGateProfile === 'function') enhancePhotoGateProfile();
   }
@@ -3957,7 +3957,7 @@ ROUTES['reset-password'] = async () => {
       route();
     } catch (ex) { err.textContent = ex.message; err.hidden = false; }
   };
-  // Meter kekuatan kata sandi (v8.0.0, Lane 14 — modul password-meter.js)
+  // Meter kekuatan kata sandi (v8.0.21, Lane 14 — modul password-meter.js)
   // — sama seperti form daftar.
   if (typeof wirePasswordMeter === 'function') wirePasswordMeter(
     document.querySelector('#form-reset-password input[name="password"]'),
@@ -4129,7 +4129,7 @@ ROUTES.admin = async (q) => {
     api('/api/admin/overview'),
   ]);
   const pendingAppeals = appeals.appeals.filter((a) => a.status === 'menunggu').length;
-  // Ringkasan analitik (v5.7.5): kartu KPI di atas (10 kartu, termasuk DAU/WAU v8.0.0 + MAU v8.0.0) + satu grafik batang
+  // Ringkasan analitik (v5.7.5): kartu KPI di atas (10 kartu, termasuk DAU/WAU v8.0.38 + MAU v8.0.38) + satu grafik batang
   // "pemain per wilayah" — batang mulai dari nol, skala sama (lebar relatif
   // terhadap wilayah teramai), label langsung di tiap baris.
   const maxRegion = Math.max(0, ...ov.byRegion.map((x) => x.players));
@@ -6103,7 +6103,7 @@ async function doShift() {
 // satu handler yang sama dengan tombol MINUM SAMPAI PENUH di Inventaris
 // (public/js/inventory-ui.js) — POST /api/inventory/drink sekali, server
 // minum sampai energi penuh atau kaleng habis; cooldown 2 menit
-// ditegakkan server (v8.0.0). Toast memakai balasan server.
+// ditegakkan server (v8.0.4). Toast memakai balasan server.
 async function drinkToFull() {
   try {
     const r = await post('/api/inventory/drink', {});
@@ -6205,7 +6205,7 @@ ROUTES.jobs = async () => {
     <div id="jobs-other-list" hidden>${otherJobs.map((g, i) => jobCard(g, false, i)).join('')}</div>
   </div>`);
   $('#btn-shift')?.addEventListener('click', doShift);
-  // v8.0.0: ganti urutan lowongan — muat ulang daftar dari server dengan
+  // v8.0.21: ganti urutan lowongan — muat ulang daftar dari server dengan
   if (typeof wireJobsSort === 'function') wireJobsSort();
   // Tombol MINUM di halaman Pekerjaan (perintah pemilik 3 Des 22:26 WIB):
   // handler sama dengan tombol MINUM SAMPAI PENUH di Inventaris.
@@ -8305,7 +8305,7 @@ ROUTES.war = async (id) => {
       const energy = Number($('#attack-energy')?.value || 10);
       try { const r = await post(`/api/wars/${w.id}/attack`, { side, ammo, tier, energy }); toast(`Seranganmu menimbulkan ${r.damage} kerusakan! (tier ${r.tierUsed}, ${r.energyUsed} energi)${r.bonuses?.length ? ' (' + r.bonuses.join(', ') + ')' : ''}`); await refreshMe(); route(); }
       catch (e) { toast(e.message); }
-    }); if (window.WarPreview) window.WarPreview.wire(w.id); // v8.0.0 pratinjau kerusakan perang.
+    }); if (window.WarPreview) window.WarPreview.wire(w.id); // v8.0.21 pratinjau kerusakan perang.
     return;
   }
   const data = await api('/api/wars');
@@ -8946,10 +8946,10 @@ ROUTES.chat = async (sub) => {
     try {
       const r = await post('/api/chat/' + room, { content: text });
       input.value = ''; await renderChatRoom(room); refreshChatMissions();
-      // Umpan balik misi chat (v8.0.0): pesan tidak terhitung misi → toast alasan (laporan Vincent, 5 Des 2026).
+      // Umpan balik misi chat (v8.0.34): pesan tidak terhitung misi → toast alasan (laporan Vincent, 5 Des 2026).
       const why = r?.roomCounted && !r.roomCounted.counted && { too_short: 'Pesan terkirim, tapi belum dihitung misi — minimal 3 kata.', too_fast: 'Pesan terkirim, tapi belum dihitung misi — tunggu 30 detik dari pesan terhitung terakhir.', duplicate: 'Pesan terkirim, tapi belum dihitung misi — jangan kirim teks yang sama dalam 1 jam.', cap: 'Pesan terkirim — misi chat room ini sudah 5/5 hari ini.' }[r.roomCounted.reason];
       if (why) toast(why);
-      // Chat dulu sebelum main (v8.0.0): pesan pertama mengaktifkan akun
+      // Chat dulu sebelum main (v8.0.11): pesan pertama mengaktifkan akun
       // — refresh /api/me supaya banner "belum aktif" langsung hilang
       // tanpa menunggu polling 30 detik.
       if (r?.activated) { toast('Akunmu sudah aktif — selamat main!'); refreshMe(); }

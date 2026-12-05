@@ -7,19 +7,20 @@
 //       berjalan, rentang bersambung;
 //   (3) Dashboard: panel EVENT DUNIA menampilkan kalender siklus
 //       (#dash-event-cycle, 6 baris, rentang "Hari 1–7" s.d. "Hari 36–42",
-//       baris pertama "Minggu ini", baris kedua "Berikutnya").
+//       baris pertama "Minggu ini", baris kedua "Berikutnya", tiap baris
+//       menampilkan efek event itu — v8.0.52).
 // Jalankan: node test/world-events-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import pkg from 'jsdom';
 import { testPort, testDbPath } from './test-env.js';
-import { worldEventCycle, worldEventFor } from '../src/game.js';
+import { worldEventCycle, worldEventFor, WORLD_EVENTS } from '../src/game.js';
 const { JSDOM } = pkg;
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3504);
 const DB_PATH = testDbPath('/tmp/parlementer-world-events-dom.db');
-const EXPECTED_VERSION = '8.0.51';
+const EXPECTED_VERSION = '8.0.52';
 const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -121,7 +122,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.51', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.52', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (2) API: cycle di /api/world + /api/me ---
     const wc = world.event?.cycle;
@@ -163,6 +164,10 @@ async function main() {
       cycleText.includes('Hari 1–7') && cycleText.includes('Hari 36–42'), cycleText.slice(0, 200));
     check('Dashboard: baris pertama ditandai "Minggu ini", kedua "Berikutnya"',
       cycleText.includes('Minggu ini') && cycleText.includes('Berikutnya'), cycleText.slice(0, 200));
+    check('Dashboard: tiap baris kalender menampilkan efek event itu (v8.0.52)',
+      WORLD_EVENTS.every((e) => cycleText.includes(e.effect)), cycleText.slice(0, 300));
+    check('Dashboard: efek baris pertama = efek event berjalan (Panen Raya)',
+      cycleText.includes('Upah bahan ADMIN +20%'), cycleText.slice(0, 200));
     check('Dashboard: panel event lama tetap utuh (progres + event berikutnya)',
       /Hari ke 1 dari 7/.test(dashEvent?.textContent || '') && (dashEvent?.textContent || '').includes('Festival Rakyat'),
       dashEvent?.textContent?.slice(0, 200) || '');
