@@ -5,7 +5,7 @@
 // menandai merah saat mendekati batas (>= 450).
 // Membuktikan di UI sungguhan (jsdom + server):
 //   (1) VERSI: /api/world melaporkan 8.0.45;
-//   (2) index.html memuat chat-counter.min.js ber-?v=8.0.60;
+//   (2) index.html memuat chat-counter.min.js ber-?v=8.0.61;
 //   (3) chat global: penghitung muncul "0/500", ikut bertambah saat
 //       mengetik, dan .near-limit aktif di >= 450 karakter;
 //   (4) DM: penghitung yang sama muncul di #dm-text;
@@ -21,7 +21,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3569);
 const DB_PATH = testDbPath('/tmp/parlementer-chat-counter-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.60';
+const EXPECTED_VERSION = '8.0.61';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -68,10 +68,10 @@ async function main() {
     if (!up) { console.log('[chat-counter-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.60', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.61', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const indexHtml = await (await fetch(BASE + '/')).text();
-    check('index.html: chat-counter.min.js ber-?v=8.0.60', indexHtml.includes('/js/chat-counter.min.js?v=8.0.60'));
+    check('index.html: chat-counter.min.js ber-?v=8.0.61', indexHtml.includes('/js/chat-counter.min.js?v=8.0.61'));
 
     // Daftar 2 warga (cookie jar terpisah — warga kedua untuk DM).
     const reg = await jarFetch(BASE + '/api/auth/register', {
