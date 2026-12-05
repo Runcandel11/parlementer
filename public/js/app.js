@@ -236,11 +236,10 @@ function autoWorkBlock() {
 // klasik). toast() tetap di sini (dipakai 400+ tempat di file ini).
 
 function toast(msg) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.hidden = false;
-  clearTimeout(t._h);
-  t._h = setTimeout(() => { t.hidden = true; }, 3500);
+  const t = $('#toast'); t.textContent = msg;
+  t.classList.remove('toast-out'); // v8.0.43 (Lane 13): batalkan animasi keluar lama.
+  t.hidden = false; clearTimeout(t._h); clearTimeout(t._h2);
+  t._h = setTimeout(() => { t.classList.add('toast-out'); t._h2 = setTimeout(() => { t.hidden = true; t.classList.remove('toast-out'); }, 200); }, 3500);
 }
 
 // ---------- SUARA KETUKAN (Tahap 4) ----------
