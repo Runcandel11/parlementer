@@ -9,7 +9,9 @@
 //       SP 800-63B: panjang paling menentukan, tanpa aturan komposisi
 //       wajib) + kata sandi umum selalu Lemah; bilah 25/50/75/100%;
 //   (4) Meter TIDAK memblokir submit: daftar dengan kata sandi Lemah
-//       (tapi ≥ 6 karakter, aturan server) tetap berhasil;
+//       (tapi ≥ 6 karakter dan BUKAN kata sandi umum) tetap berhasil;
+//       kata sandi umum (mis. abc123) kini ditolak server 400 — dicek
+//       juga di sini lewat UI (pesan 'terlalu umum' tampil di form);
 //   (5) CSS yang disajikan memuat aturan .pw-meter + warna per tingkat +
 //       blok prefers-reduced-motion;
 //   (6) Halaman buat password baru (#/reset-password) ikut memakai meter
@@ -26,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3504);
 const DB_PATH = testDbPath('/tmp/parlementer-password-strength-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.57';
+const EXPECTED_VERSION = '8.0.58';
 const GENERIC_LOGIN_ERROR = 'Email atau kata sandi salah.';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -154,16 +156,36 @@ async function main() {
     typePw(window, pwInput, '');
     check('Input dikosongkan: meter tersembunyi lagi', meter.hidden === true);
 
-    // --- (4) Meter TIDAK memblokir submit ---
+    // --- (4) Meter TIDAK memblokir submit (tapi server menolak kata sandi umum) ---
     document.querySelector('#form-register input[name="email"]').value = 'meter@test.local';
     document.querySelector('#form-register input[name="username"]').value = 'warga_meter';
-    typePw(window, pwInput, 'abc123'); // Lemah (kata sandi umum) tapi 6 karakter — aturan server lolos
-    check('Prasyarat: meter menilai abc123 Lemah', meter.dataset.level === '0', text());
+    typePw(window, pwInput, 'aaaaaa'); // Lemah (6 karakter, 1 ragam) tapi BUKAN kata sandi umum — server lolos
+    check('Prasyarat: meter menilai aaaaaa Lemah', meter.dataset.level === '0', text());
     submitForm(window, document.querySelector('#form-register'));
     await sleep(2500);
     check('Daftar dengan kata sandi Lemah tetap berhasil (aplikasi tampil)', document.querySelector('#app')?.hidden === false);
     check('Daftar dengan kata sandi Lemah: tanpa error', document.querySelector('#register-error')?.hidden === true);
     dom.window.close();
+
+    // --- (4b) Kata sandi umum ditolak server — pesan tampil di form daftar ---
+    const dom2 = await bootDom(BASE + '/', makeJar());
+    doms.push(dom2);
+    const doc2 = dom2.window.document;
+    doc2.querySelector('#landing-login')?.click();
+    await sleep(300);
+    doc2.querySelector('#tab-register')?.click();
+    await sleep(200);
+    doc2.querySelector('#form-register input[name="email"]').value = 'meter-umum@test.local';
+    doc2.querySelector('#form-register input[name="username"]').value = 'warga_meter_umum';
+    const pwInput2 = doc2.querySelector('#form-register input[name="password"]');
+    typePw(dom2.window, pwInput2, 'abc123');
+    check('Prasyarat: meter menilai abc123 Lemah', doc2.querySelector('#register-pw-meter')?.dataset.level === '0');
+    submitForm(dom2.window, doc2.querySelector('#form-register'));
+    await sleep(2500);
+    const regErr2 = doc2.querySelector('#register-error');
+    check('Daftar abc123 ditolak: error tampil + sebut terlalu umum', regErr2?.hidden === false && (regErr2?.textContent || '').includes('terlalu umum'), regErr2?.textContent || '');
+    check('Daftar abc123 ditolak: aplikasi TIDAK tampil', doc2.querySelector('#app')?.hidden !== false);
+    dom2.window.close();
 
     // --- (2b) Password salah untuk akun yang ada: pesan generik yang SAMA ---
     const wrong = await (await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'meter@test.local', password: 'salah123' }) })).json();

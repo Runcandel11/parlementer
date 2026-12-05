@@ -193,5 +193,7 @@ jobs:
         run: npm run test:public-announcements
       - name: rate-limit-retry-after (header Retry-After di 429)
         run: npm run test:rate-limit-retry-after
+      - name: common-passwords (kata sandi umum ditolak server)
+        run: npm run test:common-passwords
       - name: no-ads-in-test-mode (skrip iklan tidak disajikan di mode tes)
         run: npm run test:no-ads
