@@ -1,11 +1,11 @@
 // Parlementer — tes DOM 3 entri panduan baru v8.0.21 (Lane 7, Konten).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 8.0.59;
+//   (1) /api/world melaporkan versi 8.0.60;
 //   (2) guide-data.js memuat mulai-12 (chat-gate v8.0.13), keamanan-11
 //       (CAPTCHA gambar v8.0.16), sosial-19 (Sensus TERKAYA harga VALAS
 //       dinamis v8.0.8) — masing-masing dengan isi yang cocok dengan kode
 //       (chat_verified_at, token CAPTCHA 5 menit sekali pakai, goldPriceRp
-//       VALAS + fallback Rp183.000) — total 259 entri, ID unik;
+//       VALAS + fallback Rp183.000) — total 262 entri, ID unik;
 //   (3) guide-data.min.js hasil build juga memuat ketiganya (build jalan);
 //   (4) ketiganya ter-render di #/book dan bisa ditemukan lewat pencarian.
 // Jalankan: node test/guide-baru-8-0-21-dom.js
@@ -19,8 +19,8 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3557);
 const DB_PATH = testDbPath('/tmp/parlementer-guide-baru-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.59';
-const EXPECTED_ENTRIES = 259;
+const EXPECTED_VERSION = '8.0.60';
+const EXPECTED_ENTRIES = 262;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -94,13 +94,13 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.59', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.60', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
-    // (2) Data mentah: 3 entri baru + total 259 + ID unik.
+    // (2) Data mentah: 3 entri baru + total 262 + ID unik.
     const gText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const ids = (gText.match(/\{ id: '([^']+)', cat: '/g) || []).map((m) => m.match(/'([^']+)'/)[1]);
-    check('guide-data.js: total 259 entri', ids.length === EXPECTED_ENTRIES, `total=${ids.length}`);
-    check('guide-data.js: ID entri unik (259 unik)', new Set(ids).size === EXPECTED_ENTRIES, `unik=${new Set(ids).size}`);
+    check('guide-data.js: total 262 entri', ids.length === EXPECTED_ENTRIES, `total=${ids.length}`);
+    check('guide-data.js: ID entri unik (262 unik)', new Set(ids).size === EXPECTED_ENTRIES, `unik=${new Set(ids).size}`);
     check("guide-data.js: mulai-12 'Akun baru: kirim 1 pesan chat dulu' ada",
       gText.includes("id: 'mulai-12'") && gText.includes('kirim 1 pesan chat dulu'), 'mulai-12');
     check('guide-data.js: mulai-12 menyebut Obrolan Global + kunci lepas tanpa login ulang',

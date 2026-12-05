@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Pemilu Wajib (v7.0.31, jsdom + server sungguhan).
 // Membuktikan:
 //   (1) /api/world melaporkan versi 7.0.40;
-//   (2) Statis: entri panduan politik-18 ada (total 259); kunci i18n
+//   (2) Statis: entri panduan politik-18 ada (total 262); kunci i18n
 //       mustVote.* ada di kamus id + en; guard di app.js ada (route guard
 //       + redirect refreshMe + spanduk #must-vote-banner + refreshMe
 //       setelah vote);
@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3522);
 const DB_PATH = testDbPath('/tmp/parlementer-pemilu-wajib-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.59';
+const EXPECTED_VERSION = '8.0.60';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -132,13 +132,13 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.59', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.60', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Statis: panduan + i18n + guard klien.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan politik-18 'Pemilu wajib' ada (total 259 entri)",
-      guideText.includes("id: 'politik-18'") && guideCount === 259, `count=${guideCount}`);
+    check("Panduan politik-18 'Pemilu wajib' ada (total 262 entri)",
+      guideText.includes("id: 'politik-18'") && guideCount === 262, `count=${guideCount}`);
     const i18nText = await (await fetch(BASE + '/js/i18n.js')).text();
     const idBlock = i18nText.slice(i18nText.indexOf('id: {'), i18nText.indexOf('en: {'));
     const enBlock = i18nText.slice(i18nText.indexOf('en: {'));

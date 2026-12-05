@@ -22,7 +22,7 @@
 //       target tidak ada 404; ADMIN bisa memeriksa siapa saja;
 //       setiap pemeriksaan tercatat di audit log (GET /api/law/inspections);
 //   (10) Statis: ROUTES.law memanggil /api/law/inspect, panduan
-//       ekonomi-24 (total 259), i18n deposit.* + law.inspect.* id+en;
+//       ekonomi-24 (total 262), i18n deposit.* + law.inspect.* id+en;
 //   (11) Halaman #/transfer ter-render (panel DEPOSITO) + #/law ter-render
 //       (panel Periksa Rekening untuk KPK).
 // Aturan yang disengaja (lihat src/api-deposit.js + src/api-law.js):
@@ -42,7 +42,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3525);
 const DB_PATH = testDbPath('/tmp/parlementer-deposito-bank-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.59';
+const EXPECTED_VERSION = '8.0.60';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -137,7 +137,7 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.59', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.60', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 75: db_meta schema_version = 75', schemaRow?.value === '75', `schema=${schemaRow?.value}`);
     check('Skema 69: tabel deposits ada',
@@ -373,8 +373,8 @@ async function main() {
       appText.includes("post('/api/deposit'") && appText.includes("api('/api/deposit')"), 'deposit');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-24 ada (total 259)",
-      guideJs.includes("id: 'ekonomi-24'") && guideIds.length === 259, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-24 ada (total 262)",
+      guideJs.includes("id: 'ekonomi-24'") && guideIds.length === 262, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("Statis: i18n deposit.title + law.inspect ada (id+en)",
       (i18nJs.match(/'deposit\.title'/g) || []).length >= 2 && (i18nJs.match(/'law\.inspect'/g) || []).length >= 2,
