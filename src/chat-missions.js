@@ -36,22 +36,28 @@ export function fixedMissionClaimKey(key, day = wibDateStr()) {
 // excludeId = id pesan yang BARU SAJA dimasukkan dalam tx ini (tanpa itu
 // pesan ini menemukan dirinya sendiri sebagai "duplikat" dan pesan pertama
 // tidak pernah terhitung — pelajaran leaderboard chat).
-// Mengembalikan true bila pesan ini menaikkan hitungan (cap 5).
+// Mengembalikan { counted, reason }: counted true bila pesan ini menaikkan
+// hitungan (cap 5); reason 'ok' bila terhitung, selain itu salah satu dari
+// 'wrong_room' (bukan global/indonesia), 'too_short' (<3 kata), 'too_fast'
+// (<30 dtk dari pesan terhitung terakhir), 'duplicate' (teks sama dalam
+// 1 jam), 'cap' (sudah 5/5 hari ini). Alasan dipakai API untuk umpan balik
+// toast ke pemain (v8.0.34) — tanpa itu pesan yang tidak terhitung terlihat
+// "gak nambah" tanpa penjelasan.
 export async function countChatRoom(t, { citizen, room, text, excludeId = -1, now = Date.now() }) {
-  if (room !== 'global' && room !== 'indonesia') return false;
+  if (room !== 'global' && room !== 'indonesia') return { counted: false, reason: 'wrong_room' };
   const words = (text || '').split(/\s+/).filter(Boolean).length;
-  if (words < CHAT_COUNT_MIN_WORDS) return false;
+  if (words < CHAT_COUNT_MIN_WORDS) return { counted: false, reason: 'too_short' };
   const day = wibDateStr(now);
   const row = await t.one('SELECT * FROM chat_room_counts WHERE user_id = ? AND room = ? AND day_start = ?', [citizen.user_id, room, day]);
   // Cooldown penghitungan: < 30 detik dari pesan terhitung sebelumnya.
-  if (row && now - Number(row.last_counted_at || 0) < CHAT_COUNT_WINDOW_MS) return false;
+  if (row && now - Number(row.last_counted_at || 0) < CHAT_COUNT_WINDOW_MS) return { counted: false, reason: 'too_fast' };
   // Duplikat: teks yang sama persis dari pemain yang sama di room yang sama
   // dalam 1 jam.
   const dup = await t.one(
     'SELECT id FROM chat_messages WHERE citizen_id = ? AND room = ? AND content = ? AND created_at > ? AND created_at < ? AND id <> ? LIMIT 1',
     [citizen.id, room, text, now - CHAT_MISSION_DUP_MS, now, excludeId ?? -1]);
-  if (dup) return false;
-  if (Number(row?.count || 0) >= 5) return false;
+  if (dup) return { counted: false, reason: 'duplicate' };
+  if (Number(row?.count || 0) >= 5) return { counted: false, reason: 'cap' };
   if (!row) {
     await t.run('INSERT INTO chat_room_counts (user_id, room, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?,?)',
       [citizen.user_id, room, day, 1, now, now]);
@@ -59,7 +65,7 @@ export async function countChatRoom(t, { citizen, room, text, excludeId = -1, no
     await t.run('UPDATE chat_room_counts SET count = count + 1, last_counted_at = ? WHERE user_id = ? AND room = ? AND day_start = ?',
       [now, citizen.user_id, room, day]);
   }
-  return true;
+  return { counted: true, reason: 'ok' };
 }
 
 // Hitung progres misi room hari WIB ini (0 bila belum ada baris).

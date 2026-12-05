@@ -8939,6 +8939,9 @@ ROUTES.chat = async (sub) => {
     try {
       const r = await post('/api/chat/' + room, { content: text });
       input.value = ''; await renderChatRoom(room); refreshChatMissions();
+      // Umpan balik misi chat (v8.0.34): pesan tidak terhitung misi → toast alasan (laporan Vincent, 5 Des 2026).
+      const why = r?.roomCounted && !r.roomCounted.counted && { too_short: 'Pesan terkirim, tapi belum dihitung misi — minimal 3 kata.', too_fast: 'Pesan terkirim, tapi belum dihitung misi — tunggu 30 detik dari pesan terhitung terakhir.', duplicate: 'Pesan terkirim, tapi belum dihitung misi — jangan kirim teks yang sama dalam 1 jam.', cap: 'Pesan terkirim — misi chat room ini sudah 5/5 hari ini.' }[r.roomCounted.reason];
+      if (why) toast(why);
       // Chat dulu sebelum main (v8.0.11): pesan pertama mengaktifkan akun
       // — refresh /api/me supaya banner "belum aktif" langsung hilang
       // tanpa menunggu polling 30 detik.
