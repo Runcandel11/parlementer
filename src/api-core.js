@@ -14,6 +14,7 @@ import { createCaptcha, verifyCaptcha } from './captcha.js';
 import { normalizeDevice, checkRegistrationSignals, recordLoginSignals, checkBlocklist, DUPLICATE_REJECT_MESSAGE, BLOCKLIST_REJECT_MESSAGE, IP_LIMIT_REJECT_MESSAGE } from './api-antiganda.js';
 import { adminOnly, logAction, notifyCitizen } from './api-admin.js';
 import { dbRateLimit } from './rate-limit.js';
+import { verifyDummyPassword } from './login-timing.js';
 import { getMyCountry, getIncomeTaxRate, getImportTaxRate, getAdminPayMult, getTravelTickets, hasTradePact, budgetActive, countrySummary, countryDisplayName, militaryPowerOf, militaryUnitsOf, applyIncomeTax, getMandatoryVote, goldFxMidRate, ensureKtp } from './api-civic.js';
 import { requireNotJailed } from './api-law.js';
 import { refundAndCloseListing } from './api-shares.js';
@@ -457,8 +458,14 @@ export function registerCore(app) {
     // Sheet): email tak terdaftar dan password salah mengembalikan pesan
     // yang SAMA, supaya penyerang tidak bisa menebak email mana yang punya
     // akun dari pesan error. Status 400 tetap (bukan 401) agar tidak ada
-    // sinyal baru yang bocor lewat kode status.
-    if (!user) return res.status(400).json({ error: 'Email atau kata sandi salah.' });
+    // sinyal baru yang bocor lewat kode status. v8.0.23: samakan juga
+    // WAKTU respons — tanpa verifyDummyPassword, jalur ini dijawab dalam
+    // ~1 ms sementara password salah butuh ~100 ms (bcrypt cost 10);
+    // selisih itu saja sudah cukup menebak keberadaan akun.
+    if (!user) {
+      await verifyDummyPassword(password);
+      return res.status(400).json({ error: 'Email atau kata sandi salah.' });
+    }
     // Password dicek DULU (sebelum status banned) agar status ban tidak bisa
     // ditebak tanpa password. Akun banned TETAP diberi sesi login — tapi
     // hanya untuk membuka layar banned + sistem banding; semua API game
