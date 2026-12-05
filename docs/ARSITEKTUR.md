@@ -3588,3 +3588,12 @@ terhitung/hari** (bukan 20/minggu). Anti-spam lain tetap.
 ## Sorotan @mention di Chat & DM (v8.0.21, Lane 10 — poles berkelanjutan)
 - "@nama" di isi chat (Global/Indonesia/Wilayah/Partai) + DM jadi tautan emas ke profil warga itu (`data-goto="#/profile/<nama>"`, didelegasikan seperti nama pengirim); sebutan ke diri sendiri (ME.username) memakai kelas `mention-self` (latar emas penuh) supaya langsung kelihatan. Helper baru `highlightMentions()` di `public/js/app.js`: isi di-escape DULU lalu @mention dibungkus — tag HTML kiriman tidak pernah jadi markup; pola `@[A-Za-z0-9_]{3,24}` mengikuti validasi register; "@" yang menempel huruf di depannya (alamat email) tidak disorot. Gaya `.msg-bubble .mention` / `.mention-self` di `public/css/style.css`. Murni tampilan klien — tanpa ubah API/skema/aturan. Menghidupkan kembali fitur v5.7.28 (Lane 10) yang hilang saat reset branch lane ke master v8.0.20.
 - Tes: chat-dom seksi [O] baru (11 cek: helper langsung 6 + render chat Global 2 + render DM 2 + CSS 1) + party-chat-dom + share-dom (smoke bump versi). Tanpa migrasi skema.
+
+## Aktif Harian & Mingguan (DAU/WAU) di Panel Admin (v8.0.37, 5 Des 2026, Lane 15 — re-implementasi bersih dari master; pekerjaan v6.0.6 hilang saat reset 15 lane ke master v8.0.20)
+
+- GET /api/admin/overview mengembalikan activeToday (DAU) + active7d (WAU) — COUNT citizens JOIN users WHERE last_seen_at >= dayStart / weekStart AND is_banned = 0; pola query sama dengan countOnline().
+- Definisi mengikuti standar industri (AccelByte AIS, Unity Analytics): DAU = aktif hari itu, WAU = aktif dalam 7 hari terakhir. "Aktif" = heartbeat /api/me pernah menyentuh last_seen_at dalam jendela; pemain baru yang belum pernah membuka game (last_seen_at 0) TIDAK terhitung.
+- Batas hari memakai awal hari UTC (dayStart/weekStart yang sama dengan "Baru Hari Ini" + tren 7 hari di panel ini) — BERBEDA dengan activeToday di /api/world + /api/me yang memakai awal hari WIB (countActiveToday di api-core.js). Keduanya "aktif hari ini", batas harinya saja berbeda (UTC vs WIB).
+- Panel #/admin menampilkan 2 kartu KPI baru "Aktif Hari Ini" (data-kpi=activeToday) + "Aktif 7 Hari" (data-kpi=active7d) — total 9 kartu KPI.
+- Hanya-baca, tanpa migrasi skema (tetap 75), tanpa ubah aturan/endpoint lain.
+- Tes: test/admin-overview-dom.js (36 cek: API activeToday/active7d = 2 — A + admin yang memanggil /api/me, B yang baru mendaftar TIDAK terhitung; panel 9 kartu KPI + nilai DAU/WAU = 2) + pg-test 59/59 + e2e 2966/2966 + admin-level-dom 41/41 + profile-admin-dom 58/58.

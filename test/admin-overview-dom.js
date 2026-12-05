@@ -1,18 +1,25 @@
-// Parlementer — tes DOM ringkasan analitik Panel Admin (v6.0.5, Lane 15;
+// Parlementer — tes DOM ringkasan analitik Panel Admin (v8.0.37, Lane 15;
 // v6.0.5: + tren pendaftaran 7 hari — newByDay di API + grafik batang
-// "Pendaftaran 7 hari terakhir" di panel).
+// "Pendaftaran 7 hari terakhir" di panel;
+// v8.0.37: + DAU/WAU — activeToday/active7d di API + 2 kartu KPI "Aktif
+// Hari Ini" / "Aktif 7 Hari" di panel (re-implementasi bersih dari master:
+// pekerjaan Lane 15 v6.0.6 yang sama hilang saat reset 15 lane ke master
+// v8.0.37, 5 Des 2026).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) API: GET /api/admin/overview (admin) mengembalikan total pemain,
 //       baru hari ini, banned, premium aktif, total emas/Rupiah beredar,
 //       dan pemain per wilayah yang jumlahnya sama dengan total pemain,
 //       plus newByDay: 7 entri harian (termasuk hari ini) yang jumlahnya
-//       sama dengan total pemain;
+//       sama dengan total pemain; plus activeToday/active7d: pemain yang
+//       last_seen_at-nya (heartbeat /api/me) masuk hari ini / 7 hari
+//       terakhir — pemain yang baru mendaftar tapi belum pernah membuka
+//       game TIDAK terhitung;
 //   (2) PANEL ADMIN: halaman #/admin menampilkan panel #admin-overview
-//       dengan 7 kartu KPI (Total Pemain, Baru Hari Ini, Premium Aktif,
-//       Banned, Total Emas Beredar, Total Rupiah Beredar, Premium Laku
-//       Hari Ini — v6.0.7) + grafik batang "Pemain per wilayah" (17 baris,
-//       batang teramai lebar 100%) + grafik "Pendaftaran 7 hari terakhir"
-//       (7 baris, jumlah = total);
+//       dengan 9 kartu KPI (Total Pemain, Baru Hari Ini, Aktif Hari Ini,
+//       Aktif 7 Hari, Premium Aktif, Banned, Total Emas Beredar, Total
+//       Rupiah Beredar, Premium Laku Hari Ini — v6.0.7) + grafik batang
+//       "Pemain per wilayah" (17 baris, batang teramai lebar 100%) +
+//       grafik "Pendaftaran 7 hari terakhir" (7 baris, jumlah = total);
 //   (3) NON-ADMIN: warga biasa membuka #/admin tidak melihat ringkasan.
 // Jalankan: scripts/test-lane.sh node test/admin-overview-dom.js
 import { spawn } from 'node:child_process';
@@ -25,7 +32,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3477);
 const DB_PATH = testDbPath('/tmp/parlementer-admin-overview-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.36';
+const EXPECTED_VERSION = '8.0.37';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -99,13 +106,21 @@ async function main() {
     check('Daftar admin (kode bootstrap)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarADM, '/api/me');
     check('Akun bootstrap menjadi admin', r.data.user.is_admin === true, `is_admin=${r.data.user.is_admin}`);
+    // A + admin memanggil /api/me → heartbeat menyentuh last_seen_at
+    // (keduanya terhitung aktif). B TIDAK memanggil /api/me — baru
+    // mendaftar saja (last_seen_at 0) → TIDAK terhitung aktif, tapi
+    // tetap terhitung di total + baru hari ini + newByDay.
+    r = await api(jarA, '/api/me');
+    check('Pemain A membuka /api/me (heartbeat aktif)', r.status === 200 && r.data.ok !== false, `status=${r.status}`);
 
     r = await api(jarADM, '/api/world');
-    check('API /api/world: versi 8.0.36', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.37', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (1) API overview ---
     r = await api(jarADM, '/api/admin/overview');
     const ov = r.data;
     check('Overview: total 3 pemain, 3 baru hari ini, 0 banned', r.status === 200 && ov.totalPlayers === 3 && ov.newToday === 3 && ov.banned === 0, `total=${ov.totalPlayers} baru=${ov.newToday} banned=${ov.banned}`);
+    check('Overview: aktif hari ini 2 (A + admin; B belum buka game)', ov.activeToday === 2, `aktifHariIni=${ov.activeToday}`);
+    check('Overview: aktif 7 hari 2 (sama dengan aktif hari ini)', ov.active7d === 2, `aktif7hari=${ov.active7d}`);
     check('Overview: premium aktif 0', ov.premiumActive === 0, `premium=${ov.premiumActive}`);
     check('Overview: total emas 150 (3 × 50 awal)', ov.totalGold === 150, `emas=${ov.totalGold}`);
     check('Overview: total Rupiah >= 0', ov.totalUsd >= 0, `usd=${ov.totalUsd}`);
@@ -118,13 +133,17 @@ async function main() {
     const panel = doc.querySelector('#admin-overview');
     check('Panel admin: #admin-overview tampil', !!panel);
     const panelTxt = panel?.textContent || '';
-    for (const label of ['Total Pemain', 'Baru Hari Ini', 'Premium Aktif', 'Banned', 'Total Emas Beredar', 'Total Rupiah Beredar', 'Premium Laku Hari Ini']) {
+    for (const label of ['Total Pemain', 'Baru Hari Ini', 'Aktif Hari Ini', 'Aktif 7 Hari', 'Premium Aktif', 'Banned', 'Total Emas Beredar', 'Total Rupiah Beredar', 'Premium Laku Hari Ini']) {
       check(`Ringkasan: kartu KPI "${label}" tampil`, panelTxt.includes(label));
     }
     const kpis = panel ? [...panel.querySelectorAll('[data-kpi]')] : [];
-    check('Ringkasan: 7 kartu KPI', kpis.length === 7, `kpi=${kpis.length}`);
+    check('Ringkasan: 9 kartu KPI', kpis.length === 9, `kpi=${kpis.length}`);
     const totalKpi = panel?.querySelector('[data-kpi="total"]');
     check('Ringkasan: Total Pemain bernilai 3', totalKpi && totalKpi.textContent.trim() === '3', totalKpi?.textContent?.trim());
+    const dauKpi = panel?.querySelector('[data-kpi="activeToday"]');
+    check('Ringkasan: Aktif Hari Ini bernilai 2', dauKpi && dauKpi.textContent.trim() === '2', dauKpi?.textContent?.trim());
+    const wauKpi = panel?.querySelector('[data-kpi="active7d"]');
+    check('Ringkasan: Aktif 7 Hari bernilai 2', wauKpi && wauKpi.textContent.trim() === '2', wauKpi?.textContent?.trim());
     const rows = panel ? [...panel.querySelectorAll('#admin-byregion .region-bar-row')] : [];
     check('Ringkasan: 17 baris wilayah tampil', rows.length === 17, `baris=${rows.length}`);
     const widths = rows.map((row) => row.querySelector('.bar > i')?.style?.width || '');

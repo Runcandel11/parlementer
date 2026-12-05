@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3483);
 const DB_PATH = testDbPath('/tmp/parlementer-bottom-nav-indicator-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.36';
+const EXPECTED_VERSION = '8.0.37';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -94,7 +94,7 @@ async function main() {
     if (!up) { console.log('[bottom-nav-indicator-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.36', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.37', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (2)+(3)+(4)+(5) CSS yang disajikan server ---
     const cssRes = await fetch(BASE + '/css/style.css');

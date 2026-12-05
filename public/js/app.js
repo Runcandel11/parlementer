@@ -4129,7 +4129,7 @@ ROUTES.admin = async (q) => {
     api('/api/admin/overview'),
   ]);
   const pendingAppeals = appeals.appeals.filter((a) => a.status === 'menunggu').length;
-  // Ringkasan analitik (v5.7.5): kartu KPI di atas + satu grafik batang
+  // Ringkasan analitik (v5.7.5): kartu KPI di atas (9 kartu, termasuk DAU/WAU v8.0.37) + satu grafik batang
   // "pemain per wilayah" — batang mulai dari nol, skala sama (lebar relatif
   // terhadap wilayah teramai), label langsung di tiap baris.
   const maxRegion = Math.max(0, ...ov.byRegion.map((x) => x.players));
@@ -4170,6 +4170,7 @@ ROUTES.admin = async (q) => {
     <div class="stat-grid">
       <div class="stat-cell"><span class="stat-label">Total Pemain</span><div class="stat-num" data-kpi="total">${fmt(ov.totalPlayers)}</div></div>
       <div class="stat-cell"><span class="stat-label">Baru Hari Ini</span><div class="stat-num" data-kpi="new">${fmt(ov.newToday)}</div></div>
+      <div class="stat-cell"><span class="stat-label">Aktif Hari Ini</span><div class="stat-num" data-kpi="activeToday">${fmt(ov.activeToday ?? 0)}</div></div><div class="stat-cell"><span class="stat-label">Aktif 7 Hari</span><div class="stat-num" data-kpi="active7d">${fmt(ov.active7d ?? 0)}</div></div>
       <div class="stat-cell"><span class="stat-label">Premium Aktif</span><div class="stat-num gold" data-kpi="premium">${fmt(ov.premiumActive)}</div></div>
       <div class="stat-cell"><span class="stat-label">Banned</span><div class="stat-num" data-kpi="banned">${fmt(ov.banned)}</div></div>
       <div class="stat-cell"><span class="stat-label">Total Emas Beredar</span><div class="stat-num gold" data-kpi="gold">${fmt(ov.totalGold)}</div></div>
