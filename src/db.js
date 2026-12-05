@@ -1571,6 +1571,13 @@ export const COMMODITIES = [
   // dirugikan). JANGAN dikira = Bensin: Bensin/Pertamax/Avtur (bahan bakar
   // kendaraan yang sesungguhnya) TIDAK disentuh dan tetap ada di bawah.
   { name: 'Elektronik', category: 'Komponen', usd: 18.00, gold: 0.63 },
+  // Pakaian (v8.0.41, Lane 2 — sink kedua Kapas Mentah): Pabrik
+  // mengolah 2× Kapas Mentah → 1× Pakaian. Sebelumnya Kapas Mentah
+  // hanya terserap sekali per perusahaan lewat upgrade Sekolah Keliling
+  // (20× Kapas), selebihnya cuma bisa dijual — kini ada pemakaian
+  // harian yang berulang. Harga: input 2× Kapas = 4,00 USD / 0,12 emas
+  // → 9,00 USD / 0,32 emas (markup olahan, seorde dengan komponen lain).
+  { name: 'Pakaian', category: 'Komponen', usd: 9.00, gold: 0.32 },
   // Minuman Energi (v3.1.0, tiket #17 LIO): 0,10 emas/kaleng, +1 energi.
   { name: 'Minuman Energi', category: 'Perbekalan', usd: 1.83, gold: 0.10 },
   // Bahan bakar kendaraan (v7.0.1): Bensin + Pertamax untuk mobil,
@@ -1838,6 +1845,10 @@ async function runDataFixups() {
   // (tiap boot, murah: satu SELECT + INSERT bila belum ada).
   const drink = await one("SELECT id FROM commodities WHERE name = 'Minuman Energi'");
   if (!drink) await run("INSERT INTO commodities (name, category, ref_usd, ref_gold) VALUES ('Minuman Energi', 'Perbekalan', 1.83, 0.10)");
+  // Pakaian (v8.0.41, Lane 2 — sink Kapas Mentah): komoditas baru, DB
+  // lama dilengkapi di sini tiap boot (pola Minuman Energi di atas).
+  const pakaian = await one("SELECT id FROM commodities WHERE name = 'Pakaian'");
+  if (!pakaian) await run("INSERT INTO commodities (name, category, ref_usd, ref_gold) VALUES ('Pakaian', 'Komponen', 9.00, 0.32)");
   // Lowongan ADMIN baru (perluasan 12 wilayah) juga masuk ke DB lama —
   // runDataFixups jalan tiap boot (jalur cepat), jadi tidak butuh migrasi.
   await ensureAdminJobs({ one, run });

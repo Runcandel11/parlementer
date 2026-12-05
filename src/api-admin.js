@@ -13,7 +13,7 @@ const PREMIUM_MONTHS = [1, 3, 6, 12];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRANT_ITEMS = ['Makanan', 'Senjata', 'Tiket',
   'Gandum Mentah', 'Besi Mentah', 'Minyak Mentah', 'Kapas Mentah', 'Kayu', 'Batu Bara', 'Tembaga Mentah',
-  'Bahan Bangunan', 'Elektronik'];
+  'Bahan Bangunan', 'Elektronik', 'Pakaian'];
 const MAX_GRANT = 1000000;
 
 // Jenis pemberian tunggal: 'hadiah' (default) atau 'pembelian'.
@@ -890,7 +890,7 @@ export function registerAdmin(app) {
   // ---------- BERI BARANG (termasuk bahan mentah) ----------
   app.post('/api/admin/item', authRequired, admin, r(async (req, res) => {
     const { user_id, commodity, tier, qty } = req.body || {};
-    if (!GRANT_ITEMS.includes(commodity)) return res.status(400).json({ error: 'Barang harus Makanan, Senjata, Tiket, bahan mentah (Gandum/Besi/Minyak/Kapas Mentah, Kayu, Batu Bara, Tembaga Mentah), Bahan Bangunan, atau Elektronik.' });
+    if (!GRANT_ITEMS.includes(commodity)) return res.status(400).json({ error: 'Barang harus Makanan, Senjata, Tiket, bahan mentah (Gandum/Besi/Minyak/Kapas Mentah, Kayu, Batu Bara, Tembaga Mentah), Bahan Bangunan, Elektronik, atau Pakaian.' });
     const t = Math.max(1, Math.min(5, Number(tier) || 1));
     // Tahap 4: hadiah barang TANPA batas jumlah — syarat hanya bilangan
     // bulat positif yang valid (emas/USD tetap maks 1.000.000).
@@ -954,7 +954,7 @@ export function registerAdmin(app) {
     if (kind === 'gold' || kind === 'usd') {
       if (amt <= 0 || amt > MAX_GRANT) return res.status(400).json({ error: `Jumlah harus 1–${MAX_GRANT}.` });
     } else if (kind === 'item') {
-      if (!GRANT_ITEMS.includes(commodity)) return res.status(400).json({ error: 'Barang harus Makanan, Senjata, Tiket, bahan mentah, Bahan Bangunan, atau Elektronik.' });
+      if (!GRANT_ITEMS.includes(commodity)) return res.status(400).json({ error: 'Barang harus Makanan, Senjata, Tiket, bahan mentah, Bahan Bangunan, Elektronik, atau Pakaian.' });
       t = Math.max(1, Math.min(5, Number(tier) || 1));
       // Tahap 4: hadiah barang TANPA batas jumlah — syarat hanya bilangan
       // bulat positif yang valid (emas/USD tetap maks 1.000.000).

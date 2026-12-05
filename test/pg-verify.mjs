@@ -63,7 +63,7 @@ async function main() {
   const regions = await pool.query('SELECT COUNT(*) AS n FROM regions');
   check('Seed wilayah: 17', Number(regions.rows[0].n) === 17, `n=${regions.rows[0].n}`);
   const coms = await pool.query('SELECT COUNT(*) AS n FROM commodities');
-  check('Seed komoditas: 18 (16 + Bensin/Pertamax/Avtur v7.0.1/v7.0.26, Bahan Bakar dihapus v7.0.84)', Number(coms.rows[0].n) === 18);
+  check('Seed komoditas: 19 (17 + Bensin/Pertamax/Avtur v7.0.1/v7.0.26, Bahan Bakar dihapus v7.0.84, Pakaian v8.0.41)', Number(coms.rows[0].n) === 19);
   const jobs = await pool.query('SELECT COUNT(*) AS n FROM jobs WHERE is_admin = 1');
   check('Seed lowongan ADMIN: 18 (satu per wilayah, Kepri 2)', Number(jobs.rows[0].n) === 18, `n=${jobs.rows[0].n}`);
   const jobRegions = await pool.query('SELECT COUNT(DISTINCT region_id) AS n FROM jobs WHERE is_admin = 1');
