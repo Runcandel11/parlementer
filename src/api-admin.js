@@ -122,7 +122,8 @@ export function registerAdmin(app) {
   // premium aktif = premium_until > sekarang; banned = is_banned = 1;
   // aktif hari ini / 7 hari (v8.0.37) = last_seen_at >= awal hari ini
   // (UTC) / awal 6 hari lalu, akun banned tidak dihitung (lihat komentar
-  // DAU/WAU di bawah);
+  // DAU/WAU di bawah); aktif 30 hari (v8.0.38) = last_seen_at >= awal
+  // 29 hari lalu — MAU, jendela bulanan yang sama polanya;
   // total emas/Rupiah = SUM(citizens.gold/usd); pemain per wilayah =
   // COUNT(citizens) per regions.name lewat region_id SAAT INI (LEFT JOIN
   // supaya wilayah kosong tetap tampil 0 — grafik batang butuh semua
@@ -197,6 +198,15 @@ export function registerAdmin(app) {
     const wauRow = await one(
       `SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id
        WHERE c.last_seen_at >= ? AND u.is_banned = 0`, [weekStart]);
+    // MAU (v8.0.38, Lane 15) — Monthly Active Users: last_seen_at >=
+    // awal 29 hari lalu (monthStart), jendela 30 hari termasuk hari ini,
+    // pola query yang sama persis dengan DAU/WAU di atas (JOIN users,
+    // banned tidak dihitung). MAU >= WAU >= DAU selalu berlaku karena
+    // jendelanya bersarang (30 hari mencakup 7 hari mencakup hari ini).
+    const monthStart = dayStart - 29 * 86400000;
+    const mauRow = await one(
+      `SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id
+       WHERE c.last_seen_at >= ? AND u.is_banned = 0`, [monthStart]);
     res.json({
       day: todayStr(),
       totalPlayers: Number(totalRow.n),
@@ -205,6 +215,7 @@ export function registerAdmin(app) {
       premiumActive: Number(premRow.n),
       activeToday: Number(dauRow.n),
       active7d: Number(wauRow.n),
+      active30d: Number(mauRow.n),
       premiumSoldToday: Number(salesToday.n),
       premiumDaysSoldToday: Number(salesToday.days),
       premiumGoldToday: Number(salesToday.gold),

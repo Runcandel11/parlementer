@@ -47,7 +47,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3566;
 const DB_PATH = '/tmp/parlementer-katalog-shop-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.50';
+const EXPECTED_VERSION = '8.0.51';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -112,7 +112,7 @@ async function waitFor(fn, timeoutMs = 10000) {
 
 async function main() {
   // --- (0) Statis / fungsi murni ---
-  check('Statis: VERSION 8.0.50', VERSION === EXPECTED_VERSION, `version=${VERSION}`);
+  check('Statis: VERSION 8.0.51', VERSION === EXPECTED_VERSION, `version=${VERSION}`);
   check('Statis: SHOP_BOOST_MAX_LEVEL = 10 (aturan pemilik)', SHOP_BOOST_MAX_LEVEL === 10, `max=${SHOP_BOOST_MAX_LEVEL}`);
   check('Statis: 6 paket (3 lama + 3 baru)', SHOP_PACKAGES.length === 6, `n=${SHOP_PACKAGES.length}`);
   const old3 = [['pemula', 15000, 1, 1000], ['deluxe', 50000, 6, 5000], ['ultimate', 100000, 12, 20000]];
@@ -190,7 +190,7 @@ async function main() {
     const eUserId = (await api(jarE, '/api/me')).data.user.id;
 
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 8.0.50', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.51', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) Skema 75 + tabel shop_purchases ---
     const db = new DatabaseSync(DB_PATH);
