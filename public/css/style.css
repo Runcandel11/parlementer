@@ -577,6 +577,13 @@ a.btn-gold { display: inline-block; text-decoration: none; }
    (itu lencana jumlah belum dibaca). */
 .chat-char-count { align-self: center; flex: none; font-size: 12px; color: var(--muted2); white-space: nowrap; }
 .chat-char-count.near-limit { color: #e5484d; font-weight: 700; }
+/* v8.0.47 (Lane 10): daftar pelengkapan @mention — muncul di atas kolom
+   chat/DM (kolom di bawah, .chat-input sudah position: sticky). */
+.chat-mention-list { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); z-index: 30; background: var(--panel); border: 1px solid var(--gold); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.45); overflow: hidden; }
+.chat-mention-item { display: block; width: 100%; text-align: left; padding: 8px 12px; background: transparent; border: none; color: var(--text); cursor: pointer; font: inherit; }
+.chat-mention-item.active, .chat-mention-item:hover { background: rgba(212,175,55,.18); }
+.chat-mention-item b { color: var(--gold-bright); }
+
 
 /* ---------- bilah energi ---------- */
 /* Bar mengambang di bawah layar: konten halaman diberi padding-bottom besar
