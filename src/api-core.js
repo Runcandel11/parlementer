@@ -787,6 +787,14 @@ export function registerCore(app) {
       // mengunci (suite lama mendaftar lalu langsung beraksi); di produksi
       // variabel itu tidak pernah disetel, jadi gate selalu aktif di live.
       chatGateEnforced: process.env.CHAT_GATE_OFF !== '1',
+      // Foto profil wajib (v8.0.33, anti-bot): akun punya foto bila
+      // users.avatar terisi. Admin selalu dianggap punya foto (selaras
+      // dengan pengecualian admin di penjaga foto profil, src/app.js).
+      // Field photoGateEnforced mengikuti PHOTO_GATE_OFF (hanya tes —
+      // lihat test/test-env.js): di suite lain gate-off, klien tidak
+      // boleh mengunci (suite lama mendaftar lalu langsung beraksi).
+      hasPhoto: !!c.avatar || !!c.is_admin,
+      photoGateEnforced: process.env.PHOTO_GATE_OFF !== '1',
       // Pemilu wajib (v7.0.31): pemilu OPEN negara pemain yang belum ia
       // pilih dan bisa ia pilih — null bila tidak ada kewajiban. Klien
       // memakai ini untuk route guard (arahkan ke #/elections).
