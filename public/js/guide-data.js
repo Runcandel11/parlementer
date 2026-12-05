@@ -372,7 +372,7 @@ const GUIDE_DATA = [
   { id: 'dunia-08', cat: 'dunia', title: 'Pasar Bergairah 📈: pajak penghasilan −1 poin', body: 'Pasar sedang bergairah — pajak penghasilan turun 1 poin minggu ini. Minggu terbaik untuk menjual dalam jumlah besar.' },
   { id: 'dunia-09', cat: 'dunia', title: 'Darurat Militer ⚠️: kerusakan perang +10%', body: 'Darurat militer diberlakukan — semua serangan perang 10% lebih kuat minggu ini. Minggu terbaik untuk menyerang di garis depan.' },
   { id: 'dunia-10', cat: 'dunia', title: 'Hari dunia dan pergantian event', body: 'Hari dunia berjalan terus (Day 1, 2, 3, ...). Event berganti tiap 7 hari dunia — panel Event Dunia di dashboard menunjukkan event berjalan, hari ke berapa dari 7, dan event berikutnya.' },
-  { id: 'dunia-11', cat: 'dunia', title: 'Kalender event dunia: siklus 6 minggu', body: 'Panel Event Dunia di dashboard kini menampilkan kalender siklus 6 minggu: event yang sedang berjalan (ditandai "Minggu ini"), 5 event berikutnya beserta rentang harinya (mis. Hari 8–14), dan kapan tiap event tiba — jadi kamu bisa merencanakan shift, latihan, dan serangan perang jauh-jauh hari.' },
+  { id: 'dunia-11', cat: 'dunia', title: 'Kalender event dunia: siklus 6 minggu', body: 'Panel Event Dunia di dashboard kini menampilkan kalender siklus 6 minggu: event yang sedang berjalan (ditandai "Minggu ini"), 5 event berikutnya beserta rentang harinya (mis. Hari 8–14) dan efek masing-masing (mis. XP shift +50%) — jadi kamu bisa merencanakan shift, latihan, dan serangan perang jauh-jauh hari.' },
 
   // --- LAINNYA ---
   // Sumber: public/js/app.js (musik, tutorial, pengumuman);
