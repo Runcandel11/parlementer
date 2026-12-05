@@ -2,7 +2,7 @@
 // Membuktikan maybeTick yang kini memakai SATU query gabungan (dueFlags di
 // src/tick.js) tetap memicu SEMUA pekerjaan jatuh tempo lewat SATU request
 // /api/ yang sama seperti sebelumnya — tanpa throttle waktu:
-//   (1) /api/world: versi 8.0.53; skema 75;
+//   (1) /api/world: versi 8.0.54; skema 75;
 //   (2) Deposito jatuh tempo dicairkan (pokok + bunga) oleh satu picu /api/me;
 //   (3) Transfer tertunda jatuh tempo dikirim ke penerima oleh picu yang sama;
 //   (4) Pinjaman aktif lewat jatuh tempo ditandai 'overdue' (processBankDaily);
@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3560);
 const DB_PATH = testDbPath('/tmp/parlementer-maybe-tick-cepat-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.53';
+const EXPECTED_VERSION = '8.0.54';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -77,7 +77,7 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.53', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.54', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 75: db_meta schema_version = 75', schemaRow?.value === '75', `schema=${schemaRow?.value}`);
 

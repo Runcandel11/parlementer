@@ -1,10 +1,13 @@
-// Parlementer — modul pratinjau serangan perang (modul terpisah, v8.0.40).
+// Parlementer — modul pratinjau serangan perang (modul terpisah, v8.0.41).
 // Halaman perang (#/war/:id) menampilkan perkiraan kerusakan SEBELUM pemain
 // menyerang — diambil dari GET /api/wars/:id/preview (rumus yang sama persis
 // dengan serangan nyata, jadi angka pratinjau = angka serangan), diperbarui
 // tiap ganti senjata/tier/energi. Bila serangan belum bisa dilakukan
 // (bukan di garis depan / tidak ada amunisi / energi kurang), alasannya
 // ikut ditampilkan supaya pemain tahu apa yang kurang.
+// v8.0.41: pratinjau juga menampilkan dampak terhadap skor perang — skor
+// kini + proyeksi sesudah satu serangan sebagai Penyerang / Pembela
+// (membalikkan skor / memperlebar keunggulan / masih tertinggal / seri).
 // Skrip klasik seperti app.js: window.WarPreview dipakai app.js (wire
 // dipanggil setelah halaman perang dirender).
 // Global luar yang dipakai (dari app.js, hanya dipanggil saat runtime,
@@ -24,9 +27,19 @@ window.WarPreview = {
       try { d = await window.api(`/api/wars/${warId}/preview?${q}`); }
       catch (e) { if (mySeq === seq) box.textContent = 'Pratinjau kerusakan tidak tersedia.'; return; }
       if (mySeq !== seq || !d || d.ok === false) return;
-      const parts = [`Perkiraan kerusakan: ${Number(d.damage || 0).toLocaleString('id-ID')}`];
+      const fmt = (n) => Number(n || 0).toLocaleString('id-ID');
+      const verdictLabel = (p) => (p.verdict === 'membalikkan' ? 'membalikkan skor'
+        : p.verdict === 'memperlebar' ? 'memperlebar keunggulan'
+        : p.verdict === 'seri' ? 'seri'
+        : `masih tertinggal ${fmt(p.gap)}`);
+      const parts = [`Perkiraan kerusakan: ${fmt(d.damage)}`];
       if (d.bonuses && d.bonuses.length) parts.push('(' + d.bonuses.join(', ') + ')');
       if (!d.canAttack && d.reasons && d.reasons.length) parts.push('— ' + d.reasons.join(' '));
+      if (d.scores && d.projected && d.projected.attacker && d.projected.defender) {
+        const pa = d.projected.attacker;
+        const pd = d.projected.defender;
+        parts.push(`Skor kini ${fmt(d.scores.a)} vs ${fmt(d.scores.d)}. Sebagai Penyerang: ${fmt(pa.a)} vs ${fmt(pa.d)} (${verdictLabel(pa)}). Sebagai Pembela: ${fmt(pd.a)} vs ${fmt(pd.d)} (${verdictLabel(pd)}).`);
+      }
       box.textContent = parts.join(' ');
     };
     [ammoEl, tierEl, energyEl].forEach((el) => el.addEventListener('change', refresh));

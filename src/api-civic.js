@@ -629,6 +629,29 @@ export async function computeWarAttackDamage(citizen, war, { ammo, tier, energy 
   };
 }
 
+// Proyeksi skor perang sesudah SATU serangan (v8.0.41, Lane 6 —
+// Perang & Dagang): dipakai GET /api/wars/:id/preview supaya pemain
+// tahu dampak serangannya terhadap skor SEBELUM menghabiskan energi +
+// amunisi. Murni (tanpa DB) — gampang diuji. verdict per pihak:
+//   'membalikkan' = pihak itu tidak memimpin sebelum serangan, tapi
+//     memimpin sesudahnya (termasuk dari posisi seri);
+//   'memperlebar' = sudah memimpin, keunggulan bertambah;
+//   'tertinggal'  = masih tertinggal sesudah serangan;
+//   'seri'        = skor sama persis sesudah serangan.
+// gap = selisih mutlak skor sesudah serangan.
+export function projectWarScoreAfterAttack(scoreA, scoreD, damage, side) {
+  const a = side === 'attacker' ? scoreA + damage : scoreA;
+  const d = side === 'defender' ? scoreD + damage : scoreD;
+  const leadsBefore = side === 'attacker' ? scoreA > scoreD : scoreD > scoreA;
+  const leadsAfter = side === 'attacker' ? a > d : d > a;
+  let verdict;
+  if (a === d) verdict = 'seri';
+  else if (leadsAfter && !leadsBefore) verdict = 'membalikkan';
+  else if (leadsAfter) verdict = 'memperlebar';
+  else verdict = 'tertinggal';
+  return { a, d, verdict, gap: Math.abs(a - d) };
+}
+
 export function registerCivic(app) {
   const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -2399,7 +2422,12 @@ export function registerCivic(app) {
     if (!atFront) reasons.push('Kamu harus berada di wilayah perang untuk menyerang.');
     if (ammoQty < 1) reasons.push(`Tidak ada ${ammo} tier ${tier} di inventaris.`);
     if (!hasEnergy) reasons.push(`Butuh ${energy} energi untuk menyerang.`);
-    res.json({ ok: true, ...preview, ammo, tier, energy, atFront, ammoQty, hasAmmo: ammoQty > 0, hasEnergy, canAttack: reasons.length === 0, reasons });
+    // Dampak terhadap skor perang (v8.0.41): skor kini + proyeksi sesudah
+    // satu serangan sebagai Penyerang / Pembela — dihitung dari skor
+    // perang saat ini + damage pratinjau yang sama.
+    const scoreA = Number(war.score_a) || 0;
+    const scoreD = Number(war.score_d) || 0;
+    res.json({ ok: true, ...preview, ammo, tier, energy, atFront, ammoQty, hasAmmo: ammoQty > 0, hasEnergy, canAttack: reasons.length === 0, reasons, scores: { a: scoreA, d: scoreD }, projected: { attacker: projectWarScoreAfterAttack(scoreA, scoreD, preview.damage, 'attacker'), defender: projectWarScoreAfterAttack(scoreA, scoreD, preview.damage, 'defender') } });
   }));
 
   // ---------- PERANG ANTAR-NEGARA (v5.7.0) ----------
