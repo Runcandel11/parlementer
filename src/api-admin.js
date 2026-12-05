@@ -120,7 +120,7 @@ export function registerAdmin(app) {
   // SQL-nya tetap sama di SQLite (e2e) dan Postgres (live) tanpa fungsi
   // tanggal khusus DB;
   // premium aktif = premium_until > sekarang; banned = is_banned = 1;
-  // aktif hari ini / 7 hari (v8.0.37) = last_seen_at >= awal hari ini
+  // aktif hari ini / 7 hari (v8.0.38) = last_seen_at >= awal hari ini
   // (UTC) / awal 6 hari lalu, akun banned tidak dihitung (lihat komentar
   // DAU/WAU di bawah); aktif 30 hari (v8.0.38) = last_seen_at >= awal
   // 29 hari lalu — MAU, jendela bulanan yang sama polanya;
@@ -168,7 +168,7 @@ export function registerAdmin(app) {
       const idx = Math.floor((Number(r.created_at) - weekStart) / 86400000);
       if (idx >= 0 && idx < 7) newByDay[idx].count++;
     }
-    // Aktif harian/mingguan — DAU/WAU (v8.0.37, Lane 15, re-implementasi
+    // Aktif harian/mingguan — DAU/WAU (v8.0.38, Lane 15, re-implementasi
     // bersih dari master: pekerjaan Lane 15 v6.0.6 yang sama hilang saat
     // reset 15 lane ke master v8.0.20, 5 Des 2026). Definisi mengikuti
     // standar industri (AccelByte AIS,
