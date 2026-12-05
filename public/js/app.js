@@ -1251,7 +1251,7 @@ function showAuth() {
       // simpan kata sandi yang salah.
       saveRememberedLogin(loginEmail, loginPassword);
       showApp();
-    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; if (typeof shakeAuthCard === 'function') shakeAuthCard(); }
   };
   $('#form-register').onsubmit = async (e) => {
     e.preventDefault();
@@ -1278,7 +1278,7 @@ function showAuth() {
       firePendaftaranConversion();
       showApp();
     } catch (ex) {
-      err.textContent = ex.message; err.hidden = false;
+      err.textContent = ex.message; err.hidden = false; if (typeof shakeAuthCard === 'function') shakeAuthCard();
       // CAPTCHA sekali pakai: token yang baru dicoba sudah hangus di
       // server — minta gambar baru supaya percobaan berikut tidak memakai
       // token mati.
@@ -1304,13 +1304,13 @@ function showAuth() {
       const d = await post('/api/auth/forgot-password', { email: forgotEmail(), note: String(new FormData($('#form-forgot')).get('note') || '').trim() || undefined });
       info.textContent = d.message || 'Permintaan dicatat.';
       info.hidden = false;
-    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; if (typeof shakeAuthCard === 'function') shakeAuthCard(); }
   };
   $('#btn-forgot-check').onclick = async () => {
     const err = $('#forgot-error'); const info = $('#forgot-info'); const btn = $('#btn-reset-login');
     err.hidden = true; info.hidden = true; btn.hidden = true;
     const email = forgotEmail();
-    if (!email) { err.textContent = t('auth.forgot.empty.email'); err.hidden = false; return; }
+    if (!email) { err.textContent = t('auth.forgot.empty.email'); err.hidden = false; if (typeof shakeAuthCard === 'function') shakeAuthCard(); return; }
     try {
       const d = await api('/api/auth/forgot-password/status?email=' + encodeURIComponent(email));
       if (d.approved) {
@@ -1320,7 +1320,7 @@ function showAuth() {
         info.textContent = t('auth.forgot.pending');
         info.hidden = false;
       }
-    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; if (typeof shakeAuthCard === 'function') shakeAuthCard(); }
   };
   $('#btn-reset-login').onclick = async () => {
     const err = $('#forgot-error');
@@ -1330,7 +1330,7 @@ function showAuth() {
       await showApp();
       location.hash = '#/reset-password';
       route();
-    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; if (typeof shakeAuthCard === 'function') shakeAuthCard(); }
   };
 }
 
