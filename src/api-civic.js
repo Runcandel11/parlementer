@@ -1401,11 +1401,18 @@ export function registerCivic(app) {
       const filled = filledByCountry.get(Number(s.country_id)) || 0;
       return { country_id: Number(s.country_id), country_name: s.country_name, seats: Number(s.seats), filled, available: Number(s.seats) - filled };
     });
+    // v8.0.48 (Lane 5) — total kursi lintas negara di detail partai (lanjutan
+    // v8.0.47 di /api/parties): `seats` tetap kursi di negara pemanggil,
+    // `seats_total` + `seats_by_country` dipakai halaman detail supaya partai
+    // besar di negara lain tidak terbaca "0 kursi di parlemen negaramu" oleh
+    // penonton di wilayah merdeka/negara lain. seatRows sudah diambil di atas.
+    const seatsByCountry = seatRows.map((s) => ({ country: s.country_name, seats: Number(s.seats) }));
+    const seatsTotal = seatsByCountry.reduce((s, x) => s + x.seats, 0);
     // v5.7.25 — nama tampil bercabang + cabang tiap anggota/lamaran.
     const viewerRegion = viewerRegionIdOf(req.citizen);
     const withMemberBranch = (m) => ({ ...m, ...memberBranchFields(m, p.region_id, regionsById) });
     res.json({
-      party: { ...p, seats: Number(seatsRow?.seats) || 0, ...partyDisplayFields(p, viewerRegion, regionsById) },
+      party: { ...p, seats: Number(seatsRow?.seats) || 0, seats_total: seatsTotal, seats_by_country: seatsByCountry, ...partyDisplayFields(p, viewerRegion, regionsById) },
       members: members.map(withMemberBranch),
       pending: pending.map(withMemberBranch),
       myRole,
