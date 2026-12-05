@@ -15,11 +15,19 @@
 //       string "HH:MM:SS";
 //   (5) Live: setelah boot, isi pill cocok pola HH:MM:SS dan detiknya
 //       BERUBAH dalam ~2 detik (interval 1 detik jalan);
-//   (6) Aset hud-clock.min.js tersaji + terdaftar ?v=8.0.58;
+//   (6) Aset hud-clock.min.js tersaji + terdaftar ?v=8.0.59;
 //   (7) CSS .hud-pill-clock + .is-double-xp + .hud-clock-x2 ada di
 //       style ter-minify; detik disembunyikan di layar ≤480px;
 //   (8) initHudClock idempotent (panggil kedua → false);
 //   (9) Kunci i18n hud.clock + hud.clock.title ada di id + en.
+//   (10) v8.0.59 — tooltip pill HIDUP (hudClockTitle, ikut I18N.getLang):
+//        tanggal lengkap id-ID + status jam ganda + hitung mundur menit
+//        ke batas berikutnya: 16:30 WIB → "Sabtu, 5 Desember 2026 —
+//        Jam ganda XP aktif · berakhir 20:00 WIB (tersisa 3 j 30 mnt)";
+//        10:00 WIB → "…mulai 16:00 WIB (6 j 0 mnt lagi)"; 21:00 WIB →
+//        "…besok 16:00 WIB (19 j 0 mnt lagi)"; 15:59 WIB → "0 j 1 mnt";
+//        en: "Saturday, 5 December 2026 — Double XP active · ends 20:00
+//        WIB (3h 30m left)"; hudClockTick mengisi pill.title tiap tick.
 // Jalankan: TEST_LANE=3 node test/hud-clock-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -31,7 +39,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3515);
 const DB_PATH = testDbPath('/tmp/parlementer-hud-clock-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.58';
+const EXPECTED_VERSION = '8.0.59';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -110,7 +118,7 @@ async function main() {
 
     // (6) Aset modul tersaji + terdaftar dengan ?v= versi saat ini.
     const indexHtml = await (await fetch(BASE + '/')).text();
-    check('index.html: hud-clock.min.js ber-?v=8.0.58', indexHtml.includes('/js/hud-clock.min.js?v=8.0.58'));
+    check('index.html: hud-clock.min.js ber-?v=8.0.59', indexHtml.includes('/js/hud-clock.min.js?v=8.0.59'));
     const modRes = await fetch(BASE + '/js/hud-clock.min.js');
     check('/js/hud-clock.min.js tersaji 200', modRes.status === 200, `status=${modRes.status}`);
     const modText = await modRes.text();
@@ -170,6 +178,21 @@ async function main() {
     check('(4) tick 16:30: pill .is-double-xp + ×2 tampil', pill.classList.contains('is-double-xp') && x2.hidden === false);
     check('(4) tick 10:00 WIB → "10:00:00"', tick(new Date('2026-12-05T03:00:00Z')) === '10:00:00');
     check('(4) tick 10:00: .is-double-xp lepas + ×2 sembunyi', !pill.classList.contains('is-double-xp') && x2.hidden === true);
+
+    // (10) Tooltip pill hidup: tanggal + status jam ganda + hitung mundur.
+    const titleFn = window.hudClockTitle;
+    check('(10) window.hudClockTitle terekspos', typeof titleFn === 'function');
+    check('(10) 16:30 WIB id: aktif, tersisa 3 j 30 mnt', titleFn(new Date('2026-12-05T09:30:00Z'), 'id') === 'Sabtu, 5 Desember 2026 — Jam ganda XP aktif · berakhir 20:00 WIB (tersisa 3 j 30 mnt)', `dapat=${titleFn(new Date('2026-12-05T09:30:00Z'), 'id')}`);
+    check('(10) 10:00 WIB id: mulai 16:00, 6 j 0 mnt lagi', titleFn(new Date('2026-12-05T03:00:00Z'), 'id') === 'Sabtu, 5 Desember 2026 — Jam ganda XP mulai 16:00 WIB (6 j 0 mnt lagi)');
+    check('(10) 21:00 WIB id: besok 16:00, 19 j 0 mnt lagi', titleFn(new Date('2026-12-05T14:00:00Z'), 'id') === 'Sabtu, 5 Desember 2026 — Jam ganda XP besok 16:00 WIB (19 j 0 mnt lagi)');
+    check('(10) 15:59 WIB id: 0 j 1 mnt lagi', titleFn(new Date('2026-12-05T08:59:00Z'), 'id') === 'Sabtu, 5 Desember 2026 — Jam ganda XP mulai 16:00 WIB (0 j 1 mnt lagi)');
+    check('(10) 16:30 WIB en: Double XP active, 3h 30m left', titleFn(new Date('2026-12-05T09:30:00Z'), 'en') === 'Saturday, 5 December 2026 — Double XP active · ends 20:00 WIB (3h 30m left)', `dapat=${titleFn(new Date('2026-12-05T09:30:00Z'), 'en')}`);
+    check('(10) 10:00 WIB en: starts 16:00, in 6h 0m', titleFn(new Date('2026-12-05T03:00:00Z'), 'en') === 'Saturday, 5 December 2026 — Double XP starts 16:00 WIB (in 6h 0m)');
+    check('(10) 21:00 WIB en: tomorrow 16:00, in 19h 0m', titleFn(new Date('2026-12-05T14:00:00Z'), 'en') === 'Saturday, 5 December 2026 — Double XP tomorrow 16:00 WIB (in 19h 0m)');
+    tick(new Date('2026-12-05T09:30:00Z'));
+    check('(10) tick 16:30 mengisi pill.title (id, bahasa aktif)', pill.title === 'Sabtu, 5 Desember 2026 — Jam ganda XP aktif · berakhir 20:00 WIB (tersisa 3 j 30 mnt)', `title=${pill.title}`);
+    tick(new Date('2026-12-05T03:00:00Z'));
+    check('(10) tick 10:00 mengisi pill.title (mulai 16:00)', pill.title === 'Sabtu, 5 Desember 2026 — Jam ganda XP mulai 16:00 WIB (6 j 0 mnt lagi)', `title=${pill.title}`);
 
     // (5) Live: isi pill cocok pola + detik BERUBAH (interval 1 detik).
     tick(); // kembalikan ke jam berjalan
