@@ -417,10 +417,15 @@ async function main() {
     check('halaman #/census: warga tes tampil di ranking pekerja',
       censusText.includes('missions_dom'), censusText.slice(0, 200));
     // Umpan balik toast (v8.0.34): seed cap 5/5 dengan last_counted_at
-    // lampau supaya kirim lewat UI mengembalikan reason 'cap'.
+    // lampau supaya kirim lewat UI mengembalikan reason 'cap' — plus
+    // mundurkan last_chat_at supaya cooldown kirim 5 dtk tidak menelan
+    // kirim UI ini (di CI seksi (4)-(6) jalan <5 dtk setelah kirim cap
+    // lewat API, toast malah menampilkan "Tunggu sebentar...").
     const dbToast = new DatabaseSync(DB_PATH);
     dbToast.prepare('UPDATE chat_room_counts SET last_counted_at = ? WHERE user_id = ? AND day_start = ?')
       .run(Date.now() - 60000, userId, wibToday);
+    dbToast.prepare('UPDATE citizens SET last_chat_at = ? WHERE id = ?')
+      .run(Date.now() - 10000, citizenId);
     dbToast.close();
     window.location.hash = '#/chat';
     window.route();
