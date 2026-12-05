@@ -5530,7 +5530,7 @@ function marketPage(scope) {
       const IMPORT_TAX = 0.02;
       const seenTier = new Set();
       $('#offer-detail').innerHTML = `<h3>📋 ${esc(com.name)} — PENAWARAN</h3>
-        ${offers.length ? `<p class="muted small">100 penawaran termurah tiap barang dan tingkat</p>` : ''}` + (offers.length ? offers.map((o) => {
+        ${offers.length ? `<p class="muted small">100 penawaran termurah tiap barang dan tingkat</p>` : ''}` + (offers.length ? offers.map((o, idx) => {
         const isBest = !seenTier.has(o.tier); seenTier.add(o.tier);
         const unit = scope === 'global' ? o.price * (1 + IMPORT_TAX) : o.price;
         const sellerTag = o.seller_org ? `<span class="org-tag">[${esc(o.seller_org)}]</span> ` : '';
@@ -5543,7 +5543,7 @@ function marketPage(scope) {
             ? fmtLocal(unit, { code: o.seller_currency_code, rate: o.seller_exchange_rate })
             : fmtRp(unit));
         return `
-        <div class="offer-card">
+        <div class="offer-card" style="--i:${Math.min(idx, 12)}">
           <div class="offer-top">
             <span class="com-icon">${comIcon(com.name)}</span>
             <div class="offer-mid">
