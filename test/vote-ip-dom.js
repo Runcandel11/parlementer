@@ -19,7 +19,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3477);
 const DB_PATH = testDbPath('/tmp/parlementer-vote-ip-dom.db');
-const EXPECTED_VERSION = '8.0.28';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '8.0.29';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -96,7 +96,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.28', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.29', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // Pendiri negara (Level 10 + emas via DB — syarat mendirikan negara).
     const jarF = makeJar();
@@ -135,10 +135,21 @@ async function main() {
     check('Pemilu: panel PETISI PEMBUKA PEMILU tampil', txt().includes('PETISI PEMBUKA PEMILU'));
     const supportBtn = document.querySelector('[data-petition]');
     check('Pemilu: tombol DUKUNG PEMBUKAAN PEMILU tampil untuk Level 1', !!supportBtn);
+    const petitionId = supportBtn?.dataset?.petition;
     supportBtn.click();
-    await sleep(1500);
-    check('Setelah Dukung: progres petisi jadi 1/1 (pemilu PERTAMA: ambang 1, perintah pemilik 29 Nov 2026)', txt().includes('1/1'), txt().slice(0, 300));
-    check('Setelah Dukung: tampil "Kamu sudah mendukung petisi ini"', txt().includes('Kamu sudah mendukung petisi ini'));
+    // (v8.0.29, PR #51) Sama seperti mp-elections-dom: dukungan tercatat
+    // → maybeTick (fire-and-forget) langsung membuka pemilu, panel petisi
+    // bisa hilang sebelum render — terima 1/1 ATAU kartu OPEN, lalu
+    // verifikasi dukungan lewat API.
+    let settled = false;
+    for (let i = 0; i < 40 && !settled; i++) {
+      await sleep(200);
+      settled = txt().includes('1/1') || txt().includes('PARLEMEN — OPEN');
+    }
+    check('Setelah Dukung: progres petisi jadi 1/1 atau pemilu terbuka (pemilu PERTAMA: ambang 1, perintah pemilik 29 Nov 2026)', txt().includes('1/1') || txt().includes('PARLEMEN — OPEN'), txt().slice(0, 300));
+    check('Setelah Dukung: tampil "Kamu sudah mendukung petisi ini" atau pemilu OPEN', txt().includes('Kamu sudah mendukung petisi ini') || txt().includes('PARLEMEN — OPEN'));
+    const petAfter = await api(jarL1, `/api/elections/${petitionId}/petition`, undefined, 'GET');
+    check('Setelah Dukung (API): petisi 1/1 dan wilayahku tercatat', petAfter.status === 200 && petAfter.data?.regions?.[0]?.count === 1 && !!petAfter.data?.myRegionId, `status=${petAfter.status}`);
     dom.window.close();
 
     // --- (2) Panel Admin: daftar peringatan deteksi IP ---
