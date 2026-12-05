@@ -1,4 +1,4 @@
-// Parlementer — tes DOM pratinjau serangan perang (v8.0.40, Lane 6).
+// Parlementer — tes DOM pratinjau serangan perang (v8.0.0, Lane 6).
 // Membuktikan (server sungguhan + halaman perang di jsdom):
 //   API GET /api/wars/:id/preview:
 //     (1) tanpa login ditolak 401;
@@ -8,6 +8,12 @@
 //     (8) pratinjau mengembalikan skor kini + proyeksi sesudah satu
 //         serangan sebagai Penyerang / Pembela (verdict membalikkan /
 //         memperlebar / tertinggal + gap) — dari seri dan dari skor timpang.
+//     (10) pratinjau mengembalikan catchUp: berapa serangan seukuran ini
+//         yang dibutuhkan pihak yang tertinggal untuk membalikkan skor
+//         (0 = sudah memimpin; dari seri = 1 untuk kedua pihak; dari
+//         timpang 100 vs 5000 = floor(4900/damage)+1 untuk penyerang,
+//         0 untuk pembela) — dan DOM menampilkannya sebagai kalimat
+//         "Butuh N serangan seperti ini agar … membalikkan skor."
 //   Statis (modul terpisah, pecah app.js):
 //     (5) /js/war-preview.min.js tersaji (200) + index.html memuatnya
 //         + berisi WarPreview + attack-preview.
@@ -31,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3569);
 const DB_PATH = testDbPath('/tmp/parlementer-war-preview.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.66';
+const EXPECTED_VERSION = '8.0.0';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -108,7 +114,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.66', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     const jarAnon = makeJar();
@@ -137,7 +143,7 @@ async function main() {
     r = await api(jarA, `/api/wars/${warId}/preview?ammo=Senjata&tier=3&energy=30`, undefined, 'GET');
     check('Pratinjau tier 3 + energi 30: damage lebih besar dari default', r.status === 200 && r.data.damage > previewDamage, `damage=${r.data.damage} vs ${previewDamage}`);
     const previewDamage32 = r.data.damage;
-    // ---- (8) Dampak terhadap skor perang (v8.0.54) ----
+    // ---- (8) Dampak terhadap skor perang (v8.0.0) ----
     r = await api(jarA, `/api/wars/${warId}/preview?ammo=Senjata&tier=1&energy=10`, undefined, 'GET');
     check('Pratinjau: skor kini 0 vs 0 + proyeksi kedua pihak', r.status === 200 && r.data.scores?.a === 0 && r.data.scores?.d === 0
       && r.data.projected?.attacker?.a === r.data.damage && r.data.projected?.attacker?.d === 0
@@ -145,6 +151,9 @@ async function main() {
       `scores=${JSON.stringify(r.data.scores)} projA=${JSON.stringify(r.data.projected?.attacker)} projD=${JSON.stringify(r.data.projected?.defender)}`);
     check('Pratinjau: dari seri, satu serangan membalikkan skor (kedua pihak)', r.data.projected?.attacker?.verdict === 'membalikkan' && r.data.projected?.defender?.verdict === 'membalikkan' && r.data.projected?.attacker?.gap === r.data.damage,
       `verdictA=${r.data.projected?.attacker?.verdict} verdictD=${r.data.projected?.defender?.verdict}`);
+    // ---- (10) catchUp: berapa serangan untuk membalikkan skor (v8.0.0) ----
+    check('Pratinjau catchUp: dari seri, kedua pihak butuh 1 serangan', r.data.catchUp?.attacker === 1 && r.data.catchUp?.defender === 1,
+      `catchUp=${JSON.stringify(r.data.catchUp)}`);
     // Skor timpang 100 vs 5000 (damage T1/10 pemain baru pasti < 4900):
     // penyerang masih tertinggal, pembela memperlebar keunggulan.
     const dbW = new DatabaseSync(DB_PATH);
@@ -157,6 +166,8 @@ async function main() {
       && r.data.projected?.attacker?.gap === 5000 - (100 + dmg1), `projA=${JSON.stringify(r.data.projected?.attacker)} dmg=${dmg1}`);
     check('Pratinjau skor timpang: pembela memperlebar keunggulan', r.data.projected?.defender?.verdict === 'memperlebar' && r.data.projected?.defender?.d === 5000 + dmg1,
       `projD=${JSON.stringify(r.data.projected?.defender)}`);
+    check('Pratinjau catchUp timpang: penyerang butuh floor(4900/dmg)+1, pembela 0', r.data.catchUp?.attacker === Math.floor(4900 / dmg1) + 1 && r.data.catchUp?.defender === 0,
+      `catchUp=${JSON.stringify(r.data.catchUp)} dmg=${dmg1}`);
     // Kembalikan skor 0 vs 0 supaya sisa tes tidak berubah.
     const dbW2 = new DatabaseSync(DB_PATH);
     dbW2.prepare('UPDATE wars SET score_a = 0, score_d = 0 WHERE id = ?').run(warId);
@@ -206,6 +217,11 @@ async function main() {
     // memperlebar; yang dicek: ketiga frasa tampil + label verdict benar.
     check('DOM perang: pratinjau menampilkan skor kini + proyeksi kedua pihak', previewText.includes('Skor kini') && previewText.includes('Sebagai Penyerang:') && previewText.includes('Sebagai Pembela:'), `teks="${previewText}"`);
     check('DOM perang: label verdict dampak skor benar (tertinggal / memperlebar)', previewText.includes('masih tertinggal') && previewText.includes('memperlebar keunggulan'), `teks="${previewText}"`);
+    // (10) catchUp di DOM: penyerang tertinggal sebesar damage serangan
+    // nyata tadi (previewDamage32) — butuh floor(dmg32/dmgT1)+1 serangan
+    // seukuran pratinjau kini (apiNow) untuk membalikkan skor.
+    const catchUpA = Math.floor(previewDamage32 / apiNow.data.damage) + 1;
+    check('DOM perang: kalimat "Butuh N serangan" untuk penyerang yang tertinggal', previewText.includes(`Butuh ${catchUpA} serangan seperti ini agar Penyerang membalikkan skor.`), `teks="${previewText}" N=${catchUpA}`);
     // Ganti tier + energi lewat form → pratinjau harus ikut berubah.
     const tierSel = doc.querySelector('#attack-tier');
     const energySel = doc.querySelector('#attack-energy');
@@ -218,7 +234,7 @@ async function main() {
     for (let i = 0; i < 20; i++) {
       previewText2 = doc.querySelector('#attack-preview')?.textContent || '';
       // Cari angka damage TEPAT sesudah label (bukan angka lain di baris
-      // skor — v8.0.54: proyeksi skor juga memuat angka yang sama).
+      // skor — v8.0.0: proyeksi skor juga memuat angka yang sama).
       if (previewText2.includes(`Perkiraan kerusakan: ${previewDamage32}`)) break;
       await sleep(500);
     }

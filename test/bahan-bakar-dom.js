@@ -24,7 +24,7 @@
 //   (9) DOM: halaman #/law menampilkan Rp10.000/unit + Rp18.000/unit +
 //       Rp23.315/unit; panduan hukum-08 (Bensin Rp10.000 / Pertamax Rp18.000)
 //       + hukum-09 (Avtur Rp23.315/liter, harga dunia nyata 1 Nov 2026 —
-//       Kemenhub) + ekonomi-02 (19 komoditas — v7.0.84: Bahan Bakar dihapus; v8.0.53: + Pakaian); konstanta game.js _RP +
+//       Kemenhub) + ekonomi-02 (19 komoditas — v7.0.84: Bahan Bakar dihapus; v8.0.0: + Pakaian); konstanta game.js _RP +
 //       Pertamax; halaman #/regions/:id tampil tombol MOBIL + MOBIL · PERTAMAX.
 // Jalankan: node test/bahan-bakar-dom.js  (atau: npm run test:bahan-bakar)
 import { spawn } from 'node:child_process';
@@ -38,7 +38,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3533);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-bakar-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.66';
+const EXPECTED_VERSION = '8.0.0';
 const RP_PER_USD = 18300;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -114,7 +114,7 @@ async function main() {
     if (!up) { console.log('[bahan-bakar-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.66', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const db = new DatabaseSync(DB_PATH);
     check('Skema 75: db_meta schema_version = 75',

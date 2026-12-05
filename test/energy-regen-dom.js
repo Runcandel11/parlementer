@@ -1,4 +1,4 @@
-// Parlementer — tes DOM indikator regenerasi energi (v8.0.21, Lane 3).
+// Parlementer — tes DOM indikator regenerasi energi (v8.0.0, Lane 3).
 // Dihidupkan kembali dari v5.7.25 (29 Nov 2026, perintah bos 00:12 WIB)
 // yang hilang saat reset 15 lane 5 Des 00:05 WIB — kini memakai laju
 // server (regenPerMin dari /api/me), bukan angka 2 yang di-hardcode:
@@ -14,7 +14,7 @@
 //   (5) Popover REGENERASI ENERGI memuat baris "Penuh dalam ±X mnt";
 //   (6) SATU toast "⚡ Energi penuh!" saat energi mencapai penuh selagi
 //       dashboard terbuka — dan TIDAK muncul lagi pada refresh berikutnya.
-//   (7) BARU v8.0.21: dengan RS Lapangan aktif, laju jadi 2,2/mnt dan
+//   (7) BARU v8.0.0: dengan RS Lapangan aktif, laju jadi 2,2/mnt dan
 //       cap +10 (110) — label "+2,2/mnt · penuh dalam ±10 mnt" untuk
 //       energi 90/110 (ceil(20/2,2) = 10); laju kembali 2,0 begitu RS
 //       dicabut.
@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3480);
 const DB_PATH = testDbPath('/tmp/parlementer-energy-regen-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.66';
+const EXPECTED_VERSION = '8.0.0';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
