@@ -1,4 +1,4 @@
-// Parlementer — Tutorial awal pemain baru (v8.0.30, Lane 9).
+// Parlementer — Tutorial awal pemain baru (v8.0.31, Lane 9).
 // Modul terpisah (bukan di app.js — ambang 10.445 baris): langkah tur,
 // render langkah, tombol Kembali / titik progres yang bisa diklik, dan
 // wiring tombol-tombol modal tutorial.
@@ -29,10 +29,10 @@ function renderTutorialStep() {
   $('#tutorial-step-label').textContent = `Langkah ${tutorialStep + 1} dari ${TUTORIAL_STEPS.length} · Tutorial Awal`;
   $('#tutorial-text').textContent = step.text;
   $('#tutorial-next').textContent = last ? 'MULAI BERMAIN' : 'Lanjut';
-  // v8.0.30 (Lane 9): "Kembali" hanya dari langkah 2 — di langkah 1
+  // v8.0.31 (Lane 9): "Kembali" hanya dari langkah 2 — di langkah 1
   // tidak ada yang bisa diulang, jadi tombol disembunyikan.
   $('#tutorial-back').hidden = tutorialStep === 0;
-  // v8.0.30: titik langkah yang SUDAH dilewati bisa diklik untuk kembali
+  // v8.0.31: titik langkah yang SUDAH dilewati bisa diklik untuk kembali
   // membacanya (pola "completed steps clickable"); titik aktif / depan
   // tetap <span> dekoratif (wadah aria-hidden).
   $('#tutorial-dots').innerHTML = TUTORIAL_STEPS.map((_, i) => i < tutorialStep
@@ -55,14 +55,14 @@ function wireTutorialButtons() {
     else finishTutorial('complete');
   };
   $('#tutorial-skip').onclick = () => finishTutorial('skip');
-  // v8.0.30 (Lane 9, poles onboarding): "Kembali" satu langkah — pemain
+  // v8.0.31 (Lane 9, poles onboarding): "Kembali" satu langkah — pemain
   // baru yang menekan "Lanjut" terlalu cepat bisa membaca ulang langkah
   // sebelumnya tanpa menutup + memutar ulang seluruh tur 7 langkah.
   // Tidak menyentuh tutorial_done (tetap 0 sampai selesai/lewati/tutup).
   $('#tutorial-back').onclick = () => {
     if (tutorialStep > 0) { tutorialStep--; renderTutorialStep(); }
   };
-  // v8.0.30: klik titik langkah yang sudah dilewati = lompat kembali ke
+  // v8.0.31: klik titik langkah yang sudah dilewati = lompat kembali ke
   // langkah itu (delegasi: titik di-render ulang tiap langkah).
   $('#tutorial-dots').addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-step]');
