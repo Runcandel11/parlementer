@@ -653,7 +653,7 @@ export function projectWarScoreAfterAttack(scoreA, scoreD, damage, side) {
 }
 
 // Jumlah serangan SEUKURAN pratinjau yang dibutuhkan satu pihak untuk
-// MEMBALIKKAN skor — v8.0.56, Lane 6: pelengkap projectWarScoreAfterAttack.
+// MEMBALIKKAN skor — v8.0.57, Lane 6: pelengkap projectWarScoreAfterAttack.
 //   0    = pihak itu SUDAH memimpin (tidak butuh serangan);
 //   n>=1 = butuh n serangan beruntun sebesar `damage` untuk unggul
 //          (n = floor(gap / damage) + 1 — serangan ke-n pertama yang
@@ -2441,7 +2441,7 @@ export function registerCivic(app) {
     // Dampak terhadap skor perang (v8.0.41): skor kini + proyeksi sesudah
     // satu serangan sebagai Penyerang / Pembela — dihitung dari skor
     // perang saat ini + damage pratinjau yang sama.
-    // v8.0.56: catchUp = berapa serangan seukuran ini yang dibutuhkan
+    // v8.0.57: catchUp = berapa serangan seukuran ini yang dibutuhkan
     // tiap pihak yang tertinggal untuk membalikkan skor (0 = sudah
     // memimpin, null = damage 0) — dari attacksToOvertake.
     const scoreA = Number(war.score_a) || 0;

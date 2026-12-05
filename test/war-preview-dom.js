@@ -37,7 +37,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3569);
 const DB_PATH = testDbPath('/tmp/parlementer-war-preview.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.56';
+const EXPECTED_VERSION = '8.0.57';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -114,7 +114,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.56', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.57', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     const jarAnon = makeJar();
@@ -151,7 +151,7 @@ async function main() {
       `scores=${JSON.stringify(r.data.scores)} projA=${JSON.stringify(r.data.projected?.attacker)} projD=${JSON.stringify(r.data.projected?.defender)}`);
     check('Pratinjau: dari seri, satu serangan membalikkan skor (kedua pihak)', r.data.projected?.attacker?.verdict === 'membalikkan' && r.data.projected?.defender?.verdict === 'membalikkan' && r.data.projected?.attacker?.gap === r.data.damage,
       `verdictA=${r.data.projected?.attacker?.verdict} verdictD=${r.data.projected?.defender?.verdict}`);
-    // ---- (10) catchUp: berapa serangan untuk membalikkan skor (v8.0.56) ----
+    // ---- (10) catchUp: berapa serangan untuk membalikkan skor (v8.0.57) ----
     check('Pratinjau catchUp: dari seri, kedua pihak butuh 1 serangan', r.data.catchUp?.attacker === 1 && r.data.catchUp?.defender === 1,
       `catchUp=${JSON.stringify(r.data.catchUp)}`);
     // Skor timpang 100 vs 5000 (damage T1/10 pemain baru pasti < 4900):
