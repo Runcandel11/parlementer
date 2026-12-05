@@ -36,6 +36,13 @@
 //       tombol Lanjut/Kembali ber-title petunjuk "→"/"←"; navigasi
 //       panah TIDAK mengubah tutorial_done; panah saat overlay
 //       tertutup tidak membuka apa pun.
+//   (13) v8.0.51 (Lane 9, poles onboarding — geser sentuh + aksesibilitas
+//       titik): swipe kiri = lanjut, swipe kanan = kembali (ambang 40px,
+//       harus dominan horizontal — geser kecil/vertikal diabaikan); swipe
+//       di langkah 7 = selesai (tutorial_done = 1); swipe saat overlay
+//       tertutup tidak membuka apa pun; wadah titik bukan lagi
+//       aria-hidden (role="group"), titik selesai ber-aria-label,
+//       titik aktif ber-aria-current="step".
 // Jalankan: node test/tutorial-dom.js  (atau: npm run test:tutorial)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -397,6 +404,66 @@ async function main() {
     arrow('ArrowRight');
     await sleep(300);
     check('Panah tanpa overlay: overlay tetap tertutup', !tutVisible(dom2));
+    dom2.window.close(); dom2 = null;
+
+    // --- (13) v8.0.51: geser sentuh (swipe) + aksesibilitas titik.
+    const jar9 = makeJar();
+    const r9 = await api(jar9, '/api/auth/register', { email: 'domTut9@test.local', password: 'rahasia123', username: 'warga_tut9' });
+    check('Daftar warga_tut9 (API)', r9.status === 200 && r9.data.ok);
+    dom2 = await bootDom(BASE + '/#/dashboard', jar9);
+    const doc9 = dom2.window.document;
+    // jsdom tidak punya Touch — tiru sentuhan lewat Event + changedTouches.
+    const swipe = (x0, y0, x1, y1) => {
+      const modal = doc9.querySelector('#tutorial-modal');
+      for (const [type, x, y] of [['touchstart', x0, y0], ['touchend', x1, y1]]) {
+        const ev = new dom2.window.Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'changedTouches', { value: [{ clientX: x, clientY: y }] });
+        modal.dispatchEvent(ev);
+      }
+    };
+    check('Warga baru 9: overlay muncul', tutVisible(dom2));
+    const dots9 = doc9.querySelector('#tutorial-dots');
+    check('Titik: wadah BUKAN aria-hidden (isinya ada tombol)',
+      dots9.getAttribute('aria-hidden') === null);
+    check('Titik: wadah role="group" + aria-label "Langkah tutorial"',
+      dots9.getAttribute('role') === 'group' && (dots9.getAttribute('aria-label') || '').includes('Langkah tutorial'));
+    check('Titik: titik aktif ber-aria-current="step"',
+      doc9.querySelector('#tutorial-dots .tutorial-dot.active')?.getAttribute('aria-current') === 'step');
+    swipe(200, 100, 100, 100);
+    await sleep(700);
+    check('Swipe kiri: maju ke "Langkah 2 dari 7"', tutLabel(dom2).includes('Langkah 2 dari 7'), tutLabel(dom2));
+    check('Titik: titik selesai ber-aria-label "Kembali ke langkah 1"',
+      doc9.querySelector('#tutorial-dots button.tutorial-dot.done')?.getAttribute('aria-label') === 'Kembali ke langkah 1');
+    swipe(100, 100, 200, 100);
+    await sleep(700);
+    check('Swipe kanan: mundur ke "Langkah 1 dari 7"', tutLabel(dom2).includes('Langkah 1 dari 7'), tutLabel(dom2));
+    swipe(100, 100, 200, 100);
+    await sleep(500);
+    check('Swipe kanan di langkah 1: tetap di "Langkah 1 dari 7"', tutLabel(dom2).includes('Langkah 1 dari 7'), tutLabel(dom2));
+    swipe(200, 100, 180, 100);
+    await sleep(500);
+    check('Swipe kecil (<40px): tetap di "Langkah 1 dari 7"', tutLabel(dom2).includes('Langkah 1 dari 7'), tutLabel(dom2));
+    swipe(100, 200, 100, 100);
+    await sleep(500);
+    check('Swipe vertikal: tetap di "Langkah 1 dari 7"', tutLabel(dom2).includes('Langkah 1 dari 7'), tutLabel(dom2));
+    const me9a = (await api(jar9, '/api/me')).data.citizen;
+    check('Navigasi swipe: tutorial_done tetap 0 (belum selesai)', me9a?.tutorial_done === 0, `tutorial_done=${me9a?.tutorial_done}`);
+    // --- (13b) Swipe kiri sampai langkah 7 = selesai.
+    for (let step = 2; step <= 7; step++) { swipe(200, 100, 100, 100); await sleep(700); }
+    check('Langkah 7 (swipe): tombol "MULAI BERMAIN"',
+      (doc9.querySelector('#tutorial-next')?.textContent || '').trim() === 'MULAI BERMAIN');
+    swipe(200, 100, 100, 100);
+    await sleep(700);
+    check('Swipe kiri di langkah 7: overlay tertutup (selesai)', !tutVisible(dom2));
+    const me9b = (await api(jar9, '/api/me')).data.citizen;
+    check('Swipe kiri di langkah 7: tutorial_done = 1', me9b?.tutorial_done === 1, `tutorial_done=${me9b?.tutorial_done}`);
+    dom2.window.close(); dom2 = null;
+    dom2 = await bootDom(BASE + '/#/dashboard', jar9);
+    check('Login ulang warga 9: overlay TIDAK muncul lagi', !tutVisible(dom2));
+    // --- (13c) Swipe saat overlay tertutup: tidak membuka apa pun.
+    swipe(200, 100, 100, 100);
+    await sleep(300);
+    check('Swipe tanpa overlay: overlay tetap tertutup', !tutVisible(dom2));
     dom2.window.close(); dom2 = null;
   } finally {
     if (dom) dom.window.close();
