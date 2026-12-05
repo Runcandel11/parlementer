@@ -3,8 +3,8 @@
 // pemain baru tidak bisa buka chat global "karena pemilu", tidak bisa buka
 // pemilu, tidak bisa scroll, tidak bisa kirim pesan.
 //
-// Akar (terkonfirmasi di origin/master v8.0.17): dua guard di route()
-// public/js/app.js saling melempar — chat-gate v8.0.13 (slug selain
+// Akar (terkonfirmasi di origin/master v8.0.0): dua guard di route()
+// public/js/app.js saling melempar — chat-gate v8.0.0 (slug selain
 // chat/book/reset-password → #/chat) dan pemilu wajib v7.0.31 (slug selain
 // elections/profile/settings/reset-password → #/elections, 'chat' TIDAK
 // dikecualikan). Sekali hash berubah, hashchange memanggil route() lagi →
@@ -21,7 +21,7 @@
 // TIDAK dikecualikan dari chat-gate (voting tetap butuh akun terverifikasi).
 //
 // Membuktikan:
-//   (a) Statis: versi 8.0.64 + penanda fix ada di app.js (route +
+//   (a) Statis: versi 8.0.0 + penanda fix ada di app.js (route +
 //       refreshMe) dan src/app.js (middleware mustVote membebaskan
 //       /chat/global).
 //   (b) Setup: pendiri F (sudah chat → terverifikasi) mendirikan negara +
@@ -53,7 +53,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3530);
 const DB_PATH = testDbPath('/tmp/parlementer-chat-gate-pemilu.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.64';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -152,7 +152,7 @@ async function main() {
 
     // ---------- (a) Statis: versi + penanda fix ----------
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.64', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const appText = fs.readFileSync(ROOT + '/public/js/app.js', 'utf8');
     check("app.js route(): guard mustVote membebaskan 'chat' saat gate terkunci (BUG #105)",
       appText.includes("if (chatGateLocked()) mustVoteFree.push('chat')") &&

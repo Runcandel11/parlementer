@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3496);
 const DB_PATH = testDbPath('/tmp/parlementer-minum-tanpa-kerja-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.64';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -137,7 +137,7 @@ async function main() {
     await sleep(1200);
 
     let r = await api(makeJar(), '/api/world');
-    check('API /api/world: versi 8.0.64', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (1) DASHBOARD tanpa pekerjaan: tombol ada + aktif, klik isi energi ---
     const jarA = makeJar();
