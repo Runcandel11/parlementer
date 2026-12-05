@@ -131,6 +131,10 @@ const GUIDE_DATA = [
   { id: 'perusahaan-14', cat: 'perusahaan', title: 'Pabrik bisa bikin Minuman Energi', body: 'Pabrik punya enam pilihan produk: Bahan Bangunan, Senjata, Minuman Energi, Kapal, Elektronik, dan Pakaian. Ganti produk dari kartu PERUSAHAANKU (stok lama tidak dikonversi). Pabrik Minuman Energi memakai 2× Gandum Mentah per kaleng di T1 (4× di T2, 6× di T3, 8× di T4, 10× di T5) dan menghasilkan 10 kaleng per hari, bertingkat mengikuti level pabrik — kaleng tier berapa pun memberi +1 energi saat diminum.' },
   { id: 'perusahaan-15', cat: 'perusahaan', title: 'Hapus perusahaanmu sendiri', body: 'Pemilik bisa menghapus perusahaannya dari kartu PERUSAHAANKU (tombol HAPUS) — perlu konfirmasi eksplisit. Karyawan dilepas bersih (pekerjaan mereka hilang) dan diberi notifikasi, lowongan ikut terhapus, dan stok bahan perusahaan dikembalikan ke inventaris pemilik. Biaya pendirian tidak dikembalikan. Setelah dihapus, kamu bebas mendirikan perusahaan baru seperti biasa.', route: '#/companies' },
   { id: 'perusahaan-16', cat: 'perusahaan', title: 'Pilih tingkat produksi perusahaanmu (v7.0.50)', body: 'Perusahaan tingkat L tidak wajib produksi di tingkat L: pemilik bisa memilih produksi di tingkat 1–L dari kartu PERUSAHAANKU (pemilih TIER PRODUKSI, gratis, berlaku mulai besok). Tambang T3 boleh menambang 20× Besi Mentah T1 per hari ketimbang 7× T3 (tiap unit T3 lebih berharga, jadi nilai hariannya kira-kira sama — pilihannya soal kebutuhan: bahan murah dalam jumlah besar untuk dirikan perusahaan, atau bahan mahal sedikit untuk dijual). Pabrik/Ringan/Berat jumlah hariannya tetap di semua tingkat, tapi resepnya ikut tingkat produksi (Pabrik T1: 2× Besi T1 per unit; T3: 6× Besi T3). Bila tidak dipilih, produksi mengikuti tingkat perusahaan — termasuk ikut naik saat perusahaan naik tingkat. Bonus shift karyawan dan bagi hasil pekerja memakai tingkat produksi yang sama.', route: '#/companies' },
+  // Kursi lowongan X/Y (v8.0.55): sumber public/js/app.js:6291 (kartu
+  // PERUSAHAANKU: "pekerja/kursi kursi" per lowongan) + app.js:6162-6163
+  // (halaman Pekerjaan: "X/Y kursi" + meter keterisian seat-bar).
+  { id: 'perusahaan-17', cat: 'perusahaan', title: 'Kursi lowongan X/Y di kartu PERUSAHAANKU (v8.0.55)', body: 'Tiap lowongan di kartu PERUSAHAANKU menampilkan berapa kursi yang sudah terisi dari total kursi — mis. "2/4 kursi" — beserta upah saat ini, jadi kamu tahu lowonganmu masih punya tempat atau sudah penuh tanpa membuka halaman Pekerjaan. Di halaman Pekerjaan, lowongan perusahaan menampilkan "X/Y kursi" yang sama plus meter keterisian; lowongan ADMIN tampil "Tanpa batas kursi" karena kursinya tidak terbatas.', route: '#/companies' },
 
   // --- POLITIK & PARTAI ---
   // Sumber: src/api-civic.js (dirikan partai 1104-1119: Level 10 + 50
@@ -218,6 +222,12 @@ const GUIDE_DATA = [
   { id: 'perang-19', cat: 'perang', title: 'Batas pasukan: 50 + 10 × level', body: 'Batas pasukanmu = 50 + 10 × level. Level 1 = 60 unit, Level 10 = 150 unit, Level 50 = 550 unit. Tanpa batas, pemain kaya bisa menumpuk ribuan unit dan pengali perang pecah.' },
   { id: 'perang-20', cat: 'perang', title: 'Perawatan pasukan dipotong harian', body: 'Perawatan unit dipotong tiap hari dari USD-mu (tick harian): Infanteri 1 USD, Drone Perang 2 USD, Armada Laut 3 USD, Kendaraan Berat 5 USD per unit per hari. Pasukan yang tidak terawat tetap bertarung — tapi dompetmu yang menipis.' },
   { id: 'perang-21', cat: 'perang', title: 'Armada Laut: 1× Kapal + 15 USD', body: 'Armada Laut: kekuatan 8, perawatan 3 USD/hari. Kapal perang — penguasa laut, kekuatan di antara Drone Perang dan Kendaraan Berat. Kapal diproduksi Pabrik (2× Kayu + 1× Besi Mentah per unit). 13 unit ≈ kekuatan 100 (pengali maksimal).', route: '#/military' },
+  // Pratinjau serangan + proyeksi skor perang (v8.0.54): sumber
+  // public/js/war-preview.js (angka = rumus serangan nyata; skor kini +
+  // proyeksi Penyerang/Pembela) + src/api-civic.js:2406 GET
+  // /api/wars/:id/preview (damage, bonuses, canAttack, reasons, scores,
+  // projected dengan vonis membalikkan/memperlebar/tertinggal/seri).
+  { id: 'perang-22', cat: 'perang', title: 'Pratinjau serangan: lihat kerusakan + proyeksi skor dulu (v8.0.54)', body: 'Halaman perang menampilkan perkiraan kerusakan SEBELUM kamu menyerang — angka yang sama persis dengan serangan nyata (rumus yang sama), diperbarui tiap kamu ganti senjata, tier, atau energi. Bila serangan belum bisa dilakukan (bukan di garis depan, tidak ada amunisi, atau energi kurang), alasannya ikut ditampilkan supaya kamu tahu apa yang kurang. Pratinjau juga menampilkan skor perang kini dan proyeksinya sesudah satu serangan — sebagai Penyerang dan sebagai Pembela — lengkap dengan vonisnya: membalikkan skor, memperlebar keunggulan, masih tertinggal, atau seri.' },
 
   // --- PENDIDIKAN & LATIHAN ---
   // Sumber: src/game.js trainCost/trainCooldown (348-360), rumus tanpa
@@ -266,6 +276,12 @@ const GUIDE_DATA = [
   // mutasi ditolak 403 needsPhoto; baca tetap boleh; auth/banding/upload
   // foto + admin dikecualikan; urutan foto dulu, baru chat).
   { id: 'sosial-21', cat: 'sosial', title: 'Foto profil wajib: tanpa foto tidak bisa main (v8.0.33)', body: 'Semua pemain — lama maupun baru — WAJIB punya foto profil. Tanpa foto, semua aksimu ditolak (kerja, pasar, chat, dan lainnya) dengan pesan "Wajib pasang foto profil dulu untuk main" sampai foto dipasang lewat Profil → "Ubah Foto" (foto ≤ 500 KB setelah diperkecil otomatis). Membaca data tetap boleh, jadi kamu selalu bisa membuka Profil untuk memasang foto. Foto juga harus dipasang dulu sebelum pesan chat pertamamu. Admin dikecualikan.', route: '#/profile' },
+  // Autocomplete @mention (v8.0.61): sumber public/js/chat-mention.js —
+  // ketik @ di #chat-text (global) atau #dm-text (DM) -> sampai 5 nama
+  // warga yang tampil di ruangan, cocok awalan (case-insensitive); @ saja =
+  // 5 nama terbaru; klik/Tab/panah+Enter memilih; Enter biasa tetap kirim;
+  // Esc menutup; nama sendiri tidak ditawarkan.
+  { id: 'sosial-22', cat: 'sosial', title: 'Autocomplete @mention: ketik @ lalu pilih nama (v8.0.61)', body: 'Ketik @ di chat global atau DM, lalu pilih nama dari daftar yang muncul — tidak perlu menghafal nama persis. Daftar menampilkan sampai 5 warga yang sedang tampil di ruangan, cocok dengan awalan yang kamu ketik (tidak peka huruf besar-kecil); @ saja menampilkan 5 nama terbaru. Pilih dengan klik, Tab, atau panah + Enter; Enter biasa tetap mengirim pesan; Esc menutup daftar. Nama sendiri tidak ditawarkan. Nama yang dipilih disisipkan lengkap dengan spasi, jadi sebutan langsung tersorot dan penerimanya mendapat notifikasi.', route: '#/chat' },
 
   // --- PERS & KORAN ---
   // Sumber: src/api-civic.js (dirikan koran: 5 emas, nama 3-50 karakter,
