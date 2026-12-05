@@ -6246,7 +6246,7 @@ ROUTES.jobs = async () => {
   });
 };
 
-// ---------- PERUSAHAAN ----------
+// ---------- PERUSAHAAN ---------- (v8.0.41: baris lowongan "X/Y kursi")
 ROUTES.companies = async () => {
   const data = await api('/api/companies');
   $('#page').innerHTML = page('INDUSTRI', 'Dirikan perusahaan, produksi setiap hari, buka lowongan untuk warga lain.', `
@@ -6289,7 +6289,7 @@ ROUTES.companies = async () => {
       ${c.inputs?.length ? `<div class="row"><select id="stock-commodity-${c.id}">${c.inputs.map((i) => `<option>${esc(i)}</option>`).join('')}</select><select id="stock-tier-${c.id}" style="max-width:70px">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${n === (c.production_tier_effective || c.level || 1) ? 'selected' : ''}>T${n}</option>`).join('')}</select><input placeholder="Jumlah" type="number" min="1" value="10" id="stock-qty-${c.id}" style="max-width:100px"><button class="btn-gold btn-sm" data-stockco="${c.id}">📦 ISI BAHAN</button></div>
       <p class="muted small">Bahan diambil dari inventarismu ke stok perusahaan. Isi bahan SETINGKAT produksi (T${c.production_tier_effective || c.level || 1}) supaya bisa dipakai produksi.</p>` : ''}
       ${c.jobs?.length ? `<div style="margin-top:8px"><p class="muted small">💼 Lowonganmu (edit upah — maks ${fmtMoney(ME.citizen?.usd || 0, ME.regionCurrency?.code)}, sesuai uangmu sekarang):</p>${c.jobs.map((j) => `
-        <div class="row"><span class="small" style="flex:1">${esc(j.title)} · ${fmt(j.workers || 0)} pekerja · sekarang ${ME.regionCurrency ? fmtLocal(j.salary, ME.regionCurrency) : fmtRp(j.salary)}</span>
+        <div class="row"><span class="small" style="flex:1">${esc(j.title)} · ${fmt(j.workers || 0)}/${fmt(j.seats || 0)} kursi · sekarang ${ME.regionCurrency ? fmtLocal(j.salary, ME.regionCurrency) : fmtRp(j.salary)}</span>
         <input placeholder="Upah baru (${ME.regionCurrency?.code || 'Rp'})" type="number" min="1" id="wage-${j.id}" style="max-width:130px">
         <button class="btn-gold btn-sm" data-wagejob="${j.id}">SIMPAN UPAH</button></div>
         <p class="small" id="wage-err-${j.id}" hidden style="color:#ff7a7a"></p>`).join('')}</div>` : ''}
