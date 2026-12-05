@@ -454,11 +454,11 @@ export function registerCore(app) {
     const { email, password } = req.body || {};
     if (!isValidEmail(email) || !password) return res.status(400).json({ error: 'Email dan password wajib diisi.' });
     const user = await one('SELECT * FROM users WHERE email = ?', [email.toLowerCase()]);
-    // Anti-enumerasi akun (v8.0.0, Lane 14 — OWASP Authentication Cheat
+    // Anti-enumerasi akun (v8.0.21, Lane 14 — OWASP Authentication Cheat
     // Sheet): email tak terdaftar dan password salah mengembalikan pesan
     // yang SAMA, supaya penyerang tidak bisa menebak email mana yang punya
     // akun dari pesan error. Status 400 tetap (bukan 401) agar tidak ada
-    // sinyal baru yang bocor lewat kode status. v8.0.0: samakan juga
+    // sinyal baru yang bocor lewat kode status. v8.0.23: samakan juga
     // WAKTU respons — tanpa verifyDummyPassword, jalur ini dijawab dalam
     // ~1 ms sementara password salah butuh ~100 ms (bcrypt cost 10);
     // selisih itu saja sudah cukup menebak keberadaan akun.
@@ -692,7 +692,7 @@ export function registerCore(app) {
     // bisa menampilkan bilah progres minggu + hitung mundur + pratinjau
     // (server yang mempublikasikan momen berakhir, klien tinggal hitung).
     const worldDay = world?.day || 1;
-    // v8.0.0 ("Kalender Event Dunia"): sertakan juga siklus 6 minggu
+    // v8.0.36 ("Kalender Event Dunia"): sertakan juga siklus 6 minggu
     // (worldEventCycle) supaya dashboard bisa menampilkan jadwal lengkap.
     const worldEvent = { ...worldEventFor(worldDay), endsDay: worldEventEndsDay(worldDay), next: worldEventNext(worldDay), cycle: worldEventCycle(worldDay) };
     const trainCosts = {};
@@ -785,18 +785,18 @@ export function registerCore(app) {
       // Parlemen: status buka + tanggal buka (untuk countdown di HUD).
       parliamentOpen: Date.now() >= parliamentOpensAt,
       parliamentOpensAt,
-      // Chat dulu sebelum main (v8.0.0): akun terdaftar bila sudah
+      // Chat dulu sebelum main (v8.0.11): akun terdaftar bila sudah
       // mengirim 1 pesan global (chat_verified_at > 0). Admin selalu
       // dianggap terdaftar (akun staf, bukan pemain baru) — selaras
       // dengan pengecualian admin di penjaga chat pertama (src/app.js).
       chatVerified: Number(c.chat_verified_at || 0) > 0 || !!c.is_admin,
-      // Chat-gate kunci menu (v8.0.0): klien mengunci menu + mengalihkan
+      // Chat-gate kunci menu (v8.0.13): klien mengunci menu + mengalihkan
       // rute bila gate AKTIF. Field ini mengikuti CHAT_GATE_OFF (hanya tes
       // — lihat test/test-env.js): di suite lain gate-off, klien tidak boleh
       // mengunci (suite lama mendaftar lalu langsung beraksi); di produksi
       // variabel itu tidak pernah disetel, jadi gate selalu aktif di live.
       chatGateEnforced: process.env.CHAT_GATE_OFF !== '1',
-      // Foto profil wajib (v8.0.0, anti-bot): akun punya foto bila
+      // Foto profil wajib (v8.0.33, anti-bot): akun punya foto bila
       // users.avatar terisi. Admin selalu dianggap punya foto (selaras
       // dengan pengecualian admin di penjaga foto profil, src/app.js).
       // Field photoGateEnforced mengikuti PHOTO_GATE_OFF (hanya tes —
@@ -1176,7 +1176,7 @@ export function registerCore(app) {
       const counted = await t.one(
         'SELECT COUNT(*) AS n FROM share_clicks WHERE owner_id = ? AND day = ? AND gold_given > 0',
         [owner.id, day]);
-      // Chat-gate (v8.0.0): pemilik link yang belum chat 1× tidak mendapat
+      // Chat-gate (v8.0.13): pemilik link yang belum chat 1× tidak mendapat
       // emas dari klik share — hadiah gameplay dilarang sebelum aktivasi.
       // Jalur GET /s/:code ini publik di luar /api/, jadi lolos penjaga
       // gate di src/app.js; dijaga di sini. Ikuti CHAT_GATE_OFF (hanya tes).
@@ -1219,7 +1219,7 @@ export function registerCore(app) {
           const dupRow = await t.one('SELECT COUNT(*) AS n FROM ambassador_clicks WHERE citizen_id = ? AND ip_hash = ? AND day = ? AND valid = 1', [owner.id, ipHash, day]);
           if (Number(dupRow?.n || 0) >= 1) invalidReason = 'duplikat-hari-ini';
         }
-        // Chat-gate (v8.0.0): pemilik link yang belum chat 1× tidak
+        // Chat-gate (v8.0.13): pemilik link yang belum chat 1× tidak
         // mendapat Rp ambassador dari klik (sama seperti emas di atas).
         let valid = invalidReason ? 0 : 1;
         if (valid && shareGateLocked) { valid = 0; invalidReason = 'belum-chat'; }
@@ -1637,7 +1637,7 @@ export function registerCore(app) {
   // dikecualikan — pola filter yang sama persis seperti admin.
   app.get('/api/census', authRequired, citizenRequired, r(async (req, res) => {
     const top = async (q, params = [], limit = 5) => sql(q, [...params, limit]);
-    // v8.0.0: harga emas DINAMIS mengikuti VALAS — kurs tengah FX
+    // v8.0.8: harga emas DINAMIS mengikuti VALAS — kurs tengah FX
     // (goldFxMidRate: (jual terbaik + beli terbaik) / 2, USD/emas, pola
     // yang sama seperti pajak kendaraan v7.0.38) × RP_PER_USD; bila belum
     // ada penawaran di salah satu sisi (mid null) → fallback
@@ -1662,7 +1662,7 @@ export function registerCore(app) {
     // fallback tampil Rupiah seperti sebelumnya.
     // v7.0.46: c.usd kini UNIT LOKAL pemain itu sendiri (bukan USD) — client
     // menampilkannya langsung (fmtMoney); ranking dihitung dari nilai
-    // Rupiah kekayaan: emas × harga dinamis VALAS (v8.0.0, fallback
+    // Rupiah kekayaan: emas × harga dinamis VALAS (v8.0.8, fallback
     // Rp183.000 bila belum ada penawaran) + lokal × kurs.
     const richestLocal = richest.map((x) => ({
       ...x,
@@ -1718,7 +1718,7 @@ export function registerCore(app) {
     res.json({ announcements: list, unreadCount: list.filter((a) => !a.read).length });
   }));
 
-  // ---------- KABAR PUBLIK (v8.0.0, inovasi backend Lane 1 — dihidupkan
+  // ---------- KABAR PUBLIK (v8.0.21, inovasi backend Lane 1 — dihidupkan
   // kembali dari v6.0.2 yang hilang saat reset 15 lane 5 Des 2026) ----------
   // GET /api/public/announcements — umpan pengumuman update game
   // ("Apa yang Baru") yang bisa dibaca TANPA login. Pola dispatch
@@ -4100,7 +4100,7 @@ export function registerCore(app) {
       // Transaksi pasar terakhir (kutipan "BURSA" di pilar ekonomi).
       one(`SELECT t.qty, t.created_at, co.name AS commodity FROM market_tx t JOIN commodities co ON co.id = t.commodity_id ORDER BY t.created_at DESC LIMIT 1`),
       countOnline(),
-      // v8.0.0 (Lane 8): countActiveToday() masuk batch paralel — DULU
+      // v8.0.49 (Lane 8): countActiveToday() masuk batch paralel — DULU
       // di-await terpisah sesudah batch, menambah 1 round-trip. Sekaligus
       // perbaiki hitung online GANDA: onlineCount DULU dihitung di batch
       // ini TAPI dihitung ulang di objek worldCache di bawah (2 query
@@ -4127,7 +4127,7 @@ export function registerCore(app) {
     // Event dunia minggu ini (Tahap 6) — publik, supaya landing + dashboard
     // bisa menampilkan event yang sedang berlaku tanpa login. v5.7.5:
     // sertakan juga hari berakhirnya + event berikutnya (sama seperti /api/me).
-    // v8.0.0: sertakan juga siklus 6 minggu (worldEventCycle).
+    // v8.0.36: sertakan juga siklus 6 minggu (worldEventCycle).
     worldCache = { version: VERSION, day, population: Number(population.n), regions: Number(regions.n), countries: Number(countries.n), onlineCount, activeToday, event: { ...worldEventFor(day), endsDay: worldEventEndsDay(day), next: worldEventNext(day), cycle: worldEventCycle(day) }, regionsOwned: Number(regionsOwned.n), activeFronts: Number(activeFronts.n), warsTotal: Number(warsTotal.n), tx24h: Number(tx24h.n), front, feed: feed.slice(0, 6), lastTrade };
     worldCacheAt = now;
     res.json(worldCache);
@@ -4148,7 +4148,7 @@ export function registerCore(app) {
   // - warga terbanyak: dihitung per WILAYAH (pasca-redesain dunia, negara
   //   dibentuk pemain; wilayah tanpa negara tetap dihitung).
   app.get('/api/stats', authRequired, citizenRequired, r(async (req, res) => {
-    // v8.0.0 (Lane 8, optimasi): 18 query di bawah ini DULU jalan
+    // v8.0.49 (Lane 8, optimasi): 18 query di bawah ini DULU jalan
     // berurutan — total waktunya = jumlah semuanya (pola yang sama seperti
     // /api/world sebelum v5.7.17). Query-query ini saling bebas, jadi
     // dijalankan PARALEL (Promise.all; pool Postgres aman untuk query
