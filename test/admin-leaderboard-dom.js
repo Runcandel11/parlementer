@@ -2,7 +2,7 @@
 // Membuktikan di API + UI (bukan cuma salah satu):
 //   (1) /api/stats: topLevel, ?full=level — admin DAN
 //       agen CS TIDAK muncul walau nilainya paling tinggi; pemain biasa
-//       tetap tampil berurutan. (v8.0.11: topOnline + inactive DIHAPUS dari
+//       tetap tampil berurutan. (v8.0.0: topOnline + inactive DIHAPUS dari
 //       /api/stats — panel PALING AKTIF + LAMA TIDAK AKTIF dihapus dari #/stats.)
 //   (2) /api/census: keenam daftar (terkaya, terkuat, pers, begadang,
 //       pekerja, pedagang) — admin DAN agen CS TIDAK muncul.
@@ -30,7 +30,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3489);
 const DB_PATH = testDbPath('/tmp/parlementer-admin-leaderboard-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.61';
+const EXPECTED_VERSION = '8.0.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -123,7 +123,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.61', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftarkan 5 akun: 2 admin, 1 agen CS, 2 pemain biasa ---
     const jarA1 = makeJar();
@@ -196,7 +196,7 @@ async function main() {
     check('stats topLevel: admin + CS absen, urutan w1 > w2',
       JSON.stringify(names(r.data.topLevel)) === JSON.stringify(['warga_satu', 'warga_dua']),
       `topLevel=${names(r.data.topLevel).join(',')}`);
-    // (v8.0.11) Panel PALING AKTIF + LAMA TIDAK AKTIF dihapus dari #/stats
+    // (v8.0.0) Panel PALING AKTIF + LAMA TIDAK AKTIF dihapus dari #/stats
     // (perintah pemilik 4 Des 2026): /api/stats tidak lagi mengembalikan
     // topOnline/inactive.
     check('stats: topOnline + inactive sudah tidak dikembalikan API',

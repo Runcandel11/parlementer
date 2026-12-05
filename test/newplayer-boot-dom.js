@@ -33,7 +33,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3563);
 const DB_PATH = testDbPath('/tmp/parlementer-newplayer-boot-dom.db');
-const EXPECTED_VERSION = '8.0.61';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '8.0.0';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(fn, timeoutMs = 8000, stepMs = 200) {
   const until = Date.now() + timeoutMs;
