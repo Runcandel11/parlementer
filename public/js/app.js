@@ -7696,10 +7696,10 @@ ROUTES.parties = async (arg) => {
     <p class="muted small">Gabung partai = masuk kelompok politik (untuk pemilu parlemen &amp; kursi). <b>Kewarganegaraanmu TIDAK ikut pindah</b> — kewarganegaraan diatur lewat Peta: kunjungi wilayah lain dengan BEPERGIAN (1 Tiket, beberapa menit perjalanan), atau pindah kewarganegaraan dengan PINDAH KEWARGANEGARAAN di halaman wilayah (gratis, bisa pindah lagi setelah 7 hari — tombolnya aktif setelah kamu tiba di wilayah itu, jadi BEPERGIAN dulu). Jadi ajakan "masuk Jakarta dan gabung partaiku" itu <b>dua langkah berbeda</b>.</p>
   </div>
   <div class="panel"><h3>🗺️ PETA KEKUATAN</h3>
-    <p class="muted small">Urutan partai di bawah diacak setiap kali halaman ini dibuka — tidak ada partai yang selalu di atas.</p>
+    <p class="muted small">Urutan partai di bawah diacak setiap kali halaman ini dibuka — tidak ada partai yang selalu di atas. Angka kursi = total kursi partai di semua negara.</p>
     ${partiesAcak.length ? partiesAcak.map((p) => `
-      <div class="card"><div class="panel-head"><h4>${esc(p.display_name || p.name)} [${esc(p.tag)}]</h4><span class="chip">${p.seats} kursi</span></div>
-      <p class="muted small">Ketua: ${esc(p.leader_name)} · ${esc(p.ideology)} · ${p.members} anggota · ${p.type === 'open' ? 'Terbuka' : p.type === 'application' ? 'Lewat Lamaran' : 'Tertutup'}</p>
+      <div class="card"><div class="panel-head"><h4>${esc(p.display_name || p.name)} [${esc(p.tag)}]</h4><span class="chip">${typeof partySeatsChip === 'function' ? partySeatsChip(p) : p.seats + ' kursi'}</span></div>
+      <p class="muted small">Ketua: ${esc(p.leader_name)} · ${esc(p.ideology)} · ${p.members} anggota · ${p.type === 'open' ? 'Terbuka' : p.type === 'application' ? 'Lewat Lamaran' : 'Tertutup'}${typeof partySeatsBreakdown === 'function' ? partySeatsBreakdown(p) : ''}</p>
       <button class="btn-ghost btn-sm" data-goto="#/parties/${p.id}">LIHAT DETAIL</button>
       ${!data.mine ? `<button class="btn-gold btn-sm" data-join="${p.id}">${p.type === 'application' ? 'KIRIM LAMARAN' : 'GABUNG'}</button>` : ''}</div>`).join('')
       : '<p class="muted">Belum ada partai. Jadilah pendiri pertama!</p>'}
