@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3471);
 const DB_PATH = testDbPath('/tmp/parlementer-map-legend-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.49';
+const EXPECTED_VERSION = '8.0.50';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

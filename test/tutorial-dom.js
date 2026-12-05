@@ -30,6 +30,12 @@
 //       bisa diklik; navigasi mundur TIDAK mengubah tutorial_done.
 //   (11b) Menyelesaikan tur setelah bolak-balik tetap menutup permanen
 //       (tutorial_done = 1; login ulang diam).
+//   (12) v8.0.50 (Lane 9, poles onboarding — navigasi keyboard panah):
+//       ArrowRight = lanjut (di langkah 7 = selesai, sama seperti
+//       "MULAI BERMAIN"), ArrowLeft = kembali (di langkah 1 diam);
+//       tombol Lanjut/Kembali ber-title petunjuk "→"/"←"; navigasi
+//       panah TIDAK mengubah tutorial_done; panah saat overlay
+//       tertutup tidak membuka apa pun.
 // Jalankan: node test/tutorial-dom.js  (atau: npm run test:tutorial)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -41,7 +47,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-tutorial-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.49';
+const EXPECTED_VERSION = '8.0.50';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -119,7 +125,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.49', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.50', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- (1) Warga baru: overlay muncul otomatis saat login pertama.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domTut@test.local', password: 'rahasia123', username: 'warga_tut' });
@@ -344,6 +350,53 @@ async function main() {
     dom2.window.close(); dom2 = null;
     dom2 = await bootDom(BASE + '/#/dashboard', jar7);
     check('Login ulang warga 7: overlay TIDAK muncul lagi', !tutVisible(dom2));
+    dom2.window.close(); dom2 = null;
+
+    // --- (12) v8.0.50: navigasi keyboard panah (→ lanjut, ← kembali).
+    const jar8 = makeJar();
+    const r8 = await api(jar8, '/api/auth/register', { email: 'domTut8@test.local', password: 'rahasia123', username: 'warga_tut8' });
+    check('Daftar warga_tut8 (API)', r8.status === 200 && r8.data.ok);
+    dom2 = await bootDom(BASE + '/#/dashboard', jar8);
+    const doc8 = dom2.window.document;
+    const arrow = (key) => dom2.window.document.dispatchEvent(new dom2.window.KeyboardEvent('keydown', { key, bubbles: true }));
+    check('Warga baru 8: overlay muncul', tutVisible(dom2));
+    check('Panah: tombol Lanjut ber-title petunjuk "→"',
+      (doc8.querySelector('#tutorial-next')?.title || '').includes('→'));
+    check('Panah: tombol Kembali ber-title petunjuk "←"',
+      (doc8.querySelector('#tutorial-back')?.title || '').includes('←'));
+    arrow('ArrowRight');
+    await sleep(700);
+    check('ArrowRight: maju ke "Langkah 2 dari 7"', tutLabel(dom2).includes('Langkah 2 dari 7'), tutLabel(dom2));
+    arrow('ArrowRight');
+    await sleep(700);
+    check('ArrowRight: maju ke "Langkah 3 dari 7"', tutLabel(dom2).includes('Langkah 3 dari 7'), tutLabel(dom2));
+    arrow('ArrowLeft');
+    await sleep(700);
+    check('ArrowLeft: mundur ke "Langkah 2 dari 7"', tutLabel(dom2).includes('Langkah 2 dari 7'), tutLabel(dom2));
+    arrow('ArrowLeft');
+    await sleep(700);
+    check('ArrowLeft: mundur ke "Langkah 1 dari 7"', tutLabel(dom2).includes('Langkah 1 dari 7'), tutLabel(dom2));
+    arrow('ArrowLeft');
+    await sleep(500);
+    check('ArrowLeft di langkah 1: tetap di "Langkah 1 dari 7"', tutLabel(dom2).includes('Langkah 1 dari 7'), tutLabel(dom2));
+    const me8a = (await api(jar8, '/api/me')).data.citizen;
+    check('Navigasi panah: tutorial_done tetap 0 (belum selesai)', me8a?.tutorial_done === 0, `tutorial_done=${me8a?.tutorial_done}`);
+    // --- (12b) ArrowRight di langkah terakhir = selesai (MULAI BERMAIN).
+    for (let step = 2; step <= 7; step++) { arrow('ArrowRight'); await sleep(700); }
+    check('Langkah 7 (panah): tombol "MULAI BERMAIN"',
+      (doc8.querySelector('#tutorial-next')?.textContent || '').trim() === 'MULAI BERMAIN');
+    arrow('ArrowRight');
+    await sleep(700);
+    check('ArrowRight di langkah 7: overlay tertutup (selesai)', !tutVisible(dom2));
+    const me8b = (await api(jar8, '/api/me')).data.citizen;
+    check('ArrowRight di langkah 7: tutorial_done = 1', me8b?.tutorial_done === 1, `tutorial_done=${me8b?.tutorial_done}`);
+    dom2.window.close(); dom2 = null;
+    dom2 = await bootDom(BASE + '/#/dashboard', jar8);
+    check('Login ulang warga 8: overlay TIDAK muncul lagi', !tutVisible(dom2));
+    // --- (12c) Panah saat overlay tertutup: tidak membuka apa pun.
+    arrow('ArrowRight');
+    await sleep(300);
+    check('Panah tanpa overlay: overlay tetap tertutup', !tutVisible(dom2));
     dom2.window.close(); dom2 = null;
   } finally {
     if (dom) dom.window.close();
