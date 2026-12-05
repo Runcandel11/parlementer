@@ -8,7 +8,7 @@
 // v8.0.41: pratinjau juga menampilkan dampak terhadap skor perang — skor
 // kini + proyeksi sesudah satu serangan sebagai Penyerang / Pembela
 // (membalikkan skor / memperlebar keunggulan / masih tertinggal / seri).
-// v8.0.55: pratinjau juga menampilkan berapa serangan seukuran ini yang
+// v8.0.56: pratinjau juga menampilkan berapa serangan seukuran ini yang
 // dibutuhkan pihak yang tertinggal untuk membalikkan skor (catchUp dari
 // API: 0 = sudah memimpin, n>=1 = butuh n serangan, null = tidak bisa).
 // Skrip klasik seperti app.js: window.WarPreview dipakai app.js (wire
