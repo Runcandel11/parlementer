@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3541);
 const DB_PATH = testDbPath('/tmp/parlementer-bursa-schema-recovery-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.49';
+const EXPECTED_VERSION = '8.0.50';
 const SHARE_TABLES = ['company_shares', 'share_holdings', 'share_orders', 'share_dividends'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -96,7 +96,7 @@ async function main() {
     check('(1) 4 tabel saham ada di DB segar', SHARE_TABLES.every((t) => st.tables.includes(t)), `tabel=${st.tables.join(',')}`);
     check('(1) Penanda skema = 75', st.ver === '75', `schema=${st.ver}`);
     const world1 = await (await fetch(BASE + '/api/world')).json();
-    check('(1) /api/world versi 8.0.49', world1.version === EXPECTED_VERSION, `version=${world1.version}`);
+    check('(1) /api/world versi 8.0.50', world1.version === EXPECTED_VERSION, `version=${world1.version}`);
 
     // --- (2) Simulasikan live pra-hotfix: DROP 4 tabel, penanda kembali 64 ---
     stop(); server = null;
@@ -122,7 +122,7 @@ async function main() {
     r = await jar('/api/shares');
     check('(3) GET /api/shares 200 sesudah pemulihan', r.status === 200 && r.data.ok === true, `status=${r.status} ${JSON.stringify(r.data || {}).slice(0, 80)}`);
     const world2 = await (await fetch(BASE + '/api/world')).json();
-    check('(3) /api/world versi 8.0.49 sesudah pemulihan', world2.version === EXPECTED_VERSION, `version=${world2.version}`);
+    check('(3) /api/world versi 8.0.50 sesudah pemulihan', world2.version === EXPECTED_VERSION, `version=${world2.version}`);
   } catch (e) {
     failed++;
     console.log('  ✗ ERROR: ' + (e?.stack || e));
