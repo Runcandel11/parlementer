@@ -1595,6 +1595,20 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   berheader tanpa requestId di badan) + didaftarkan di job misc CI
   (npm run test:request-id). Tanpa perubahan aturan main, skema, atau
   harga.
+- **Cache-Control: no-store di semua respons API v8.0.60 (6 Des 2026,
+  poles backend Lane 1 — antrean kosong):** setiap respons `/api/*`
+  membawa header `Cache-Control: no-store` (di middleware `/api/` yang
+  sama dengan X-Request-Id, `src/app.js`). JSON API adalah state game
+  yang berubah tiap detik — tanpa header ini, browser/proxy boleh
+  menerapkan heuristic caching pada GET `/api/*` (mis. `/api/world`,
+  `/api/me`) dan menyajikan state basi (saldo/energi lama) dari cache.
+  `no-store` memaksa tiap GET API selalu ke server. Hanya `/api/*`:
+  halaman `/` tetap `public, max-age=0` dan aset statis tetap
+  `stale-while-revalidate=86400`. Tanpa perubahan aturan main, skema,
+  atau harga. Dicek test/api-no-store.js baru (port 3573, 17 cek:
+  no-store di /api/world, /api/health, 404 API, POST login gagal;
+  halaman / dan /js/app.js TIDAK no-store; regresi X-Request-Id tetap
+  ada) + didaftarkan di job misc CI (npm run test:api-no-store).
 - **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram
