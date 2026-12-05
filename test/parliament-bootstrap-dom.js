@@ -207,11 +207,22 @@ async function main() {
     check('Pemilu: teks ambang pertama (cukup 1) tampil', txt().includes('cukup 1'), txt().slice(0, 300));
     const supportBtn = document.querySelector('[data-petition]');
     check('Pemilu: tombol DUKUNG PEMBUKAAN PEMILU tampil', !!supportBtn);
+    const petitionId = supportBtn?.dataset?.petition;
     supportBtn.click();
-    await sleep(1500);
+    // (v8.0.29, PR #51) Sama seperti mp-elections-dom: dukungan tercatat
+    // → maybeTick (fire-and-forget) langsung membuka pemilu, panel petisi
+    // bisa hilang sebelum render — terima 1/1 ATAU kartu OPEN, lalu
+    // verifikasi dukungan lewat API.
+    let settled = false;
+    for (let i = 0; i < 40 && !settled; i++) {
+      await sleep(200);
+      settled = txt().includes('1/1') || txt().includes('PARLEMEN — OPEN');
+    }
     txt = () => document.querySelector('#page')?.textContent || '';
-    check('Setelah Dukung: progres petisi jadi 1/1', txt().includes('1/1'), txt().slice(0, 300));
-    check('Setelah Dukung: tampil "Kamu sudah mendukung petisi ini"', txt().includes('Kamu sudah mendukung petisi ini'));
+    check('Setelah Dukung: progres petisi jadi 1/1 atau pemilu terbuka', txt().includes('1/1') || txt().includes('PARLEMEN — OPEN'), txt().slice(0, 300));
+    check('Setelah Dukung: tampil "Kamu sudah mendukung petisi ini" atau pemilu OPEN', txt().includes('Kamu sudah mendukung petisi ini') || txt().includes('PARLEMEN — OPEN'));
+    const petAfter = await api(jarA, `/api/elections/${petitionId}/petition`, undefined, 'GET');
+    check('Setelah Dukung (API): petisi 1/1 dan wilayahku tercatat', petAfter.status === 200 && petAfter.data?.regions?.[0]?.count === 1 && !!petAfter.data?.myRegionId, `status=${petAfter.status}`);
     dom.window.close();
     dom = null;
   } finally {
