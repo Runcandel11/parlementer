@@ -5,6 +5,9 @@
 //     (2) damage pratinjau = damage serangan nyata dgn parameter sama;
 //     (3) pratinjau TIDAK memotong energi;
 //     (4) tier 6 / energi 5 ditolak 400; perang tidak ada ditolak 404.
+//     (8) pratinjau mengembalikan skor kini + proyeksi sesudah satu
+//         serangan sebagai Penyerang / Pembela (verdict membalikkan /
+//         memperlebar / tertinggal + gap) — dari seri dan dari skor timpang.
 //   Statis (modul terpisah, pecah app.js):
 //     (5) /js/war-preview.min.js tersaji (200) + index.html memuatnya
 //         + berisi WarPreview + attack-preview.
@@ -13,6 +16,8 @@
 //         yang sama dengan angka API;
 //     (7) ganti tier/energi di form memperbarui pratinjau (angka berubah
 //         mengikuti API untuk parameter baru).
+//     (9) pratinjau di DOM menampilkan "Skor kini … Sebagai Penyerang:
+//         … Sebagai Pembela: …" dengan label verdict yang benar.
 // Jalankan: node test/war-preview-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -26,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3569);
 const DB_PATH = testDbPath('/tmp/parlementer-war-preview.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.53';
+const EXPECTED_VERSION = '8.0.54';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -103,7 +108,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.53', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.54', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     const jarAnon = makeJar();
@@ -132,6 +137,30 @@ async function main() {
     r = await api(jarA, `/api/wars/${warId}/preview?ammo=Senjata&tier=3&energy=30`, undefined, 'GET');
     check('Pratinjau tier 3 + energi 30: damage lebih besar dari default', r.status === 200 && r.data.damage > previewDamage, `damage=${r.data.damage} vs ${previewDamage}`);
     const previewDamage32 = r.data.damage;
+    // ---- (8) Dampak terhadap skor perang (v8.0.54) ----
+    r = await api(jarA, `/api/wars/${warId}/preview?ammo=Senjata&tier=1&energy=10`, undefined, 'GET');
+    check('Pratinjau: skor kini 0 vs 0 + proyeksi kedua pihak', r.status === 200 && r.data.scores?.a === 0 && r.data.scores?.d === 0
+      && r.data.projected?.attacker?.a === r.data.damage && r.data.projected?.attacker?.d === 0
+      && r.data.projected?.defender?.a === 0 && r.data.projected?.defender?.d === r.data.damage,
+      `scores=${JSON.stringify(r.data.scores)} projA=${JSON.stringify(r.data.projected?.attacker)} projD=${JSON.stringify(r.data.projected?.defender)}`);
+    check('Pratinjau: dari seri, satu serangan membalikkan skor (kedua pihak)', r.data.projected?.attacker?.verdict === 'membalikkan' && r.data.projected?.defender?.verdict === 'membalikkan' && r.data.projected?.attacker?.gap === r.data.damage,
+      `verdictA=${r.data.projected?.attacker?.verdict} verdictD=${r.data.projected?.defender?.verdict}`);
+    // Skor timpang 100 vs 5000 (damage T1/10 pemain baru pasti < 4900):
+    // penyerang masih tertinggal, pembela memperlebar keunggulan.
+    const dbW = new DatabaseSync(DB_PATH);
+    dbW.prepare('UPDATE wars SET score_a = 100, score_d = 5000 WHERE id = ?').run(warId);
+    dbW.close();
+    r = await api(jarA, `/api/wars/${warId}/preview?ammo=Senjata&tier=1&energy=10`, undefined, 'GET');
+    const dmg1 = r.data.damage;
+    check('Pratinjau skor timpang: penyerang masih tertinggal + gap benar', r.status === 200 && r.data.scores?.a === 100 && r.data.scores?.d === 5000
+      && r.data.projected?.attacker?.verdict === 'tertinggal' && r.data.projected?.attacker?.a === 100 + dmg1
+      && r.data.projected?.attacker?.gap === 5000 - (100 + dmg1), `projA=${JSON.stringify(r.data.projected?.attacker)} dmg=${dmg1}`);
+    check('Pratinjau skor timpang: pembela memperlebar keunggulan', r.data.projected?.defender?.verdict === 'memperlebar' && r.data.projected?.defender?.d === 5000 + dmg1,
+      `projD=${JSON.stringify(r.data.projected?.defender)}`);
+    // Kembalikan skor 0 vs 0 supaya sisa tes tidak berubah.
+    const dbW2 = new DatabaseSync(DB_PATH);
+    dbW2.prepare('UPDATE wars SET score_a = 0, score_d = 0 WHERE id = ?').run(warId);
+    dbW2.close();
     // Serangan nyata butuh stok tier 3 — beri dulu lewat DB (pola e2e).
     const dbS = new DatabaseSync(DB_PATH);
     const senjataId = dbS.prepare("SELECT id FROM commodities WHERE name = 'Senjata'").get().id;
@@ -172,6 +201,11 @@ async function main() {
     check('DOM perang: elemen #attack-preview tampil', !!doc.querySelector('#attack-preview'), `teks="${previewText}"`);
     const apiNow = await api(jarA, `/api/wars/${warId}/preview?ammo=Senjata&tier=1&energy=10`, undefined, 'GET');
     check('DOM perang: pratinjau tampil = angka API (default T1/10 energi)', previewText.includes('Perkiraan kerusakan:') && previewText.includes(String(apiNow.data.damage)), `teks="${previewText}" api=${apiNow.data.damage}`);
+    // (9) Dampak skor di DOM: skor kini sudah tidak 0 vs 0 (serangan nyata
+    // tadi menambah score_d) — penyerang masih tertinggal, pembela
+    // memperlebar; yang dicek: ketiga frasa tampil + label verdict benar.
+    check('DOM perang: pratinjau menampilkan skor kini + proyeksi kedua pihak', previewText.includes('Skor kini') && previewText.includes('Sebagai Penyerang:') && previewText.includes('Sebagai Pembela:'), `teks="${previewText}"`);
+    check('DOM perang: label verdict dampak skor benar (tertinggal / memperlebar)', previewText.includes('masih tertinggal') && previewText.includes('memperlebar keunggulan'), `teks="${previewText}"`);
     // Ganti tier + energi lewat form → pratinjau harus ikut berubah.
     const tierSel = doc.querySelector('#attack-tier');
     const energySel = doc.querySelector('#attack-energy');
@@ -183,11 +217,13 @@ async function main() {
     let previewText2 = '';
     for (let i = 0; i < 20; i++) {
       previewText2 = doc.querySelector('#attack-preview')?.textContent || '';
-      if (previewText2.includes(String(previewDamage32))) break;
+      // Cari angka damage TEPAT sesudah label (bukan angka lain di baris
+      // skor — v8.0.54: proyeksi skor juga memuat angka yang sama).
+      if (previewText2.includes(`Perkiraan kerusakan: ${previewDamage32}`)) break;
       await sleep(500);
     }
     const api32 = await api(jarA, `/api/wars/${warId}/preview?ammo=Senjata&tier=3&energy=30`, undefined, 'GET');
-    check('DOM perang: ganti tier 3 + energi 30 memperbarui pratinjau', previewText2.includes('Perkiraan kerusakan:') && previewText2.includes(String(api32.data.damage)), `teks="${previewText2}" api=${api32.data.damage}`);
+    check('DOM perang: ganti tier 3 + energi 30 memperbarui pratinjau', previewText2.includes(`Perkiraan kerusakan: ${api32.data.damage}`), `teks="${previewText2}" api=${api32.data.damage}`);
   } catch (e) {
     console.error('[war-preview-dom] ERROR:', e);
     process.exitCode = 1;
