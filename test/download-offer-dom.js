@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3499);
 const DB_PATH = testDbPath('/tmp/parlementer-download-offer-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.59';
+const EXPECTED_VERSION = '8.0.60';
 const APK_URL = 'https://drive.google.com/file/d/1701V_InagaA09fZdUft3ft5TBqBLeC4H/view?usp=drivesdk';
 const OFFER_KEY_PREFIX = 'parlementer_download_offered_';
 const REAL_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -230,7 +230,7 @@ async function main() {
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
     check("panduan: mulai-03 menyebut 'Unduh Aplikasi' + APK", guideText.includes("id: 'mulai-03'") && guideText.includes('Unduh Aplikasi') && guideText.includes('APK'));
-    check('panduan: total 259 entri (bertambah 1: ekonomi-28 bank pemain v2)', guideCount === 259, `count=${guideCount}`);
+    check('panduan: total 262 entri (bertambah 1: ekonomi-28 bank pemain v2)', guideCount === 262, `count=${guideCount}`);
   } finally {
     for (const d of doms) { try { d.window.close(); } catch {} }
     stop();

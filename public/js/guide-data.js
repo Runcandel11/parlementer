@@ -52,6 +52,10 @@ const GUIDE_DATA = [
   // (chat_verified_at 2911-2912), src/app.js (chatGateLocked 2145, kunci
   // menu + redirect 2217), src/api-core.js (/api/me chatVerified 778).
   { id: 'mulai-12', cat: 'mulai', title: 'Akun baru: kirim 1 pesan chat dulu (v8.0.13)', body: 'Akun baru wajib mengirim 1 pesan di Obrolan Global sebelum bisa main — menu lain (kerja, pasar, perusahaan, dan semuanya) terkunci sampai pesan itu terkirim; hanya Chat dan Buku Panduan yang bisa dibuka. Setelah 1 pesan terkirim, kunci langsung lepas tanpa perlu login ulang. Akun admin dikecualikan, dan akun lama yang sudah pernah chat sebelum aturan ini live tidak kena kunci.', route: '#/chat' },
+  // Tutorial 'Kembali' (v8.0.30): sumber public/js/tutorial.js
+  // (renderTutorialStep 34, wireTutorialButtons 52-62 — tombol disembunyikan
+  // di langkah 1; titik langkah yang sudah dilewati bisa diklik).
+  { id: 'mulai-13', cat: 'mulai', title: 'Tutorial awal: tombol Kembali & titik langkah (v8.0.30)', body: 'Tur awal 7 langkah kini punya tombol Kembali — muncul mulai langkah 2, jadi bila kamu menekan Lanjut terlalu cepat, kamu bisa membaca ulang langkah sebelumnya tanpa menutup dan memutar ulang seluruh tur. Titik langkah yang sudah dilewati juga bisa diklik untuk lompat kembali ke langkah itu. Menutup pop-up dengan cara apa pun (tombol ✕, klik latar, atau tutup tab) dihitung selesai — tur tidak muncul lagi di login berikutnya. Tur bisa diputar ulang kapan saja dari Buku Panduan ini atau Pengaturan ("Lihat Tutorial Lagi").' },
 
   // --- EKONOMI & PASAR ---
   // Sumber: src/db.js COMMODITIES (1295), ADMIN_JOBS (1367);
@@ -153,6 +157,11 @@ const GUIDE_DATA = [
   { id: 'politik-17', cat: 'politik', title: 'Overlay pemilu di dashboard', body: 'Saat ada pemilu yang sedang dibuka di negaramu, kartu pengingat muncul di atas dashboard: jenis pemilu, nama negara, sisa waktu sampai ditutup, dan tombol "Lihat & Pilih" ke halaman Pemilu. Kartu bisa ditutup (X), tapi muncul lagi saat halaman dimuat ulang selama pemilu masih aktif.' },
   { id: 'politik-18', cat: 'politik', title: 'Pemilu wajib: belum memilih tidak bisa main', body: 'Selama negaramu mengadakan pemilu yang sedang dibuka (parlemen atau presiden), kamu WAJIB memilih dulu sebelum bisa main — kerja, pasar, perusahaan, latihan, dan semua aktivitas lain terkunci sampai suaramu tercatat. Setiap membuka halaman lain, kamu langsung diarahkan ke halaman Pemilu. Setelah memilih, kunci langsung lepas tanpa perlu login ulang. Admin dan akun Customer Service dikecualikan. Tidak berlaku bila kamu belum bernegara, negaramu tidak punya pemilu yang sedang dibuka, atau kamu sudah memilih di semua pemilu yang sedang dibuka. Pemilu yang belum punya partai/kandidat terdaftar juga tidak mengunci, karena tidak ada yang bisa dipilih.', route: '#/elections' },
   { id: 'politik-19', cat: 'politik', title: 'Pemilu parlemen kosong bisa diisi partai negara lain', body: 'Bila pemilu parlemen sebuah negara belum punya satu pun partai terdaftar, ketua partai dari negara lain boleh mendaftarkan partainya ke pemilu itu (kredit minimal 60, seperti biasa) — daftar pemilu kosong tampil di halaman Pemilu khusus untuk ketua partai. Begitu satu partai terdaftar, pendaftaran kembali hanya untuk partai negara itu. Pemilu yang belum punya partai/kandidat terdaftar juga tidak mengunci warga negaranya dari kewajiban memilih, karena tidak ada yang bisa dipilih.', route: '#/elections' },
+  // Nominasi pilpres (v8.0.32): sumber src/api-civic.js (POST /api/elections
+  // /:id/nominate 2136-2156 — hanya kepala partai, calon harus anggota
+  // partai + warga negara yang sama, satu kandidat per partai) dan
+  // public/js/app.js (petunjuk saat terjadwal + tombol NOMINASIKAN saat open).
+  { id: 'politik-20', cat: 'politik', title: 'Pilpres: calon presiden dinominasikan ketua partai (v8.0.32)', body: 'Calon presiden TIDAK bisa mendaftar sendiri — yang menominasikan adalah ketua partai, untuk dirinya sendiri atau anggota partainya (satu kandidat per partai). Calon harus anggota partai itu dan warga negara yang sama dengan pemilu yang diadakan. Tombol NOMINASIKAN hanya muncul setelah pemilu dibuka; saat pemilu masih terjadwal, halaman Pemilu menampilkan jam dibukanya dan penjelasan bahwa ketua partai bisa nominasikan setelah dibuka. Bila kamu ketua partai dan belum melihat tombolnya, cek dulu: apakah pemilu sudah dibuka, dan apakah kamu membuka halaman Pemilu negaramu sendiri.', route: '#/elections' },
 
   // --- NEGARA & PARLEMEN ---
 
@@ -253,6 +262,10 @@ const GUIDE_DATA = [
   // emas × harga dinamis + Rupiah × kurs daerah; banned/admin/CS dikecualikan.
   { id: 'sosial-19', cat: 'sosial', title: 'Peringkat TERKAYA: emas dinilai harga VALAS (v8.0.8)', body: 'Peringkat TERKAYA di Sensus Dunia menghitung kekayaanmu sebagai emas × harga emas saat itu, ditambah Rupiah × kurs mata uang daerahmu. Harga emasnya DINAMIS mengikuti VALAS — kurs tengah penawaran jual dan beli emas terbaik di Pasar Global; bila belum ada penawaran di salah satu sisi, dipakai harga acuan Rp183.000 per emas. Jadi peringkatmu bisa naik atau turun mengikuti pasar, bukan cuma dari saldo emasmu. Akun yang dibanned, admin, dan Customer Service tidak masuk daftar peringkat.', route: '#/census' },
   { id: 'sosial-20', cat: 'sosial', title: 'Sorotan @mention di chat & DM (v8.0.24)', body: 'Menulis @namapemain di chat global, chat Indonesia, atau DM mengubahnya menjadi tautan emas — ketuk untuk membuka profil pemain itu. Nama harus 3–24 karakter (huruf, angka, atau garis bawah) dan ditulis persis seperti di profil; spasi atau karakter lain memutus sorotan. Bila seseorang menyebut namamu, sebutannya tampil berlatar emas penuh supaya langsung terlihat, dan ringkasan "Kamu disebut di chat" muncul di dashboard saat kamu kembali setelah offline.', route: '#/chat' },
+  // Foto profil wajib (v8.0.33): sumber src/app.js (penjaga foto 245-276 —
+  // mutasi ditolak 403 needsPhoto; baca tetap boleh; auth/banding/upload
+  // foto + admin dikecualikan; urutan foto dulu, baru chat).
+  { id: 'sosial-21', cat: 'sosial', title: 'Foto profil wajib: tanpa foto tidak bisa main (v8.0.33)', body: 'Semua pemain — lama maupun baru — WAJIB punya foto profil. Tanpa foto, semua aksimu ditolak (kerja, pasar, chat, dan lainnya) dengan pesan "Wajib pasang foto profil dulu untuk main" sampai foto dipasang lewat Profil → "Ubah Foto" (foto ≤ 500 KB setelah diperkecil otomatis). Membaca data tetap boleh, jadi kamu selalu bisa membuka Profil untuk memasang foto. Foto juga harus dipasang dulu sebelum pesan chat pertamamu. Admin dikecualikan.', route: '#/profile' },
 
   // --- PERS & KORAN ---
   // Sumber: src/api-civic.js (dirikan koran: 5 emas, nama 3-50 karakter,
