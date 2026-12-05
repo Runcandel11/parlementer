@@ -1286,8 +1286,8 @@ function showAuth() {
     }
   };
   // Meter kekuatan kata sandi (v8.0.21, Lane 14 — modul password-meter.js):
-  // saran langsung saat mengetik — TIDAK memblokir submit (aturan server
-  // tetap ≥ 6 karakter).
+  // saran langsung saat mengetik — TIDAK memblokir submit; server menolak
+  // kata sandi umum sejak v8.0.58 (daftar src/common-passwords.js).
   if (typeof wirePasswordMeter === 'function') wirePasswordMeter(
     document.querySelector('#form-register input[name="password"]'),
     document.querySelector('#register-pw-meter'));
