@@ -1,4 +1,4 @@
-// Parlementer — tes DOM lowongan terbuka di daftar SEMUA PERUSAHAAN (v8.0.56).
+// Parlementer — tes DOM lowongan terbuka di daftar SEMUA PERUSAHAAN (v8.0.57).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) API: GET /api/companies membawa open_jobs per perusahaan — jumlah
 //       lowongan yang kursinya masih kosong (seats_taken < seats) — dan
@@ -19,7 +19,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3470);
 const DB_PATH = testDbPath('/tmp/parlementer-company-open-jobs-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.56';
+const EXPECTED_VERSION = '8.0.57';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -84,7 +84,7 @@ async function main() {
     await sleep(1200);
 
     const w = await api(makeJar(), '/api/world');
-    check('API /api/world: versi 8.0.56', w.data.version === EXPECTED_VERSION, `version=${w.data.version}`);
+    check('API /api/world: versi 8.0.57', w.data.version === EXPECTED_VERSION, `version=${w.data.version}`);
 
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'domLowongA@test.local', password: 'rahasia123', username: 'warga_lowong_a' });
