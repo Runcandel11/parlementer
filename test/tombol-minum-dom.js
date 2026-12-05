@@ -4,7 +4,7 @@
 // KERJAKAN SEMUA ENERGI di dua tempat — panel #dash-shift dashboard dan
 // panel PEKERJAANMU di #/jobs. Perilaku sama persis dengan tombol
 // Inventaris (POST /api/inventory/drink sekali → minum sampai penuh /
-// kaleng habis; cooldown 2 menit ditegakkan server, v8.0.0).
+// kaleng habis; cooldown 2 menit ditegakkan server, v8.0.4).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) DASHBOARD: tombol #btn-dash-drink ada + aktif bila ada kaleng;
 //       klik mengisi energi 0 → 100 dan menghabiskan 100 kaleng.
@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3494);
 const DB_PATH = testDbPath('/tmp/parlementer-tombol-minum-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.30';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -125,7 +125,7 @@ async function main() {
     await sleep(1200);
 
     let r = await api(makeJar(), '/api/world');
-    check('API /api/world: versi 8.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.30', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (1) DASHBOARD: tombol ada + aktif, klik isi energi 0 → 100 ---
     const jarA = makeJar();

@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3477);
 const DB_PATH = testDbPath('/tmp/parlementer-admin-overview-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.30';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -101,7 +101,7 @@ async function main() {
     check('Akun bootstrap menjadi admin', r.data.user.is_admin === true, `is_admin=${r.data.user.is_admin}`);
 
     r = await api(jarADM, '/api/world');
-    check('API /api/world: versi 8.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.30', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (1) API overview ---
     r = await api(jarADM, '/api/admin/overview');
     const ov = r.data;

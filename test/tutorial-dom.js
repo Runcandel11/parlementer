@@ -23,7 +23,7 @@
 //       dialog modal): tombol Escape menutup overlay tutorial — sama
 //       seperti ✕/klik latar: tutorial_done = 1; login ulang → overlay
 //       TIDAK muncul lagi. Escape saat replay juga menutup (tetap 1).
-//   (11) v8.0.0 (Lane 9, poles onboarding — "completed steps
+//   (11) v8.0.30 (Lane 9, poles onboarding — "completed steps
 //       clickable"): tombol "Kembali" mundur satu langkah (tersembunyi
 //       di langkah 1, muncul dari langkah 2); titik progres yang sudah
 //       dilewati bisa diklik untuk lompat kembali; titik depan tidak
@@ -41,7 +41,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-tutorial-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.30';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -119,7 +119,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.30', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- (1) Warga baru: overlay muncul otomatis saat login pertama.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domTut@test.local', password: 'rahasia123', username: 'warga_tut' });
@@ -286,7 +286,7 @@ async function main() {
     await sleep(300);
     check('Escape tanpa overlay: overlay tetap tertutup', !tutVisible(dom));
 
-    // --- (11) v8.0.0: tombol "Kembali" + titik selesai bisa diklik.
+    // --- (11) v8.0.30: tombol "Kembali" + titik selesai bisa diklik.
     const jar7 = makeJar();
     const r7 = await api(jar7, '/api/auth/register', { email: 'domTut7@test.local', password: 'rahasia123', username: 'warga_tut7' });
     check('Daftar warga_tut7 (API)', r7.status === 200 && r7.data.ok);
