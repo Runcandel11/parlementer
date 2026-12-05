@@ -46,6 +46,7 @@
     "test:company-dom": "node test/company-dom.js",
     "test:gaji-perusahaan": "node test/gaji-perusahaan-dom.js",
     "test:map-dom": "node test/map-dom.js",
+    "test:map-my-country": "node test/map-my-country-dom.js",
     "test:credit-dom": "node test/credit-dom.js",
     "test:ticket-dom": "node test/ticket-dom.js",
     "test:party-branch": "node test/party-branch-dom.js",
