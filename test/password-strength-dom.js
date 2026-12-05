@@ -1,6 +1,6 @@
-// Parlementer — tes DOM keamanan form auth v8.0.0 (Lane 14, jsdom +
+// Parlementer — tes DOM keamanan form auth v8.0.21 (Lane 14, jsdom +
 // server sungguhan). Membuktikan di UI + API:
-//   (1) VERSI: /api/world melaporkan 8.0.0;
+//   (1) VERSI: /api/world melaporkan 8.0.21;
 //   (2) Anti-enumerasi login (OWASP): email tak dikenal dan password salah
 //       mengembalikan pesan generik yang SAMA ('Email atau kata sandi
 //       salah.') — tidak membocorkan email mana yang punya akun;
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3504);
 const DB_PATH = testDbPath('/tmp/parlementer-password-strength-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.62';
 const GENERIC_LOGIN_ERROR = 'Email atau kata sandi salah.';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

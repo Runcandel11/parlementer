@@ -1,4 +1,4 @@
-// Parlementer — tes DOM tombol "Kembali ke Atas" (v8.0.0, Lane 3).
+// Parlementer — tes DOM tombol "Kembali ke Atas" (v8.0.41, Lane 3).
 // Tombol tab mengambang di tepi kanan (di bawah tab Discord) untuk
 // halaman panjang (dashboard, pasar, panduan) — terutama di HP:
 //   (1) #btn-top ada di dalam #app (tidak muncul di layar login),
@@ -11,7 +11,7 @@
 //   (5) CSS .btn-top: fixed, tepi kanan, di bawah tab Discord
 //       (top calc(50% + 81px)), transisi dimatikan saat
 //       prefers-reduced-motion;
-//   (6) Aset back-to-top.min.js tersaji + terdaftar ?v=8.0.0;
+//   (6) Aset back-to-top.min.js tersaji + terdaftar ?v=8.0.62;
 //   (7) initBackToTop idempotent (panggil kedua → false).
 // Jalankan: TEST_LANE=3 node test/back-to-top-dom.js
 import { spawn } from 'node:child_process';
@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3509);
 const DB_PATH = testDbPath('/tmp/parlementer-back-to-top-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.62';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -103,7 +103,7 @@ async function main() {
 
     // (6) Aset modul tersaji + terdaftar dengan ?v= versi saat ini.
     const indexHtml = await (await fetch(BASE + '/')).text();
-    check('index.html: back-to-top.min.js ber-?v=8.0.0', indexHtml.includes('/js/back-to-top.min.js?v=8.0.0'));
+    check('index.html: back-to-top.min.js ber-?v=8.0.62', indexHtml.includes('/js/back-to-top.min.js?v=8.0.62'));
     const modRes = await fetch(BASE + '/js/back-to-top.min.js');
     check('/js/back-to-top.min.js tersaji 200', modRes.status === 200, `status=${modRes.status}`);
     const modText = await modRes.text();

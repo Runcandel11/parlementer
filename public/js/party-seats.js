@@ -3,7 +3,7 @@
 // di PETA KEKUATAN (#/parties) memakai TOTAL kursi partai di SEMUA negara
 // (seats_total dari /api/parties), bukan cuma kursi di negara pemanggil
 // (seats) — partai besar di negara lain tidak lagi terbaca "0 kursi" oleh
-// pemain di wilayah merdeka. v8.0.48: dipakai juga di detail partai
+// pemain di wilayah merdeka. v8.0.62: dipakai juga di detail partai
 // (#/parties/<id>) + panel PARTAIMU, karena /api/parties/:id kini
 // mengembalikan seats_total juga. Rincian per negara hanya tampil bila partai
 // memegang kursi di >1 negara (kasus umum 1 negara sudah jelas dari

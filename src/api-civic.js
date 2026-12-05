@@ -1424,7 +1424,7 @@ export function registerCivic(app) {
       const filled = filledByCountry.get(Number(s.country_id)) || 0;
       return { country_id: Number(s.country_id), country_name: s.country_name, seats: Number(s.seats), filled, available: Number(s.seats) - filled };
     });
-    // v8.0.48 (Lane 5) — total kursi lintas negara di detail partai (lanjutan
+    // v8.0.62 (Lane 5) — total kursi lintas negara di detail partai (lanjutan
     // v8.0.47 di /api/parties): `seats` tetap kursi di negara pemanggil,
     // `seats_total` + `seats_by_country` dipakai halaman detail supaya partai
     // besar di negara lain tidak terbaca "0 kursi di parlemen negaramu" oleh
