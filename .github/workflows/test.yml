@@ -195,7 +195,7 @@ jobs:
         run: npm run test:rate-limit-retry-after
       - name: request-id (header X-Request-Id di respons API)
         run: npm run test:request-id
-      - name: api-no-store (header Cache-Control: no-store di respons API)
+      - name: 'api-no-store (header Cache-Control: no-store di respons API)'
         run: npm run test:api-no-store
       - name: no-ads-in-test-mode (skrip iklan tidak disajikan di mode tes)
         run: npm run test:no-ads
