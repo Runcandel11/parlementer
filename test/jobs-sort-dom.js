@@ -27,7 +27,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3550);
 const DB_PATH = testDbPath('/tmp/parlementer-jobs-sort-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.56';
+const EXPECTED_VERSION = '8.0.57';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -106,7 +106,7 @@ async function main() {
 
     // Versi server harus cocok dengan EXPECTED_VERSION.
     const world = (await api(jar, '/api/world')).data;
-    check('API /api/world: versi 8.0.56', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.57', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // Bekali pemilik (pola gaji-perusahaan-dom.js): emas + saldo besar +
     // bahan konstruksi supaya bisa mendirikan perusahaan + buka lowongan.
