@@ -20,7 +20,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3476);
 const DB_PATH = testDbPath('/tmp/parlementer-mp-elections-dom.db');
-const EXPECTED_VERSION = '8.0.31';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '8.0.32';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -97,7 +97,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.31', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.32', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarF = makeJar();
     let r = await api(jarF, '/api/auth/register', { email: 'pendiri-mp@test.local', password: 'rahasia123', username: 'pendiri_mp' });
@@ -168,6 +168,24 @@ async function main() {
     // Verifikasi langsung via API: dukungan tercatat (1/1, wilayahku).
     const petAfter = await api(jarF, `/api/elections/${petitionId}/petition`, undefined, 'GET');
     check('Setelah Dukung (API): petisi 1/1 dan wilayahku tercatat', petAfter.status === 200 && petAfter.data?.regions?.[0]?.count === 1 && !!petAfter.data?.myRegionId, `status=${petAfter.status}`);
+    // --- (3b) Pilpres terjadwal: petunjuk nominasi tampil, tombol belum ada ---
+    // (v8.0.32) Pemilu presiden terjadwal (+7 hari saat negara didirikan):
+    // panelnya tampil tapi tombol NOMINASIKAN memang belum ada — petunjuk
+    // harus menjelaskan kapan dibuka + siapa yang menominasikan, supaya
+    // pemain tidak mengira tombolnya hilang (kasus Vincent, 5 Des).
+    check('Pemilu: panel PEMILU PRESIDEN — SCHEDULED tampil', txt().includes('PEMILU PRESIDEN — SCHEDULED'), txt().slice(0, 300));
+    check('Pemilu: petunjuk pilpres terjadwal (bukan ketua) tampil', txt().includes('Calon presiden dicalonkan oleh kepala partai setelah pemilu dibuka.'));
+    check('Pemilu: tombol NOMINASIKAN tidak tampil saat terjadwal', !document.querySelector('[data-nominate]'));
+    // Dirikan partai → pendiri jadi ketua → petunjuk ketua tampil.
+    r = await api(jarF, '/api/parties', { name: 'Partai MP', tag: 'MP', ideology: 'Konservatisme', type: 'open' });
+    check('pendiri_mp mendirikan partai (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
+    dom.window.close();
+    dom = await bootDom(BASE + '/#/elections', jarF);
+    window = dom.window;
+    document = window.document;
+    txt = () => document.querySelector('#page')?.textContent || '';
+    check('Pemilu: petunjuk pilpres terjadwal (ketua) tampil', txt().includes('belum dibuka') && txt().includes('kamu sebagai ketua partai bisa nominasikan'), txt().slice(0, 400));
+    check('Pemilu: tombol NOMINASIKAN tetap tidak tampil saat terjadwal', !document.querySelector('[data-nominate]'));
     dom.window.close();
     dom = null;
   } finally {

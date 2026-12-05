@@ -8166,6 +8166,7 @@ ROUTES.elections = async () => {
         <button class="btn-gold btn-sm" data-nominate="${e.id}">NOMINASIKAN</button>
         <p class="muted small">Calon presiden harus lewat partai — kepala partai yang menominasikan (satu kandidat per partai).</p>`
         : '<p class="muted small">Calon presiden dicalonkan oleh kepala partai — bukan daftar sendiri.</p>') : ''}
+      ${e.status === 'scheduled' && e.type === 'president' ? (isLeader ? `<p class="muted small">⏳ Pemilu presiden ini belum dibuka — dibuka ${fmtDateTime(e.opens_at)}. Setelah dibuka, kamu sebagai ketua partai bisa nominasikan dirimu atau anggota partaimu di sini (satu kandidat per partai).</p>` : '<p class="muted small">Calon presiden dicalonkan oleh kepala partai setelah pemilu dibuka.</p>') : ''}
       ${e.status === 'open' && e.type === 'parliament' ? (e.registeredParty ? '<p class="teal-text small">✓ Partaimu terdaftar di pemilu parlemen negara ini — tampil untuk verifikasi (kamu tidak bisa memilih di sini).</p>' : isLeader ? `
         <button class="btn-ghost btn-sm" data-register-party="${e.id}">DAFTARKAN PARTAIKU KE PEMILU PARLEMEN</button>`
         : '<p class="muted small">Partai didaftarkan ke pemilu parlemen oleh ketuanya.</p>') : ''}
