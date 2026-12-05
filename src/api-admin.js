@@ -207,6 +207,24 @@ export function registerAdmin(app) {
     const mauRow = await one(
       `SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id
        WHERE c.last_seen_at >= ? AND u.is_banned = 0`, [monthStart]);
+    // Retensi pemain baru H+1 / H+7 / H+30 (v8.0.55, Lane 15) — kohort
+    // pendaftaran per hari: dari pemain yang daftar tepat 1 / 7 / 30 hari
+    // lalu, berapa yang MASIH terlihat (last_seen_at) sejak hari daftarnya
+    // — ukuran "apakah pemain baru betah", pelengkap DAU/WAU/MAU yang hanya
+    // menghitung siapa yang aktif tanpa peduli kapan daftarnya. Kohort d1 =
+    // created_at dalam [awal kemarin, awal hari ini), kept bila last_seen_at
+    // >= awal kemarin; d7 = daftar [awal 7 hari lalu, awal 6 hari lalu),
+    // kept bila terlihat dalam 7 hari terakhir; d30 = daftar [awal 30 hari
+    // lalu, awal 29 hari lalu), kept bila terlihat dalam 30 hari terakhir.
+    // Akun banned tidak dihitung (sama seperti DAU/WAU/MAU). Hanya-baca,
+    // tanpa migrasi skema; satu query per kohort mengikuti pola DAU/WAU/MAU.
+    const retQuery = `SELECT COUNT(*) AS total,
+       COALESCE(SUM(CASE WHEN c.last_seen_at >= ? THEN 1 ELSE 0 END), 0) AS kept
+       FROM users u JOIN citizens c ON c.user_id = u.id
+       WHERE u.created_at >= ? AND u.created_at < ? AND u.is_banned = 0`;
+    const retD1 = await one(retQuery, [dayStart - 86400000, dayStart - 86400000, dayStart]);
+    const retD7 = await one(retQuery, [dayStart - 6 * 86400000, dayStart - 7 * 86400000, dayStart - 6 * 86400000]);
+    const retD30 = await one(retQuery, [dayStart - 29 * 86400000, dayStart - 30 * 86400000, dayStart - 29 * 86400000]);
     res.json({
       day: todayStr(),
       totalPlayers: Number(totalRow.n),
@@ -216,6 +234,11 @@ export function registerAdmin(app) {
       activeToday: Number(dauRow.n),
       active7d: Number(wauRow.n),
       active30d: Number(mauRow.n),
+      retention: {
+        d1: { total: Number(retD1.total), kept: Number(retD1.kept) },
+        d7: { total: Number(retD7.total), kept: Number(retD7.kept) },
+        d30: { total: Number(retD30.total), kept: Number(retD30.kept) },
+      },
       premiumSoldToday: Number(salesToday.n),
       premiumDaysSoldToday: Number(salesToday.days),
       premiumGoldToday: Number(salesToday.gold),

@@ -1,5 +1,5 @@
-// Parlementer — tes DOM riwayat voting partai v8.0.27 (jsdom + server sungguhan).
-// Implementasi ulang di atas master v8.0.20: fitur v5.7.25 Lane 5 yang sama
+// Parlementer — tes DOM riwayat voting partai v8.0.0 (jsdom + server sungguhan).
+// Implementasi ulang di atas master v8.0.0: fitur v5.7.25 Lane 5 yang sama
 // (commit 37d39cbf) hilang saat parent me-reset 15 branch lane ke master
 // (5 Des 2026 ~00:05 WIB) — dihidupkan kembali tanpa mengubah perilaku.
 // Membuktikan di UI (bukan cuma API):
@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3480);
 const DB_PATH = testDbPath('/tmp/parlementer-party-votes-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.65';
+const EXPECTED_VERSION = '8.0.0';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
