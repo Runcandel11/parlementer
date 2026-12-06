@@ -1,13 +1,13 @@
 // Parlementer — tes DOM 3 entri panduan baru v8.0.78 (Lane 7, Konten).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 8.0.78;
+//   (1) /api/world melaporkan versi 8.0.79;
 //   (2) guide-data.js memuat perusahaan-17 (kursi lowongan X/Y di kartu
 //       PERUSAHAANKU v8.0.55), perang-22 (pratinjau serangan + proyeksi skor
 //       perang v8.0.54), sosial-22 (autocomplete @mention v8.0.61) —
 //       masing-masing dengan isi yang cocok dengan kode (X/Y kursi +
 //       "Tanpa batas kursi" untuk ADMIN; kerusakan pratinjau = rumus serangan
 //       nyata + vonis membalikkan/memperlebar/tertinggal/seri; sampai 5 nama
-//       + Tab/panah+Enter + Esc + nama sendiri tidak ditawarkan) — total 265
+//       + Tab/panah+Enter + Esc + nama sendiri tidak ditawarkan) — total 268
 //       entri, ID unik;
 //   (3) guide-data.min.js hasil build juga memuat ketiganya (build jalan);
 //   (4) ketiganya ter-render di #/book dan bisa ditemukan lewat pencarian.
@@ -22,8 +22,8 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3560);
 const DB_PATH = testDbPath('/tmp/parlementer-guide-baru-62-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.78';
-const EXPECTED_ENTRIES = 265;
+const EXPECTED_VERSION = '8.0.79';
+const EXPECTED_ENTRIES = 268;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -97,13 +97,13 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.78', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
-    // (2) Data mentah: 3 entri baru + total 265 + ID unik.
+    // (2) Data mentah: 3 entri baru + total 268 + ID unik.
     const gText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const ids = (gText.match(/\{ id: '([^']+)', cat: '/g) || []).map((m) => m.match(/'([^']+)'/)[1]);
-    check('guide-data.js: total 265 entri', ids.length === EXPECTED_ENTRIES, `total=${ids.length}`);
-    check('guide-data.js: ID entri unik (265 unik)', new Set(ids).size === EXPECTED_ENTRIES, `unik=${new Set(ids).size}`);
+    check('guide-data.js: total 268 entri', ids.length === EXPECTED_ENTRIES, `total=${ids.length}`);
+    check('guide-data.js: ID entri unik (268 unik)', new Set(ids).size === EXPECTED_ENTRIES, `unik=${new Set(ids).size}`);
     check("guide-data.js: perusahaan-17 'Kursi lowongan X/Y di kartu PERUSAHAANKU' ada",
       gText.includes("id: 'perusahaan-17'") && gText.includes('Kursi lowongan X/Y di kartu PERUSAHAANKU'), 'perusahaan-17');
     check('guide-data.js: perusahaan-17 menyebut "2/4 kursi" + "Tanpa batas kursi" untuk ADMIN',

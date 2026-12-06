@@ -228,6 +228,11 @@ const GUIDE_DATA = [
   // /api/wars/:id/preview (damage, bonuses, canAttack, reasons, scores,
   // projected dengan vonis membalikkan/memperlebar/tertinggal/seri).
   { id: 'perang-22', cat: 'perang', title: 'Pratinjau serangan: lihat kerusakan + proyeksi skor dulu (v8.0.54)', body: 'Halaman perang menampilkan perkiraan kerusakan SEBELUM kamu menyerang — angka yang sama persis dengan serangan nyata (rumus yang sama), diperbarui tiap kamu ganti senjata, tier, atau energi. Bila serangan belum bisa dilakukan (bukan di garis depan, tidak ada amunisi, atau energi kurang), alasannya ikut ditampilkan supaya kamu tahu apa yang kurang. Pratinjau juga menampilkan skor perang kini dan proyeksinya sesudah satu serangan — sebagai Penyerang dan sebagai Pembela — lengkap dengan vonisnya: membalikkan skor, memperlebar keunggulan, masih tertinggal, atau seri.' },
+  // Mosi perang ditutup tepat waktu (v8.0.73): sumber src/tick.js
+  // processDueWarMotions() + maybeTick — mosi voting yang ends_at-nya
+  // lewat ditutup tiap request (dulu menunggu tick harian, telat ~19 jam);
+  // aturan lolos YA > 50% tidak berubah; pengusul diberitahu lolos/gagal.
+  { id: 'perang-23', cat: 'perang', title: 'Mosi perang kini ditutup tepat waktu (v8.0.73)', body: 'Mosi perang yang sudah lewat 5 jam voting kini ditutup sedekat mungkin dengan waktunya — dulu penutupan menunggu tick harian dan bisa telat sampai belasan jam (mosi yang berakhir siang baru tertutup keesokan paginya). Aturannya tidak berubah: mosi lolos bila suara YA lebih dari 50% dari suara yang masuk. Bila lolos, perang atas wilayah target langsung dideklarasikan (target divalidasi ulang — bila sudah tidak sah, perang batal tapi mosi tetap tercatat lolos) dan pengusul diberitahu; bila gagal, pengusul juga diberitahu.', route: '#/parliament' },
 
   // --- PENDIDIKAN & LATIHAN ---
   // Sumber: src/game.js trainCost/trainCooldown (348-360), rumus tanpa
@@ -282,6 +287,14 @@ const GUIDE_DATA = [
   // 5 nama terbaru; klik/Tab/panah+Enter memilih; Enter biasa tetap kirim;
   // Esc menutup; nama sendiri tidak ditawarkan.
   { id: 'sosial-22', cat: 'sosial', title: 'Autocomplete @mention: ketik @ lalu pilih nama (v8.0.61)', body: 'Ketik @ di chat global atau DM, lalu pilih nama dari daftar yang muncul — tidak perlu menghafal nama persis. Daftar menampilkan sampai 5 warga yang sedang tampil di ruangan, cocok dengan awalan yang kamu ketik (tidak peka huruf besar-kecil); @ saja menampilkan 5 nama terbaru. Pilih dengan klik, Tab, atau panah + Enter; Enter biasa tetap mengirim pesan; Esc menutup daftar. Nama sendiri tidak ditawarkan. Nama yang dipilih disisipkan lengkap dengan spasi, jadi sebutan langsung tersorot dan penerimanya mendapat notifikasi.', route: '#/chat' },
+  // Pembatas tanggal chat & DM (v8.0.74): sumber public/js/app.js
+  // chatDateDividerHtml (.msg-date, label "Hari ini"/"Kemarin"/tanggal;
+  // pesan lanjutan <60 dtk tanpa pembatas baru; polling tidak menduplikasi).
+  { id: 'sosial-23', cat: 'sosial', title: 'Pembatas tanggal di chat & DM (v8.0.74)', body: 'Pesan di chat dan DM kini dipisah pembatas tanggal: garis + label hari — "Hari ini", "Kemarin", atau tanggalnya — muncul tiap hari berganti, jadi kamu langsung tahu mana pesan kemarin dan mana yang hari ini tanpa mengintip jam tiap pesan. Pesan lanjutan yang dikirim kurang dari 60 detik setelah pesan sebelumnya tidak mendapat pembatas baru, dan pembatas tidak pernah ganda saat pesan baru masuk.', route: '#/chat' },
+  // Penghitung karakter chat & DM (v8.0.45): sumber
+  // public/js/chat-counter.js — "n/500" di samping #chat-text/#dm-text;
+  // .near-limit merah di >= 450 karakter.
+  { id: 'sosial-24', cat: 'sosial', title: 'Penghitung karakter chat & DM (v8.0.45)', body: 'Kolom chat global dan DM dibatasi 500 karakter, dan kini ada penghitung "n/500" di samping kolom yang ikut bertambah saat kamu mengetik. Saat mendekati batas (450 karakter ke atas) penghitung berubah merah sebagai peringatan — kamu tidak lagi kaget pesan terpotong. Batasnya sama di chat global maupun DM.', route: '#/chat' },
 
   // --- PERS & KORAN ---
   // Sumber: src/api-civic.js (dirikan koran: 5 emas, nama 3-50 karakter,

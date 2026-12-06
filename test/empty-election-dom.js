@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Pemilu Parlemen Kosong Bisa Diisi Partai Negara
 // Lain (v7.0.48, jsdom + server sungguhan). Membuktikan:
 //   (1) /api/world melaporkan versi 7.0.48;
-//   (2) Statis: entri panduan politik-19 ada (total 265 entri); endpoint
+//   (2) Statis: entri panduan politik-19 ada (total 268 entri); endpoint
 //       GET /api/elections/empty ada di src/api-civic.js; seksi
 //       #empty-elections + label "PEMILU PARLEMEN KOSONG DI NEGARA LAIN"
 //       ada di app.js;
@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3535);
 const DB_PATH = testDbPath('/tmp/parlementer-empty-election-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.78';
+const EXPECTED_VERSION = '8.0.79';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -122,13 +122,13 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.78', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Statis: panduan + endpoint + seksi klien.
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check("Panduan politik-19 'Pemilu parlemen kosong bisa diisi partai negara lain' ada (total 265 entri)",
-      guideText.includes("id: 'politik-19'") && guideCount === 265, `count=${guideCount}`);
+    check("Panduan politik-19 'Pemilu parlemen kosong bisa diisi partai negara lain' ada (total 268 entri)",
+      guideText.includes("id: 'politik-19'") && guideCount === 268, `count=${guideCount}`);
     const appText = await (await fetch(BASE + '/js/app.js')).text();
     check("app.js: seksi pemilu kosong ada (#empty-elections + label + fetch /api/elections/empty)",
       appText.includes('empty-elections') && appText.includes('PEMILU PARLEMEN KOSONG DI NEGARA LAIN') && appText.includes("api('/api/elections/empty')"),

@@ -8,7 +8,7 @@
 //       terbit terisi; baca kedua idempotent (tanggal sama);
 //   (4) Kartu KTP tampil di #/profile (#ktp-card, #ktp-number) setelah
 //       bernegara; profil publik /api/profile/:username memuat ktp yang sama;
-//   (5) Statis: entri panduan negara-21 ada (total 265); kunci i18n ktp.*
+//   (5) Statis: entri panduan negara-21 ada (total 268); kunci i18n ktp.*
 //       ada di kamus id + en; ROUTES.profile merender #ktp-card.
 // Jalankan: node test/ktp-dom.js
 import { spawn } from 'node:child_process';
@@ -21,7 +21,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3523);
 const DB_PATH = testDbPath('/tmp/parlementer-ktp-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.78';
+const EXPECTED_VERSION = '8.0.79';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -103,7 +103,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.78', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Tanpa kewarganegaraan = tanpa KTP.
     const jar = makeJar(BASE);
@@ -156,7 +156,7 @@ async function main() {
     // (5) Statis: panduan + i18n + render profil.
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Panduan negara-21 'KTP' ada (total 265)", guideJs.includes("id: 'negara-21'") && guideIds.length === 265, `total=${guideIds.length}`);
+    check("Panduan negara-21 'KTP' ada (total 268)", guideJs.includes("id: 'negara-21'") && guideIds.length === 268, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     const idBlock = i18nJs.slice(i18nJs.indexOf('id: {'), i18nJs.indexOf('en: {'));
     const enBlock = i18nJs.slice(i18nJs.indexOf('en: {'));
