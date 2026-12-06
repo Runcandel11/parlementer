@@ -36,7 +36,7 @@
 //       tombol Lanjut/Kembali ber-title petunjuk "→"/"←"; navigasi
 //       panah TIDAK mengubah tutorial_done; panah saat overlay
 //       tertutup tidak membuka apa pun.
-//   (13) v8.0.66 (Lane 9, poles onboarding — geser sentuh + aksesibilitas
+//   (13) v8.0.69 (Lane 9, poles onboarding — geser sentuh + aksesibilitas
 //       titik): swipe kiri = lanjut, swipe kanan = kembali (ambang 40px,
 //       harus dominan horizontal — geser kecil/vertikal diabaikan); swipe
 //       di langkah 7 = selesai (tutorial_done = 1); swipe saat overlay
@@ -414,7 +414,7 @@ async function main() {
     check('Panah tanpa overlay: overlay tetap tertutup', !tutVisible(dom2));
     dom2.window.close(); dom2 = null;
 
-    // --- (13) v8.0.66: geser sentuh (swipe) + aksesibilitas titik.
+    // --- (13) v8.0.69: geser sentuh (swipe) + aksesibilitas titik.
     const jar9 = makeJar();
     const r9 = await api(jar9, '/api/auth/register', { email: 'domTut9@test.local', password: 'rahasia123', username: 'warga_tut9' });
     check('Daftar warga_tut9 (API)', r9.status === 200 && r9.data.ok);

@@ -656,6 +656,22 @@ export function projectWarScoreAfterAttack(scoreA, scoreD, damage, side) {
   return { a, d, verdict, gap: Math.abs(a - d) };
 }
 
+// Jumlah serangan SEUKURAN pratinjau yang dibutuhkan satu pihak untuk
+// MEMBALIKKAN skor — v8.0.67, Lane 6: pelengkap projectWarScoreAfterAttack.
+//   0    = pihak itu SUDAH memimpin (tidak butuh serangan);
+//   n>=1 = butuh n serangan beruntun sebesar `damage` untuk unggul
+//          (n = floor(gap / damage) + 1 — serangan ke-n pertama yang
+//          membuat skornya melampaui lawan);
+//   null = damage <= 0, skor tidak akan pernah berbalik.
+// Seri (gap 0) → 1: satu serangan langsung memimpin.
+export function attacksToOvertake(scoreA, scoreD, damage, side) {
+  if (!damage || damage <= 0) return null;
+  const gap = Math.abs(scoreA - scoreD);
+  const leads = side === 'attacker' ? scoreA > scoreD : scoreD > scoreA;
+  if (leads) return 0;
+  return Math.floor(gap / damage) + 1;
+}
+
 export function registerCivic(app) {
   const r = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -2436,9 +2452,12 @@ export function registerCivic(app) {
     // Dampak terhadap skor perang (v8.0.41): skor kini + proyeksi sesudah
     // satu serangan sebagai Penyerang / Pembela — dihitung dari skor
     // perang saat ini + damage pratinjau yang sama.
+    // v8.0.67: catchUp = berapa serangan seukuran ini yang dibutuhkan
+    // tiap pihak yang tertinggal untuk membalikkan skor (0 = sudah
+    // memimpin, null = damage 0) — dari attacksToOvertake.
     const scoreA = Number(war.score_a) || 0;
     const scoreD = Number(war.score_d) || 0;
-    res.json({ ok: true, ...preview, ammo, tier, energy, atFront, ammoQty, hasAmmo: ammoQty > 0, hasEnergy, canAttack: reasons.length === 0, reasons, scores: { a: scoreA, d: scoreD }, projected: { attacker: projectWarScoreAfterAttack(scoreA, scoreD, preview.damage, 'attacker'), defender: projectWarScoreAfterAttack(scoreA, scoreD, preview.damage, 'defender') } });
+    res.json({ ok: true, ...preview, ammo, tier, energy, atFront, ammoQty, hasAmmo: ammoQty > 0, hasEnergy, canAttack: reasons.length === 0, reasons, scores: { a: scoreA, d: scoreD }, projected: { attacker: projectWarScoreAfterAttack(scoreA, scoreD, preview.damage, 'attacker'), defender: projectWarScoreAfterAttack(scoreA, scoreD, preview.damage, 'defender') }, catchUp: { attacker: attacksToOvertake(scoreA, scoreD, preview.damage, 'attacker'), defender: attacksToOvertake(scoreA, scoreD, preview.damage, 'defender') } });
   }));
 
   // ---------- PERANG ANTAR-NEGARA (v5.7.0) ----------
