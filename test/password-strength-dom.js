@@ -157,8 +157,8 @@ async function main() {
     // --- (4) Meter TIDAK memblokir submit ---
     document.querySelector('#form-register input[name="email"]').value = 'meter@test.local';
     document.querySelector('#form-register input[name="username"]').value = 'warga_meter';
-    typePw(window, pwInput, 'abc123'); // Lemah (kata sandi umum) tapi 6 karakter — aturan server lolos
-    check('Prasyarat: meter menilai abc123 Lemah', meter.dataset.level === '0', text());
+    typePw(window, pwInput, 'a1b2c3'); // Lemah tapi BUKAN kata sandi umum (v8.0.70: abc123 kini ditolak server) — aturan server lolos
+    check('Prasyarat: meter menilai a1b2c3 Lemah', meter.dataset.level === '0', text());
     submitForm(window, document.querySelector('#form-register'));
     await sleep(2500);
     check('Daftar dengan kata sandi Lemah tetap berhasil (aplikasi tampil)', document.querySelector('#app')?.hidden === false);
