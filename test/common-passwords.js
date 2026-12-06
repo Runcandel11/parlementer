@@ -1,4 +1,4 @@
-// Parlementer — tes kata sandi umum ditolak server (v8.0.58, Lane 14).
+// Parlementer — tes kata sandi umum ditolak server (v8.0.70, Lane 14).
 // Celah yang ditutup: meter kekuatan kata sandi (v8.0.21) selama ini MURNI
 // saran tampilan — server menerima kata sandi apa pun yang ≥ 6 karakter,
 // jadi API langsung bisa daftar/ganti/reset dengan 'password123'. Kini
@@ -26,7 +26,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3514);
 const DB_PATH = testDbPath('/tmp/parlementer-common-passwords.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.58';
+const EXPECTED_VERSION = '8.0.70';
 const COMMON_ERROR = 'Kata sandi ini terlalu umum — pilih yang lain.';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
