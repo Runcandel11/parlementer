@@ -5,7 +5,7 @@
 // saat hari berganti, di ruangan chat maupun thread DM.
 // Membuktikan di UI sungguhan (jsdom + server):
 //   (1) VERSI: /api/world melaporkan 8.0.74;
-//   (2) index.html memuat app.min.js ber-?v=8.0.76;
+//   (2) index.html memuat app.min.js ber-?v=8.0.77;
 //   (3) chat global: pesan 3 hari lalu + kemarin + hari ini (2 pesan,
 //       yang kedua lanjutan <60 dtk) → TEPAT 3 pembatas .msg-date berlabel
 //       [tanggal, "Kemarin", "Hari ini"] dalam urutan kronologis, pesan
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3572);
 const DB_PATH = testDbPath('/tmp/parlementer-chat-date-divider-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.76';
+const EXPECTED_VERSION = '8.0.77';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -83,10 +83,10 @@ async function main() {
     if (!up) { console.log('[chat-date-divider-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.76', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.77', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const indexHtml = await (await fetch(BASE + '/')).text();
-    check('index.html: app.min.js ber-?v=8.0.76', indexHtml.includes('/js/app.min.js?v=8.0.76'));
+    check('index.html: app.min.js ber-?v=8.0.77', indexHtml.includes('/js/app.min.js?v=8.0.77'));
 
     const reg = await jarFetch(BASE + '/api/auth/register', {
       method: 'POST',
