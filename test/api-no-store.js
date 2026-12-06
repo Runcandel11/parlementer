@@ -26,7 +26,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3573);
 const DB_PATH = testDbPath('/tmp/parlementer-api-no-store.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.72';
+const EXPECTED_VERSION = '8.0.73';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
