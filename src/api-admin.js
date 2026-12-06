@@ -225,7 +225,7 @@ export function registerAdmin(app) {
     const retD1 = await one(retQuery, [dayStart - 86400000, dayStart - 86400000, dayStart]);
     const retD7 = await one(retQuery, [dayStart - 6 * 86400000, dayStart - 7 * 86400000, dayStart - 6 * 86400000]);
     const retD30 = await one(retQuery, [dayStart - 29 * 86400000, dayStart - 30 * 86400000, dayStart - 29 * 86400000]);
-    // Distribusi level pemain (v8.0.67, Lane 15) — berapa pemain di tiap
+    // Distribusi level pemain (v8.0.79, Lane 15) — berapa pemain di tiap
     // rentang level (Lv 1–4 / 5–9 / 10–19 / 20+, mengikuti tonggak
     // achievement level 10/20 di game + rentang koreksi admin 1–100):
     // admin melihat apakah pemain naik level atau mentok di level rendah.
