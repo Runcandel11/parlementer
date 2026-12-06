@@ -8198,7 +8198,7 @@ ROUTES.elections = async () => {
       ${e.type === 'parliament'
         ? (e.parties?.length ? e.parties.map((pt) => `
           <div class="kv"><span class="k">🏳️ ${esc(pt.name)} [${esc(pt.tag)}]</span>
-          <span class="v">${pt.votes} suara ${e.status === 'open' && !e.myVote && !e.registeredParty ? `<button class="btn-gold btn-sm" data-pvote="${e.id}|${pt.id}">PILIH PARTAI</button>` : ''}</span></div>`).join('')
+          <span class="v">${pt.votes} suara${typeof electionSeatsText === 'function' ? electionSeatsText(e.parties, pt.id, e.status) : ''} ${e.status === 'open' && !e.myVote && !e.registeredParty ? `<button class="btn-gold btn-sm" data-pvote="${e.id}|${pt.id}">PILIH PARTAI</button>` : ''}</span></div>`).join('')
           : '<p class="muted">Belum ada partai terdaftar. Ketua partai bisa mendaftarkan partainya saat pemilu dibuka.</p>')
         : (e.candidates.length ? e.candidates.map((c) => `
           <div class="kv"><span class="k">🧑 ${esc(c.username)} ${c.party_name ? '[' + esc(c.party_tag) + ']' : ''}</span>
