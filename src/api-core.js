@@ -365,9 +365,25 @@ export function registerCore(app) {
     if (isCommonPassword(password)) return res.status(400).json({ error: COMMON_PASSWORD_ERROR });
     if (!isValidUsername(username)) return res.status(400).json({ error: 'Nama warga 3–24 karakter, huruf/angka/underscore saja.' });
     const emailTaken = await one('SELECT id FROM users WHERE email = ?', [email.toLowerCase()]);
-    if (emailTaken) return res.status(400).json({ error: 'Email ini sudah terdaftar. Silakan masuk.' });
+    if (emailTaken) {
+      // Samakan waktu respons (v8.0.71, Lane 14 — pelengkap anti-enumerasi
+      // login v8.0.42): tanpa ini jalur email sudah dipakai dijawab dalam
+      // ~1 ms (hanya lookup DB) sementara pendaftaran baru membayar satu
+      // hash bcrypt (~100 ms) — selisih itu cukup menebak email mana yang
+      // sudah terdaftar hanya dari waktu, walau CAPTCHA sudah menghalangi
+      // probe massal. Satu verifikasi bcrypt dummy menutup selisihnya
+      // (pola yang sama seperti login-timing.js); hasil dibuang, pesan
+      // tetap spesifik demi kenyamanan pendaftar manusia.
+      await verifyDummyPassword(password);
+      return res.status(400).json({ error: 'Email ini sudah terdaftar. Silakan masuk.' });
+    }
     const nameTaken = await one('SELECT id FROM users WHERE username = ?', [username]);
-    if (nameTaken) return res.status(400).json({ error: 'Nama warga ini sudah dipakai orang lain.' });
+    if (nameTaken) {
+      // Sama seperti di atas: nama sudah dipakai juga membayar bcrypt
+      // dummy supaya tidak bisa dibedakan dari pendaftaran baru lewat waktu.
+      await verifyDummyPassword(password);
+      return res.status(400).json({ error: 'Nama warga ini sudah dipakai orang lain.' });
+    }
     // Admin HANYA lewat kode bootstrap (env var ADMIN_BOOTSTRAP_CODE).
     // Pemberian admin berbasis email DICABUT 27 Nov 2026 (Khalid sudah
     // menjadi admin; akunnya dilindungi migrasi initDb). Email apa pun —
