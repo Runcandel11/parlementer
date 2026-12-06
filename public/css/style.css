@@ -192,6 +192,20 @@ label input, label select, label textarea { margin-top: 6px; text-transform: non
 .pw-meter[data-level="3"] .pw-meter-fill { background: #d4af37; }
 .pw-meter-text { font-size: 12px; color: var(--muted); margin-top: 5px; }
 @media (prefers-reduced-motion: reduce) { .pw-meter-fill { transition: none; } }
+/* Tombol "Lihat kata sandi" (v8.0.73, Lane 3): mata di dalam input
+   password (login, daftar, ganti/reset) — .pw-wrap membungkus input
+   (modul password-toggle.js), tombol menempel di kanan dalam input.
+   Padding kanan input memberi ruang ikon; ikon mata-coret tampil saat
+   kata sandi sedang terlihat (.on). Fokus keyboard tetap kelihatan. */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap > input[type="password"], .pw-wrap > input[type="text"] { padding-right: 2.5em; }
+.pw-toggle { position: absolute; right: .3em; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 2em; height: 2em; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; opacity: .65; cursor: pointer; }
+.pw-toggle:hover, .pw-toggle:focus-visible { opacity: 1; }
+.pw-toggle:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.pw-toggle svg { width: 1.25em; height: 1.25em; display: block; }
+.pw-toggle .ico-eye-off { display: none; }
+.pw-toggle.on .ico-eye { display: none; }
+.pw-toggle.on .ico-eye-off { display: block; }
 .auth-note { color: var(--muted); font-size: 13px; margin-top: 12px; text-align: center; }
 /* CAPTCHA gambar (bot defense bagian 2): kotak kode + tombol gambar baru.
    Honeypot disembunyikan dari layar (tetap ada di DOM — bot pengisi form
