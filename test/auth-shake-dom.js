@@ -4,7 +4,7 @@
 // Kini kartu auth ikut BERGOYANG 300ms (animasi authShake, --motion-card,
 // kelas .shake dari helper shakeAuthCard() modul auth-shake.js) sebagai
 // sinyal visual penolakan. Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 8.0.68;
+//   (1) /api/world melaporkan versi 8.0.69;
 //   (2) CSS sumber memuat keyframes authShake (goyang kiri-kanan ±8px)
 //       + aturan .auth-card.shake (animasi authShake var(--motion-card)
 //       ease) + override prefers-reduced-motion (.auth-card.shake
@@ -12,7 +12,7 @@
 //   (3) aset min yang disajikan server sudah segar (style.min.css memuat
 //       authShake, app.min.js memuat 'shakeAuthCard', auth-shake.min.js
 //       disajikan + memuat 'shakeAuthCard', index.html memuat
-//       auth-shake.min.js ber-?v=8.0.68 — tanpa npm run build, job
+//       auth-shake.min.js ber-?v=8.0.69 — tanpa npm run build, job
 //       build-minified CI merah dan tes ini gagal di sini);
 //   (4) helper shakeAuthCard() global tersedia di jsdom;
 //   (5) login gagal (kata sandi salah) → #login-error tampil + kartu
@@ -35,7 +35,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3537);
 const DB_PATH = testDbPath('/tmp/parlementer-auth-shake-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.68';
+const EXPECTED_VERSION = '8.0.69';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -122,8 +122,8 @@ async function main() {
     check('aset sajian: auth-shake.min.js disajikan (200)', shakeRes.status === 200, `status=${shakeRes.status}`);
     check("aset sajian: auth-shake.min.js memuat 'shakeAuthCard'", shakeMin.includes('shakeAuthCard'));
     const indexHtml = await (await fetch(BASE + '/')).text();
-    check('index.html: auth-shake.min.js ber-?v=8.0.68',
-      indexHtml.includes('/js/auth-shake.min.js?v=8.0.68'));
+    check('index.html: auth-shake.min.js ber-?v=8.0.69',
+      indexHtml.includes('/js/auth-shake.min.js?v=8.0.69'));
 
     // --- Render sungguhan di jsdom (belum login) ---
     const htmlNoFonts = indexHtml.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/g, '')

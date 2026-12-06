@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3561);
 const DB_PATH = testDbPath('/tmp/parlementer-tentang-developer-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.69';
 const NAME = 'Khalid Talal Muhammad Zain Al-Ghunaim';
 const IG = 'https://www.instagram.com/nn_chlnt1';
 const PHOTO_4X5 = '/img/khalid-developer-parlementer-ceo-civitas-interactive-4x5.jpg';
@@ -142,7 +142,7 @@ async function main() {
     if (!up) { console.log('[tentang-developer-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.69', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1–5) HTML statis + JSON-LD + sitemap + foto ---
     const html = await (await fetch(BASE + '/')).text();
