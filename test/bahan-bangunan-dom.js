@@ -8,7 +8,7 @@
 //       10× Bahan Bangunan + 20× Kayu; bangun via UI #/convoy memotong
 //       tepat bahan itu; bangun kedua ditolak 400.
 //   (3) Render #/companies: form pendirian menampilkan "10× Bahan
-//       Bangunan"; panduan tetap 262 entri (travel-08 kini "5 bangunan
+//       Bangunan"; panduan tetap 265 entri (travel-08 kini "5 bangunan
 //       konvoi", perusahaan-11 menyebut konstruksi + Bengkel).
 // Jalankan: node test/bahan-bangunan-dom.js
 import { spawn } from 'node:child_process';
@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3563);
 const DB_PATH = testDbPath('/tmp/parlementer-bahan-bangunan-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.74';
+const EXPECTED_VERSION = '8.0.75';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -113,7 +113,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Setup pemain ---
     const jarA = makeJar();
@@ -182,10 +182,10 @@ async function main() {
       check('Form: bahan awal T1 memuat 10× Bahan Bangunan', !!matsEl && /10× Bahan Bangunan/.test(matsEl.textContent), matsEl?.textContent);
     }
 
-    // --- Panduan: tetap 262 entri, teks baru ---
+    // --- Panduan: tetap 265 entri, teks baru ---
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = (guideJs.match(/\{ id: '[^']+', cat: '/g) || []);
-    check("Panduan: entri travel-08 '5 bangunan konvoi' ada (total 262)", guideJs.includes("id: 'travel-08'") && guideJs.includes('5 bangunan konvoi') && guideIds.length === 262, `total=${guideIds.length}`);
+    check("Panduan: entri travel-08 '5 bangunan konvoi' ada (total 265)", guideJs.includes("id: 'travel-08'") && guideJs.includes('5 bangunan konvoi') && guideIds.length === 265, `total=${guideIds.length}`);
     check('Panduan: perusahaan-11 menyebut konstruksi + Bengkel', guideJs.includes("id: 'perusahaan-11'") && guideJs.includes('membangun perusahaan (10× per tingkat') && guideJs.includes('Bengkel Lapangan (10×)'), '');
     check('Panduan: perusahaan-06 menyebut penumpukan Bengkel', guideJs.includes('Menumpuk dengan Bengkel Lapangan'), '');
   } finally {

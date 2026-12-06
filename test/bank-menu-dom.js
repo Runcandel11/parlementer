@@ -18,7 +18,7 @@
 //       bila negara sudah 4/4); #/transfer tetap render (DAFTAR BANK +
 //       PINJAMAN) TANPA panel pemilik/form pendirian (pindah ke #/bank);
 //   (6) Statis: ROUTES.bank + renderBankPage + NAV bank +
-//       i18n bank.* baru id+en + panduan ekonomi-27 (total 262).
+//       i18n bank.* baru id+en + panduan ekonomi-27 (total 265).
 // Jalankan: node test/bank-menu-dom.js
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3528);
 const DB_PATH = testDbPath('/tmp/parlementer-bank-menu-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.74';
+const EXPECTED_VERSION = '8.0.75';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -120,7 +120,7 @@ async function main() {
 
     // (1) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 75: db_meta schema_version = 75', schemaRow?.value === '75', `schema=${schemaRow?.value}`);
     const pbCols = db.prepare('PRAGMA table_info(player_banks)').all().map((c) => c.name);
@@ -233,8 +233,8 @@ async function main() {
     check('Statis: index.html memuat bank-menu.min.js', indexHtml.includes('bank-menu.min.js'), 'index.html');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{ id: '[^']+', cat: '/g) || [];
-    check("Statis: panduan ekonomi-27 ada (total 262)",
-      guideJs.includes("id: 'ekonomi-27'") && guideIds.length === 262, `total=${guideIds.length}`);
+    check("Statis: panduan ekonomi-27 ada (total 265)",
+      guideJs.includes("id: 'ekonomi-27'") && guideIds.length === 265, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     for (const k of ['nav.bank', 'bank.lockedTitle', 'bank.lockedDesc', 'bank.countrySlots', 'bank.countryFull', 'bank.noCountry', 'bank.noCountryShort']) {
       check(`Statis: i18n ${k} ada (id+en)`, (i18nJs.match(new RegExp(`'${k.replace('.', '\\.')}'`, 'g')) || []).length >= 2, `n=${(i18nJs.match(new RegExp(`'${k.replace('.', '\\.')}'`, 'g')) || []).length}`);

@@ -17,7 +17,7 @@
 //   (4) Perbaikan fallback: /api/transfer/banks + /api/deposit/banks
 //       me-resolve bank pemain (myBank = pb, BUKAN Parlementer);
 //   (5) Statis: pemilih kecepatan di #/transfer (tr-speed + BankTransfer),
-//       panduan ekonomi-28 (total 262), i18n transfer.speed + bank.feeEarned;
+//       panduan ekonomi-28 (total 265), i18n transfer.speed + bank.feeEarned;
 //   (6) Halaman #/transfer + #/bank ter-render (bank pemain + Kecepatan +
 //       Pendapatan fee transfer).
 // Fixture: semua pemain di satu wilayah (kurs JWRp 1,83, seperti
@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3530);
 const DB_PATH = testDbPath('/tmp/parlementer-bank-v2-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.74';
+const EXPECTED_VERSION = '8.0.75';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -125,7 +125,7 @@ async function main() {
 
     // (1) Versi + skema 69.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 75: db_meta schema_version = 75', schemaRow?.value === '75', `schema=${schemaRow?.value}`);
     const trCols = db.prepare('PRAGMA table_info(transfers)').all().map((c) => c.name);
@@ -352,8 +352,8 @@ async function main() {
       !menuJs.includes('max="5"') && !menuJs.includes('max="30"') && menuJs.includes('tanpa batas atas'), 'bank-menu.js');
     const guideJs = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideIds = guideJs.match(/\{\s*id: '[^']+', cat: '/g) || [];
-    check('Statis: panduan ekonomi-28 ada (total 262)',
-      guideJs.includes("id: 'ekonomi-28'") && guideIds.length === 262, `total=${guideIds.length}`);
+    check('Statis: panduan ekonomi-28 ada (total 265)',
+      guideJs.includes("id: 'ekonomi-28'") && guideIds.length === 265, `total=${guideIds.length}`);
     const i18nJs = await (await fetch(BASE + '/js/i18n.js')).text();
     check("Statis: i18n transfer.speed + bank.feeEarned ada (id+en)",
       (i18nJs.match(/'transfer\.speed'/g) || []).length >= 2 && (i18nJs.match(/'bank\.feeEarned'/g) || []).length >= 2,
