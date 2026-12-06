@@ -10317,8 +10317,7 @@ async function finishTutorial(via) {
   catch { try { await post('/api/tutorial/done', { via }); } catch { /* tutup tetap jalan walau server gagal */ } }
   if (ME?.citizen) ME.citizen.tutorial_done = 1;
   $('#tutorial-modal').hidden = true;
-  // v8.0.69 (Lane 9): kembalikan fokus ke pemicu tutorial (di tutorial.js).
-  restoreTutorialFocus();
+  restoreTutorialFocus(); // v8.0.69 (Lane 9): kembalikan fokus ke pemicu tutorial (di tutorial.js).
   if (wasFirstTime) { __tutorialJustFinished = true; maybeShowDownloadOffer(); }
 }
 // ---------- POP-UP DONASI TIAP 3 JAM (v6.0.34, transparansi donasi) ----------
