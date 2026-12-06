@@ -7678,7 +7678,7 @@ ROUTES.parties = async (arg) => {
   $('#page').innerHTML = page('PARTAI-PARTAI', 'Bergabunglah dengan salah satu partai — atau dirikan partaimu sendiri dan bawa ke parlemen.', `
   <div class="panel"><h3>🚩 PARTAIMU</h3>
     ${data.mine ? `
-      <div class="kv"><span class="k">${esc(data.mine.display_name || data.mine.name)} [${esc(data.mine.tag)}]</span><span class="v">${esc(data.mine.ideology)} · ${data.mine.seats} kursi</span></div>
+      <div class="kv"><span class="k">${esc(data.mine.display_name || data.mine.name)} [${esc(data.mine.tag)}]</span><span class="v">${esc(data.mine.ideology)} · ${typeof partySeatsChip === 'function' ? partySeatsChip(data.mine) : data.mine.seats + ' kursi'}${typeof partySeatsBreakdown === 'function' ? partySeatsBreakdown(data.mine) : ''}</span></div>
       <p class="muted small">Ketua: ${esc(data.mine.leader_name)}</p>
       <button class="btn-ghost btn-sm" data-goto="#/parties/${data.mine.id}" style="margin-top:6px">Lihat Detail & Member Partai</button>
       <button class="btn-gold btn-sm" data-goto="#/chat/partai" style="margin-top:6px">💬 CHAT PARTAI</button>
@@ -7769,7 +7769,7 @@ async function partyDetail(id) {
     <div class="kv"><span class="k">Ketua</span><span class="v"><span data-goto="#/profile/${encodeURIComponent(p.leader_name)}" style="cursor:pointer" title="Lihat profil ${esc(p.leader_name)}">${esc(p.leader_name)}</span></span></div>
     <div class="kv"><span class="k">Wilayah asal</span><span class="v">${p.home_region_name ? esc(p.home_region_name) : '—'}</span></div>
     <div class="kv"><span class="k">Jenis</span><span class="v">${p.type === 'open' ? 'Terbuka — gabung langsung' : p.type === 'application' ? 'Lewat Lamaran' : 'Tertutup'}</span></div>
-    <div class="kv"><span class="k">Anggota</span><span class="v">${p.members} warga · ${p.seats} kursi di parlemen negaramu</span></div>
+    <div class="kv"><span class="k">Anggota</span><span class="v">${p.members} warga · ${typeof partySeatsChip === 'function' ? partySeatsChip(p) : p.seats + ' kursi'} di parlemen${typeof partySeatsBreakdown === 'function' ? partySeatsBreakdown(p) : ''}</span></div>
     ${d.myRole ? `<p class="muted small">Jabatanmu: ${PARTY_ROLE_LABEL[d.myRole] || d.myRole}</p>` : ''}
     ${(d.myRole === 'leader' || d.myRole === 'secretary' || d.myRole === 'member') ? `<button class="btn-gold btn-sm" data-goto="#/chat/partai" style="margin-top:6px">💬 CHAT PARTAI</button>` : ''}
     ${!d.myRole ? `<button class="btn-gold btn-sm" data-join="${p.id}">${p.type === 'application' ? 'KIRIM LAMARAN' : 'GABUNG'}</button>` : ''}
@@ -7785,7 +7785,7 @@ async function partyDetail(id) {
     </div>` : ''}
   </div>
   <div class="panel"><h3>👥 DAFTAR MEMBER (${d.members.length})</h3>
-    ${p.seats > 0 ? `<p class="muted small">🏛️ Partai ini memegang ${p.seats} kursi di parlemen negaramu — anggota bertanda 🏛️ duduk di parlemen.</p>` : ''}
+    ${(typeof partySeatsTotal === 'function' ? partySeatsTotal(p) : p.seats) > 0 ? `<p class="muted small">🏛️ Partai ini memegang ${typeof partySeatsChip === 'function' ? partySeatsChip(p) : p.seats + ' kursi'} di parlemen${typeof partySeatsBreakdown === 'function' ? partySeatsBreakdown(p) : ''} — anggota bertanda 🏛️ duduk di parlemen.</p>` : ''}
     ${(d.mp_seats || []).length ? `<p class="muted small">${d.mp_seats.map((s) => `🏛️ ${esc(s.country_name)}: ${s.filled}/${s.seats} kursi terisi${s.available > 0 ? ` (${s.available} kosong)` : ''}`).join(' · ')}</p>` : ''}
     ${d.members.length ? d.members.map((m) => `<div class="kv"><span class="k"><span data-goto="#/profile/${encodeURIComponent(m.username)}" style="cursor:pointer" title="Lihat profil ${esc(m.username)}">${esc(m.username)}</span>${m.is_mp ? ' 🏛️' : ''}${m.is_home ? ' <span class="muted small">· Markas</span>' : m.region_name ? ` <span class="muted small">· cabang ${esc(m.region_name)}</span>` : ''}</span><span class="v">${PARTY_ROLE_LABEL[m.role] || m.role}${m.is_mp ? ' · Anggota Parlemen' : ''}${m.mp_country_id ? ` · Kursi ${esc(mpCountryName(m.citizen_id))}` : ''}
       ${d.myRole === 'leader' && m.role === 'member' ? `<button class="btn-gold btn-sm" data-appoint="${m.citizen_id}">Angkat jadi Sekretaris</button>` : ''}

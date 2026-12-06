@@ -5,7 +5,7 @@
 // sedang tampil di ruangan begitu @ diketik, dan menyisipkan nama terpilih.
 // Membuktikan di UI sungguhan (jsdom + server):
 //   (1) VERSI: /api/world melaporkan 8.0.61;
-//   (2) index.html memuat chat-mention.min.js ber-?v=8.0.61;
+//   (2) index.html memuat chat-mention.min.js ber-?v=8.0.62;
 //   (3) chat global: ketik @ → daftar muncul berisi nama warga lain (nama
 //       sendiri TIDAK ditawarkan); ketik @men → tersaring; @zzz → daftar hilang;
 //   (4) pilih lewat panah + Enter → kolom terisi "@mention_dua " dan daftar hilang;
@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3570);
 const DB_PATH = testDbPath('/tmp/parlementer-chat-mention-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.61';
+const EXPECTED_VERSION = '8.0.62';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -70,10 +70,10 @@ async function main() {
     if (!up) { console.log('[chat-mention-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.61', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.62', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const indexHtml = await (await fetch(BASE + '/')).text();
-    check('index.html: chat-mention.min.js ber-?v=8.0.61', indexHtml.includes('/js/chat-mention.min.js?v=8.0.61'));
+    check('index.html: chat-mention.min.js ber-?v=8.0.62', indexHtml.includes('/js/chat-mention.min.js?v=8.0.62'));
 
     // Daftar 2 warga; keduanya mengirim pesan global supaya namanya tampil
     // di ruangan (kandidat mention diambil dari .msg-name yang dirender).
