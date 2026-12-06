@@ -30,7 +30,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3544);
 const DB_PATH = testDbPath('/tmp/parlementer-inventory-dom.db');
-const EXPECTED_VERSION = '8.0.68';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '8.0.69';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -128,8 +128,11 @@ async function main() {
     ins.run(aId, drink, 1, 5);
     ins.run(aId, senjata, 2, 1);
     ins.run(aId, bara, 1, 90);
+    // v8.0.69: penawaran HARUS cair (>= MIN_OFFER_QTY 10 unit) agar
+    // dihitung sebagai harga terbaik — seed lama qty 1 adalah "sisa debu"
+    // yang kini diabaikan best pasar (lihat market-best-dust-dom.js).
     db.prepare('INSERT INTO market_offers (seller_id, scope, commodity_id, tier, qty, price, created_at) VALUES (?,?,?,?,?,?,?)')
-      .run(bId, 'global', senjata, 1, 1, 0.5, Date.now());
+      .run(bId, 'global', senjata, 1, 10, 0.5, Date.now());
     db.prepare('UPDATE citizens SET energy = 50 WHERE id = ?').run(aId);
     db.close();
     // Harapan dihitung dari data nyata (starter kit ikut terhitung).

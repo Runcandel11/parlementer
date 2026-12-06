@@ -2995,9 +2995,17 @@ export function registerCore(app) {
     const txStats = await one(
       `SELECT COUNT(*) AS tx, COALESCE(SUM(qty),0) AS units, COALESCE(SUM(total),0) AS turnover FROM market_tx WHERE scope = ? AND created_at > ?`,
       [scope, since]);
+    // v8.0.69: harga terbaik hanya dari penawaran dengan sisa >=
+    // MIN_OFFER_QTY (10 unit) — "sisa debu" pembelian sebagian (mis. 3 unit
+    // @ 0,01 USD, sisa dari 97/100 unit yang terbeli) tidak lagi menentukan
+    // harga terbaik; sisa di bawah minimum tidak pernah bisa dipasang ulang
+    // sebagai penawaran baru. Pola yang sama seperti v8.0.65 untuk VALAS
+    // (FX_MIN_LIQUID_GOLD). Daftar penawaran + hitungan TIDAK berubah —
+    // debu tetap tampil dan tetap bisa dibeli; COUNT(*) tetap menghitung
+    // semua penawaran (MIN CASE WHEN hanya mengabaikan debu di harga).
     const best = await sql(
-      `SELECT commodity_id, MIN(price) AS best, COUNT(*) AS n FROM market_offers WHERE scope = ? GROUP BY commodity_id`,
-      [scope]);
+      `SELECT commodity_id, MIN(CASE WHEN qty >= ? THEN price END) AS best, COUNT(*) AS n FROM market_offers WHERE scope = ? GROUP BY commodity_id`,
+      [MIN_OFFER_QTY, scope]);
     const bestMap = Object.fromEntries(best.map((b) => [b.commodity_id, b]));
     // Penawaran termurah dulu (100 teratas) + tag organisasi penjual bila
     // ia anggota organisasi (untuk tampilan kartu penawaran gaya Parlamentum)
