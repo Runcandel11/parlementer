@@ -1,4 +1,4 @@
-// Parlementer — tes DOM total kursi partai di DETAIL partai v8.0.48 (jsdom + server sungguhan).
+// Parlementer — tes DOM total kursi partai di DETAIL partai v8.0.62 (jsdom + server sungguhan).
 // Lanjutan v8.0.47 (Lane 5): chip PETA KEKUATAN sudah memakai seats_total,
 // tapi halaman DETAIL partai (#/parties/<id>) + panel PARTAIMU masih memakai
 // `seats` = kursi di negara PEMANGGIL saja — penonton di wilayah merdeka /
@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3481);
 const DB_PATH = testDbPath('/tmp/parlementer-party-seats-detail-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.48';
+const EXPECTED_VERSION = '8.0.62';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
