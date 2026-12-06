@@ -2030,8 +2030,8 @@ function openReferralModal(code) {
   $('#ref-modal-code').textContent = refCode || '—';
   $('#ref-modal-link').textContent = link;
   const m = $('#referral-modal');
-  m.hidden = false;
-  const close = () => { m.hidden = true; };
+  if (typeof openModalAnimated === 'function') openModalAnimated(m); else m.hidden = false;
+  const close = () => { if (typeof closeModalAnimated === 'function') closeModalAnimated(m); else m.hidden = true; };
   $('#ref-modal-close').onclick = close;
   m.onclick = (e) => { if (e.target === m) close(); };
   $('#ref-modal-copy').onclick = async () => {
@@ -10231,14 +10231,14 @@ function openReport(messageId) {
   reportReason = null;
   $$('#report-reasons button').forEach((b) => b.classList.remove('selected'));
   $('#report-details').value = '';
-  $('#report-modal').hidden = false;
+  if (typeof openModalAnimated === 'function') openModalAnimated($('#report-modal')); else $('#report-modal').hidden = false;
 }
 $$('#report-reasons button').forEach((b) => b.onclick = () => {
   $$('#report-reasons button').forEach((x) => x.classList.remove('selected'));
   b.classList.add('selected');
   reportReason = b.dataset.reason;
 });
-$('#report-cancel').onclick = () => { $('#report-modal').hidden = true; };
+$('#report-cancel').onclick = () => { if (typeof closeModalAnimated === 'function') closeModalAnimated($('#report-modal')); else $('#report-modal').hidden = true; };
 document.addEventListener('keydown', (e) => {
   // v7.0.35 (Lane 9, poles onboarding): Escape menutup pop-up tutorial —
   // sama seperti tombol ✕ / klik latar (v5.7.13): menandai tutorial
@@ -10249,7 +10249,7 @@ document.addEventListener('keydown', (e) => {
   // Referensi: ARIA Authoring Practices Guide (pola dialog modal —
   // Escape menutup dialog) + https://knowledge.evinced.com/web/web-validations/modal-dismissed-on-esc
   if (e.key === 'Escape' && !$('#tutorial-modal')?.hidden) { finishTutorial('close'); return; }
-  if (e.key === 'Escape' && !$('#report-modal').hidden) $('#report-modal').hidden = true;
+  if (e.key === 'Escape' && !$('#report-modal').hidden) { if (typeof closeModalAnimated === 'function') closeModalAnimated($('#report-modal')); else $('#report-modal').hidden = true; }
   // Tahap 3: drawer juga bisa ditutup dengan Escape (sebelumnya hanya modal).
   if (e.key === 'Escape' && $('#drawer').classList.contains('open')) closeDrawer();
   // Rombak UI: popover penjelasan (energi / kelelahan) juga ditutup Escape.
@@ -10259,11 +10259,11 @@ $('#report-submit').onclick = async () => {
   if (!reportReason) { toast('Pilih alasan laporan dulu.'); return; }
   try {
     await post('/api/chat/report', { message_id: reportMessageId, reason: reportReason, details: $('#report-details').value.trim() });
-    $('#report-modal').hidden = true;
+    if (typeof closeModalAnimated === 'function') closeModalAnimated($('#report-modal')); else $('#report-modal').hidden = true;
     toast('Laporan dikirim ke moderator.');
   } catch (e) { toast(e.message); }
 };
-$('#report-modal').addEventListener('click', (e) => { if (e.target.id === 'report-modal') e.target.hidden = true; });
+$('#report-modal').addEventListener('click', (e) => { if (e.target.id === 'report-modal') { if (typeof closeModalAnimated === 'function') closeModalAnimated(e.target); else e.target.hidden = true; } });
 
 // ---------- MODAL PENGUMUMAN UPDATE ("Apa yang Baru", Tahap 4) ----------
 // Sekali per sesi login: bila ada pengumuman yang belum dibaca, tampilkan
@@ -10285,14 +10285,14 @@ async function maybeShowAnnouncement() {
   const a = unread[0]; // terbaru dulu (server mengurutkan DESC)
   $('#announce-modal-sub').textContent = `Update #${a.num} · ${fmtDate(a.created_at)} — ${a.title}`;
   $('#announce-modal-body').textContent = a.body;
-  $('#announce-modal').hidden = false;
+  if (typeof openModalAnimated === 'function') openModalAnimated($('#announce-modal')); else $('#announce-modal').hidden = false;
   $('#announce-modal-read').onclick = async () => {
     try { await post('/api/announcements/read', { id: a.id }); } catch { /* abaikan */ }
-    $('#announce-modal').hidden = true;
+    if (typeof closeModalAnimated === 'function') closeModalAnimated($('#announce-modal')); else $('#announce-modal').hidden = true;
     await refreshMe();
   };
-  $('#announce-modal-later').onclick = () => { $('#announce-modal').hidden = true; };
-  $('#announce-modal').addEventListener('click', (e) => { if (e.target.id === 'announce-modal') e.target.hidden = true; }, { once: true });
+  $('#announce-modal-later').onclick = () => { if (typeof closeModalAnimated === 'function') closeModalAnimated($('#announce-modal')); else $('#announce-modal').hidden = true; };
+  $('#announce-modal').addEventListener('click', (e) => { if (e.target.id === 'announce-modal') { if (typeof closeModalAnimated === 'function') closeModalAnimated(e.target); else e.target.hidden = true; } }, { once: true });
 }
 
 // ---------- TUTORIAL AWAL (overlay pemain baru, v5.2.0) ----------
@@ -10348,10 +10348,10 @@ function maybeShowDonationPopup() {
     if (!m) return;
     const close = () => {
       try { localStorage.setItem(DONASI_POPUP_KEY, String(Date.now())); } catch { /* abaikan */ }
-      m.hidden = true;
+      if (typeof closeModalAnimated === 'function') closeModalAnimated(m); else m.hidden = true;
     };
     try { localStorage.setItem(DONASI_POPUP_KEY, String(Date.now())); } catch { /* abaikan */ }
-    m.hidden = false;
+    if (typeof openModalAnimated === 'function') openModalAnimated(m); else m.hidden = false;
     $('#donasi-modal-go').onclick = () => { close(); location.hash = '#/donasi'; };
     $('#donasi-modal-later').onclick = close;
     $('#donasi-modal-close').onclick = close;
@@ -10403,7 +10403,7 @@ function maybeShowDownloadOffer() {
   try { localStorage.setItem(key, '1'); } catch { /* abaikan */ }
   const close = () => {
     try { localStorage.setItem(key, '1'); } catch { /* abaikan */ }
-    m.hidden = true;
+    if (typeof closeModalAnimated === 'function') closeModalAnimated(m); else m.hidden = true;
   };
   // Anchor #download-modal-go href-nya sudah mengarah ke Drive (target
   // _blank) — klik tetap menandai sudah ditawari + menutup modal.
@@ -10411,7 +10411,7 @@ function maybeShowDownloadOffer() {
   $('#download-modal-later').onclick = close;
   $('#download-modal-close').onclick = close;
   m.addEventListener('click', (e) => { if (e.target.id === 'download-modal') close(); }, { once: true });
-  m.hidden = false;
+  if (typeof openModalAnimated === 'function') openModalAnimated(m); else m.hidden = false;
 }
 function maybeShowTutorial() {
   if (__tutorialShown || ME?.user?.is_banned) return;
