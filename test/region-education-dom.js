@@ -23,7 +23,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3477);
 const DB_PATH = testDbPath('/tmp/parlementer-region-edu-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.66';
+const EXPECTED_VERSION = '8.0.67';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -102,7 +102,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domEdu@test.local', password: 'rahasia123', username: 'warga_edu' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 8.0.66', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.67', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) Wilayah awal warga baru: rata-rata 0 (semua attr_edu 0) ---
     const me0 = (await api(jarA, '/api/me', undefined, 'GET')).data;

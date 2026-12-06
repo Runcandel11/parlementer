@@ -8,6 +8,9 @@
 // v8.0.41: pratinjau juga menampilkan dampak terhadap skor perang — skor
 // kini + proyeksi sesudah satu serangan sebagai Penyerang / Pembela
 // (membalikkan skor / memperlebar keunggulan / masih tertinggal / seri).
+// v8.0.67: pratinjau juga menampilkan berapa serangan seukuran ini yang
+// dibutuhkan pihak yang tertinggal untuk membalikkan skor (catchUp dari
+// API: 0 = sudah memimpin, n>=1 = butuh n serangan, null = tidak bisa).
 // Skrip klasik seperti app.js: window.WarPreview dipakai app.js (wire
 // dipanggil setelah halaman perang dirender).
 // Global luar yang dipakai (dari app.js, hanya dipanggil saat runtime,
@@ -39,6 +42,10 @@ window.WarPreview = {
         const pa = d.projected.attacker;
         const pd = d.projected.defender;
         parts.push(`Skor kini ${fmt(d.scores.a)} vs ${fmt(d.scores.d)}. Sebagai Penyerang: ${fmt(pa.a)} vs ${fmt(pa.d)} (${verdictLabel(pa)}). Sebagai Pembela: ${fmt(pd.a)} vs ${fmt(pd.d)} (${verdictLabel(pd)}).`);
+        if (d.catchUp) {
+          if (Number(d.catchUp.attacker) > 0) parts.push(`Butuh ${fmt(d.catchUp.attacker)} serangan seperti ini agar Penyerang membalikkan skor.`);
+          if (Number(d.catchUp.defender) > 0) parts.push(`Butuh ${fmt(d.catchUp.defender)} serangan seperti ini agar Pembela membalikkan skor.`);
+        }
       }
       box.textContent = parts.join(' ');
     };
