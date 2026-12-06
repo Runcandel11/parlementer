@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3530);
 const DB_PATH = testDbPath('/tmp/parlementer-bank-v2-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.62';
+const EXPECTED_VERSION = '8.0.63';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -125,7 +125,7 @@ async function main() {
 
     // (1) Versi + skema 69.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.62', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.63', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 75: db_meta schema_version = 75', schemaRow?.value === '75', `schema=${schemaRow?.value}`);
     const trCols = db.prepare('PRAGMA table_info(transfers)').all().map((c) => c.name);
