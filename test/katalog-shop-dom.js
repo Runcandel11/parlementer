@@ -31,7 +31,7 @@ import fs from 'node:fs';
 import pkg from 'jsdom';
 const { JSDOM } = pkg;
 import { DatabaseSync } from 'node:sqlite';
-// Chat-gate (v8.0.0): suite ini memakai warga baru yang langsung membuka
+// Chat-gate (v8.0.13): suite ini memakai warga baru yang langsung membuka
 // #/shop — tanpa gate-off dari test-env.js, kunci menu chat-gate akan
 // mengalihkan mereka ke #/chat dan panel toko tidak pernah ter-render.
 // Perilaku gate yang sebenarnya dibuktikan test/chat-gate-dom.js (yang
@@ -47,7 +47,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 3566;
 const DB_PATH = '/tmp/parlementer-katalog-shop-dom.db';
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.67';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -112,7 +112,7 @@ async function waitFor(fn, timeoutMs = 10000) {
 
 async function main() {
   // --- (0) Statis / fungsi murni ---
-  check('Statis: VERSION 8.0.0', VERSION === EXPECTED_VERSION, `version=${VERSION}`);
+  check('Statis: VERSION 8.0.67', VERSION === EXPECTED_VERSION, `version=${VERSION}`);
   check('Statis: SHOP_BOOST_MAX_LEVEL = 10 (aturan pemilik)', SHOP_BOOST_MAX_LEVEL === 10, `max=${SHOP_BOOST_MAX_LEVEL}`);
   check('Statis: 6 paket (3 lama + 3 baru)', SHOP_PACKAGES.length === 6, `n=${SHOP_PACKAGES.length}`);
   const old3 = [['pemula', 15000, 1, 1000], ['deluxe', 50000, 6, 5000], ['ultimate', 100000, 12, 20000]];
@@ -190,7 +190,7 @@ async function main() {
     const eUserId = (await api(jarE, '/api/me')).data.user.id;
 
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 8.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.67', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (2) Skema 75 + tabel shop_purchases ---
     const db = new DatabaseSync(DB_PATH);

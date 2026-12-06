@@ -1,4 +1,4 @@
-// Parlementer — tes header Retry-After di semua respons 429 (v8.0.0,
+// Parlementer — tes header Retry-After di semua respons 429 (v8.0.44,
 // poles backend Lane 1; RFC 9110 §10.2.3 — klien tahu kapan boleh mencoba
 // lagi tanpa menebak, penting saat badai reconnect pasca-deploy).
 // Memverifikasi:
@@ -28,7 +28,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3479);
 const DB_PATH = testDbPath('/tmp/parlementer-rate-limit-retry-after.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.67';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
