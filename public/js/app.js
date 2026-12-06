@@ -8276,8 +8276,8 @@ ROUTES.war = async (id) => {
     const startsAt = w.status === 'declared' ? w.created_at + 24 * 60 * 60 * 1000 : null;
     $('#page').innerHTML = page(esc(w.name).toUpperCase(), `Garis depan: ${esc(w.region_name)} · ${w.status === 'active' ? 'Berlangsung' : w.status === 'declared' ? 'Deklarasi perang — dimulai ' + fmtDate(startsAt) : 'Berakhir'}`, `
     <div class="stat-grid">
-      <div class="stat-cell"><div class="stat-label">🔥 Penyerang</div><div class="stat-num">${fmt(w.score_a)}</div><div class="stat-sub">${total ? Math.round(w.score_a / total * 100) : 0}%</div></div>
-      <div class="stat-cell"><div class="stat-label">🛡️ Pembela</div><div class="stat-num">${fmt(w.score_d)}</div><div class="stat-sub">${total ? Math.round(w.score_d / total * 100) : 0}%</div></div>
+      <div class="stat-cell"><div class="stat-label">🔥 Penyerang</div><div class="stat-num">${fmt(w.score_a)}</div><div class="stat-sub">${esc(w.attacker_label)} · ${total ? Math.round(w.score_a / total * 100) : 0}%</div></div>
+      <div class="stat-cell"><div class="stat-label">🛡️ Pembela</div><div class="stat-num">${fmt(w.score_d)}</div><div class="stat-sub">${esc(w.defender_label)} · ${total ? Math.round(w.score_d / total * 100) : 0}%</div></div>
       <div class="stat-cell"><div class="stat-label">⚔️ Serangan</div><div class="stat-num">${fmt(d.totals.attacks)}</div><div class="stat-sub">total kerusakan ${fmt(d.totals.damage)}</div></div>
       <div class="stat-cell"><div class="stat-label">⏰ Berakhir</div><div class="stat-num" style="font-size:20px">${fmtDate(w.ends_at)}</div><div class="stat-sub">${w.status === 'active' ? 'masih berlangsung' : 'pemenang: ' + esc(w.winner)}</div></div>
     </div>
@@ -8296,6 +8296,7 @@ ROUTES.war = async (id) => {
             <label style="flex:1">TIER<select id="attack-tier"><option value="1">Tier 1</option><option value="2">Tier 2 (+15%)</option><option value="3">Tier 3 (+30%)</option><option value="4">Tier 4 (+45%)</option><option value="5">Tier 5 (+60%)</option></select></label>
             <label style="flex:1">ENERGI<select id="attack-energy"><option value="10">10 energi</option><option value="20">20 energi (+20%)</option><option value="30">30 energi (+40%)</option><option value="40">40 energi (+60%)</option><option value="50">50 energi (+80%)</option></select></label>
           </div><p id="attack-preview" class="muted small">Menghitung pratinjau kerusakan…</p>
+          <p class="muted small">🔥 Penyerang: ${esc(w.attacker_label)} · 🛡️ Pembela: ${esc(w.defender_label)} — pilih pihakmu.</p>
           <div class="row">
             <button class="btn-gold" data-attack="attacker">SERANG SEBAGAI PENYERANG 🔥</button>
             <button class="btn-ghost" data-attack="defender">BELAH SEBAGAI PEMBELA 🛡️</button>
@@ -8346,7 +8347,7 @@ ROUTES['war-world'] = async () => {
   $('#page').innerHTML = page('PERANG DUNIA', 'Front perang di seluruh dunia.', `
   ${data.wars.length ? data.wars.map((w) => `
     <div class="card"><h4>${w.status === 'active' ? '🔥' : '🏳️'} ${esc(w.name)}</h4>
-    <p class="muted small">${esc(w.region_name)} · ${fmt(w.score_a)} vs ${fmt(w.score_d)}</p>
+    <p class="muted small">${esc(w.region_name)} · ${esc(w.attacker_label)} vs ${esc(w.defender_label)} · ${fmt(w.score_a)} vs ${fmt(w.score_d)}</p>
     <button class="btn-gold btn-sm" data-goto="#/war/${w.id}">BUKA FRONT</button></div>`).join('')
     : emptyState('🌍', 'Belum ada perang dunia', 'Dunia masih damai. Pemberontakan dimulai dari wilayah (Peta).')}`);
 };
