@@ -90,6 +90,7 @@
     "test:rate-limit-retry-after": "node test/rate-limit-retry-after.js",
     "test:request-id": "node test/request-id.js",
     "test:api-no-store": "node test/api-no-store.js",
+    "test:response-time": "node test/response-time.js",
     "test:load": "node scripts/loadtest.mjs",
     "test:recovery": "node scripts/recovery-test.mjs",
     "test:gold-delta": "node test/gold-delta-dom.js",

@@ -140,6 +140,16 @@ export function createApp() {
   // (saldo/energi lama) dari cache. no-store memaksa tiap GET API selalu
   // ke server. Hanya /api/*: aset statis + halaman tetap pakai
   // Cache-Control sendiri (public, max-age=0 + stale-while-revalidate).
+  // X-Response-Time di semua respons API (v8.0.73, poles backend Lane 1):
+  // waktu proses server per request, dalam milidetik — membantu diagnosis
+  // laporan pemain ("API lemot") tanpa menebak dari log: header ini
+  // menunjukkan berapa lama server mengerjakan request itu (bukan waktu
+  // jaringan). Diukur dari middleware /api/ masuk sampai header respons
+  // dikirim, lewat pembungkus res.writeHead — Node memanggil writeHead
+  // (eksplisit maupun implisit saat flush header) untuk SEMUA respons,
+  // jadi header ini ada juga di 404/429/500, bukan hanya 200. Format
+  // "<ms>ms" 3 desimal, mengikuti konvensi paket response-time. Hanya
+  // /api/*: halaman + aset statis tidak membawa header.
   const REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
   app.use('/api/', (req, res, next) => {
     const supplied = String(req.headers['x-request-id'] || '');
@@ -147,6 +157,15 @@ export function createApp() {
     req.requestId = id;
     res.setHeader('X-Request-Id', id);
     res.setHeader('Cache-Control', 'no-store');
+    const t0 = process.hrtime.bigint();
+    const origWriteHead = res.writeHead.bind(res);
+    res.writeHead = (...args) => {
+      if (!res.headersSent) {
+        const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+        res.setHeader('X-Response-Time', `${ms.toFixed(3)}ms`);
+      }
+      return origWriteHead(...args);
+    };
     next();
   });
 

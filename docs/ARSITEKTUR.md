@@ -1610,6 +1610,20 @@ satu tempat. Bila menemukan duplikasi, pindahkan ke sini:
   no-store di /api/world, /api/health, 404 API, POST login gagal;
   halaman / dan /js/app.js TIDAK no-store; regresi X-Request-Id tetap
   ada) + didaftarkan di job misc CI (npm run test:api-no-store).
+- **Header X-Response-Time di semua respons API v8.0.73 (6 Des 2026,
+  poles backend Lane 1 — antrean kosong):** setiap respons `/api/*`
+  membawa header `X-Response-Time: <ms>ms` — waktu proses server per
+  request (diukur dari middleware `/api/` masuk sampai header respons
+  dikirim, lewat pembungkus `res.writeHead`, jadi ada juga di 404/429/
+  500). Membantu diagnosis laporan pemain ("API lemot") tanpa menebak
+  dari log: nilai header menunjukkan berapa lama server mengerjakan
+  request itu, bukan waktu jaringan. Hanya `/api/*`: halaman `/` dan
+  aset statis tidak membawa header. Tanpa perubahan aturan main, skema,
+  atau harga. Dicek test/response-time.js baru (port 3575, 21 cek:
+  header valid di /api/world, /api/health, 404 API, POST login gagal;
+  halaman / dan /js/app.js TIDAK berheader; regresi X-Request-Id +
+  no-store tetap ada; dua request berurutan sama-sama valid) +
+  didaftarkan di job misc CI (npm run test:response-time).
 - **Diagram hemicycle parlemen v5.7.11 (28 Nov 2026, Lane 5 — poles
   berkelanjutan, perintah pemilik 18:12 WIB):** halaman `#/parliament`
   tidak lagi menampilkan 60 titik dalam grid datar — kini diagram

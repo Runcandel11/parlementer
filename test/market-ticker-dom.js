@@ -38,7 +38,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3476);
 const DB_PATH = testDbPath('/tmp/parlementer-market-ticker-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.72';
+const EXPECTED_VERSION = '8.0.73';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -127,7 +127,7 @@ async function main() {
     if (!up) { console.log('[market-ticker-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.73', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) CSS disajikan + aturan pita berjalan ada di dalamnya.
     const cssRes = await fetch(BASE + '/css/style.css');
