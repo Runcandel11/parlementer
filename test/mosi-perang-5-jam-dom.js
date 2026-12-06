@@ -9,6 +9,8 @@
 //   (4) Buku Panduan (guide-data.min.js hasil build) menulis
 //       "Mosi perang divoting 5 jam";
 //   (5) Mosi yang sudah lewat ends_at (5 jam berlalu) hilang dari /api/me.
+//   (6) REGRESI BUG 6 Des 2026 (v8.0.73): mosi kedaluwarsa DITUTUP (bukan
+//       cuma disembunyikan) meski tick harian sudah jalan hari itu.
 // Referensi keluhan: Vincent di chat dunia 4 Des 2026 16:10 WIB —
 // "Lama ah nunggu 3 hari, gak kek sebelah sehari doang".
 // Jalankan: node test/mosi-perang-5-jam-dom.js
@@ -24,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3540);
 const DB_PATH = testDbPath('/tmp/parlementer-mosi-perang-5-jam-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.72';
+const EXPECTED_VERSION = '8.0.73';
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -179,6 +181,44 @@ async function main() {
     check('API /api/me: mosi perang kedaluwarsa hilang setelah ends_at lewat',
       Array.isArray(meA2.votingMotions) && !meA2.votingMotions.some((m) => m.kind === 'war'),
       JSON.stringify(meA2.votingMotions));
+
+    // --- (6) REGRESI BUG 6 Des 2026: mosi kedaluwarsa DITUTUP meski tick harian sudah jalan ---
+    // Akar: penutupan mosi hanya di runDailyTick (1x/hari, guard
+    // last_tick_date) — mosi 5 jam yang berakhir siang hari tetap 'voting'
+    // sampai tick besok. Kasus nyata: mosi Vincent (Malaka, atas Sumatera
+    // Utara) diusulkan ~08 WIB, berakhir ~13 WIB, masih 'Sedang Voting'
+    // 20:37 WIB (YA 1 / TIDAK 0, belum ada perang). Kini maybeTick
+    // menutupnya lewat processDueWarMotions begitu ada request.
+    // Mosi kedua: mosi pertama sudah ditutup maybeTick saat seksi (5)
+    // (0 suara = gagal), jadi usul baru diizinkan. Di master (tanpa fix)
+    // mosi pertama masih 'voting' sehingga usul kedua ditolak 400.
+    await sleep(2000);
+    r = await api(jarA, '/api/parliament/war-motion', { region_id: targetRegionId });
+    if (r.status !== 200) { await sleep(1500); r = await api(jarA, '/api/parliament/war-motion', { region_id: targetRegionId }); }
+    check('REGRESI: mosi perang kedua bisa diusulkan (mosi pertama tidak lagi menggantung)',
+      r.status === 200 && !!r.data.motionId, `status=${r.status} ${r.data.error || ''}`);
+    const motion2Id = r.data.motionId;
+    if (motion2Id) {
+      const db = new DatabaseSync(DB_PATH);
+      // Simulasi "tick hari ini sudah jalan": last_tick_date = hari ini (UTC).
+      const todayUtc = new Date().toISOString().slice(0, 10);
+      db.prepare('UPDATE world SET last_tick_date = ? WHERE id = 1').run(todayUtc);
+      // Suara: 2 YA vs 1 TIDAK (67% > 50%) supaya mosi LOLOS, lalu
+      // majukan ends_at ke masa lalu (5 jam berlalu).
+      db.prepare('UPDATE war_motions SET yes = 2, no = 1, ends_at = ? WHERE id = ?').run(Date.now() - 1000, motion2Id);
+      db.close();
+      // Request ini memicu maybeTick (fire-and-forget) — beri waktu jalan.
+      await api(jarA, '/api/me', undefined, 'GET');
+      await sleep(2000);
+      const db2 = new DatabaseSync(DB_PATH);
+      const row2 = db2.prepare('SELECT status FROM war_motions WHERE id = ?').get(motion2Id);
+      const war2 = db2.prepare("SELECT * FROM wars WHERE region_id = ? AND status = 'active' AND kind = 'country_war' ORDER BY id DESC").get(targetRegionId);
+      db2.close();
+      check('REGRESI: mosi kedaluwarsa ditutup (status passed) meski tick harian sudah jalan hari ini',
+        row2 && row2.status === 'passed', `status=${row2 && row2.status}`);
+      check('REGRESI: perang antar-negara dideklarasikan begitu mosi lolos',
+        !!war2, `war=${war2 ? war2.id : null}`);
+    }
   } finally {
     if (dom) { try { dom.window.close(); } catch {} }
     stop();
