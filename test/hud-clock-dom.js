@@ -15,7 +15,7 @@
 //       string "HH:MM:SS";
 //   (5) Live: setelah boot, isi pill cocok pola HH:MM:SS dan detiknya
 //       BERUBAH dalam ~2 detik (interval 1 detik jalan);
-//   (6) Aset hud-clock.min.js tersaji + terdaftar ?v=8.0.71;
+//   (6) Aset hud-clock.min.js tersaji + terdaftar ?v=8.0.72;
 //   (7) CSS .hud-pill-clock + .is-double-xp + .hud-clock-x2 ada di
 //       style ter-minify; detik disembunyikan di layar ≤480px;
 //   (8) initHudClock idempotent (panggil kedua → false);
@@ -39,7 +39,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3515);
 const DB_PATH = testDbPath('/tmp/parlementer-hud-clock-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.71';
+const EXPECTED_VERSION = '8.0.72';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -118,7 +118,7 @@ async function main() {
 
     // (6) Aset modul tersaji + terdaftar dengan ?v= versi saat ini.
     const indexHtml = await (await fetch(BASE + '/')).text();
-    check('index.html: hud-clock.min.js ber-?v=8.0.71', indexHtml.includes('/js/hud-clock.min.js?v=8.0.71'));
+    check('index.html: hud-clock.min.js ber-?v=8.0.72', indexHtml.includes('/js/hud-clock.min.js?v=8.0.72'));
     const modRes = await fetch(BASE + '/js/hud-clock.min.js');
     check('/js/hud-clock.min.js tersaji 200', modRes.status === 200, `status=${modRes.status}`);
     const modText = await modRes.text();

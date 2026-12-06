@@ -1,5 +1,5 @@
 // Parlementer — tes header Cache-Control: no-store di semua respons API
-// (v8.0.60, poles backend Lane 1; state game berubah tiap detik, jadi
+// (v8.0.72, poles backend Lane 1; state game berubah tiap detik, jadi
 // GET /api/* tidak boleh di-cache browser/proxy secara heuristik).
 // Memverifikasi:
 //   [1] GET /api/world 200 membawa Cache-Control: no-store;
@@ -26,7 +26,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3573);
 const DB_PATH = testDbPath('/tmp/parlementer-api-no-store.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.60';
+const EXPECTED_VERSION = '8.0.72';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
