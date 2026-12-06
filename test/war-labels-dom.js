@@ -1,4 +1,4 @@
-// Parlementer — tes DOM label pihak perang (v8.0.77, fix-war-labels).
+// Parlementer — tes DOM label pihak perang (v8.0.78, fix-war-labels).
 // Regresi laporan Discord #meja-bantuan 6 Des 2026 21:38 WIB (Vincent):
 // halaman detail perang (#/war/:id) hanya menampilkan "🔥 Penyerang /
 // 🛡️ Pembela" + skor — TANPA nama negara di kedua pihak — sehingga
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3571);
 const DB_PATH = testDbPath('/tmp/parlementer-war-labels.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.77';
+const EXPECTED_VERSION = '8.0.78';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -103,7 +103,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.77', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.78', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'war-label@test.local', password: 'war12345', username: 'warga_war_label' });

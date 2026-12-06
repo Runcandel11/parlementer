@@ -1,4 +1,4 @@
-// Parlementer — tes DOM proyeksi kursi pemilu parlemen v8.0.77 (jsdom + server sungguhan).
+// Parlementer — tes DOM proyeksi kursi pemilu parlemen v8.0.78 (jsdom + server sungguhan).
 // Lanjutan kerja kursi Lane 5 (v8.0.29 chip PETA KEKUATAN, v8.0.62 detail
 // partai): halaman Pemilu (#/elections) selama ini hanya menampilkan "N
 // suara" per partai di pemilu parlemen — pemilih tidak tahu berapa kursi
@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3482);
 const DB_PATH = testDbPath('/tmp/parlementer-election-seats-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.77';
+const EXPECTED_VERSION = '8.0.78';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
