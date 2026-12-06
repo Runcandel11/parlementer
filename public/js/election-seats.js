@@ -1,4 +1,4 @@
-// Parlementer — Proyeksi kursi pemilu parlemen (v8.0.76, Lane 5).
+// Parlementer — Proyeksi kursi pemilu parlemen (v8.0.77, Lane 5).
 // Halaman Pemilu (#/elections) selama ini hanya menampilkan "N suara" per
 // partai — pemilih tidak tahu berapa kursi yang akan didapat partainya bila
 // pemilu ditutup sekarang. Kini tiap partai di pemilu parlemen menampilkan
