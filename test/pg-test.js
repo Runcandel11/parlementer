@@ -339,7 +339,7 @@ console.log('\n[12] dueFlags maybeTick hemat query (v8.0.21, dialek pg)');
 const { dueFlags } = await import('../src/tick.js');
 let fl = await dueFlags(now);
 check('dueFlags idle: semua false (tidak ada yang jatuh tempo)',
-  !fl.tickDue && !fl.warsDue && !fl.electionsDue && !fl.chatRewardsDue && !fl.transfersDue && !fl.depositsDue && !fl.bankDue,
+  !fl.tickDue && !fl.warsDue && !fl.electionsDue && !fl.chatRewardsDue && !fl.transfersDue && !fl.depositsDue && !fl.bankDue && !fl.motionsDue,
   JSON.stringify(fl));
 await run('INSERT INTO deposits (citizen_id, currency, amount, bank, term_days, rate, interest, status, created_at, mature_at, closed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id',
   [citizen.id, 'gold', 50, 'parlementer', 3, 0.01, 0.5, 'active', now, now - 1000, 0]);
@@ -351,13 +351,17 @@ await run("INSERT INTO elections (type, status, opens_at, closes_at, country_id,
   ['president', 'scheduled', now - 1000, now + 3 * 86400000, null, now]);
 await run("INSERT INTO wars (name, region_id, attacker_label, defender_label, kind, status, ends_at, created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id",
   ['Perang Uji', 1, 'Penyerang Uji', '', 'rebellion', 'declared', now + 86400000, now - 25 * 3600_000]);
+// (v8.0.73) Mosi perang kedaluwarsa: dueFlags harus menyalakannya supaya
+// maybeTick menutupnya lewat processDueWarMotions.
+await run("INSERT INTO war_motions (proposer_id, country_id, target_country_id, region_id, yes, no, status, ends_at, created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id",
+  [citizen.id, okCountry.id, okCountry.id, 1, 2, 1, 'voting', now - 1000, now]);
 const yesterdayWibPg = new Date(now - 86400000 + 7 * 3600_000).toISOString().slice(0, 10);
 await run('INSERT INTO chat_day_counts (user_id, day_start, count, first_counted_at, last_counted_at) VALUES (?,?,?,?,?) RETURNING user_id',
   [user.id, yesterdayWibPg, 40, now - 86400000, now - 86400000]);
 await run('UPDATE world SET last_tick_date = ? WHERE id = 1', [new Date(now - 86400000).toISOString().slice(0, 10)]);
 fl = await dueFlags(now);
 check('dueFlags semua jatuh tempo: semua true (1 query gabungan, dialek pg)',
-  fl.tickDue && fl.warsDue && fl.electionsDue && fl.chatRewardsDue && fl.transfersDue && fl.depositsDue && fl.bankDue,
+  fl.tickDue && fl.warsDue && fl.electionsDue && fl.chatRewardsDue && fl.transfersDue && fl.depositsDue && fl.bankDue && fl.motionsDue,
   JSON.stringify(fl));
 
 await closeDb();

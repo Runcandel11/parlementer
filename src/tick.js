@@ -434,29 +434,13 @@ export async function runDailyTick() {
     }
   }
 
-  // 4e) Mosi perang (v5.7.0): tutup voting yang berakhir. Lolos bila YA >
-  // 50% dari suara yang masuk (mayoritas 51%+, v7.0.20 — bukan 31 tetap)
-  // — lalu perang antar-negara dideklarasikan
-  // (target divalidasi ulang: bila sudah tidak sah, mosi tetap 'passed'
-  // tapi perang tidak jadi — dicatat di notifikasi pengusul).
-  const warMotions = await sql("SELECT * FROM war_motions WHERE status = 'voting' AND ends_at <= ?", [now]);
-  for (const m of warMotions) {
-    const passed = hasParliamentMajority(m.yes, m.no);
-    if (passed) {
-      await run("UPDATE war_motions SET status = 'passed' WHERE id = ?", [m.id]);
-      const country = await one('SELECT * FROM country WHERE id = ?', [m.country_id]);
-      const region = await one('SELECT * FROM regions WHERE id = ?', [m.region_id]);
-      try {
-        await declareCountryWar({ one, sql, run }, country, region);
-        await notify(m.proposer_id, 'PERANG', 'Mosi perang lolos', `Parlemen menyetujui perang atas ${region?.name || 'wilayah target'} — perang antar-negara dimulai.`);
-      } catch (e) {
-        await notify(m.proposer_id, 'PERANG', 'Mosi perang lolos, perang batal', `Parlemen menyetujui perang atas ${region?.name || 'wilayah target'}, tetapi targetnya sudah tidak sah saat penutupan (${e.message}) — perang tidak dideklarasikan.`);
-      }
-    } else {
-      await run("UPDATE war_motions SET status = 'failed' WHERE id = ?", [m.id]);
-      await notify(m.proposer_id, 'PERANG', 'Mosi perang gagal', `Mosi perang tidak lolos voting parlemen (${m.yes} YA vs ${m.no} TIDAK — butuh YA lebih dari 50% dari suara yang masuk).`);
-    }
-  }
+  // 4e) Mosi perang — PINDAH ke processDueWarMotions() (v8.0.73, lihat di
+  // bawah, sebelum activateDeclaredWars): tutup voting kini dicek tiap
+  // request lewat maybeTick, bukan lagi di tick harian (tick harian hanya
+  // 1x/hari — mosi 5 jam bisa telat ditutup sampai ~19 jam; kasus nyata
+  // 6 Des 2026: mosi Vincent berakhir ~13 WIB tapi masih 'voting' 20:14
+  // WIB). Tidak ada lagi logika mosi perang di sini supaya tidak ada dua
+  // jalur yang menutup mosi yang sama.
 
   // 4f) Mosi nama negara (v5.7.0): tutup voting yang berakhir. Lolos bila
   // YA > 50% dari suara yang masuk (mayoritas 51%+, v7.0.20 — bukan 31
@@ -730,6 +714,42 @@ export async function processDueElections(now = Date.now()) {
   }
 }
 
+// Mosi perang: tutup voting yang berakhir (v5.7.0).
+// Sengaja DI LUAR runDailyTick — sama seperti processDueElections dan
+// activateDeclaredWars: tick harian hanya jalan 1x/hari (guard
+// last_tick_date), jadi mosi 5 jam yang berakhir siang hari bisa telat
+// ditutup sampai ~19 jam (kasus nyata 6 Des 2026: mosi perang Vincent
+// diusulkan ~08 WIB, berakhir ~13 WIB, tapi masih 'voting' 20:14 WIB
+// karena tick hari itu sudah jalan pagi). Fungsi ini ringan + idempotent
+// (hanya memilih status 'voting' + UPDATE status dulu sebelum efek
+// samping/notifikasi) sehingga aman dipanggil tiap request lewat
+// maybeTick — mosi ditutup sedekat mungkin dengan 5 jam setelah
+// diusulkan. Aturan TIDAK berubah: lolos bila YA > 50% dari suara yang
+// masuk (mayoritas 51%+, v7.0.20) — lalu perang antar-negara
+// dideklarasikan (target divalidasi ulang: bila sudah tidak sah, mosi
+// tetap 'passed' tapi perang tidak jadi — dicatat di notifikasi
+// pengusul).
+export async function processDueWarMotions(now = Date.now()) {
+  const warMotions = await sql("SELECT * FROM war_motions WHERE status = 'voting' AND ends_at <= ?", [now]);
+  for (const m of warMotions) {
+    const passed = hasParliamentMajority(m.yes, m.no);
+    if (passed) {
+      await run("UPDATE war_motions SET status = 'passed' WHERE id = ?", [m.id]);
+      const country = await one('SELECT * FROM country WHERE id = ?', [m.country_id]);
+      const region = await one('SELECT * FROM regions WHERE id = ?', [m.region_id]);
+      try {
+        await declareCountryWar({ one, sql, run }, country, region);
+        await notify(m.proposer_id, 'PERANG', 'Mosi perang lolos', `Parlemen menyetujui perang atas ${region?.name || 'wilayah target'} — perang antar-negara dimulai.`);
+      } catch (e) {
+        await notify(m.proposer_id, 'PERANG', 'Mosi perang lolos, perang batal', `Parlemen menyetujui perang atas ${region?.name || 'wilayah target'}, tetapi targetnya sudah tidak sah saat penutupan (${e.message}) — perang tidak dideklarasikan.`);
+      }
+    } else {
+      await run("UPDATE war_motions SET status = 'failed' WHERE id = ?", [m.id]);
+      await notify(m.proposer_id, 'PERANG', 'Mosi perang gagal', `Mosi perang tidak lolos voting parlemen (${m.yes} YA vs ${m.no} TIDAK — butuh YA lebih dari 50% dari suara yang masuk).`);
+    }
+  }
+}
+
 // Perang yang dideklarasikan langsung presiden (v6.0.0 "Buka Politik")
 // aktif 24 jam setelah deklarasi (status 'declared' → 'active').
 // Sengaja DI LUAR runDailyTick: tick harian hanya jalan 1×/hari, jadi
@@ -774,12 +794,13 @@ export async function dueFlags(now = Date.now()) {
        (SELECT COUNT(*) FROM wars WHERE status = 'declared' AND created_at <= ?) AS wars_due,
        (SELECT COUNT(*) FROM elections WHERE status = 'scheduled' AND opens_at <= ?) AS elections_open_due,
        (SELECT COUNT(*) FROM elections WHERE status = 'open' AND closes_at <= ?) AS elections_close_due,
+       (SELECT COUNT(*) FROM war_motions WHERE status = 'voting' AND ends_at <= ?) AS motions_due,
        (SELECT COUNT(*) FROM chat_day_counts WHERE day_start < ? AND count >= ? AND day_start NOT IN (SELECT day_start FROM chat_day_rewards)) AS chat_rewards_due,
        (SELECT COUNT(*) FROM transfers WHERE status = 'pending' AND deliver_at <= ?) AS transfers_due,
        (SELECT COUNT(*) FROM deposits WHERE status = 'active' AND mature_at <= ?) AS deposits_due,
        (SELECT COUNT(*) FROM bank_loans WHERE status = 'active' AND due_at <= ?) AS loans_overdue,
        (SELECT COUNT(*) FROM player_banks) AS player_banks`,
-    [now - WAR_DECLARE_NOTICE_MS, now, now, todayWib, CHAT_LB_MIN_DAILY, now, now, now]);
+    [now - WAR_DECLARE_NOTICE_MS, now, now, now, todayWib, CHAT_LB_MIN_DAILY, now, now, now]);
   const f = rows[0] || {};
   // pg-mem membungkus hasil subquery skalar dalam array 1-elemen
   // (["2026-12-04"], [0]) — di SQLite/Postgres sungguhan nilainya polos.
@@ -789,6 +810,7 @@ export async function dueFlags(now = Date.now()) {
     tickDue: val(f.last_tick_date) !== today,
     warsDue: Number(val(f.wars_due)) > 0,
     electionsDue: Number(val(f.elections_open_due)) > 0 || Number(val(f.elections_close_due)) > 0,
+    motionsDue: Number(val(f.motions_due)) > 0,
     chatRewardsDue: Number(val(f.chat_rewards_due)) > 0,
     transfersDue: Number(val(f.transfers_due)) > 0,
     depositsDue: Number(val(f.deposits_due)) > 0,
@@ -806,6 +828,7 @@ export async function maybeTick() {
     if (f.tickDue) await runDailyTick();
     if (f.warsDue) await activateDeclaredWars();
     if (f.electionsDue) await processDueElections();
+    if (f.motionsDue) await processDueWarMotions();
     // Hadiah Leaderboard Chat harian (v7.0.14): juara 1/2/3 hari kemarin
     // (≥10 pesan terhitung) dapat 300/200/100 emas + notifikasi HADIAH.
     // SENGAJA di sini, bukan di runDailyTick: tick harian hanya jalan

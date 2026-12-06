@@ -22,7 +22,7 @@ import { testPort, testDbPath } from './test-env.js';
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3495);
 const DB_PATH = testDbPath('/tmp/parlementer-partai-parlemen-cepat.db');
-const EXPECTED_VERSION = '8.0.72';
+const EXPECTED_VERSION = '8.0.73';
 const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -73,7 +73,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.72', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.73', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Seed: ketua + 5 anggota, sebar kewarganegaraan ke 5 wilayah ---
     const jarL = makeJar();
