@@ -1,4 +1,4 @@
-// Parlementer — tes DOM Pakaian dari Kapas Mentah (v8.0.0, Lane 2).
+// Parlementer — tes DOM Pakaian dari Kapas Mentah (v8.0.53, Lane 2).
 // Poles sink Kapas: sebelum ini Kapas Mentah hanya terserap sekali per
 // perusahaan lewat upgrade Sekolah Keliling (20× Kapas) — selebihnya
 // cuma bisa dijual di pasar. Kini Pabrik bisa memproduksi Pakaian dari
@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3571);
 const DB_PATH = testDbPath('/tmp/parlementer-pakaian-kapas.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.66';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -108,7 +108,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.66', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarA = makeJar();
     let r = await api(jarA, '/api/auth/register', { email: 'pakaian-dom@test.local', password: 'rahasia123', username: 'warga_pakaian_dom' });

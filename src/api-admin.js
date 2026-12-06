@@ -207,7 +207,7 @@ export function registerAdmin(app) {
     const mauRow = await one(
       `SELECT COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id
        WHERE c.last_seen_at >= ? AND u.is_banned = 0`, [monthStart]);
-    // Retensi pemain baru H+1 / H+7 / H+30 (v8.0.55, Lane 15) — kohort
+    // Retensi pemain baru H+1 / H+7 / H+30 (v8.0.66, Lane 15) — kohort
     // pendaftaran per hari: dari pemain yang daftar tepat 1 / 7 / 30 hari
     // lalu, berapa yang MASIH terlihat (last_seen_at) sejak hari daftarnya
     // — ukuran "apakah pemain baru betah", pelengkap DAU/WAU/MAU yang hanya
