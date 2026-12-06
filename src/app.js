@@ -133,12 +133,20 @@ export function createApp() {
   // tidak valid (spasi, karakter kontrol, terlalu panjang) diabaikan dan
   // diganti UUID server — header tidak pernah berisi nilai mentah klien.
   // Hanya /api/*: aset statis + halaman tidak butuh korelasi.
+  // Cache-Control: no-store di semua respons API (v8.0.60, poles backend
+  // Lane 1): JSON API adalah state game yang berubah tiap detik — tanpa
+  // header ini, browser/proxy boleh menerapkan heuristic caching pada
+  // GET /api/* (mis. /api/world, /api/me) dan menyajikan state basi
+  // (saldo/energi lama) dari cache. no-store memaksa tiap GET API selalu
+  // ke server. Hanya /api/*: aset statis + halaman tetap pakai
+  // Cache-Control sendiri (public, max-age=0 + stale-while-revalidate).
   const REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
   app.use('/api/', (req, res, next) => {
     const supplied = String(req.headers['x-request-id'] || '');
     const id = REQUEST_ID_RE.test(supplied) ? supplied : randomUUID();
     req.requestId = id;
     res.setHeader('X-Request-Id', id);
+    res.setHeader('Cache-Control', 'no-store');
     next();
   });
 
