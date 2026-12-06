@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3542);
 const DB_PATH = testDbPath('/tmp/parlementer-fx-best-dust-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.78';
+const EXPECTED_VERSION = '8.0.79';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -125,7 +125,7 @@ async function main() {
     check('server menyala dan halaman utama 200', up);
     if (!up) { console.log('[fx-best-dust-dom] server tidak menyala'); failed++; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.78', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftarkan 2 pemain: penjual + pembeli ---
     const jarJual = makeJar();

@@ -12,6 +12,10 @@
 // {total, kept} di API + 3 kartu KPI "Retensi H+1/H+7/H+30" di panel
 // (kohort daftar tepat 1/7/30 hari lalu; kept = masih terlihat sejak hari
 // daftarnya; banned tidak dihitung, sama seperti DAU/WAU/MAU).
+// v8.0.79: + Distribusi level pemain — levelDist [{label, count} × 4
+// rentang: Lv 1–4 / 5–9 / 10–19 / 20+] di API + grafik batang
+// "Distribusi level pemain" di panel (banned tidak dihitung, sama seperti
+// DAU/WAU/MAU/retensi).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) API: GET /api/admin/overview (admin) mengembalikan total pemain,
 //       baru hari ini, banned, premium aktif, total emas/Rupiah beredar,
@@ -25,14 +29,18 @@
 //       retention.d1/d7/d30: tiap kohort 2 pemain (1 kept, 1 tidak) —
 //       D1: daftar kemarin, kept bila terlihat sejak kemarin; D7: daftar
 //       7 hari lalu, kept bila terlihat 7 hari terakhir; D30: daftar 30
-//       hari lalu, kept bila terlihat 30 hari terakhir;
+//       hari lalu, kept bila terlihat 30 hari terakhir; plus levelDist:
+//       4 rentang level yang jumlahnya sama dengan total pemain (Lv 1–4:
+//       A + B + D7a = 3; Lv 5–9: C + D7b = 2; Lv 10–19: admin + D1a +
+//       D30a = 3; Lv 20+: D1b + D30b = 2);
 //   (2) PANEL ADMIN: halaman #/admin menampilkan panel #admin-overview
 //       dengan 13 kartu KPI (Total Pemain, Baru Hari Ini, Aktif Hari Ini,
 //       Aktif 7 Hari, Aktif 30 Hari, Retensi H+1, Retensi H+7, Retensi H+30,
 //       Premium Aktif, Banned, Total Emas Beredar, Total Rupiah Beredar,
 //       Premium Laku Hari Ini — v6.0.7) + grafik batang "Pemain per
 //       wilayah" (17 baris, batang teramai lebar 100%) + grafik
-//       "Pendaftaran 7 hari terakhir" (7 baris, jumlah = total);
+//       "Pendaftaran 7 hari terakhir" (7 baris, jumlah = total) + grafik
+//       "Distribusi level pemain" (4 baris, jumlah = total);
 //   (3) NON-ADMIN: warga biasa membuka #/admin tidak melihat ringkasan.
 // Jalankan: scripts/test-lane.sh node test/admin-overview-dom.js
 import { spawn } from 'node:child_process';
@@ -46,7 +54,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3477);
 const DB_PATH = testDbPath('/tmp/parlementer-admin-overview-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.78';
+const EXPECTED_VERSION = '8.0.79';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -163,12 +171,24 @@ async function main() {
       setCreated.run(nowMs - createdAgo * 86400000, `warga_ov_${tag}`);
       setSeen.run(nowMs - seenAgo * 86400000, `warga_ov_${tag}`);
     }
+    // Distribusi level (v8.0.79): level disetel langsung lewat DB (bukan
+    // naik level normal — tanpa emas level-up, tanpa efek samping):
+    // Lv 1–4: A(1) + B(2) + D7a(3) = 3; Lv 5–9: C(5) + D7b(7) = 2;
+    // Lv 10–19: admin(10) + D1a(12) + D30a(15) = 3; Lv 20+: D1b(20) +
+    // D30b(25) = 2. Total 10 = total pemain.
+    const setLevel = dbBackdate.prepare('UPDATE citizens SET level = ? WHERE user_id = (SELECT id FROM users WHERE username = ?)');
+    for (const [username, level] of [
+      ['warga_ov_a', 1], ['warga_ov_b', 2], ['warga_ov_c', 5], ['admin_ov', 10],
+      ['warga_ov_d1a', 12], ['warga_ov_d1b', 20], ['warga_ov_d7a', 3], ['warga_ov_d7b', 7],
+      ['warga_ov_d30a', 15], ['warga_ov_d30b', 25],
+    ]) setLevel.run(level, username);
     dbBackdate.close();
+    check('Distribusi level: 10 pemain disetel levelnya (DB langsung)', true, 'Lv 1–4: 3, Lv 5–9: 2, Lv 10–19: 3, Lv 20+: 2');
     check('Pemain C dimundurkan last_seen_at 20 hari (DB langsung)', Number.isInteger(citizenC), `citizen=${citizenC}`);
     check('Kohort retensi: 6 pemain dimundurkan created_at + last_seen_at (DB langsung)', true, 'd1a/d1b 1 hari, d7a/d7b 7 hari, d30a/d30b 30 hari');
 
     r = await api(jarADM, '/api/world');
-    check('API /api/world: versi 8.0.78', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.79', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (1) API overview ---
     r = await api(jarADM, '/api/admin/overview');
     const ov = r.data;
@@ -185,6 +205,7 @@ async function main() {
     check('Overview: total Rupiah >= 0', ov.totalUsd >= 0, `usd=${ov.totalUsd}`);
     check('Overview: 17 wilayah, jumlah pemain per wilayah = 10', Array.isArray(ov.byRegion) && ov.byRegion.length === 17 && ov.byRegion.reduce((s, x) => s + x.players, 0) === 10, `wilayah=${ov.byRegion?.length}`);
     check('Overview: newByDay 7 hari, jumlah = 6 (4 hari ini + 2 kemarin), hari ini = 4, kemarin = 2', Array.isArray(ov.newByDay) && ov.newByDay.length === 7 && ov.newByDay.reduce((s, x) => s + x.count, 0) === 6 && ov.newByDay[6].count === 4 && ov.newByDay[5].count === 2 && ov.newByDay[6].day === ov.day && ov.newByDay.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.day) && Number.isInteger(x.count)), `hari=${ov.newByDay?.length} jumlah=${ov.newByDay?.reduce((s, x) => s + x.count, 0)}`);
+    check('Overview: levelDist 4 rentang, jumlah = 10 (Lv 1–4: 3, Lv 5–9: 2, Lv 10–19: 3, Lv 20+: 2)', Array.isArray(ov.levelDist) && ov.levelDist.length === 4 && ov.levelDist.map((x) => x.label).join('|') === 'Lv 1–4|Lv 5–9|Lv 10–19|Lv 20+' && ov.levelDist.map((x) => x.count).join(',') === '3,2,3,2' && ov.levelDist.reduce((s, x) => s + x.count, 0) === 10, `levelDist=${JSON.stringify(ov.levelDist)}`);
 
     // --- (2) DOM panel admin ---
     dom = await bootDom(BASE + '/#/admin', jarADM);
@@ -222,6 +243,15 @@ async function main() {
     const lastDayRow = dayRows[6];
     check('Ringkasan: baris hari ini bernilai 4', lastDayRow && lastDayRow.querySelector('.region-bar-head b')?.textContent.trim() === '4', lastDayRow?.querySelector('.region-bar-head b')?.textContent?.trim());
     check('Ringkasan: batang hari teramai lebar 100%', dayRows.map((row) => row.querySelector('.bar > i')?.style?.width || '').includes('100%'), dayRows.map((row) => row.querySelector('.bar > i')?.style?.width || '').join(','));
+    const lvlRows = panel ? [...panel.querySelectorAll('#admin-leveldist .region-bar-row')] : [];
+    check('Ringkasan: 4 baris distribusi level tampil', lvlRows.length === 4, `baris=${lvlRows.length}`);
+    const lvlSum = lvlRows.reduce((s, row) => s + (Number((row.querySelector('.region-bar-head b')?.textContent || '0').replace(/\D/g, '')) || 0), 0);
+    check('Ringkasan: jumlah pemain di distribusi level = 10', lvlSum === 10, `jumlah=${lvlSum}`);
+    check('Ringkasan: batang rentang teramai lebar 100%', lvlRows.map((row) => row.querySelector('.bar > i')?.style?.width || '').includes('100%'), lvlRows.map((row) => row.querySelector('.bar > i')?.style?.width || '').join(','));
+    const lvl20Row = lvlRows.find((row) => row.getAttribute('data-levelbucket') === 'Lv 20+');
+    check('Ringkasan: baris Lv 20+ bernilai 2', lvl20Row && lvl20Row.querySelector('.region-bar-head b')?.textContent.trim() === '2', lvl20Row?.querySelector('.region-bar-head b')?.textContent?.trim());
+    const lvlLabels = lvlRows.map((row) => row.querySelector('.region-bar-head span')?.textContent.trim());
+    check('Ringkasan: label rentang level urut Lv 1–4 / 5–9 / 10–19 / 20+', lvlLabels.join('|') === 'Lv 1–4|Lv 5–9|Lv 10–19|Lv 20+', lvlLabels.join('|'));
     dom.window.close(); dom = null;
 
     // --- (3) NON-ADMIN tidak melihat ringkasan ---

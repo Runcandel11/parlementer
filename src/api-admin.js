@@ -225,6 +225,27 @@ export function registerAdmin(app) {
     const retD1 = await one(retQuery, [dayStart - 86400000, dayStart - 86400000, dayStart]);
     const retD7 = await one(retQuery, [dayStart - 6 * 86400000, dayStart - 7 * 86400000, dayStart - 6 * 86400000]);
     const retD30 = await one(retQuery, [dayStart - 29 * 86400000, dayStart - 30 * 86400000, dayStart - 29 * 86400000]);
+    // Distribusi level pemain (v8.0.79, Lane 15) — berapa pemain di tiap
+    // rentang level (Lv 1–4 / 5–9 / 10–19 / 20+, mengikuti tonggak
+    // achievement level 10/20 di game + rentang koreksi admin 1–100):
+    // admin melihat apakah pemain naik level atau mentok di level rendah.
+    // Satu query GROUP BY level lalu dikelompokkan per rentang di JS
+    // (pola yang sama dengan newByDay di atas); banned tidak dihitung.
+    // Hanya-baca, tanpa migrasi skema.
+    const levelRows = await sql(
+      `SELECT c.level AS level, COUNT(*) AS n FROM citizens c JOIN users u ON u.id = c.user_id
+       WHERE u.is_banned = 0 GROUP BY c.level ORDER BY c.level`);
+    const levelDist = [
+      { label: 'Lv 1–4', count: 0 },
+      { label: 'Lv 5–9', count: 0 },
+      { label: 'Lv 10–19', count: 0 },
+      { label: 'Lv 20+', count: 0 },
+    ];
+    for (const row of levelRows) {
+      const lv = Number(row.level);
+      const idx = lv < 5 ? 0 : lv < 10 ? 1 : lv < 20 ? 2 : 3;
+      levelDist[idx].count += Number(row.n);
+    }
     res.json({
       day: todayStr(),
       totalPlayers: Number(totalRow.n),
@@ -239,6 +260,7 @@ export function registerAdmin(app) {
         d7: { total: Number(retD7.total), kept: Number(retD7.kept) },
         d30: { total: Number(retD30.total), kept: Number(retD30.kept) },
       },
+      levelDist,
       premiumSoldToday: Number(salesToday.n),
       premiumDaysSoldToday: Number(salesToday.days),
       premiumGoldToday: Number(salesToday.gold),

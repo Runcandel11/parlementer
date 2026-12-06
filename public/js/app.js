@@ -4162,7 +4162,7 @@ ROUTES.admin = async (q) => {
     return `
     <div class="region-bar-row" data-newday="${esc(x.day)}"><div class="region-bar-head"><span>${esc(label)}</span><b>${fmt(x.count)}</b></div>
     <div class="bar gold"><i style="width:${maxDay ? Math.max(x.count > 0 ? 2 : 0, Math.round((x.count / maxDay) * 100)) : 0}%"></i></div></div>`;
-  }).join(''); const retFmt = (r) => r && r.total ? `${fmt(r.kept)}/${fmt(r.total)} · ${Math.round((r.kept / r.total) * 100)}%` : '0/0 · 0%'; // Retensi H+1/H+7/H+30 (v8.0.55): "kept/total · %" — 0/0 bila kohort kosong.
+  }).join(''); const maxLvl = Math.max(0, ...(ov.levelDist || []).map((x) => x.count)); const lvlRows = (ov.levelDist || []).map((x) => `\n    <div class="region-bar-row" data-levelbucket="${esc(x.label)}"><div class="region-bar-head"><span>${esc(x.label)}</span><b>${fmt(x.count)}</b></div>\n    <div class="bar gold"><i style="width:${maxLvl ? Math.max(x.count > 0 ? 2 : 0, Math.round((x.count / maxLvl) * 100)) : 0}%"></i></div></div>`).join('');const retFmt = (r) => r && r.total ? `${fmt(r.kept)}/${fmt(r.total)} · ${Math.round((r.kept / r.total) * 100)}%` : '0/0 · 0%'; // Retensi H+1/H+7/H+30 (v8.0.55): "kept/total · %" — 0/0 bila kohort kosong. // Distribusi level pemain (v8.0.79, Lane 15) — batang yang sama seperti wilayah/pendaftaran, lebar relatif terhadap rentang teramai.
   $('#page').innerHTML = page('🛡️ PANEL ADMIN', 'Hanya akun admin yang bisa melihat halaman ini.', `
   <div class="tabs">
     <button class="tab active">👥 Pemain</button>
@@ -4195,7 +4195,7 @@ ROUTES.admin = async (q) => {
     <h4 style="margin: 4px 0 10px; color: var(--gold-bright); font-size: 15px;">Pemain per wilayah</h4>
     <div id="admin-byregion">${regionRows}</div>
     <h4 style="margin: 14px 0 10px; color: var(--gold-bright); font-size: 15px;">Pendaftaran 7 hari terakhir</h4>
-    <div id="admin-newbyday">${dayRows}</div>
+    <div id="admin-newbyday">${dayRows}</div>\n    <h4 style="margin: 14px 0 10px; color: var(--gold-bright); font-size: 15px;">Distribusi level pemain</h4>\n    <div id="admin-leveldist">${lvlRows}</div>
   </div>
   <div class="panel"><h3>🔍 CARI PEMAIN</h3>
     <p class="muted small">Jalan darurat admin (kode bootstrap): <b>${status?.bootstrapActive ? 'AKTIF — registrasi dengan kode yang benar bisa membuat admin' : 'TIDAK AKTIF — tidak ada jalan membuat admin lewat registrasi (aman)'}</b></p>

@@ -39,7 +39,7 @@ export async function ensureElections() {
   const now = Date.now();
   const parOpensAt = await getParliamentOpensAt();
   const countries = await sql('SELECT * FROM country');
-  // (v8.0.78, Lane 8 — hemat query): tiga cek keberadaan pemilu dihitung
+  // (v8.0.79, Lane 8 — hemat query): tiga cek keberadaan pemilu dihitung
   // SEKALI untuk semua negara (dulu sampai 3 query PER negara — cek
   // presiden, cek parlemen, cek parlemen tertutup). Di bawah hanya
   // keberadaan yang dipakai, jadi himpunan country_id sudah cukup
@@ -259,7 +259,7 @@ export async function runDailyTick() {
     "SELECT citizen_id, COUNT(*) AS n FROM convoys WHERE building IN ('industry', 'workshop') AND expires_at > ? GROUP BY citizen_id", [now]))
     .map((r) => [r.citizen_id, Number(r.n) || 0]));
   const companies = await sql('SELECT * FROM companies');
-  // (v8.0.78, Lane 8 — hemat query): peta id komoditas dimuat SEKALI di
+  // (v8.0.79, Lane 8 — hemat query): peta id komoditas dimuat SEKALI di
   // sini (dulu 1 query `SELECT id FROM commodities WHERE name = ?` PER
   // bahan PER perusahaan + 1 PER perusahaan untuk hasil produksinya —
   // nama komoditas yang sama diulang di tiap perusahaan). Tabel komoditas
