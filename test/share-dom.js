@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3474);
 const DB_PATH = testDbPath('/tmp/parlementer-share-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.69';
+const EXPECTED_VERSION = '8.0.70';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -105,7 +105,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.69', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.70', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- Warga baru, boot dashboard.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domShare@test.local', password: 'rahasia123', username: 'warga_share' });
