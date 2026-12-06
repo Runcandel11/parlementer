@@ -1,7 +1,7 @@
 // Parlementer — tes DOM Uang Daerah sebagai mata uang pegangan (v7.0.48,
 // jsdom + server sungguhan).
 // Membuktikan:
-//   (1) /api/world melaporkan versi 7.0.64; panduan total 262
+//   (1) /api/world melaporkan versi 7.0.64; panduan total 265
 //       (tidak ada panduan baru); app.js memakai fmtMoney + menampilkan
 //       dompet dalam mata uang daerah + "≈ Rp";
 //   (2) Fungsi murni src/game.js: usdToLocal/localToUsd bolak-balik,
@@ -51,7 +51,7 @@ const PORT = testPort(3527);
 const DB_PATH = testDbPath('/tmp/parlementer-uang-daerah-dom.db');
 const MIGRATE_DB = testDbPath('/tmp/parlementer-uang-daerah-migrate.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.74';
+const EXPECTED_VERSION = '8.0.75';
 // Saldo awal: 500 USD acuan @ kurs 1 = 9.150.000 unit lokal.
 const START_LOCAL = 9150000;
 
@@ -175,10 +175,10 @@ async function main() {
 
     // (1) Versi + statis.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const guideText = await (await fetch(BASE + '/js/guide-data.js')).text();
     const guideCount = (guideText.match(/\{ id: '[^']+', cat: '/g) || []).length;
-    check('Panduan total 262 (bertambah 1: ekonomi-28 bank pemain v2)', guideCount === 262, `count=${guideCount}`);
+    check('Panduan total 265 (bertambah 1: ekonomi-28 bank pemain v2)', guideCount === 265, `count=${guideCount}`);
     const appText = await (await fetch(BASE + '/js/app.js')).text();
     check('app.js: fmtMoney + dompet lokal + "≈ " + regionCurrency.balanceRp ada',
       appText.includes('const fmtMoney') && appText.includes('Uang Daerahmu')

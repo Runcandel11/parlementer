@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3516);
 const DB_PATH = testDbPath('/tmp/parlementer-law-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.74';
+const EXPECTED_VERSION = '8.0.75';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -102,7 +102,7 @@ async function main() {
     if (!up) { console.log('[law-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.74', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.75', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) Lowongan penegak hukum ---
     const jar = makeJar(BASE);
@@ -271,7 +271,7 @@ async function main() {
     const guideIds = guideSrc.match(/id: '[a-z]+-\d+'/g) || [];
     const hukumIds = guideIds.filter((x) => x.includes("'hukum-"));
     check('Panduan: 10 entri hukum-* (hukum-01..10)', hukumIds.length === 10, `ditemukan ${hukumIds.length}`);
-    check('Panduan: total 262 entri (223 + 10 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik + 1 bahan tier diskon + 1 mata uang daerah + 1 pemilu wajib + 1 transfer bank + 1 pajak kendaraan + 1 KTP + 1 pilih tingkat produksi + 1 ekonomi-28 bank pemain v2 + 3 panduan baru v8.0.21: chat-gate, CAPTCHA, Sensus VALAS)', guideIds.length === 262, `total=${guideIds.length}`);
+    check('Panduan: total 265 entri (223 + 10 hukum + 1 hapus perusahaan + 1 freelance + 1 misi chat + 1 kronik overlay + 1 panduan kronik + 1 bahan tier diskon + 1 mata uang daerah + 1 pemilu wajib + 1 transfer bank + 1 pajak kendaraan + 1 KTP + 1 pilih tingkat produksi + 1 ekonomi-28 bank pemain v2 + 3 panduan baru v8.0.21: chat-gate, CAPTCHA, Sensus VALAS)', guideIds.length === 265, `total=${guideIds.length}`);
     const i18nSrc = fs.readFileSync(ROOT + 'public/js/i18n.js', 'utf8');
     check("i18n: kunci 'nav.law' ada di id + en", (i18nSrc.match(/'nav\.law'/g) || []).length >= 2);
     check("i18n: kunci 'law.title' + 'law.buyCar' + 'law.buyPlane' ada di id + en",
