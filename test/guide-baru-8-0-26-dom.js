@@ -1,9 +1,9 @@
-// Parlementer — tes DOM 3 entri panduan baru v8.0.0 (Lane 7, Konten).
+// Parlementer — tes DOM 3 entri panduan baru v8.0.43 (Lane 7, Konten).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 8.0.0;
-//   (2) guide-data.js memuat kerja-15 (indikator regenerasi energi v8.0.0),
-//       sosial-20 (sorotan @mention v8.0.0), keamanan-12 (meter kekuatan
-//       kata sandi v8.0.0) — masing-masing dengan isi yang cocok dengan kode
+//   (1) /api/world melaporkan versi 8.0.64;
+//   (2) guide-data.js memuat kerja-15 (indikator regenerasi energi v8.0.22),
+//       sosial-20 (sorotan @mention v8.0.24), keamanan-12 (meter kekuatan
+//       kata sandi v8.0.21) — masing-masing dengan isi yang cocok dengan kode
 //       (label "+{r}/mnt · penuh dalam ±{m} mnt" + toast "Energi penuh!",
 //       highlightMentions 3–24 karakter + tautan emas, passwordStrength
 //       Lemah/Sedang/Baik/Kuat + server terima ≥ 6 karakter) — total 262
@@ -21,7 +21,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3558);
 const DB_PATH = testDbPath('/tmp/parlementer-guide-baru-26-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.64';
 const EXPECTED_ENTRIES = 262;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -96,7 +96,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.64', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Data mentah: 3 entri baru + total 262 + ID unik.
     const gText = await (await fetch(BASE + '/js/guide-data.js')).text();

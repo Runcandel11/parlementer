@@ -11,7 +11,7 @@
 // v8.0.50: tombol "Kembali" + titik langkah selesai bisa diklik.
 // v8.0.50: navigasi keyboard panah (→ lanjut, ← kembali) — lanjutan
 // pola keyboard ARIA APG setelah Escape menutup (v7.0.35).
-// v8.0.51: geser sentuh (swipe ←/→) di modal untuk HP/Android + titik
+// v8.0.64: geser sentuh (swipe ←/→) di modal untuk HP/Android + titik
 // langkah aksesibel — wadah titik bukan lagi aria-hidden (isinya ada
 // tombol), titik selesai ber-aria-label, titik aktif aria-current.
 // Dipanggil dari app.js (maybeShowTutorial + replay + wiring) — skrip ini
@@ -50,7 +50,7 @@ function renderTutorialStep() {
   // v8.0.31: titik langkah yang SUDAH dilewati bisa diklik untuk kembali
   // membacanya (pola "completed steps clickable"); titik aktif / depan
   // tetap <span> dekoratif (wadah aria-hidden).
-  // v8.0.51: titik selesai ber-aria-label (bukan hanya title) dan titik
+  // v8.0.64: titik selesai ber-aria-label (bukan hanya title) dan titik
   // aktif ber-aria-current — wadah titik di index.html bukan lagi
   // aria-hidden, jadi pembaca layar bisa memakai tombol-tombol ini.
   $('#tutorial-dots').innerHTML = TUTORIAL_STEPS.map((_, i) => i < tutorialStep
@@ -96,7 +96,7 @@ function wireTutorialButtons() {
     const i = Number(b.dataset.step);
     if (Number.isInteger(i) && i < tutorialStep) { tutorialStep = i; renderTutorialStep(); }
   });
-  // v8.0.51 (Lane 9, poles onboarding): geser sentuh (swipe) — pola yang
+  // v8.0.64 (Lane 9, poles onboarding): geser sentuh (swipe) — pola yang
   // sama seperti panah keyboard, untuk HP/Android (bos: Android dulu).
   // Geser kiri = lanjut (di langkah terakhir = selesai), geser kanan =
   // kembali (di langkah 1 diam). Ambang 40px + harus dominan horizontal

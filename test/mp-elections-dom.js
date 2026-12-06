@@ -20,7 +20,7 @@ const { JSDOM } = pkg;
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3476);
 const DB_PATH = testDbPath('/tmp/parlementer-mp-elections-dom.db');
-const EXPECTED_VERSION = '8.0.0';const BASE = `http://127.0.0.1:${PORT}`;
+const EXPECTED_VERSION = '8.0.64';const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -97,7 +97,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.64', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const jarF = makeJar();
     let r = await api(jarF, '/api/auth/register', { email: 'pendiri-mp@test.local', password: 'rahasia123', username: 'pendiri_mp' });
@@ -147,7 +147,7 @@ async function main() {
     check('Pemilu: tombol DUKUNG PEMBUKAAN PEMILU tampil', !!supportBtn);
     const petitionId = supportBtn?.dataset?.petition;
     supportBtn.click();
-    // (v8.0.0, PR #51) Dukungan tercatat → maybeTick langsung membuka
+    // (v8.0.29, PR #51) Dukungan tercatat → maybeTick langsung membuka
     // pemilu (petisi terpenuhi di semua wilayah + opens_at sudah lewat;
     // maybeTick jalan fire-and-forget di tiap request /api/, src/app.js).
     // Tergantung urutan render, halaman bisa menampilkan panel petisi
@@ -169,7 +169,7 @@ async function main() {
     const petAfter = await api(jarF, `/api/elections/${petitionId}/petition`, undefined, 'GET');
     check('Setelah Dukung (API): petisi 1/1 dan wilayahku tercatat', petAfter.status === 200 && petAfter.data?.regions?.[0]?.count === 1 && !!petAfter.data?.myRegionId, `status=${petAfter.status}`);
     // --- (3b) Pilpres terjadwal: petunjuk nominasi tampil, tombol belum ada ---
-    // (v8.0.0) Pemilu presiden terjadwal (+7 hari saat negara didirikan):
+    // (v8.0.32) Pemilu presiden terjadwal (+7 hari saat negara didirikan):
     // panelnya tampil tapi tombol NOMINASIKAN memang belum ada — petunjuk
     // harus menjelaskan kapan dibuka + siapa yang menominasikan, supaya
     // pemain tidak mengira tombolnya hilang (kasus Vincent, 5 Des).

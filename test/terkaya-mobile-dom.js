@@ -7,7 +7,7 @@
 // dua baris rata kanan (max-width 45%) supaya nama tetap punya ruang.
 //
 // Membuktikan:
-//   (1) /api/world melaporkan versi 8.0.0;
+//   (1) /api/world melaporkan versi 8.0.64;
 //   (2) /api/census richest berisi 3 pemain kaya (nama panjang, angka besar)
 //       dengan urutan yang benar;
 //   (3) UI #/census: panel TERKAYA memakai class census-richest;
@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3548);
 const DB_PATH = testDbPath('/tmp/parlementer-terkaya-mobile-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.64';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -131,7 +131,7 @@ async function main() {
     check('server menyala dan halaman utama 200', up);
     if (!up) { console.log('[terkaya-mobile-dom] server tidak menyala'); failed++; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.64', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- Daftarkan 3 pemain kaya (nama panjang, angka besar seperti live) ---
     const jar = makeJar();

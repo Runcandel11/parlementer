@@ -8,7 +8,7 @@
 //   (1) Statis: app.js TANPA PAGE_BG/applyPageBg/preload/CURRENT_BG;
 //       index.html TANPA div #page-bg/#page-bg-next; CSS TANPA aturan
 //       #page-bg; folder public/img/backgrounds/ SUDAH TIDAK ADA;
-//   (2) Server: /api/world versi 8.0.0; gambar latar lama 404;
+//   (2) Server: /api/world versi 8.0.64; gambar latar lama 404;
 //   (3) Runtime: pindah halaman (dashboard, perang, pasar, peta,
 //       chat, parlemen, pekerjaan, pers, toko, panduan, profil,
 //       konvoi, route tak dikenal) — TIDAK ADA #page-bg di DOM,
@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3476);
 const DB_PATH = testDbPath('/tmp/parlementer-backgrounds-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.64';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -111,7 +111,7 @@ async function main() {
     let r = await api(jarA, '/api/auth/register', { email: 'domBg@test.local', password: 'rahasia123', username: 'warga_bg' });
     check('Daftar pemain (API)', r.status === 200 && r.data.ok, `status=${r.status}`);
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 8.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.64', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
     // --- (2) Gambar latar lama SUDAH TIDAK ADA di public/ ---
     // Catatan: server punya SPA fallback (app.get('*') → index.html),
     // jadi URL yang filenya sudah dihapus TIDAK 404 — yang dibuktikan
