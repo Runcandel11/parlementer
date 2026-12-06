@@ -43,6 +43,14 @@
 //       tertutup tidak membuka apa pun; wadah titik bukan lagi
 //       aria-hidden (role="group"), titik selesai ber-aria-label,
 //       titik aktif ber-aria-current="step".
+//   (14) v8.0.69 (Lane 9, poles onboarding — fokus dialog ARIA APG):
+//       saat tutorial dibuka, fokus pindah ke tombol "Lanjut"
+//       (pengguna keyboard/pembaca layar langsung di dalam dialog);
+//       fokus tetap di "Lanjut" saat pindah langkah (route di belakang
+//       tidak mencuri fokus selama modal terbuka); saat ditutup, fokus
+//       kembali ke elemen pemicu bila masih ada, kalau tidak ke judul
+//       halaman (#page h2) — pemicu replay tidak selamat karena langkah
+//       1 memindahkan halaman ke #/dashboard.
 // Jalankan: node test/tutorial-dom.js  (atau: npm run test:tutorial)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -54,7 +62,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-tutorial-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.66';
+const EXPECTED_VERSION = '8.0.69';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -132,7 +140,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.66', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.69', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- (1) Warga baru: overlay muncul otomatis saat login pertama.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domTut@test.local', password: 'rahasia123', username: 'warga_tut' });
@@ -465,6 +473,50 @@ async function main() {
     await sleep(300);
     check('Swipe tanpa overlay: overlay tetap tertutup', !tutVisible(dom2));
     dom2.window.close(); dom2 = null;
+
+    // --- (14) v8.0.69: fokus dialog (ARIA APG) — fokus masuk ke tombol
+    // "Lanjut" saat dibuka, kembali ke pemicu saat ditutup.
+    const jar10 = makeJar();
+    const r10 = await api(jar10, '/api/auth/register', { email: 'domTut10@test.local', password: 'rahasia123', username: 'warga_tut10' });
+    check('Daftar warga_tut10 (API)', r10.status === 200 && r10.data.ok);
+    dom2 = await bootDom(BASE + '/#/dashboard', jar10);
+    const doc10 = dom2.window.document;
+    check('Warga baru 10: overlay muncul', tutVisible(dom2));
+    check('Fokus: saat dibuka, fokus ada di tombol "Lanjut" (#tutorial-next)',
+      doc10.activeElement === doc10.querySelector('#tutorial-next'));
+    doc10.querySelector('#tutorial-next').click();
+    await sleep(700);
+    check('Fokus: setelah maju ke langkah 2, fokus TETAP di tombol "Lanjut"',
+      doc10.activeElement === doc10.querySelector('#tutorial-next'));
+    doc10.querySelector('#tutorial-skip').click();
+    await sleep(700);
+    check('Tutup (Lewati): overlay tertutup', !tutVisible(dom2));
+    check('Fokus: setelah ditutup (buka otomatis), fokus ke judul halaman dashboard (#page h2)',
+      doc10.activeElement === doc10.querySelector('#page h2'));
+    const me10 = (await api(jar10, '/api/me')).data.citizen;
+    check('Tutup (Lewati): tutorial_done = 1', me10?.tutorial_done === 1, `tutorial_done=${me10?.tutorial_done}`);
+    dom2.window.close(); dom2 = null;
+    // --- (14b) Replay: fokus kembali ke tombol pemicu saat ditutup (Escape).
+    dom.window.location.hash = '#/book';
+    await sleep(900);
+    const replayBtn = doc.querySelector('[data-replay-tutorial]');
+    check('Replay (fokus): tombol "LIHAT TUTORIAL LAGI" ada', !!replayBtn);
+    replayBtn.focus();
+    check('Replay (fokus): tombol pemicu bisa difokuskan', doc.activeElement === replayBtn);
+    replayBtn.click();
+    await sleep(500);
+    check('Replay (fokus): overlay muncul lagi', tutVisible(dom));
+    check('Replay (fokus): fokus pindah ke tombol "Lanjut"',
+      doc.activeElement === doc.querySelector('#tutorial-next'));
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(700);
+    check('Replay (fokus): Escape menutup overlay', !tutVisible(dom));
+    // Pemicu replay sudah tidak ada (langkah 1 memindahkan halaman ke
+    // #/dashboard) — rantai kembali jatuh ke judul halaman dashboard.
+    check('Replay (fokus): fokus ke judul halaman dashboard (#page h2, pemicu sudah tidak ada)',
+      doc.activeElement === doc.querySelector('#page h2'));
+    const me10b = (await api(jar, '/api/me')).data.citizen;
+    check('Replay (fokus): tutorial_done tetap 1', me10b?.tutorial_done === 1, `tutorial_done=${me10b?.tutorial_done}`);
   } finally {
     if (dom) dom.window.close();
     if (dom2) dom2.window.close();

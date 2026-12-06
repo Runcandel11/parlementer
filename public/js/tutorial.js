@@ -14,6 +14,17 @@
 // v8.0.64: geser sentuh (swipe ←/→) di modal untuk HP/Android + titik
 // langkah aksesibel — wadah titik bukan lagi aria-hidden (isinya ada
 // tombol), titik selesai ber-aria-label, titik aktif aria-current.
+// v8.0.69: fokus dialog (pola ARIA APG) — saat tutorial dibuka, fokus
+// pindah ke tombol "Lanjut" (aksi utama), supaya pengguna keyboard /
+// pembaca layar langsung berada di dalam dialog, bukan di halaman di
+// belakang modal; saat ditutup, fokus kembali ke elemen pemicu bila
+// masih ada, kalau tidak ke judul halaman (#page h2).
+// Catatan: route() di app.js sengaja TIDAK memfokuskan judul halaman
+// (#page h2) selama modal tutorial terbuka — tanpa penjaga itu, render
+// halaman di belakang tiap langkah tutorial (pindah #/jobs, #/market,
+// ...) menarik fokus keluar dari dialog tepat sesudah showTutorial()
+// memfokuskannya (showApp memanggil tutorial LEBIH DULU daripada
+// route() menyelesaikan render).
 // Dipanggil dari app.js (maybeShowTutorial + replay + wiring) — skrip ini
 // dimuat SEBELUM app.min.js di index.html supaya fungsinya sudah ada saat
 // app.js berjalan. Memakai global $() dari app.js dan finishTutorial()
@@ -28,6 +39,11 @@ const TUTORIAL_STEPS = [
   { title: 'Naik level, gabung partai, dirikan negara', text: 'Naik level lewat XP. Gabung partai, dirikan perusahaan, dan saat Level 10 kamu bisa mendirikan negaramu sendiri. Selamat bermain!', route: '#/profile' },
 ];
 let tutorialStep = 0;
+// v8.0.69 (Lane 9, poles onboarding — fokus dialog ARIA APG): elemen
+// yang difokuskan sebelum tutorial dibuka — dikembalikan saat tutorial
+// ditutup (finishTutorial di app.js), supaya pengguna keyboard tidak
+// terlempar ke awal halaman setelah menutup dialog.
+let __tutorialReturnFocus = null;
 // v8.0.50: langkah maju/mundur sebagai fungsi bernama — dipakai tombol
 // Lanjut/Kembali DAN navigasi keyboard panah, supaya satu perilaku.
 function tutorialNext() {
@@ -62,10 +78,45 @@ function renderTutorialStep() {
 function showTutorial() {
   tutorialStep = 0;
   renderTutorialStep();
+  // v8.0.69: simpan elemen yang sedang difokuskan (hanya bila modal
+  // sedang tertutup — replay saat modal sudah terbuka tidak menimpa
+  // pemicu aslinya), lalu pindahkan fokus ke tombol "Lanjut" begitu
+  // dialog terbuka (pola ARIA APG: fokus masuk ke dalam dialog).
+  const modal = $('#tutorial-modal');
+  const wasHidden = !modal || modal.hidden;
+  if (wasHidden) {
+    try {
+      const ae = document.activeElement;
+      __tutorialReturnFocus = (ae && ae !== document.body && document.contains(ae)) ? ae : null;
+    } catch { __tutorialReturnFocus = null; }
+  }
   $('#tutorial-modal').hidden = false;
+  try { $('#tutorial-next')?.focus?.(); } catch { /* fokus tidak boleh merusak buka tutorial */ }
   // Bila modal pengumuman sempat terbuka, tutup — tutorial lebih dulu;
   // pengumuman yang belum dibaca muncul lagi di sesi berikut.
   const am = $('#announce-modal'); if (am) am.hidden = true;
+}
+// v8.0.69 (Lane 9, poles onboarding — fokus dialog ARIA APG):
+// kembalikan fokus ke elemen pemicu yang disimpan showTutorial()
+// (tombol "Lihat Tutorial Lagi" saat replay — BILA masih ada di
+// dokumen); pemicu replay TIDAK selamat: langkah 1 tutorial selalu
+// mengarahkan halaman ke #/dashboard, jadi tombol replay di Buku
+// Panduan / Pengaturan sudah diganti render dashboard saat tutorial
+// ditutup. Karena itu rantai kembali: (1) pemicu bila masih menempel,
+// (2) judul halaman (#page h2 — pola yang sama dipakai route() saat
+// halaman termuat, supaya pembaca layar tahu sedang di mana),
+// (3) body (blur dari tombol "Lanjut" yang kini tersembunyi).
+// Dipanggil finishTutorial() di app.js. Fungsi ini tinggal di sini
+// (bukan di app.js) supaya app.js tetap di bawah ambang 10.445 baris.
+function restoreTutorialFocus() {
+  try {
+    const el = __tutorialReturnFocus;
+    __tutorialReturnFocus = null;
+    if (el && document.contains(el) && el.focus) { el.focus(); return; }
+    const h = document.querySelector('#page h2');
+    if (h) { h.focus({ preventScroll: true }); return; }
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  } catch { /* pemulihan fokus tidak boleh merusak tutup tutorial */ }
 }
 function wireTutorialButtons() {
   $('#tutorial-next').onclick = () => tutorialNext();

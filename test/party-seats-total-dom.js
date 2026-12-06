@@ -28,7 +28,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3480);
 const DB_PATH = testDbPath('/tmp/parlementer-party-seats-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.66';
+const EXPECTED_VERSION = '8.0.69';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

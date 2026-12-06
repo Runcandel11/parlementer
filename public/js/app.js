@@ -2354,7 +2354,7 @@ function route() {
     // halaman supaya pembaca layar tahu halaman sudah berganti. Chat poll
     // tidak memanggil route(), jadi fokus tidak dicuri saat mengetik.
     const h = $('#page h2');
-    if (h) h.focus({ preventScroll: true });
+    if (h && $('#tutorial-modal')?.hidden) h.focus({ preventScroll: true }); // v8.0.69: jangan curi fokus dari dialog tutorial yang terbuka (lihat tutorial.js)
     // Tutorial awal (v5.2.0): cek tiap pindah halaman — pemain baru yang
     // masuk lewat deep link (bukan dashboard) tetap melihat tutorial
     // begitu sampai di dashboard; di halaman lain tidak dibajak.
@@ -10317,6 +10317,8 @@ async function finishTutorial(via) {
   catch { try { await post('/api/tutorial/done', { via }); } catch { /* tutup tetap jalan walau server gagal */ } }
   if (ME?.citizen) ME.citizen.tutorial_done = 1;
   $('#tutorial-modal').hidden = true;
+  // v8.0.69 (Lane 9): kembalikan fokus ke pemicu tutorial (di tutorial.js).
+  restoreTutorialFocus();
   if (wasFirstTime) { __tutorialJustFinished = true; maybeShowDownloadOffer(); }
 }
 // ---------- POP-UP DONASI TIAP 3 JAM (v6.0.34, transparansi donasi) ----------
