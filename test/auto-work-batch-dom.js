@@ -11,7 +11,7 @@
 //       query per kandidat (`SELECT user_id FROM citizens WHERE id`
 //       dan `SELECT id FROM jobs WHERE id`) — user_id ikut diambil di
 //       query daftar kandidat, daftar lowongan diambil SEKALI.
-//   (4) /api/world tetap 200 + versi 8.0.78.
+//   (4) /api/world tetap 200 + versi 8.0.79.
 // Runner dipicu lewat GET /api/me (middleware /api/ memanggil
 // maybeAutoWork fire-and-forget); throttle dipersingkat lewat env
 // AUTO_WORK_INTERVAL_MS=1000 supaya trigger deterministik.
@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3482);
 const DB_PATH = testDbPath('/tmp/parlementer-auto-work-batch-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.78';
+const EXPECTED_VERSION = '8.0.79';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -90,7 +90,7 @@ async function main() {
 
     // (4) Versi tetap benar setelah renumber.
     const world = await (await fetch(BASE + '/api/world')).json().catch(() => ({}));
-    check('/api/world 200 + versi 8.0.78', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('/api/world 200 + versi 8.0.79', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (1) Dua warga siap shift; (2) satu warga yang lowongannya dihapus.
     const A = await setupCitizen('a', db);
