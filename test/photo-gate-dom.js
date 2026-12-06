@@ -35,7 +35,7 @@ const { JSDOM } = pkg;
 // Hapus gate-off foto: server yang dites harus menegakkan gate seperti live.
 delete process.env.PHOTO_GATE_OFF;
 
-const EXPECTED_VERSION = '8.0.75';
+const EXPECTED_VERSION = '8.0.76';
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3486);
 const DB_PATH = testDbPath('/tmp/parlementer-photo-gate.db');
@@ -139,7 +139,7 @@ async function main() {
     if (!up) { console.log('[photo-gate] server tidak menyala'); process.exitCode = 1; return; }
 
     const w = await (await fetch(BASE + '/api/world')).json().catch(() => null);
-    check('API /api/world: versi 8.0.75', w?.version === EXPECTED_VERSION, `version=${w?.version}`);
+    check('API /api/world: versi 8.0.76', w?.version === EXPECTED_VERSION, `version=${w?.version}`);
 
     // ---------- (a) Akun baru tanpa foto: terkunci ----------
     const A = makeJar(BASE);

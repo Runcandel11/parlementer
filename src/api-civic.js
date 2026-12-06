@@ -3124,10 +3124,20 @@ export function registerCivic(app) {
 
   app.get('/api/dms/:citizenId', authRequired, citizenRequired, r(async (req, res) => {
     const other = Number(req.params.citizenId);
-    const rows = await sql(
-      `SELECT d.*, u.username AS from_name, u.avatar_sm AS from_avatar, c.title AS from_title FROM dms d JOIN citizens c ON c.id = d.from_id JOIN users u ON u.id = c.user_id
+    // DM diperbarui otomatis (v8.0.76, Lane 10 — poles berkelanjutan):
+    // polling klien mengirim ?since=<created_at terakhir> (pola /api/chat)
+    // supaya hanya pesan baru yang dikirim; muat awal (tanpa since) tetap
+    // mengembalikan 100 pesan seperti semula.
+    const since = Number(req.query.since || 0);
+    const rows = since > 0
+      ? await sql(
+        `SELECT d.*, u.username AS from_name, u.avatar_sm AS from_avatar, c.title AS from_title FROM dms d JOIN citizens c ON c.id = d.from_id JOIN users u ON u.id = c.user_id
+       WHERE ((d.from_id = ? AND d.to_id = ?) OR (d.from_id = ? AND d.to_id = ?)) AND d.created_at > ? ORDER BY d.created_at ASC LIMIT 100`,
+        [req.citizen.id, other, other, req.citizen.id, since])
+      : await sql(
+        `SELECT d.*, u.username AS from_name, u.avatar_sm AS from_avatar, c.title AS from_title FROM dms d JOIN citizens c ON c.id = d.from_id JOIN users u ON u.id = c.user_id
        WHERE (d.from_id = ? AND d.to_id = ?) OR (d.from_id = ? AND d.to_id = ?) ORDER BY d.created_at ASC LIMIT 100`,
-      [req.citizen.id, other, other, req.citizen.id]);
+        [req.citizen.id, other, other, req.citizen.id]);
     await run('UPDATE dms SET is_read = 1 WHERE from_id = ? AND to_id = ?', [other, req.citizen.id]);
     res.json({ messages: rows });
   }));

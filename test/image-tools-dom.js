@@ -100,7 +100,16 @@ async function main() {
   // sisipan di loop renderChatRoom dan ROUTES.messages. Tidak bisa pindah
   // ke modul tanpa menduplikasi helper inti atau memecah loop render,
   // sama seperti PR #5/#8/#40; fungsi gambar tetap dipecah (cek di bawah).
-  check('app.js BERKURANG setelah pecah (< 10.479 baris, dulu 10.443)', appLines < 10479, `${appLines} baris`);
+  // Ambang 10.596 (naik dari 10.479): DM diperbarui otomatis (v8.0.76,
+  // Lane 10) menambah +116 baris net di app.js — state dmTimer/dmSince/
+  // dmNewCount/dmLoading + dmNearBottom/hideDmNewPill/showDmNewPill/
+  // dmMessageHtml/renderDmMessages + refactor ROUTES.messages (polling 5
+  // detik ?since= + tombol "pesan baru"; muat awal tetap inline karena
+  // race double-route v5.7.28). Tidak bisa pindah ke modul tanpa
+  // menduplikasi helper inti (esc/highlightMentions/avatarHtml/chatDayKey/
+  // CHAT_GROUP_WINDOW_MS/api) atau memecah ROUTES.messages, sama seperti
+  // PR #5/#8/#40/#96; fungsi gambar tetap dipecah (cek di bawah).
+  check('app.js BERKURANG setelah pecah (< 10.596 baris, dulu 10.443)', appLines < 10596, `${appLines} baris`);
   const movedFns = ['profilePhotoHtml', 'imageErrorMessage', 'isHeicFile', 'loadScriptOnce', 'isJpegFile', 'diagnoseJpegFile', 'loadJpegDecoder', 'decodeJpegPureJs', 'loadLibHeif', 'decodeHeicFile', 'pixelsToCanvas', 'decodeImageSource', 'processAvatarFile', 'processCoverFile', 'processInlineImageFile'];
   const stillInApp = movedFns.filter((f) => new RegExp(`function ${f}\\(`).test(appSrc));
   check('app.js TIDAK lagi mendefinisikan fungsi gambar', stillInApp.length === 0, stillInApp.join(','));

@@ -122,6 +122,16 @@ let ME = null; // hasil /api/me
 let chatTimer = null;
 let chatRoom = null; // ruangan chat yang sedang dibuka (untuk refresh saat tab kembali aktif)
 let chatSince = 0;
+// DM diperbarui otomatis (v8.0.76, Lane 10 — poles berkelanjutan): balasan
+// lawan bicara selama ini baru muncul bila halaman dibuka ulang / pesan
+// dikirim — kini thread DM di-polling tiap 5 detik seperti ruangan chat
+// (dmSince = created_at pesan terakhir, pola chatSince) + tombol
+// "pesan baru" bila sedang membaca ke atas. Timer dibersihkan route()
+// bersama chatTimer supaya tidak jalan di halaman lain.
+let dmTimer = null;
+let dmSince = 0;
+let dmNewCount = 0; // pesan baru yang masuk selagi membaca ke atas
+let dmLoading = false; // pengaman: jangan tumpuk fetch (polling + kirim)
 // Overlay pemilu di dashboard (v6.0.40): id pemilu yang sudah ditutup
 // pemain dicatat di memori sesi SAJA (bukan localStorage) — reload/login
 // berikutnya overlay muncul lagi selama pemilu masih aktif.
@@ -2204,6 +2214,7 @@ function chatGateLocked() { return ME?.chatVerified === false && ME?.chatGateEnf
 
 function route() {
   clearInterval(chatTimer); chatTimer = null; chatRoom = null; chatSince = 0;
+  clearInterval(dmTimer); dmTimer = null; dmSince = 0; dmNewCount = 0; // v8.0.76: hentikan polling DM saat pindah halaman
   stopMonetagBannerWatch(); // v6.0.7: hentikan pengamat iklan banner #/ads
   clearInterval(premiumClaimTimer); premiumClaimTimer = null; // v6.0.21: hentikan hitung mundur jeda klaim premium
   clearChatRetry(); chatNewCount = 0;
@@ -9004,40 +9015,145 @@ ROUTES.chat = async (sub) => {
 };
 
 // ---------- PESAN (DM) ----------
+// DM diperbarui otomatis (v8.0.76, Lane 10 — poles berkelanjutan): balasan
+// lawan bicara selama ini baru muncul bila halaman dibuka ulang / pesan
+// dikirim. Kini thread DM di-polling tiap 5 detik seperti ruangan chat
+// (renderDmMessages, ?since=dmSince) + tombol "pesan baru" bila sedang
+// membaca ke atas — pola yang sama dengan renderChatRoom. Input TIDAK
+// pernah di-render ulang saat polling, jadi ketikan tidak hilang.
+function dmNearBottom() {
+  const el = $('#dm-list');
+  if (!el) return true;
+  return el.scrollHeight - el.scrollTop - el.clientHeight <= CHAT_NEAR_BOTTOM_PX;
+}
+function hideDmNewPill() {
+  const pill = $('#dm-new-pill');
+  if (pill) pill.hidden = true;
+  dmNewCount = 0;
+}
+function showDmNewPill() {
+  const pill = $('#dm-new-pill');
+  if (!pill) return;
+  pill.hidden = false;
+  pill.textContent = `↓ ${dmNewCount} pesan baru`;
+}
+// Satu pesan DM sebagai HTML (pembatas tanggal + gelembung) — dipakai
+// render awal (map atas d.messages) maupun polling (append satu-satu).
+// prev = pesan sebelumnya: objek pesan (render awal) atau elemen .msg
+// terakhir di DOM (polling — pembatas .msg-date di DOM dilewati karena
+// prev diambil dari .msg terakhir, bukan lastElementChild). Elemen .msg
+// membawa data-citizen-id/data-created-at/data-day-key supaya pengelompokan
+// + pembatas tetap benar lintas polling (seperti renderChatRoom).
+function dmMessageHtml(m, prev) {
+  const prevFromId = !prev ? null : (prev.from_id != null ? prev.from_id : Number(prev.dataset?.citizenId));
+  const prevAt = !prev ? null : (prev.created_at != null ? Number(prev.created_at) : Number(prev.dataset?.createdAt));
+  const prevDay = !prev ? '' : (prev.dataset?.dayKey || (prev.created_at != null ? chatDayKey(prev.created_at) : ''));
+  // Pengelompokan pesan beruntun (v5.7.5, Lane 10) — sama seperti ruangan
+  // chat: pengirim sama dalam 60 detik jadi satu giliran.
+  const continued = !!prev && prevFromId === m.from_id
+    && (Number(m.created_at) - prevAt) <= CHAT_GROUP_WINDOW_MS;
+  // Pembatas tanggal (v8.0.62, Lane 10) — sama seperti ruangan chat:
+  // hari berganti → sisipkan garis + label sebelum pesan.
+  const dayKey = chatDayKey(m.created_at);
+  const divider = dayKey && dayKey !== prevDay ? chatDateDividerHtml(m.created_at) : '';
+  return divider + `
+  <div class="msg${continued ? ' msg-continued' : ''}" data-day-key="${dayKey}" data-citizen-id="${m.from_id}" data-created-at="${m.created_at}"><div class="msg-avatar">${avatarHtml(m.from_avatar, m.from_name, 48)}</div>
+  <div class="msg-body"><div class="msg-head"><span class="msg-name" data-goto="#/profile/${encodeURIComponent(m.from_name)}" style="cursor:pointer" title="Lihat profil ${esc(m.from_name)}">${esc(m.from_name)}${titleTag(m.from_title)}</span><span class="msg-time">${fmtTime(m.created_at)}</span></div>
+  <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${highlightMentions(m.content)}</div></div></div>`;
+}
+// Polling DM (v8.0.76, Lane 10): ambil hanya pesan baru (?since=dmSince),
+// tambahkan ke daftar tanpa me-render ulang halaman (input tetap fokus),
+// lalu scroll ke bawah hanya bila sudah di dekat bawah — pola yang sama
+// dengan renderChatRoom. Dijalankan tiap 5 detik oleh dmTimer; muat awal
+// dilakukan inline di ROUTES.messages (lihat catatan race di sana).
+async function renderDmMessages(otherId) {
+  if (dmLoading) return false;
+  const list = $('#dm-list');
+  if (!list) return false;
+  dmLoading = true;
+  const isFirstLoad = !dmSince;
+  const wasNearBottom = isFirstLoad || dmNearBottom();
+  try {
+    const data = await api('/api/dms/' + otherId + (dmSince ? '?since=' + dmSince : ''));
+    if (isFirstLoad) list.innerHTML = '';
+    if (!data.messages.length && isFirstLoad) {
+      list.innerHTML = '<p class="muted">Belum ada pesan. Mulai percakapan!</p>';
+    }
+    // prev awal: .msg terakhir yang sudah ada (polling) atau null (muat
+    // awal — lalu diperbarui tiap pesan yang ditambahkan, seperti
+    // d.messages[i - 1] pada render awal lama).
+    let prev = null;
+    if (!isFirstLoad) {
+      const msgs = list.querySelectorAll('.msg');
+      prev = msgs.length ? msgs[msgs.length - 1] : null;
+    }
+    for (const m of data.messages) {
+      const wrap = document.createElement('div');
+      wrap.innerHTML = dmMessageHtml(m, prev);
+      const added = [...wrap.children];
+      for (const el of added) list.appendChild(el);
+      const msgEl = added.filter((el) => el.classList.contains('msg')).pop();
+      if (msgEl) prev = msgEl;
+      dmSince = Math.max(dmSince, Number(m.created_at) || 0);
+    }
+    // Scroll: muat awal / sudah di bawah → lompat ke bawah; sedang baca ke
+    // atas → tahan posisi dan tampilkan penanda pesan baru (pola chat).
+    if (wasNearBottom && data.messages.length) {
+      list.scrollTop = list.scrollHeight;
+      hideDmNewPill();
+    } else if (data.messages.length) {
+      dmNewCount += data.messages.length;
+      showDmNewPill();
+    }
+    return true;
+  } catch (e) {
+    // Gagal load: polling 5 detik mencoba lagi sendiri — jangan tampilkan
+    // status error di tengah percakapan; muat awal yang gagal menampilkan
+    // pesan jujur supaya daftar tidak terlihat kosong tanpa sebab.
+    if (isFirstLoad) list.innerHTML = '<p class="muted">Gagal memuat pesan — coba buka lagi.</p>';
+    return false;
+  } finally {
+    dmLoading = false;
+  }
+}
 ROUTES.messages = async (otherId) => {
   if (otherId) {
-    const d = await api('/api/dms/' + otherId);
+    // Muat awal INLINE (fetch lalu render sekaligus, seperti sebelum
+    // v8.0.76): hashchange + route() eksplisit bisa jalan DOBEL (catatan
+    // race v5.7.28 di chat-dom.js) — bila muat awal lewat renderDmMessages
+    // (fetch SETELAH render halaman), route kedua me-render ulang halaman
+    // sementara fetch route pertama masih jalan: guard dmLoading menolak
+    // render kedua, dan render pertama menempel ke daftar lama yang sudah
+    // terlepas → daftar tampak kosong. Fetch-dulu-render-kemudian kebal
+    // terhadap race itu (tiap route membawa datanya sendiri); polling
+    // (renderDmMessages) hanya menambahkan pesan baru ke daftar yang ada.
     const convs = await api('/api/dms');
     const other = convs.conversations.find((c) => c.other_id === Number(otherId));
+    const d = await api('/api/dms/' + otherId);
     $('#page').innerHTML = page('PESAN — ' + esc(other?.other_name || '').toUpperCase(), '', `
     <div class="chat-column">
     <div id="dm-list" class="chat-list dm-list">
-      ${d.messages.length ? d.messages.map((m, i) => {
-        // Pengelompokan pesan beruntun (v5.7.5, Lane 10) — sama seperti
-        // ruangan chat: pengirim sama dalam 60 detik jadi satu giliran.
-        const prev = d.messages[i - 1];
-        const continued = !!prev && prev.from_id === m.from_id
-          && (Number(m.created_at) - Number(prev.created_at)) <= CHAT_GROUP_WINDOW_MS;
-        // Pembatas tanggal (v8.0.62, Lane 10) — sama seperti ruangan chat:
-        // hari berganti → sisipkan garis + label sebelum pesan.
-        const dayKey = chatDayKey(m.created_at);
-        const prevDay = prev ? chatDayKey(prev.created_at) : '';
-        const divider = dayKey && dayKey !== prevDay ? chatDateDividerHtml(m.created_at) : '';
-        return divider + `
-        <div class="msg${continued ? ' msg-continued' : ''}" data-day-key="${dayKey}"><div class="msg-avatar">${avatarHtml(m.from_avatar, m.from_name, 48)}</div>
-        <div class="msg-body"><div class="msg-head"><span class="msg-name" data-goto="#/profile/${encodeURIComponent(m.from_name)}" style="cursor:pointer" title="Lihat profil ${esc(m.from_name)}">${esc(m.from_name)}${titleTag(m.from_title)}</span><span class="msg-time">${fmtTime(m.created_at)}</span></div>
-        <div class="msg-bubble"${continued ? ` title="${fmtTime(m.created_at)}"` : ''}>${highlightMentions(m.content)}</div></div></div>`;
-      }).join('')
+      ${d.messages.length ? d.messages.map((m, i) => dmMessageHtml(m, d.messages[i - 1])).join('')
         : '<p class="muted">Belum ada pesan. Mulai percakapan!</p>'}
     </div>
+    <button id="dm-new-pill" class="chat-new-pill" type="button" hidden>↓ pesan baru</button>
     <div class="chat-input"><input id="dm-text" placeholder="Tulis pesan..." maxlength="500"><button class="btn-gold" id="btn-dm-send">KIRIM</button></div>
     <button class="btn-ghost btn-sm" data-goto="#/messages" style="margin-top:10px">← Semua Percakapan</button>
     </div>`);
+    dmSince = d.messages.length ? Math.max(...d.messages.map((m) => Number(m.created_at) || 0)) : 0;
+    // Tombol "pesan baru": lompat ke bawah + sembunyikan penanda.
+    const pill = $('#dm-new-pill');
+    if (pill) pill.onclick = () => { const l = $('#dm-list'); if (l) l.scrollTop = l.scrollHeight; hideDmNewPill(); };
+    // Pengguna scroll manual ke bawah → penanda tidak lagi diperlukan.
+    const dmList = $('#dm-list');
+    if (dmList) dmList.addEventListener('scroll', () => { if (dmNearBottom()) hideDmNewPill(); });
     // Bug DM (tiket LIO #47): pesan menumpuk di atas karena daftar tidak
     // pernah di-scroll ke bawah saat dibuka. Turunkan ke pesan terbaru —
     // pengiriman pesan baru me-render ulang lewat route(), jadi ikut tercakup.
-    const dmList = $('#dm-list');
     if (dmList) dmList.scrollTop = dmList.scrollHeight;
+    // Polling hemat (pola chat): lewati polling saat tab tidak aktif.
+    // route() membersihkan timer ini saat pindah halaman.
+    dmTimer = setInterval(() => { if (!document.hidden) renderDmMessages(otherId); }, 5000);
     const send = async () => {
       const v = $('#dm-text').value.trim();
       if (!v) return;
