@@ -2994,7 +2994,7 @@ export async function recomputeRegionEducation(db, regionId) {
 }
 export async function recomputeAllRegionEducation(db) {
   const regions = await db.sql('SELECT id FROM regions ORDER BY id');
-  // (v8.0.64, Lane 8 — hemat query): rata-rata pendidikan SEMUA wilayah
+  // (v8.0.78, Lane 8 — hemat query): rata-rata pendidikan SEMUA wilayah
   // dihitung dalam SATU query GROUP BY (dulu 1 query AVG per wilayah).
   // Wilayah tanpa warga tidak muncul di hasil GROUP BY → dipertahankan
   // (education null, changed false, tanpa UPDATE) persis seperti semula.

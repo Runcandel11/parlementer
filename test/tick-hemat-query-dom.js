@@ -1,4 +1,4 @@
-// Parlementer — tes DOM tick harian hemat query (v8.0.64, Lane 8, jsdom + server sungguhan).
+// Parlementer — tes DOM tick harian hemat query (v8.0.78, Lane 8, jsdom + server sungguhan).
 // Membuktikan tiga batching di jalur tick harian TIDAK mengubah perilaku:
 //   (1) Produksi perusahaan memakai cache id komoditas (1 query, bukan
 //       1 per bahan per perusahaan + 1 per hasil): Tambang T1 tetap
@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3581);
 const DB_PATH = testDbPath('/tmp/parlementer-tick-hemat-query-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.64';
+const EXPECTED_VERSION = '8.0.78';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -74,7 +74,7 @@ async function main() {
 
     // (0) Versi + skema.
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.64', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.78', world.version === EXPECTED_VERSION, `version=${world.version}`);
     const schemaRow = db.prepare("SELECT value FROM db_meta WHERE key = 'schema_version'").get();
     check('Skema 75: db_meta schema_version = 75', schemaRow?.value === '75', `schema=${schemaRow?.value}`);
 
