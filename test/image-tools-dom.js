@@ -94,7 +94,13 @@ async function main() {
   // yang sah di inti routing/nav (tidak bisa pindah ke modul tanpa
   // memecah route/buildNav), sama seperti PR #5/#8; fungsi gambar tetap
   // dipecah (cek-cek di bawah).
-  check('app.js BERKURANG setelah pecah (< 10.445 baris, dulu 10.433)', appLines < 10445, `${appLines} baris`);
+  // Ambang 10.479 (naik dari 10.445): pembatas tanggal chat/DM (PR #96)
+  // menambah +34 baris net di app.js — helper chatDayKey/chatDayLabel/
+  // chatDateDividerHtml (bergantung pada toDate/fmtDate/esc di app.js) +
+  // sisipan di loop renderChatRoom dan ROUTES.messages. Tidak bisa pindah
+  // ke modul tanpa menduplikasi helper inti atau memecah loop render,
+  // sama seperti PR #5/#8/#40; fungsi gambar tetap dipecah (cek di bawah).
+  check('app.js BERKURANG setelah pecah (< 10.479 baris, dulu 10.443)', appLines < 10479, `${appLines} baris`);
   const movedFns = ['profilePhotoHtml', 'imageErrorMessage', 'isHeicFile', 'loadScriptOnce', 'isJpegFile', 'diagnoseJpegFile', 'loadJpegDecoder', 'decodeJpegPureJs', 'loadLibHeif', 'decodeHeicFile', 'pixelsToCanvas', 'decodeImageSource', 'processAvatarFile', 'processCoverFile', 'processInlineImageFile'];
   const stillInApp = movedFns.filter((f) => new RegExp(`function ${f}\\(`).test(appSrc));
   check('app.js TIDAK lagi mendefinisikan fungsi gambar', stillInApp.length === 0, stillInApp.join(','));
