@@ -95,7 +95,7 @@
 // absurd hasil exploit di-rollback (migrasi clamp). Plus perbaikan bug
 // share link: shareStatsFor tidak lagi memakai `? IS NULL` (Postgres
 // 42P18 — hanya gagal di live, lolos di SQLite).
-export const VERSION = '8.0.69';
+export const VERSION = '8.0.70';
 // --- Gelar Pemain / name tag (v6.0.26) ---
 // Gelar = teks kosmetik yang ditetapkan ADMIN secara manual per pemain
 // (bukan otomatis, bukan hadiah pembelian) — tanpa efek gameplay apa pun.
@@ -280,7 +280,7 @@ export const MIN_OFFER_QTY = 10;
 // Penawaran valas kedaluwarsa setelah 72 jam (Tahap 7: dulu literal di
 // api-core.js; satu konstanta supaya TTL tidak berbeda di dua tempat).
 export const FX_OFFER_TTL_MS = 72 * DAY_MS;
-// v8.0.68: sisa minimum penawaran VALAS agar dihitung sebagai harga
+// v8.0.69: sisa minimum penawaran VALAS agar dihitung sebagai harga
 // terbaik — penawaran yang nyaris habis ("sisa debu", di bawah 1 emas)
 // tidak lagi menentukan harga jual/beli terbaik maupun kurs tengah emas
 // (goldFxMidRate): harga ekstrem dari 0,01 emas yang tersisa sempat

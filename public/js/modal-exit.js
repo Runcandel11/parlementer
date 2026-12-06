@@ -1,4 +1,4 @@
-// Parlementer — modal menutup beranimasi (v8.0.69, Lane 13).
+// Parlementer — modal menutup beranimasi (v8.0.70, Lane 13).
 // Modul terpisah (bukan di app.js — ambang 10.445 baris): modal sebelumnya
 // hilang MENDAKAK saat ditutup (hidden = true langsung), padahal membukanya
 // beranimasi (modalFade + popIn). Kini menutup dulu 150ms (--motion-pop):

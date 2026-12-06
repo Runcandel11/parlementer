@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3507);
 const DB_PATH = testDbPath('/tmp/parlementer-lag-fix-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.69';
+const EXPECTED_VERSION = '8.0.70';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -135,7 +135,7 @@ async function main() {
 
     // (1) Versi dulu (tanpa login).
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.69', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.70', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (9) Script utama memakai defer (v7.0.40, optimasi low-end).
     // Performa ringan: guide-data.js TIDAK lagi dimuat di boot — lazy-load
@@ -229,7 +229,7 @@ async function main() {
     newestBtn.click();
     check('tombol lapor pesan BARU membuka modal lapor', document.querySelector('#report-modal').hidden === false);
     document.querySelector('#report-cancel').click();
-    // v8.0.69 (Lane 13): modal menutup beranimasi 150ms (kelas .modal-out)
+    // v8.0.70 (Lane 13): modal menutup beranimasi 150ms (kelas .modal-out)
     // — tidak lagi hidden seketika; tunggu animasi selesai.
     check('modal lapor: kelas modal-out muncul saat batal', document.querySelector('#report-modal').classList.contains('modal-out'));
     await sleep(300);

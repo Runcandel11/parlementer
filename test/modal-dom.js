@@ -82,7 +82,7 @@ async function main() {
     check('modal terbuka lewat openReport', modal.hidden === false && display() === 'flex', `display=${display()}`);
 
     // 3a) Tombol BATAL menutup modal.
-    // v8.0.69 (Lane 13): modal menutup beranimasi 150ms (kelas .modal-out)
+    // v8.0.70 (Lane 13): modal menutup beranimasi 150ms (kelas .modal-out)
     // — tidak lagi hidden seketika; tunggu animasi selesai.
     document.querySelector('#report-cancel').click();
     check('tombol BATAL: kelas modal-out muncul', modal.classList.contains('modal-out'));

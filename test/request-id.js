@@ -28,7 +28,7 @@ const ROOT = path.join(__dirname, '..');
 const PORT = testPort(3481);
 const DB_PATH = testDbPath('/tmp/parlementer-request-id.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.69';
+const EXPECTED_VERSION = '8.0.70';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

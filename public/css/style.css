@@ -736,7 +736,7 @@ button.tutorial-dot.done { cursor: pointer; }
 @keyframes authShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
 .toast.toast-out { animation: toastOut var(--motion-hover) ease forwards; }
 @keyframes toastOut { to { opacity: 0; transform: translate(-50%, 8px); } }
-/* v8.0.69 (Lane 13): modal menutup BERANIMASI (memudar + mengecil 150ms =
+/* v8.0.70 (Lane 13): modal menutup BERANIMASI (memudar + mengecil 150ms =
    --motion-pop, kelas .modal-out) — sebelumnya hilang mendadak begitu
    ditutup, padahal membukanya beranimasi (modalFade + popIn). Elemen
    disembunyikan setelah animasi oleh closeModalAnimated() (modal-exit.js).

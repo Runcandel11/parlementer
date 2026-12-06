@@ -1,4 +1,4 @@
-// Parlementer — tes DOM modal menutup beranimasi (v8.0.69, Lane 13).
+// Parlementer — tes DOM modal menutup beranimasi (v8.0.70, Lane 13).
 // Poles Visual & Motion: modal sebelumnya hilang MENDAKAK saat ditutup
 // (hidden = true langsung), padahal membukanya beranimasi (modalFade +
 // popIn). Kini menutup dulu 150ms (--motion-pop, kelas .modal-out):
@@ -7,7 +7,7 @@
 // tutorial-modal DIKECUALIKAN (tutup instan; penawaran unduh membaca
 // .hidden tutorial secara sinkron sesudah finishTutorial).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 8.0.69;
+//   (1) /api/world melaporkan versi 8.0.70;
 //   (2) CSS sumber memuat keyframes modalFadeOut + popOut, aturan
 //       .modal.modal-out (modalFadeOut, var(--motion-pop) ease forwards)
 //       + .modal.modal-out .modal-card (popOut), animasi buka tetap ada
@@ -16,7 +16,7 @@
 //   (3) aset min yang disajikan server sudah segar (style.min.css memuat
 //       modalFadeOut + popOut, app.min.js memuat 'closeModalAnimated',
 //       modal-exit.min.js tersaji 200 + memuat closeModalAnimated, dan
-//       index.html memuat modal-exit.min.js?v=8.0.69 — tanpa npm run
+//       index.html memuat modal-exit.min.js?v=8.0.70 — tanpa npm run
 //       build, job build-minified CI merah dan tes ini gagal di sini);
 //   (4) openReport(1) → #report-modal tampil TANPA kelas modal-out;
 //   (5) klik BATAL → kelas modal-out MUNCUL sementara modal MASIH tampil
@@ -42,7 +42,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3552);
 const DB_PATH = testDbPath('/tmp/parlementer-modal-exit.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.69';
+const EXPECTED_VERSION = '8.0.70';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -136,8 +136,8 @@ async function main() {
       exitMinRes.status === 200 && exitMin.includes('closeModalAnimated'),
       `status=${exitMinRes.status}`);
     const indexHtml = await (await fetch(BASE + '/')).text();
-    check('index.html: memuat modal-exit.min.js?v=8.0.69 (cache-busting)',
-      indexHtml.includes('/js/modal-exit.min.js?v=8.0.69'));
+    check('index.html: memuat modal-exit.min.js?v=8.0.70 (cache-busting)',
+      indexHtml.includes('/js/modal-exit.min.js?v=8.0.70'));
 
     // --- Render sungguhan di jsdom ---
     const html = await (await fetch(BASE + '/')).text();

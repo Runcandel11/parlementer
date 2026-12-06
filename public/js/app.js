@@ -6306,7 +6306,7 @@ ROUTES.companies = async () => {
   </div>
   <div class="panel"><h3>🌍 SEMUA PERUSAHAAN</h3>
     ${data.companies.length ? data.companies.map((c) => `
-      <div class="kv"><span class="k">${c.photo_sm ? `<img src="${esc(c.photo_sm)}" class="company-photo-sm" alt="">` : ''}${esc(c.name)}<br><small class="muted">${esc(c.owner_name)} · ${esc(c.region_name)} · ${c.employees} karyawan</small></span>
+      <div class="kv"><span class="k">${c.photo_sm ? `<img src="${esc(c.photo_sm)}" class="company-photo-sm" alt="">` : ''}${esc(c.name)}<br><small class="muted">${esc(c.owner_name)} · ${esc(c.region_name)} · ${c.employees} karyawan${c.product_label ? ' · Produksi: ' + esc(c.product_label) : ''}${(c.open_jobs || 0) > 0 ? ` · 💼 ${c.open_jobs} lowongan` : ''}</small></span>
       <span class="v">${esc(c.type)} · T${c.level || 1}</span></div>`).join('')
       : '<p class="muted">Belum ada perusahaan. Jadilah yang pertama!</p>'}
   </div>`);
