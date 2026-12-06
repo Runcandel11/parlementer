@@ -1,7 +1,7 @@
 // API kewargaan Parlementer: negara, partai, parlemen, pemilu, perang, pers, chat, DM.
 import { sql, one, run, tx, forUpdate, convoyBuildings, getParliamentOpensAt, getWorldDay, missionValue, setMissionValue, bumpMissionValue, markChronicleDone } from './db.js';
 import { authRequired, citizenRequired, loadCitizen, todayStr, parseImageDataUrl, requireCredit, fmtRp, homeCurrencyFor, publicId, clientIp, isDetectableIp } from './util.js';
-import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, WAR_MOTION_VOTE_MS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_PETITION_FIRST, WAR_DECLARE_NOTICE_MS, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD, usdToLocal, localToUsd } from './game.js';
+import { warDamage, warDamageWithBonus, unitDamageMult, worldEventFor, MILITARY_UNITS, CHRONICLE, LAW_KINDS, BUDGET_KINDS, BUDGET_VOTE_DAYS, MOBILIZE_COST_GOLD, MOBILIZE_DURATION_MS, MOBILIZE_DAMAGE_MULT, HOLIDAY_COST_GOLD, HOLIDAY_ENERGY, HOLIDAY_COOLDOWN_MS, PACT_KINDS, DEFENSE_PACT_DAMAGE_MULT, BUDGET_WAR_DAMAGE_MULT, PARLIAMENT_OPENS_AT_DEFAULT, WAR_MOTION_VOTE_MS, NAME_MOTION_VOTE_DAYS, PARLIAMENT_PETITION_PER_REGION, PARLIAMENT_PETITION_FIRST, WAR_DECLARE_NOTICE_MS, COUNTRY_NAME_PLACEHOLDER, COUNTRY_NAME_MIN, COUNTRY_NAME_MAX, MOTION_COST_GOLD, WAR_ATTACK_ENERGY_MIN, WAR_ATTACK_ENERGY_MAX, WAR_HOME_BONUS_MULT, WAR_DURATION_MS, parliamentCountdownText, COUNTRY_IDEOLOGIES, GOVERNMENT_SYSTEMS, ideologyDef, systemDef, COUNTRY_FORM_MIN_LEVEL, COUNTRY_FORM_COST_GOLD, COUNTRY_JOIN_MIN_LEVEL, COUNTRY_JOIN_VOTE_DAYS, COUNTRY_JOIN_MIN_YES, PRESIDENT_ELECTION_DELAY_DAYS, PARLIAMENT_ELECTION_DELAY_DAYS, CREDIT_MIN_FOR, IMPORT_TAX, DAY_MS, ELECTION_VOTE_MS, ELECTION_VOTE_MIN_AGE_MS, CHAT_COOLDOWN_MS, CHAT_COUNT_WINDOW_MS, CHAT_COUNT_MIN_WORDS, PARTY_RENAME_COST_GOLD, usdToLocal, localToUsd, FX_MIN_LIQUID_GOLD } from './game.js';
 import { countChatForLeaderboard, getChatLeaderboard } from './chat-leaderboard.js';
 import { requireNotJailed } from './api-law.js';
 import { countChatRoom } from './chat-missions.js';
@@ -413,11 +413,15 @@ export async function lawJobKindOf(citizen, t = null) {
 // salah satu sisi kosong (tidak ada penawaran) — pemanggil memakai kurs
 // acuan GOLD_FX_FALLBACK_RATE_USD. `t` = handle transaksi (opsional);
 // tanpa `t`, pakai koneksi biasa.
+// v8.0.65: hanya penawaran dengan sisa >= FX_MIN_LIQUID_GOLD (1 emas)
+// yang dihitung — "sisa debu" (mis. 0,01 emas di harga ekstrem) tidak
+// lagi menentukan kurs tengah; tanpa penawaran cair di salah satu sisi,
+// kurs kembali ke acuan (null) seperti saat pasar kosong.
 export async function goldFxMidRate(t) {
   const q = t?.one || one;
   const now = Date.now();
-  const sell = await q("SELECT MIN(price) AS price FROM fx_offers WHERE direction = 'sell' AND expires_at > ?", [now]);
-  const buy = await q("SELECT MAX(price) AS price FROM fx_offers WHERE direction = 'buy' AND expires_at > ?", [now]);
+  const sell = await q("SELECT MIN(price) AS price FROM fx_offers WHERE direction = 'sell' AND expires_at > ? AND qty_gold - qty_filled >= ?", [now, FX_MIN_LIQUID_GOLD]);
+  const buy = await q("SELECT MAX(price) AS price FROM fx_offers WHERE direction = 'buy' AND expires_at > ? AND qty_gold - qty_filled >= ?", [now, FX_MIN_LIQUID_GOLD]);
   if (sell?.price == null || buy?.price == null) return null;
   return (Number(sell.price) + Number(buy.price)) / 2;
 }
