@@ -2570,7 +2570,8 @@ export function registerCore(app) {
   app.get('/api/companies', authRequired, citizenRequired, r(async (req, res) => {
     const rows = await sql(
       `SELECT co.*, u.username AS owner_name, r.name AS region_name,
-        (SELECT COUNT(*) FROM citizens WHERE job_id IN (SELECT id FROM jobs WHERE company_id = co.id)) AS employees
+        (SELECT COUNT(*) FROM citizens WHERE job_id IN (SELECT id FROM jobs WHERE company_id = co.id)) AS employees,
+        (SELECT COUNT(*) FROM jobs WHERE company_id = co.id AND seats_taken < seats) AS open_jobs
        FROM companies co JOIN users u ON u.id = (SELECT user_id FROM citizens WHERE id = co.owner_id)
        JOIN regions r ON r.id = co.region_id ORDER BY co.created_at DESC`,
       []);

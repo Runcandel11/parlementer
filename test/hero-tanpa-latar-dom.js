@@ -97,7 +97,7 @@ async function main() {
     check('API /api/world: versi 8.0.69', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     // --- (1) Cache-busting: semua aset lokal ber-?v= versi yang sama ---
-    // 30 aset (dulu 29 — tambah auth-shake.min.js, v8.0.68 Goyang penolakan kartu auth)..
+    // 30 aset (dulu 29 — tambah auth-shake.min.js, v8.0.69 Goyang penolakan kartu auth)..
     const indexHtml = await (await fetch(BASE + '/')).text();
     const versioned = (indexHtml.match(/\\?v=8.0.69/g) || []).length;
     check('index.html: 30 aset lokal ber-?v=8.0.69', versioned === 30, `ditemukan ${versioned}`);
