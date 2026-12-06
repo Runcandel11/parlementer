@@ -3,7 +3,7 @@
 // #/market masuk berurutan (50 ms/kartu, delay dibatasi 12 kartu pertama
 // lewat --i) supaya daftar panjang tidak butuh 5 detik. Membuktikan
 // (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 8.0.65;
+//   (1) /api/world melaporkan versi 8.0.66;
 //   (2) 15 penawaran Gandum T1 yang di-seed tampil sebagai 15 .offer-card
 //       setelah baris papan diklik;
 //   (3) tiap kartu membawa style="--i:N" dengan N = min(indeks, 12)
@@ -29,7 +29,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3504);
 const DB_PATH = testDbPath('/tmp/parlementer-list-stagger-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.65';
+const EXPECTED_VERSION = '8.0.66';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;

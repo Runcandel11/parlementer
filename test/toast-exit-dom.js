@@ -5,7 +5,7 @@
 // disembunyikan. Toast baru di tengah animasi keluar membatalkan animasi
 // itu (kelas dicabut, timer lama dibersihkan) supaya tidak ikut hilang.
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 8.0.65;
+//   (1) /api/world melaporkan versi 8.0.66;
 //   (2) CSS sumber memuat keyframes toastOut + aturan .toast.toast-out
 //       (animasi toastOut var(--motion-hover) ease forwards) + override
 //       prefers-reduced-motion (.toast.toast-out animation none);
@@ -33,7 +33,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3538);
 const DB_PATH = testDbPath('/tmp/parlementer-toast-exit-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.65';
+const EXPECTED_VERSION = '8.0.66';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
