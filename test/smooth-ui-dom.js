@@ -26,7 +26,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3518);
 const DB_PATH = testDbPath('/tmp/parlementer-smooth-ui-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.67';
+const EXPECTED_VERSION = '8.0.68';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -105,7 +105,7 @@ async function main() {
 
     // --- (1) Versi ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.67', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.68', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 60 (mata uang daerah + transfer bank, dari src/db.js)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 75'));
 
