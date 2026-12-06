@@ -39,7 +39,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3492);
 const DB_PATH = testDbPath('/tmp/parlementer-map-mobile-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.65';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -119,7 +119,7 @@ async function main() {
       dbSpawn.close();
     }
     r = await api(jarA, '/api/world');
-    check('API /api/world: versi 8.0.0', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
+    check('API /api/world: versi 8.0.65', r.data.version === EXPECTED_VERSION, `version=${r.data.version}`);
 
     dom = await bootDom(BASE + '/#/map', jarA);
     const { window } = dom;

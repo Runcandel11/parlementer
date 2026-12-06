@@ -413,7 +413,7 @@ export async function lawJobKindOf(citizen, t = null) {
 // salah satu sisi kosong (tidak ada penawaran) — pemanggil memakai kurs
 // acuan GOLD_FX_FALLBACK_RATE_USD. `t` = handle transaksi (opsional);
 // tanpa `t`, pakai koneksi biasa.
-// v8.0.55: hanya penawaran dengan sisa >= FX_MIN_LIQUID_GOLD (1 emas)
+// v8.0.65: hanya penawaran dengan sisa >= FX_MIN_LIQUID_GOLD (1 emas)
 // yang dihitung — "sisa debu" (mis. 0,01 emas di harga ekstrem) tidak
 // lagi menentukan kurs tengah; tanpa penawaran cair di salah satu sisi,
 // kurs kembali ke acuan (null) seperti saat pasar kosong.

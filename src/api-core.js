@@ -3399,7 +3399,7 @@ export function registerCore(app) {
   }));
 
   // ---------- VALAS ----------
-  // v8.0.55: harga terbaik (bestSell/bestBuy + hitungannya) hanya dari
+  // v8.0.65: harga terbaik (bestSell/bestBuy + hitungannya) hanya dari
   // penawaran dengan sisa >= FX_MIN_LIQUID_GOLD (1 emas) — "sisa debu"
   // tidak menentukan harga terbaik. Daftar buku pesanan (sells/buys)
   // tetap menampilkan semua penawaran terbuka apa adanya.
