@@ -431,6 +431,13 @@ a.btn-gold { display: inline-block; text-decoration: none; }
 .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--teal), #14b8a6); transition: width var(--motion-card) var(--motion-ease-out); }
 .bar.gold > i { background: linear-gradient(90deg, var(--gold-bright), var(--gold)); }
 .bar.red > i { background: linear-gradient(90deg, #e5484d, #b91c1c); }
+/* Pita skor dua sisi di kartu daftar perang (v8.0.69, Lane 6): segmen emas
+   = pangsa penyerang, segmen teal = pangsa pembela; lebar inline dari
+   WarPreview.scoreBar, skor 0 vs 0 = 50/50. */
+.war-score-bar { display: flex; height: 10px; background: #0a0f1c; border-radius: 999px; overflow: hidden; border: 1px solid var(--line); margin: 8px 0 2px; }
+.war-score-bar i { display: block; height: 100%; }
+.war-score-bar i.a { background: linear-gradient(90deg, var(--gold-bright), var(--gold)); }
+.war-score-bar i.d { background: linear-gradient(90deg, var(--teal), #14b8a6); }
 /* ---------- ringkasan analitik panel admin (v5.7.5) ---------- */
 .region-bar-row { margin-bottom: 8px; }
 .region-bar-row .region-bar-head { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin-bottom: 3px; }

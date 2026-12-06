@@ -11,11 +11,29 @@
 // v8.0.67: pratinjau juga menampilkan berapa serangan seukuran ini yang
 // dibutuhkan pihak yang tertinggal untuk membalikkan skor (catchUp dari
 // API: 0 = sudah memimpin, n>=1 = butuh n serangan, null = tidak bisa).
+// v8.0.69: pita skor untuk DAFTAR perang — dipakai ROUTES.war + war-world
+// supaya pemain melihat sekilas siapa memimpin (tanpa membuka front):
+// dua segmen (penyerang emas / pembela teal, lebar = pangsa skor) +
+// label pemimpin. Skor 0 vs 0 = 50/50 + "Skor imbang".
 // Skrip klasik seperti app.js: window.WarPreview dipakai app.js (wire
 // dipanggil setelah halaman perang dirender).
 // Global luar yang dipakai (dari app.js, hanya dipanggil saat runtime,
 // setelah semua skrip defer termuat): window.api().
 window.WarPreview = {
+  // Pita skor dua sisi untuk kartu daftar perang (v8.0.69): segmen emas =
+  // pangsa penyerang, segmen teal = pangsa pembela; label pemimpin di
+  // bawahnya. Dipakai ROUTES.war + war-world; w dari GET /api/wars.
+  scoreBar(w) {
+    const a = Number(w.score_a) || 0;
+    const d = Number(w.score_d) || 0;
+    const total = a + d;
+    const pctA = total ? Math.round((a / total) * 100) : 50;
+    const leader = total === 0 || a === d ? 'Skor imbang'
+      : a > d ? `🔥 Penyerang memimpin ${pctA}%`
+      : `🛡️ Pembela memimpin ${100 - pctA}%`;
+    return `<div class="war-score-bar" data-war-score="${w.id}"><i class="a" style="width:${pctA}%"></i><i class="d" style="width:${100 - pctA}%"></i></div>`
+      + `<div class="kv"><span class="k">Pemimpin</span><span class="v" data-war-leader="${w.id}">${leader}</span></div>`;
+  },
   wire(warId) {
     const box = document.querySelector('#attack-preview');
     const ammoEl = document.querySelector('#attack-ammo');
