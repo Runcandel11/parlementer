@@ -2994,8 +2994,24 @@ export async function recomputeRegionEducation(db, regionId) {
 }
 export async function recomputeAllRegionEducation(db) {
   const regions = await db.sql('SELECT id FROM regions ORDER BY id');
+  // (v8.0.64, Lane 8 — hemat query): rata-rata pendidikan SEMUA wilayah
+  // dihitung dalam SATU query GROUP BY (dulu 1 query AVG per wilayah).
+  // Wilayah tanpa warga tidak muncul di hasil GROUP BY → dipertahankan
+  // (education null, changed false, tanpa UPDATE) persis seperti semula.
+  // Bentuk kembalian + urutan (id wilayah naik) tidak berubah; UPDATE
+  // per wilayah tetap per baris supaya semantik `changed` sama.
+  const avgs = new Map((await db.sql(
+    'SELECT home_region_id AS region_id, COUNT(*) AS n, AVG(attr_edu) AS avg FROM citizens WHERE home_region_id IS NOT NULL GROUP BY home_region_id'
+  )).map((r) => [Number(r.region_id), r]));
   const out = [];
-  for (const r of regions) out.push(await recomputeRegionEducation(db, r.id));
+  for (const r of regions) {
+    const row = avgs.get(Number(r.id));
+    const n = Number(row?.n || 0);
+    if (n === 0) { out.push({ regionId: r.id, citizens: 0, education: null, changed: false }); continue; }
+    const education = Math.max(0, Math.min(10, Math.round(Number(row.avg || 0))));
+    const upd = await db.run('UPDATE regions SET education = ? WHERE id = ?', [education, r.id]);
+    out.push({ regionId: r.id, citizens: n, education, changed: Number(upd?.changes || 0) > 0 });
+  }
   return out;
 }
 

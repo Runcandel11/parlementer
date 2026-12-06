@@ -39,6 +39,16 @@ export async function ensureElections() {
   const now = Date.now();
   const parOpensAt = await getParliamentOpensAt();
   const countries = await sql('SELECT * FROM country');
+  // (v8.0.64, Lane 8 — hemat query): tiga cek keberadaan pemilu dihitung
+  // SEKALI untuk semua negara (dulu sampai 3 query PER negara — cek
+  // presiden, cek parlemen, cek parlemen tertutup). Di bawah hanya
+  // keberadaan yang dipakai, jadi himpunan country_id sudah cukup
+  // (Number() menyeragamkan tipe id antar dialek; baris tanpa negara
+  // — arsip era negara tunggal — disaring).
+  const idSet = (rows) => new Set(rows.map((r) => r.country_id).filter((v) => v !== null && v !== undefined).map((v) => Number(v)));
+  const presSet = idSet(await sql("SELECT country_id FROM elections WHERE type = 'president' AND status IN ('scheduled','open')"));
+  const parlSet = idSet(await sql("SELECT country_id FROM elections WHERE type = 'parliament' AND status IN ('scheduled','open')"));
+  const parlClosedSet = idSet(await sql("SELECT country_id FROM elections WHERE type = 'parliament' AND status = 'closed'"));
   const insertElection = async (country, type, opens) => {
     try {
       await run(`INSERT INTO elections (type, status, opens_at, closes_at, country_id, created_at)
@@ -51,20 +61,17 @@ export async function ensureElections() {
     }
   };
   for (const country of countries) {
-    const pres = await one("SELECT * FROM elections WHERE country_id = ? AND type = 'president' AND status IN ('scheduled','open') ORDER BY opens_at ASC", [country.id]);
     const needsPresident = systemDef(country.system).autoPresidentElection || !country.president_id;
-    if (!pres && needsPresident) {
+    if (!presSet.has(Number(country.id)) && needsPresident) {
       await insertElection(country, 'president', now + PRESIDENT_ELECTION_DELAY_DAYS * DAY_MS);
     }
-    const parl = await one("SELECT * FROM elections WHERE country_id = ? AND type = 'parliament' AND status IN ('scheduled','open') ORDER BY opens_at ASC", [country.id]);
-    if (!parl) {
+    if (!parlSet.has(Number(country.id))) {
       // v5.7.5: pemilu parlemen PERTAMA (belum pernah ada yang closed)
       // dibuka langsung saat parlemen buka; siklus 30 hari hanya untuk
       // pemilu BERIKUTNYA (setelah satu pemilu parlemen selesai/closed).
       // Petisi TETAP menjadi gate pembukaan (processDueElections) — jadwal
       // yang dimajukan tidak melonggarkan petisi.
-      const hadClosed = await one("SELECT id FROM elections WHERE country_id = ? AND type = 'parliament' AND status = 'closed' LIMIT 1", [country.id]);
-      const opens = hadClosed ? now + PARLIAMENT_ELECTION_CYCLE_DAYS * DAY_MS : Math.max(parOpensAt, now);
+      const opens = parlClosedSet.has(Number(country.id)) ? now + PARLIAMENT_ELECTION_CYCLE_DAYS * DAY_MS : Math.max(parOpensAt, now);
       await insertElection(country, 'parliament', opens);
     }
   }
@@ -252,6 +259,13 @@ export async function runDailyTick() {
     "SELECT citizen_id, COUNT(*) AS n FROM convoys WHERE building IN ('industry', 'workshop') AND expires_at > ? GROUP BY citizen_id", [now]))
     .map((r) => [r.citizen_id, Number(r.n) || 0]));
   const companies = await sql('SELECT * FROM companies');
+  // (v8.0.64, Lane 8 — hemat query): peta id komoditas dimuat SEKALI di
+  // sini (dulu 1 query `SELECT id FROM commodities WHERE name = ?` PER
+  // bahan PER perusahaan + 1 PER perusahaan untuk hasil produksinya —
+  // nama komoditas yang sama diulang di tiap perusahaan). Tabel komoditas
+  // kecil + hanya dibaca, jadi cache per-tick aman (tidak ada tulis
+  // komoditas selama tick berjalan).
+  const commodityIds = new Map((await sql('SELECT id, name FROM commodities')).map((r) => [r.name, r.id]));
   for (const co of companies) {
     // v6.0.24: hasil harian SETINGKAT — bahan mentah 20÷tingkat, barang
     // jadi tetap (companyDailyOutput). v7.0.50: "tingkat" di sini adalah
@@ -289,8 +303,8 @@ export async function runDailyTick() {
     const inputs = productionInputsForProduct(co.type, commodity, ptier);
     const usedInputs = [];
     for (const input of inputs) {
-      const inputRow = await one('SELECT id FROM commodities WHERE name = ?', [input.commodity]);
-      const rows = inputRow ? await sql('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier >= ? ORDER BY tier', [co.id, inputRow.id, ptier]) : [];
+      const inputId = commodityIds.get(input.commodity);
+      const rows = inputId ? await sql('SELECT * FROM company_stock WHERE company_id = ? AND commodity_id = ? AND tier >= ? ORDER BY tier', [co.id, inputId, ptier]) : [];
       const value = substitutableValue(rows, ptier);
       produce = Math.min(produce, Math.floor(value / input.perUnit));
       usedInputs.push({ input, rows, value });
@@ -322,11 +336,11 @@ export async function runDailyTick() {
       if (produce <= 0) break;
     }
     if (produce <= 0) continue;
-    const com = await one('SELECT id FROM commodities WHERE name = ?', [commodity]);
-    if (!com) continue;
-    const inv = await one('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?', [co.owner_id, com.id, ptier]);
+    const comId = commodityIds.get(commodity);
+    if (!comId) continue;
+    const inv = await one('SELECT * FROM inventory WHERE citizen_id = ? AND commodity_id = ? AND tier = ?', [co.owner_id, comId, ptier]);
     if (inv) await run('UPDATE inventory SET qty = qty + ? WHERE id = ?', [produce, inv.id]);
-    else await run('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) RETURNING id', [co.owner_id, com.id, ptier, produce]);
+    else await run('INSERT INTO inventory (citizen_id, commodity_id, tier, qty) VALUES (?,?,?,?) RETURNING id', [co.owner_id, comId, ptier, produce]);
     produced.set(co.id, { units: produce, commodity, level: ptier });
     await notify(co.owner_id, 'EKONOMI', 'Produksi perusahaan',
       inputs.length
