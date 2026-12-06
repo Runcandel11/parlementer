@@ -23,14 +23,14 @@
 //       dialog modal): tombol Escape menutup overlay tutorial — sama
 //       seperti ✕/klik latar: tutorial_done = 1; login ulang → overlay
 //       TIDAK muncul lagi. Escape saat replay juga menutup (tetap 1).
-//   (11) v8.0.0 (Lane 9, poles onboarding — "completed steps
+//   (11) v8.0.31 (Lane 9, poles onboarding — "completed steps
 //       clickable"): tombol "Kembali" mundur satu langkah (tersembunyi
 //       di langkah 1, muncul dari langkah 2); titik progres yang sudah
 //       dilewati bisa diklik untuk lompat kembali; titik depan tidak
 //       bisa diklik; navigasi mundur TIDAK mengubah tutorial_done.
 //   (11b) Menyelesaikan tur setelah bolak-balik tetap menutup permanen
 //       (tutorial_done = 1; login ulang diam).
-//   (12) v8.0.0 (Lane 9, poles onboarding — navigasi keyboard panah):
+//   (12) v8.0.50 (Lane 9, poles onboarding — navigasi keyboard panah):
 //       ArrowRight = lanjut (di langkah 7 = selesai, sama seperti
 //       "MULAI BERMAIN"), ArrowLeft = kembali (di langkah 1 diam);
 //       tombol Lanjut/Kembali ber-title petunjuk "→"/"←"; navigasi
@@ -47,7 +47,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3475);
 const DB_PATH = testDbPath('/tmp/parlementer-tutorial-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.63';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -125,7 +125,7 @@ async function main() {
     await sleep(1200);
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.63', world.version === EXPECTED_VERSION, `version=${world.version}`);
     // --- (1) Warga baru: overlay muncul otomatis saat login pertama.
     const jar = makeJar();
     const r = await api(jar, '/api/auth/register', { email: 'domTut@test.local', password: 'rahasia123', username: 'warga_tut' });
@@ -292,7 +292,7 @@ async function main() {
     await sleep(300);
     check('Escape tanpa overlay: overlay tetap tertutup', !tutVisible(dom));
 
-    // --- (11) v8.0.0: tombol "Kembali" + titik selesai bisa diklik.
+    // --- (11) v8.0.31: tombol "Kembali" + titik selesai bisa diklik.
     const jar7 = makeJar();
     const r7 = await api(jar7, '/api/auth/register', { email: 'domTut7@test.local', password: 'rahasia123', username: 'warga_tut7' });
     check('Daftar warga_tut7 (API)', r7.status === 200 && r7.data.ok);
@@ -352,7 +352,7 @@ async function main() {
     check('Login ulang warga 7: overlay TIDAK muncul lagi', !tutVisible(dom2));
     dom2.window.close(); dom2 = null;
 
-    // --- (12) v8.0.0: navigasi keyboard panah (→ lanjut, ← kembali).
+    // --- (12) v8.0.50: navigasi keyboard panah (→ lanjut, ← kembali).
     const jar8 = makeJar();
     const r8 = await api(jar8, '/api/auth/register', { email: 'domTut8@test.local', password: 'rahasia123', username: 'warga_tut8' });
     check('Daftar warga_tut8 (API)', r8.status === 200 && r8.data.ok);

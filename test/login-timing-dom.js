@@ -1,11 +1,11 @@
-// Parlementer — tes DOM anti-enumerasi lewat waktu login (v8.0.0,
+// Parlementer — tes DOM anti-enumerasi lewat waktu login (v8.0.42,
 // Lane 14, server sungguhan). Membuktikan di API:
-//   (1) VERSI: /api/world melaporkan 8.0.0;
+//   (1) VERSI: /api/world melaporkan 8.0.42;
 //   (2) Pesan error tetap generik + SAMA untuk email tak dikenal dan
-//       password salah ('Email atau kata sandi salah.' — v8.0.0);
+//       password salah ('Email atau kata sandi salah.' — v8.0.21);
 //   (3) WAKTU respons disamakan: login email tak dikenal memakan waktu
 //       satu verifikasi bcrypt (>= 10 ms — bcrypt cost 10, ~100 ms di VM
-//       ini), bukan ~1 ms seperti sebelum v8.0.0. Tanpa ini, penyerang
+//       ini), bukan ~1 ms seperti sebelum v8.0.42. Tanpa ini, penyerang
 //       bisa menebak email mana yang punya akun hanya dari waktu respons,
 //       walau pesannya sudah generik;
 //   (4) Jalur password salah tetap membayar bcrypt (>= 10 ms) — kedua
@@ -24,7 +24,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3509);
 const DB_PATH = testDbPath('/tmp/parlementer-login-timing-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.63';
 const GENERIC_LOGIN_ERROR = 'Email atau kata sandi salah.';
 const MIN_BCRYPT_MS = 10;
 

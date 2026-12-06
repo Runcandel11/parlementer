@@ -31,7 +31,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3555);
 const DB_PATH = testDbPath('/tmp/parlementer-pindah-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.63';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -123,7 +123,7 @@ async function main() {
     const me = (await api(jar, '/api/me')).data;
     const homeId = me.citizen.home_region_id;
     const world = (await api(jar, '/api/world')).data;
-    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.63', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     const regions = (await api(jar, '/api/regions')).data.regions || [];
     const target = regions.find((x) => x.id !== homeId && x.id !== me.citizen.region_id);

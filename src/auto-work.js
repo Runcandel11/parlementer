@@ -52,7 +52,7 @@ export async function maybeAutoWork(force = false) {
     // Kandidat: semua warga yang auto-work-nya pernah dinyalakan
     // (until > 0) — yang sudah kedaluwarsa ikut terambil supaya sempat
     // dimatikan + diberi notifikasi ringkasan, bukan diam-diam mati.
-    // (v8.0.50, Lane 8 — hemat query per kandidat): user_id ikut
+    // (v8.0.63, Lane 8 — hemat query per kandidat): user_id ikut
     // diambil di query daftar (dulu 1 query `SELECT user_id ...`
     // PER kandidat, padahal loadCitizen di bawah memuat ulang baris
     // yang sama via user_id), dan daftar lowongan diambil SEKALI

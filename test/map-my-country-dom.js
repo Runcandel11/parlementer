@@ -1,4 +1,4 @@
-// Parlementer — tes DOM "Sorot Negaraku" di peta besar (v8.0.0, poles Lane 4).
+// Parlementer — tes DOM "Sorot Negaraku" di peta besar (v8.0.46, poles Lane 4).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) TOMBOL: tombol "★ Negaraku" (#map-highlight-mine) ada di panel
 //       Lapisan Peta; aktif (tidak disabled) bila pemain berkewarganegaraan,
@@ -25,7 +25,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3471);
 const DB_PATH = testDbPath('/tmp/parlementer-map-my-country-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.63';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
