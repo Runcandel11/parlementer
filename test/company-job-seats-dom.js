@@ -1,4 +1,4 @@
-// Parlementer — tes DOM kursi lowongan di kartu PERUSAHAANKU (v8.0.0).
+// Parlementer — tes DOM kursi lowongan di kartu PERUSAHAANKU (v8.0.55).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) API: lowongan yang dibuka pemilik membawa seats + workers +
 //       seats_taken (GET /api/companies → mine[].jobs[]).
@@ -20,7 +20,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3469);
 const DB_PATH = testDbPath('/tmp/parlementer-company-job-seats-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.68';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -85,7 +85,7 @@ async function main() {
     await sleep(1200);
 
     const w = await api(makeJar(), '/api/world');
-    check('API /api/world: versi 8.0.0', w.data.version === EXPECTED_VERSION, `version=${w.data.version}`);
+    check('API /api/world: versi 8.0.68', w.data.version === EXPECTED_VERSION, `version=${w.data.version}`);
 
     const jarOwner = makeJar();
     let r = await api(jarOwner, '/api/auth/register', { email: 'domKursi@test.local', password: 'rahasia123', username: 'warga_kursi' });

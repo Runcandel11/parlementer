@@ -728,7 +728,7 @@ button.tutorial-dot.done { cursor: pointer; }
 /* v8.0.56 (Lane 13): toast meluncur KELUAR (turun + memudar 200ms) —
    sebelumnya hilang mendadak begitu timer 3500ms habis. Kelas toast-out
    ditempel toast() di app.js; elemen disembunyikan setelah animasi. */
-/* v8.0.57 (Lane 13): kartu auth BERGOYANG saat login/daftar/lupa
+/* v8.0.68 (Lane 13): kartu auth BERGOYANG saat login/daftar/lupa
    password ditolak — sinyal visual bahwa kredensial salah, tanpa perlu
    membaca pesan error. Kelas .shake ditempel helper shakeAuthCard()
    (modul auth-shake.js) lalu dilepas setelah animasi. */

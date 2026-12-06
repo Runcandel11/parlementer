@@ -1,4 +1,4 @@
-// Parlementer — goyang penolakan kartu auth (v8.0.57, Lane 13).
+// Parlementer — goyang penolakan kartu auth (v8.0.68, Lane 13).
 // Modul terpisah (bukan di app.js — ambang 10.445 baris): saat login /
 // daftar / lupa password DITOLAK server, kartu auth bergoyang 300ms
 // (animasi authShake di style.css, --motion-card) — sinyal visual bahwa

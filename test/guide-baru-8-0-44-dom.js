@@ -1,6 +1,6 @@
 // Parlementer — tes DOM 3 entri panduan baru v8.0.60 (Lane 7, Konten).
 // Membuktikan (di jsdom + server sungguhan):
-//   (1) /api/world melaporkan versi 8.0.67;
+//   (1) /api/world melaporkan versi 8.0.68;
 //   (2) guide-data.js memuat mulai-13 (tombol Kembali tutorial v8.0.30),
 //       politik-20 (nominasi pilpres oleh ketua partai v8.0.32), sosial-21
 //       (foto profil wajib v8.0.33) — masing-masing dengan isi yang cocok
@@ -22,7 +22,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3559);
 const DB_PATH = testDbPath('/tmp/parlementer-guide-baru-44-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.67';
+const EXPECTED_VERSION = '8.0.68';
 const EXPECTED_ENTRIES = 262;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
@@ -97,7 +97,7 @@ async function main() {
     check('server menyala dan /api/world merespons', up);
     if (!up) { process.exitCode = 1; return; }
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.67', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.68', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // (2) Data mentah: 3 entri baru + total 262 + ID unik.
     const gText = await (await fetch(BASE + '/js/guide-data.js')).text();

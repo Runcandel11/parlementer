@@ -6,7 +6,7 @@
 // ambient, tanpa tekstur parchment). Kanvas kertas krem + marun
 // oxblood tema brand SUDAH DICABUT dengan sengaja.
 // Tes ini membuktikan, dari file yang benar-benar disajikan server:
-//   (1) /api/world melaporkan versi 8.0.0 (tanpa migrasi skema);
+//   (1) /api/world melaporkan versi 8.0.68 (tanpa migrasi skema);
 //   (2) Token gelap v7 ada (--bg #070b14, --gold #d9a441,
 //       --gold-bright #f2c14e, --text #e8ecf3) + radius tegas 4px +
 //       font self-host (EB Garamond / Roboto Condensed / Cabin);
@@ -39,7 +39,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3508);
 const DB_PATH = testDbPath('/tmp/parlementer-ui-overhaul-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.68';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -76,7 +76,7 @@ async function main() {
 
     // --- (1) Versi ---
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.68', world.version === EXPECTED_VERSION, `version=${world.version}`);
     check('skema 60 (mata uang daerah + transfer bank, dari src/db.js)',
       fs.readFileSync(ROOT + 'src/db.js', 'utf8').includes('SCHEMA_VERSION = 75'));
 

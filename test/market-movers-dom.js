@@ -1,4 +1,4 @@
-// Parlementer — tes DOM panel "Pergerakan Terbesar" di pasar (v8.0.0, poles Lane 2).
+// Parlementer — tes DOM panel "Pergerakan Terbesar" di pasar (v8.0.39, poles Lane 2).
 // Membuktikan (di jsdom + server sungguhan):
 //   (1) CSS: .movers-panel/.movers-grid (2 kolom, 1 kolom di HP) +
 //       .movers-row/.movers-pct.movers-up/.movers-down (hijau/merah) +
@@ -36,7 +36,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3477);
 const DB_PATH = testDbPath('/tmp/parlementer-market-movers-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.0';
+const EXPECTED_VERSION = '8.0.68';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;
@@ -122,7 +122,7 @@ async function main() {
     if (!up) { console.log('[market-movers-dom] server tidak menyala'); process.exitCode = 1; return; }
 
     const world = await (await fetch(BASE + '/api/world')).json();
-    check('API /api/world: versi 8.0.0', world.version === EXPECTED_VERSION, `version=${world.version}`);
+    check('API /api/world: versi 8.0.68', world.version === EXPECTED_VERSION, `version=${world.version}`);
 
     // --- (1) CSS disajikan + aturan panel movers ada di dalamnya.
     const cssRes = await fetch(BASE + '/css/style.css');
