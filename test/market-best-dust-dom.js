@@ -1,5 +1,5 @@
 // Parlementer — tes DOM Harga Terbaik pasar abaikan sisa debu (Lane 2,
-// poles berkelanjutan v8.0.69, kelanjutan v8.0.65 untuk VALAS).
+// poles berkelanjutan v8.0.70, kelanjutan v8.0.65 untuk VALAS).
 //
 // Masalah: pembelian sebagian di pasar meninggalkan sisa penawaran yang
 // tinggal < MIN_OFFER_QTY (10 unit) — mis. 3 unit Kayu @ 0,01 USD, sisa
@@ -35,7 +35,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = testPort(3487);
 const DB_PATH = testDbPath('/tmp/parlementer-market-best-dust-dom.db');
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXPECTED_VERSION = '8.0.69';
+const EXPECTED_VERSION = '8.0.70';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 let failed = 0;

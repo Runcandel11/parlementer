@@ -2996,7 +2996,7 @@ export function registerCore(app) {
     const txStats = await one(
       `SELECT COUNT(*) AS tx, COALESCE(SUM(qty),0) AS units, COALESCE(SUM(total),0) AS turnover FROM market_tx WHERE scope = ? AND created_at > ?`,
       [scope, since]);
-    // v8.0.69: harga terbaik hanya dari penawaran dengan sisa >=
+    // v8.0.70: harga terbaik hanya dari penawaran dengan sisa >=
     // MIN_OFFER_QTY (10 unit) — "sisa debu" pembelian sebagian (mis. 3 unit
     // @ 0,01 USD, sisa dari 97/100 unit yang terbeli) tidak lagi menentukan
     // harga terbaik; sisa di bawah minimum tidak pernah bisa dipasang ulang
